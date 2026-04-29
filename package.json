@@ -1,0 +1,28 @@
+{
+  "name": "jobbot",
+  "version": "0.1.0",
+  "description": "Browser-based website monitor with LLM parsing and email notifications",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "run-once": "tsx src/index.ts --once",
+    "dev": "tsx watch src/index.ts --once",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "chrome-remote-interface": "^0.33.2",
+    "dotenv": "^16.4.5",
+    "gray-matter": "^4.0.3",
+    "node-cron": "^4.2.1",
+    "nodemailer": "^8.0.7",
+    "ollama": "^0.5.9"
+  },
+  "devDependencies": {
+    "@types/chrome-remote-interface": "^0.31.14",
+    "@types/node": "^20.14.0",
+    "@types/node-cron": "^3.0.11",
+    "@types/nodemailer": "^6.4.15",
+    "tsx": "^4.15.5",
+    "typescript": "^5.4.5"
+  }
+}
