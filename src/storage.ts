@@ -44,6 +44,13 @@ function seenKey(siteKey: string, entry: Entry): string {
   return entry.url ? stripQuery(entry.url) : `${siteKey}:${entry.id}`;
 }
 
+/** Return URLs from the list that have not been seen yet. */
+export function filterUnseenUrls(urls: string[]): string[] {
+  const store = load();
+  const seen = new Set(store.seen);
+  return urls.filter((u) => !seen.has(stripQuery(u)));
+}
+
 /**
  * Return only entries not seen before (globally, by URL or siteKey:id),
  * and persist the new keys.

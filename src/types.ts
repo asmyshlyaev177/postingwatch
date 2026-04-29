@@ -8,12 +8,7 @@ export interface SiteConfig {
   /** Whether this site is active */
   enabled: boolean;
   /**
-   * Full markdown body — passed verbatim to Ollama as scraping instructions.
-   * The model is told to return a JSON array of entries.
-   */
-  instructions: string;
-  /**
-   * Optional CSS selector to scope the content sent to Ollama.
+   * Optional CSS selector to scope the content sent to the browser extractor.
    * Defaults to "body".
    */
   selector?: string;

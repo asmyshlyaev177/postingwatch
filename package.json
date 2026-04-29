@@ -11,9 +11,11 @@
     "start-browser": "/opt/google/chrome/chrome --remote-debugging-port=9223 --user-data-dir=$HOME/.config/google-chrome --no-first-run --no-default-browser-check --no-sandbox --ozone-platform=wayland &"
   },
   "dependencies": {
+    "cheerio": "^1.2.0",
     "chrome-remote-interface": "^0.33.2",
     "dotenv": "^16.4.5",
     "gray-matter": "^4.0.3",
+    "jsonrepair": "^3.14.0",
     "node-cron": "^4.2.1",
     "nodemailer": "^8.0.7",
     "ollama": "^0.5.9"

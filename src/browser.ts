@@ -334,6 +334,64 @@ export async function resolveUrlsInTab(
   return results;
 }
 
+/**
+ * Open a single reusable tab and call `callback` with the extracted text for
+ * each URL in sequence. The tab is closed when all URLs are processed.
+ * Return false from the callback to stop early.
+ */
+export async function forEachPage(
+  urls: string[],
+  waitMs: number,
+  callback: (url: string, text: string) => Promise<boolean | void>,
+): Promise<void> {
+  if (urls.length === 0) return;
+
+  const { host, port } = await resolveCdpEndpoint();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const blankTarget: any = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
+  const tabId = blankTarget.id as string;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client: any = await withTimeout(CDP({ host, port, target: tabId }), 10_000, 'CDP connect');
+  try {
+    const { Page, Runtime, Network } = client;
+    await withTimeout(Promise.all([Network.enable(), Page.enable()]), 10_000, 'enable domains');
+
+    for (const url of urls) {
+      let text = '';
+      try {
+        await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
+        await sleep(waitMs);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const result: any = await withTimeout(
+          Runtime.evaluate({ expression: `(${textExtractor.toString()})()`, returnByValue: true }),
+          5_000,
+          'extract text',
+        );
+        text = (result?.result?.value as string | undefined) ?? '';
+      } catch (err) {
+        console.warn(`[browser]   forEachPage: failed for ${url}:`, err instanceof Error ? err.message : err);
+      }
+      const cont = await callback(url, text);
+      if (cont === false) break;
+    }
+  } finally {
+    await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
+    await withTimeout(CDP.Close({ host, port, id: tabId }), 5_000, 'CDP.Close').catch(() => {});
+  }
+}
+
+/** Self-contained — injected into the page context for text extraction. */
+function textExtractor(): string {
+  const clone = document.body.cloneNode(true) as Element;
+  // Remove chrome + application forms — they flood the token budget with noise
+  clone.querySelectorAll(
+    'script,style,noscript,nav,footer,header,form,select,option,input,textarea,label,svg,img'
+  ).forEach((n) => n.remove());
+  return (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000);
+}
+
 /** Verify the browser is reachable (attempts launch if needed). */
 export async function isBrowserReachable(): Promise<boolean> {
   try {
@@ -360,7 +418,7 @@ function pageExtractor(selector: string): { text: string; html: string; currentU
 
   return {
     text: (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000),
-    html: clone.innerHTML.slice(0, 80_000),
+    html: clone.innerHTML,
     currentUrl: window.location.href,
     links,
   };
