@@ -6,7 +6,7 @@ import { sendNotification } from './notifier.js';
 
 export async function runOnce(): Promise<void> {
   const started = Date.now();
-  console.log(`\n[scheduler] Run started at ${new Date().toISOString()}`);
+  console.log(`\n[scheduler] Run started at ${new Date().toLocaleString()}`);
 
   const sites = loadSiteConfigs();
   if (sites.length === 0) {

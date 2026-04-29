@@ -68,7 +68,7 @@ function buildHtml(results: SiteResult[]): string {
 <body style="font-family:sans-serif;line-height:1.6;max-width:700px;margin:auto">
   ${body}
   <hr>
-  <small style="color:#888">Sent by JobBot at ${new Date().toISOString()}</small>
+  <small style="color:#888">Sent by JobBot at ${new Date().toLocaleString()}</small>
 </body>
 </html>`;
 }
