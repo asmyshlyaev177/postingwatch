@@ -48,6 +48,27 @@ function detectAuthWall(currentUrl: string, expectedUrl: string, pageText: strin
   return hits.length >= 2;
 }
 
+// ── URL validation ────────────────────────────────────────────────────────────
+
+function isSpecificJobUrl(url: string): boolean {
+  try {
+    const { pathname } = new URL(url);
+    const segments = pathname.split('/').filter(Boolean);
+    return segments.length >= 2 && /\d{4,}/.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
+function clearGenericUrls(entries: Entry[]): void {
+  for (const entry of entries) {
+    if (entry.url && !isSpecificJobUrl(entry.url)) {
+      console.warn(`[scraper] Ignoring non-specific URL for "${entry.id}": ${entry.url}`);
+      delete entry.url;
+    }
+  }
+}
+
 // ── Detail-page enrichment ────────────────────────────────────────────────────
 
 async function enrichWithDescriptions(entries: Entry[], site: SiteConfig): Promise<void> {
@@ -95,6 +116,7 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     }
 
     const entries = await extractEntries(text, site.instructions, links);
+    clearGenericUrls(entries);
     console.log(`[scraper] ${site.name}: ${entries.length} entries found by LLM`);
 
     const newEntries = filterAndPersistNew(site.key, entries);
