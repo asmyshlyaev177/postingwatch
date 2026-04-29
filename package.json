@@ -6,8 +6,9 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "run-once": "tsx src/index.ts --once",
-    "dev": "tsx watch src/index.ts --once",
-    "build": "tsc --noEmit"
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc --noEmit",
+    "start-browser": "/opt/google/chrome/chrome --remote-debugging-port=9223 --user-data-dir=$HOME/.config/google-chrome --no-first-run --no-default-browser-check --no-sandbox --ozone-platform=wayland &"
   },
   "dependencies": {
     "chrome-remote-interface": "^0.33.2",

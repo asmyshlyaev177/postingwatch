@@ -5,11 +5,18 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 export const config = {
-  chromeCdpUrl: process.env.CHROME_CDP_URL ?? 'http://localhost:9222',
+  chromeCdpUrl: process.env.CHROME_CDP_URL ?? 'http://localhost:9223',
+  chromeLaunchPort: Number(process.env.CHROME_LAUNCH_PORT ?? 9223),
+  /** Chrome user-data-dir used when launching. Uses a dedicated profile so
+   *  jobbot can always bind --remote-debugging-port without conflicting with
+   *  any running Chrome instance. Override with CHROME_USER_DATA_DIR if you
+   *  want to share the real profile (close Chrome first). */
+  chromeUserDataDir: process.env.CHROME_USER_DATA_DIR
+    ?? path.resolve(root, 'data', 'chrome-profile'),
 
   ollama: {
     url: process.env.OLLAMA_URL ?? 'http://localhost:11434',
-    model: process.env.OLLAMA_MODEL ?? 'jayeshpandit2480/gemma3-UNCENSORED:4b',
+    model: process.env.OLLAMA_MODEL ?? 'gemma3-UNCENSORED:4b',
   },
 
   smtp: {

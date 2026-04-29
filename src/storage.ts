@@ -6,11 +6,20 @@ import type { Entry, SeenStore } from './types.js';
 const SEEN_FILE = path.join(config.dataDir, 'seen.json');
 
 function load(): SeenStore {
-  if (!fs.existsSync(SEEN_FILE)) return {};
+  if (!fs.existsSync(SEEN_FILE)) return { seen: [] };
   try {
-    return JSON.parse(fs.readFileSync(SEEN_FILE, 'utf8')) as SeenStore;
+    const raw = JSON.parse(fs.readFileSync(SEEN_FILE, 'utf8')) as unknown;
+    // Migrate old format { [siteKey]: string[] } to new flat format
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const obj = raw as Record<string, unknown>;
+      if (!Array.isArray(obj['seen'])) {
+        const allIds = Object.values(obj).flat().filter((v): v is string => typeof v === 'string');
+        return { seen: allIds };
+      }
+    }
+    return raw as SeenStore;
   } catch {
-    return {};
+    return { seen: [] };
   }
 }
 
@@ -19,25 +28,37 @@ function save(store: SeenStore): void {
   fs.writeFileSync(SEEN_FILE, JSON.stringify(store, null, 2));
 }
 
+/** Strip query string from a URL for stable dedup keys. */
+function stripQuery(url: string): string {
+  try {
+    const u = new URL(url);
+    u.search = '';
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+/** Entry's dedup key: full URL (no query string) when available, else "siteKey:entryId". */
+function seenKey(siteKey: string, entry: Entry): string {
+  return entry.url ? stripQuery(entry.url) : `${siteKey}:${entry.id}`;
+}
+
 /**
- * Given all entries returned for a site, return only the ones whose id
- * has not been seen before, and persist the new ids.
+ * Return only entries not seen before (globally, by URL or siteKey:id),
+ * and persist the new keys.
  */
 export function filterAndPersistNew(siteKey: string, entries: Entry[]): Entry[] {
   const store = load();
-  const seen = new Set(store[siteKey] ?? []);
+  const seen = new Set(store.seen);
 
-  const newEntries = entries.filter((e) => !seen.has(e.id));
+  const newEntries = entries.filter((e) => !seen.has(seenKey(siteKey, e)));
 
   if (newEntries.length > 0) {
-    store[siteKey] = [...seen, ...newEntries.map((e) => e.id)];
+    for (const e of newEntries) seen.add(seenKey(siteKey, e));
+    store.seen = [...seen];
     save(store);
   }
 
   return newEntries;
-}
-
-/** Return all persisted seen ids for a site (for diagnostics). */
-export function getSeenIds(siteKey: string): string[] {
-  return load()[siteKey] ?? [];
 }

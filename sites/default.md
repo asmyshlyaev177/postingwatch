@@ -24,7 +24,7 @@ Return a JSON array. Every element must have at least `id` and `title`:
     "location": "Remote",
     "salary": "$90k–$120k",
     "posted": "1 day ago",
-    "url": "https://example.com/jobs/12345"
+    "url": "<actual URL from the page — never invent or guess URLs>"
   }
 ]
 ```

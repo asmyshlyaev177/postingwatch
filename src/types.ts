@@ -37,10 +37,14 @@ export interface SiteResult {
   site: SiteConfig;
   newEntries: Entry[];
   error?: string;
+  /** Set when the site redirected to a login/auth page instead of serving content. */
+  authRequired?: boolean;
+  /** The URL the browser actually landed on (may differ from site.url on auth redirect). */
+  landedUrl?: string;
 }
 
 /** Shape of the JSON file persisted in DATA_DIR */
 export interface SeenStore {
-  /** site key → array of seen entry IDs */
-  [siteKey: string]: string[];
+  /** Global flat set of seen keys: full URL when available, else "siteKey:entryId" */
+  seen: string[];
 }

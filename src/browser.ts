@@ -1,20 +1,22 @@
 /**
  * Connects to the user's existing Chrome/Brave via the Chrome DevTools Protocol.
  *
- * Start the browser with remote debugging enabled:
- *   google-chrome --remote-debugging-port=9222
- *   brave-browser  --remote-debugging-port=9222
+ * Resolution order:
+ *   1. Scan running processes for a NON-HEADLESS Chrome/Brave with
+ *      --remote-debugging-port=N and connect to it.
+ *   2. Fall back to CHROME_CDP_URL from .env — but only if it is not headless.
+ *   3. Launch a new visible (non-headless) Brave/Chrome on CHROME_LAUNCH_PORT.
  *
- * Because we attach to a real user browser session (cookies, profiles,
- * fingerprints intact) there are no automation flags and no bot detection.
+ * Headless detection uses /json/version: if the Browser field contains
+ * "Headless" we reject that endpoint and move to the next option.
  */
 
 import CDP from 'chrome-remote-interface';
+import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { config } from './config.js';
 
-const cdpUrl = new URL(config.chromeCdpUrl);
-const CDP_HOST = cdpUrl.hostname;
-const CDP_PORT = Number(cdpUrl.port) || 9222;
+// ── Types ────────────────────────────────────────────────────────────────────
 
 export interface Tab {
   id: string;
@@ -25,38 +27,218 @@ export interface Tab {
 export interface PageContent {
   text: string;
   html: string;
+  /** Actual URL the browser landed on — may differ from the requested URL on auth redirects. */
+  currentUrl: string;
+  /** All unique absolute hrefs extracted from the scoped element. */
+  links: string[];
 }
+
+// ── CDP endpoint resolution ──────────────────────────────────────────────────
+
+let resolvedHost = '';
+let resolvedPort = 0;
+
+/** Returns true when the CDP endpoint at host:port is a headless browser.
+ *
+ * Checks User-Agent (contains "HeadlessChrome") not Browser ("Chrome/x.y.z")
+ * because --headless=new no longer adds "Headless" to the Browser string.
+ */
+async function isHeadless(host: string, port: number): Promise<boolean> {
+  try {
+    const res = await fetch(`http://${host}:${port}/json/version`);
+    const data = await res.json() as { 'User-Agent'?: string; Browser?: string };
+    const ua = (data['User-Agent'] ?? '').toLowerCase();
+    const browser = (data['Browser'] ?? '').toLowerCase();
+    return ua.includes('headless') || browser.includes('headless');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Scan running processes for a non-headless Chrome/Brave that already has
+ * --remote-debugging-port=N set. Returns { host, port } or null.
+ */
+function findNonHeadlessCdpProcesses(): Array<{ host: string; port: number }> {
+  try {
+    const out = execSync('ps aux 2>/dev/null || true', { encoding: 'utf8' });
+    const results: Array<{ host: string; port: number }> = [];
+
+    for (const line of out.split('\n')) {
+      if (!line.includes('--remote-debugging-port=')) continue;
+      // Exclude renderer/gpu/utility subprocesses (they echo parent flags)
+      if (line.includes('--type=renderer') || line.includes('--type=gpu') || line.includes('--type=utility')) continue;
+      // Exclude headless instances
+      if (line.includes('--headless')) continue;
+
+      const match = line.match(/--remote-debugging-port=(\d+)/);
+      if (match) {
+        results.push({ host: '127.0.0.1', port: Number(match[1]) });
+      }
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+async function resolveCdpEndpoint(): Promise<{ host: string; port: number }> {
+  if (resolvedHost && resolvedPort) return { host: resolvedHost, port: resolvedPort };
+
+  // 1. Auto-discover a non-headless browser from running processes
+  for (const candidate of findNonHeadlessCdpProcesses()) {
+    try {
+      await CDP.List({ host: candidate.host, port: candidate.port });
+      if (await isHeadless(candidate.host, candidate.port)) {
+        console.log(`[browser] Skipping headless CDP at ${candidate.host}:${candidate.port}`);
+        continue;
+      }
+      console.log(`[browser] Auto-detected visible browser CDP at ${candidate.host}:${candidate.port}`);
+      resolvedHost = candidate.host;
+      resolvedPort = candidate.port;
+      return candidate;
+    } catch {
+      // Not reachable yet — try next
+    }
+  }
+
+  // 2. Try the configured URL (only if it is not headless)
+  const cfgUrl = new URL(config.chromeCdpUrl);
+  const cfgHost = cfgUrl.hostname;
+  const cfgPort = Number(cfgUrl.port) || 9222;
+  try {
+    await CDP.List({ host: cfgHost, port: cfgPort });
+    if (await isHeadless(cfgHost, cfgPort)) {
+      console.log(`[browser] CHROME_CDP_URL (${cfgHost}:${cfgPort}) is headless — skipping`);
+    } else {
+      console.log(`[browser] Connected to CDP at ${cfgHost}:${cfgPort}`);
+      resolvedHost = cfgHost;
+      resolvedPort = cfgPort;
+      return { host: cfgHost, port: cfgPort };
+    }
+  } catch {
+    // Not reachable
+  }
+
+  // 3. Launch a new visible browser on the launch port (default 9223 to avoid
+  //    conflicting with any existing headless Chrome on 9222)
+  const launchPort = config.chromeLaunchPort;
+  await launchVisibleBrowser(launchPort);
+  resolvedHost = '127.0.0.1';
+  resolvedPort = launchPort;
+  return { host: resolvedHost, port: resolvedPort };
+}
+
+// ── Browser launch ────────────────────────────────────────────────────────────
+
+// Prefer Chrome for automated tasks, fall back to Chromium
+const BROWSER_CANDIDATES = [
+  '/opt/google/chrome/chrome',
+  'google-chrome',
+  'google-chrome-stable',
+  'chromium-browser',
+  'chromium',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+];
+
+function findBrowserBinary(): string | null {
+  for (const b of BROWSER_CANDIDATES) {
+    try {
+      if (b.startsWith('/')) {
+        if (fs.existsSync(b)) return b;
+      } else {
+        execSync(`which ${b} 2>/dev/null`, { stdio: 'pipe' });
+        return b;
+      }
+    } catch {
+      // not found
+    }
+  }
+  return null;
+}
+
+async function launchVisibleBrowser(port: number): Promise<void> {
+  const binary = findBrowserBinary();
+  if (!binary) {
+    throw new Error(
+      'No Chrome browser found. Install Chrome, then retry.\n' +
+      `  Or start it manually: google-chrome --remote-debugging-port=${port}`,
+    );
+  }
+
+  console.log(`[browser] Launching visible browser: ${binary} --remote-debugging-port=${port}`);
+
+  // Inherit the full display environment so Chrome can open a visible window
+  const env: Record<string, string> = { ...process.env as Record<string, string> };
+
+  const args = [
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${config.chromeUserDataDir}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+  ];
+
+  // On Wayland, Chrome needs the ozone platform hint; fall back to X11
+  if (process.env.WAYLAND_DISPLAY) {
+    args.push('--ozone-platform=wayland');
+  } else if (process.env.DISPLAY) {
+    args.push('--ozone-platform=x11');
+  }
+
+  args.push('about:blank');
+
+  const child = spawn(binary, args, { detached: true, stdio: 'ignore', env });
+  child.unref();
+
+  // Wait up to 20 s for CDP to become reachable and confirm non-headless
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    await sleep(1000);
+    try {
+      await CDP.List({ host: '127.0.0.1', port });
+      if (!(await isHeadless('127.0.0.1', port))) {
+        console.log(`[browser] Browser is ready on port ${port}`);
+        return;
+      }
+    } catch {
+      // still starting
+    }
+  }
+  throw new Error(`Browser launched but CDP not reachable on port ${port} after 20 s`);
+}
+
+// ── Public API ────────────────────────────────────────────────────────────────
 
 /** List all open page tabs in the connected browser. */
 export async function listTabs(): Promise<Tab[]> {
+  const { host, port } = await resolveCdpEndpoint();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const targets: any[] = await CDP.List({ host: CDP_HOST, port: CDP_PORT });
+  const targets: any[] = await CDP.List({ host, port });
   return targets
     .filter((t) => t.type === 'page')
-    .map((t) => ({ id: t.id as string, url: (t.url ?? '') as string, title: (t.title ?? '') as string }));
-}
-
-/** Open a new tab navigated to `url` and return its CDP target id. */
-export async function openTab(url: string): Promise<string> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const target: any = await CDP.New({ host: CDP_HOST, port: CDP_PORT, url });
-  return target.id as string;
+    .map((t) => ({
+      id: t.id as string,
+      url: (t.url ?? '') as string,
+      title: (t.title ?? '') as string,
+    }));
 }
 
 /**
  * Navigate a tab to `url` (reusing an existing tab at the same origin+path),
  * wait for the page to settle, then extract text + compact HTML from `selector`.
- *
- * Keeping tabs open lets the browser maintain cookies/sessions between runs.
  */
 export async function extractPageContent(
   url: string,
   selector = 'body',
   waitMs = 2000,
 ): Promise<PageContent> {
+  const { host, port } = await resolveCdpEndpoint();
   const tabs = await listTabs();
   const target = new URL(url);
 
+  // Reuse an existing tab at the same origin+path if available, otherwise open new.
   const match = tabs.find((t) => {
     try {
       const tu = new URL(t.url);
@@ -70,22 +252,19 @@ export async function extractPageContent(
   if (match) {
     tabId = match.id;
   } else {
-    tabId = await openTab(url);
-    await sleep(waitMs + 1500);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const newTarget: any = await CDP.New({ host, port });
+    tabId = newTarget.id as string;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = await CDP({ host: CDP_HOST, port: CDP_PORT, target: tabId });
+  const client: any = await CDP({ host, port, target: tabId });
   try {
     const { Page, Runtime, Network } = client;
     await Promise.all([Network.enable(), Page.enable()]);
 
-    if (match) {
-      // Soft reload to pick up fresh content without losing session state
-      await Promise.all([Page.reload({ ignoreCache: false }), Page.loadEventFired()]);
-    } else {
-      await Promise.all([Page.navigate({ url }), Page.loadEventFired()]);
-    }
+    // Always navigate (force-reload) to the full URL including query string.
+    await Promise.all([Page.navigate({ url }), Page.loadEventFired()]);
 
     await sleep(waitMs);
 
@@ -94,43 +273,30 @@ export async function extractPageContent(
       returnByValue: true,
     });
 
-    const value = evalResult?.result?.value as { text: string; html: string } | undefined;
-    return value ?? { text: '', html: '' };
+    const value = evalResult?.result?.value as PageContent | undefined;
+    return value ?? { text: '', html: '', currentUrl: url, links: [] };
   } finally {
     await client.close();
   }
 }
 
-/** Self-contained function injected into the page context. */
-function pageExtractor(selector: string): { text: string; html: string } {
-  const el = document.querySelector(selector) ?? document.body;
-  const clone = el.cloneNode(true) as Element;
-  clone.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
-  return {
-    text: (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000),
-    html: clone.innerHTML.slice(0, 80_000),
-  };
-}
-
 /**
- * Open `url` in a new temporary tab, wait for it to load, extract content
- * from `selector`, then close the tab.
- *
- * Used for fetching detail pages (e.g. individual job postings) without
- * keeping them in the persistent tab set.
+ * Open `url` in a new temporary tab, extract content, then close the tab.
+ * Used for detail pages (e.g. individual job postings).
  */
 export async function fetchInTempTab(
   url: string,
   selector = 'body',
   waitMs = 2000,
 ): Promise<PageContent> {
-  // Open a blank tab to get a target id, then navigate inside CDP
+  const { host, port } = await resolveCdpEndpoint();
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const blankTarget: any = await CDP.New({ host: CDP_HOST, port: CDP_PORT });
+  const blankTarget: any = await CDP.New({ host, port });
   const tabId = blankTarget.id as string;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = await CDP({ host: CDP_HOST, port: CDP_PORT, target: tabId });
+  const client: any = await CDP({ host, port, target: tabId });
   try {
     const { Page, Runtime, Network } = client;
     await Promise.all([Network.enable(), Page.enable()]);
@@ -143,26 +309,43 @@ export async function fetchInTempTab(
     });
 
     const value = evalResult?.result?.value as PageContent | undefined;
-    return value ?? { text: '', html: '' };
+    return value ?? { text: '', html: '', currentUrl: url, links: [] };
   } finally {
     await client.close();
-    try { await CDP.Close({ host: CDP_HOST, port: CDP_PORT, id: tabId }); } catch { /* ignored */ }
+    try { await CDP.Close({ host, port, id: tabId }); } catch { /* ignored */ }
   }
 }
 
-/** Close a tab by id. */
-export async function closeTab(tabId: string): Promise<void> {
-  await CDP.Close({ host: CDP_HOST, port: CDP_PORT, id: tabId });
-}
-
-/** Verify the browser is reachable. */
+/** Verify the browser is reachable (attempts launch if needed). */
 export async function isBrowserReachable(): Promise<boolean> {
   try {
-    await CDP.List({ host: CDP_HOST, port: CDP_PORT });
+    await resolveCdpEndpoint();
     return true;
   } catch {
     return false;
   }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Self-contained — injected into the page context, no closure captures. */
+function pageExtractor(selector: string): { text: string; html: string; currentUrl: string; links: string[] } {
+  const el = document.querySelector(selector) ?? document.body;
+  const clone = el.cloneNode(true) as Element;
+  clone.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
+
+  const links = Array.from(el.querySelectorAll('a[href]'))
+    .map((a) => (a as HTMLAnchorElement).href)
+    .filter((href) => href.startsWith('http'))
+    .filter((href, i, arr) => arr.indexOf(href) === i)
+    .slice(0, 500);
+
+  return {
+    text: (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000),
+    html: clone.innerHTML.slice(0, 80_000),
+    currentUrl: window.location.href,
+    links,
+  };
 }
 
 function sleep(ms: number): Promise<void> {
