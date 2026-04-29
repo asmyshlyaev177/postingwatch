@@ -1,27 +1,17 @@
 import { Ollama } from 'ollama';
 import { config } from './config.js';
+import { debugLog } from './debug.js';
 import type { Entry } from './types.js';
 
 const ollama = new Ollama({ host: config.ollama.url });
 
-const SYSTEM_PROMPT = `You are a web data extraction assistant.
-The user will give you:
-1. Site-specific instructions describing what entries to look for.
-2. A keyword filter — entries must match at least one keyword.
-3. The visible text content of the page.
-
-Your job is to extract matching entries and return them as a JSON object with a single key "entries" whose value is an array.
-Each entry MUST have a unique "id" field (string) for de-duplication.
-If an entry's detail URL is available, include it in a "url" field — copy it exactly from the page content, never invent or fabricate URLs.
-If no matching entries are found return: {"entries": []}
-
-Example response format:
-{"entries": [{"id": "123", "title": "Senior React Engineer", "company": "Acme", "url": "https://..."}]}`;
+const SYSTEM_PROMPT = `Extract job listings from the page and return JSON: {"entries": [...]}
+Each entry needs: "id" (unique string), "title", "url" (from the provided links — never invent).
+Omit entries with no matching link. Return {"entries": []} if none found.`;
 
 function buildKeywordSection(): string {
   if (config.keywords.length === 0) return '';
-  const list = config.keywords.map((k) => `- ${k}`).join('\n');
-  return `## Keyword filter\n\nOnly include entries that match at least one of:\n${list}`;
+  return `Keywords (title must match at least one): ${config.keywords.join(', ')}`;
 }
 
 /** Extract an array from whatever shape the model returns. */
@@ -43,26 +33,31 @@ export async function extractEntries(
   pageLinks: string[] = [],
 ): Promise<Entry[]> {
   const keywordSection = buildKeywordSection();
-
-  const linksSection = pageLinks.length > 0
-    ? `## Page links (use these for the "url" field — do not invent URLs)\n\n${pageLinks.join('\n')}`
+  const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+  const ageSection = config.maxAgeDays
+    ? `Today is ${today}. Only include entries posted within the last ${config.maxAgeDays} days.`
     : '';
 
+  const linksSection = pageLinks.length > 0
+    ? `Links (pick "url" from these only):\n${pageLinks.join('\n')}`
+    : '';
+
+  const truncated = pageText.slice(0, config.ollama.maxPageChars);
+  if (truncated.length < pageText.length) {
+    console.log(`[ollama] Page text truncated: ${pageText.length} → ${truncated.length} chars`);
+  }
+  console.log(`[ollama] Sending ${truncated.length} chars of page text to ${config.ollama.model}`);
+
   const userMessage = [
-    '## Site-specific instructions',
-    '',
     siteInstructions,
-    '',
     keywordSection,
-    '',
+    ageSection,
     linksSection,
-    '',
-    '## Page content',
-    '',
-    pageText,
+    '---',
+    truncated,
   ].filter(Boolean).join('\n');
 
-  console.log(`[ollama] Sending ${pageText.length} chars of page text to ${config.ollama.model}`);
+  debugLog(`\n=== LLM INPUT (${config.ollama.model}) ===\n[SYSTEM]\n${SYSTEM_PROMPT}\n[USER]\n${userMessage}\n`);
 
   const response = await ollama.chat({
     model: config.ollama.model,
@@ -75,6 +70,7 @@ export async function extractEntries(
 
   const raw = response.message.content.trim();
   console.log('[ollama] Raw response (first 400 chars):', raw.slice(0, 400));
+  debugLog(`=== LLM OUTPUT ===\n${raw}\n`);
 
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -94,20 +90,3 @@ export async function extractEntries(
   }
 }
 
-export async function extractDetailDescription(pageText: string): Promise<string | null> {
-  const response = await ollama.chat({
-    model: config.ollama.model,
-    messages: [
-      {
-        role: 'system',
-        content:
-          'Extract the full job description from the following page text. ' +
-          'Return only the description text, no JSON, no extra commentary.',
-      },
-      { role: 'user', content: pageText.slice(0, 30_000) },
-    ],
-  });
-
-  const text = response.message.content.trim();
-  return text.length > 20 ? text : null;
-}

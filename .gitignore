@@ -3,3 +3,5 @@ dist/
 .env
 data/
 *.log
+sites/*.md
+!sites/default.md

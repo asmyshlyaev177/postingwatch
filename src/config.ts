@@ -17,7 +17,12 @@ export const config = {
   ollama: {
     url: process.env.OLLAMA_URL ?? 'http://localhost:11434',
     model: process.env.OLLAMA_MODEL ?? 'gemma3-UNCENSORED:4b',
+    /** Max characters of page text sent to the LLM per request. */
+    maxPageChars: Number(process.env.OLLAMA_MAX_PAGE_CHARS ?? 8000),
   },
+
+  /** Ignore entries posted more than this many days ago (0 = no limit). */
+  maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? 7),
 
   smtp: {
     host: process.env.SMTP_HOST ?? 'smtp.gmail.com',

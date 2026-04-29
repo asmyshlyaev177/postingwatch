@@ -264,7 +264,7 @@ export async function extractPageContent(
     await Promise.all([Network.enable(), Page.enable()]);
 
     // Always navigate (force-reload) to the full URL including query string.
-    await Promise.all([Page.navigate({ url }), Page.loadEventFired()]);
+    await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
 
     await sleep(waitMs);
 
@@ -284,36 +284,54 @@ export async function extractPageContent(
  * Open `url` in a new temporary tab, extract content, then close the tab.
  * Used for detail pages (e.g. individual job postings).
  */
-export async function fetchInTempTab(
-  url: string,
-  selector = 'body',
-  waitMs = 2000,
-): Promise<PageContent> {
+/**
+ * Navigate a list of URLs one by one in a single reusable tab, returning the
+ * resolved URL (after redirects) for each. The tab is closed when done.
+ */
+export async function resolveUrlsInTab(
+  urls: string[],
+  waitMs = 1500,
+  onResolved?: (original: string, resolved: string) => void,
+): Promise<Map<string, string>> {
+  const results = new Map<string, string>();
+  if (urls.length === 0) return results;
+
   const { host, port } = await resolveCdpEndpoint();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const blankTarget: any = await CDP.New({ host, port });
+  const blankTarget: any = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
   const tabId = blankTarget.id as string;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = await CDP({ host, port, target: tabId });
+  const client: any = await withTimeout(CDP({ host, port, target: tabId }), 10_000, 'CDP connect');
   try {
     const { Page, Runtime, Network } = client;
-    await Promise.all([Network.enable(), Page.enable()]);
-    await Promise.all([Page.navigate({ url }), Page.loadEventFired()]);
-    await sleep(waitMs);
+    await withTimeout(Promise.all([Network.enable(), Page.enable()]), 10_000, 'enable domains');
 
-    const evalResult = await Runtime.evaluate({
-      expression: `(${pageExtractor.toString()})(${JSON.stringify(selector)})`,
-      returnByValue: true,
-    });
-
-    const value = evalResult?.result?.value as PageContent | undefined;
-    return value ?? { text: '', html: '', currentUrl: url, links: [] };
+    for (const url of urls) {
+      try {
+        await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
+        await sleep(waitMs);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const result: any = await withTimeout(
+          Runtime.evaluate({ expression: 'window.location.href', returnByValue: true }),
+          5_000,
+          'get location',
+        );
+        const resolved = (result?.result?.value as string | undefined) ?? url;
+        results.set(url, resolved);
+        onResolved?.(url, resolved);
+      } catch (err) {
+        results.set(url, url);
+        console.warn(`[browser]   resolveUrlsInTab: failed for ${url}:`, err instanceof Error ? err.message : err);
+      }
+    }
   } finally {
-    await client.close();
-    try { await CDP.Close({ host, port, id: tabId }); } catch { /* ignored */ }
+    await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
+    await withTimeout(CDP.Close({ host, port, id: tabId }), 5_000, 'CDP.Close').catch(() => {});
   }
+
+  return results;
 }
 
 /** Verify the browser is reachable (attempts launch if needed). */
@@ -350,4 +368,11 @@ function pageExtractor(selector: string): { text: string; html: string; currentU
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    sleep(ms).then(() => { throw new Error(`Timeout after ${ms}ms: ${label}`); }),
+  ]);
 }

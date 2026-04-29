@@ -1,6 +1,9 @@
-import { extractPageContent, fetchInTempTab, isBrowserReachable } from './browser.js';
-import { extractEntries, extractDetailDescription } from './ollama.js';
+import fs from 'node:fs';
+import { extractPageContent, resolveUrlsInTab, isBrowserReachable } from './browser.js';
+import { extractEntries } from './ollama.js';
 import { filterAndPersistNew } from './storage.js';
+import { config } from './config.js';
+import { DEBUG_LOG, debugLog } from './debug.js';
 import type { SiteConfig, Entry, SiteResult } from './types.js';
 
 // ── Auth-wall detection ───────────────────────────────────────────────────────
@@ -48,6 +51,17 @@ function detectAuthWall(currentUrl: string, expectedUrl: string, pageText: strin
   return hits.length >= 2;
 }
 
+// ── Keyword filtering ─────────────────────────────────────────────────────────
+
+function filterByTitle(entries: Entry[]): Entry[] {
+  if (config.keywords.length === 0) return entries;
+  const kw = config.keywords.map((k) => k.toLowerCase());
+  return entries.filter((e) => {
+    const title = (typeof e.title === 'string' ? e.title : '').toLowerCase();
+    return kw.some((k) => title.includes(k));
+  });
+}
+
 // ── URL validation ────────────────────────────────────────────────────────────
 
 function isSpecificJobUrl(url: string): boolean {
@@ -69,23 +83,26 @@ function clearGenericUrls(entries: Entry[]): void {
   }
 }
 
-// ── Detail-page enrichment ────────────────────────────────────────────────────
 
-async function enrichWithDescriptions(entries: Entry[], site: SiteConfig): Promise<void> {
-  for (const entry of entries) {
-    if (typeof entry.url !== 'string' || !entry.url) continue;
-    try {
-      console.log(`[scraper]   Fetching detail: ${entry.url}`);
-      const { text } = await fetchInTempTab(entry.url, 'body', site.waitMs);
-      if (text) {
-        const description = await extractDetailDescription(text);
-        if (description) entry.description = description;
-      }
-    } catch (err) {
-      console.warn(
-        `[scraper]   Could not fetch detail for ${entry.id}:`,
-        err instanceof Error ? err.message : err,
-      );
+
+// ── URL resolution via browser tab ───────────────────────────────────────────
+
+async function resolveEntryUrls(entries: Entry[], waitMs = 1500): Promise<void> {
+  const toResolve = entries.filter((e) => typeof e.url === 'string' && e.url);
+  if (toResolve.length === 0) return;
+
+  const urls = toResolve.map((e) => e.url as string);
+  const resolved = await resolveUrlsInTab(urls, waitMs, (original, final) => {
+    if (final !== original) console.log(`[scraper]   Resolved: ${original} → ${final}`);
+  });
+
+  for (const entry of toResolve) {
+    const final = resolved.get(entry.url as string) ?? entry.url as string;
+    if (!isSpecificJobUrl(final)) {
+      console.warn(`[scraper]   Dropping invalid resolved URL for "${entry.id}": ${final}`);
+      delete entry.url;
+    } else {
+      entry.url = final;
     }
   }
 }
@@ -115,16 +132,20 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       return { site, newEntries: [], error: 'Empty page content' };
     }
 
-    const entries = await extractEntries(text, site.instructions, links);
+    const detailLinks = links.filter(isSpecificJobUrl);
+    console.log(`[scraper] ${site.name}: ${links.length} links → ${detailLinks.length} detail links`);
+    const entries = await extractEntries(text, site.instructions, detailLinks);
     clearGenericUrls(entries);
-    console.log(`[scraper] ${site.name}: ${entries.length} entries found by LLM`);
+    const matched = filterByTitle(entries);
+    console.log(`[scraper] ${site.name}: ${entries.length} from LLM → ${matched.length} match keywords`);
 
-    const newEntries = filterAndPersistNew(site.key, entries);
+    debugLog(`=== ${site.name} — after filters: ${matched.length}/${entries.length} entries ===`);
+    matched.forEach((e) => debugLog(JSON.stringify(e)));
+
+    await resolveEntryUrls(matched, site.waitMs);
+
+    const newEntries = filterAndPersistNew(site.key, matched);
     console.log(`[scraper] ${site.name}: ${newEntries.length} new entries`);
-
-    if (newEntries.length > 0) {
-      await enrichWithDescriptions(newEntries, site);
-    }
 
     return { site, newEntries, landedUrl: currentUrl };
   } catch (err) {
@@ -137,6 +158,9 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
 // ── Run all ───────────────────────────────────────────────────────────────────
 
 export async function runAllSites(sites: SiteConfig[]): Promise<SiteResult[]> {
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(DEBUG_LOG, '');
+
   const reachable = await isBrowserReachable();
   if (!reachable) {
     throw new Error(
