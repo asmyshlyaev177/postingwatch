@@ -52,11 +52,24 @@ npm run dev
 npm run build
 ```
 
+## Configuring sites
+
+Edit `sites.json` in the project root — it's a plain JSON array of URLs:
+
+```json
+[
+  "https://wellfound.com/jobs",
+  "https://startup.jobs/react-jobs?remote=true&since=7d"
+]
+```
+
+Add, remove, or reorder entries freely. If `sites.json` is absent, jobbot falls back to the `SITE_URLS` environment variable (comma-separated).
+
 ## Configuration (`.env`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `SITE_URLS` | — | Comma-separated list of job board URLs to monitor |
+| `SITE_URLS` | — | Fallback comma-separated URLs, used only when `sites.json` is absent |
 | `KEYWORDS` | `react.js,react,next.js,frontend,typescript` | Comma-separated keywords; a page must contain at least one to be sent to the LLM, and the extracted job title must also match for the job to be emailed |
 | `CRON_SCHEDULE` | `*/15 * * * *` | How often to run (standard cron syntax) |
 | `MAX_DETAIL_FETCHES` | `20` | Max individual job pages to visit per site per run |
@@ -86,7 +99,7 @@ src/
   browser.ts    Chrome CDP wrapper — tab management, page extraction, forEachPage
   ollama.ts     LLM client — sends page text, parses JSON response
   notifier.ts   Builds and sends the HTML/text email via SMTP
-  sites.ts      Builds SiteConfig list from SITE_URLS env var
+  sites.ts      Loads site URLs from sites.json (falls back to SITE_URLS env var)
   storage.ts    Reads/writes seen.json to track visited URLs
   config.ts     Typed config object derived from environment variables
   types.ts      Shared TypeScript interfaces
@@ -103,4 +116,4 @@ If a site redirects to a login page, jobbot detects it (by URL pattern and page 
 
 ## Adding a new site
 
-Add its URL to `SITE_URLS` in `.env`. That's it. All sites use the same defaults (`selector: body`, `waitMs: 2000`).
+Add its URL to `sites.json`. That's it. All sites use the same defaults (`selector: body`, `waitMs: 2000`).

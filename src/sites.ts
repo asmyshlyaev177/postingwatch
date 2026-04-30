@@ -1,5 +1,26 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import type { SiteConfig } from './types.js';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const SITES_FILE = path.resolve(root, 'sites.json');
+
+function loadUrls(): string[] {
+  if (fs.existsSync(SITES_FILE)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(SITES_FILE, 'utf8')) as unknown;
+      if (Array.isArray(raw)) {
+        const urls = raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+        if (urls.length > 0) return urls;
+      }
+    } catch (err) {
+      console.error('[sites] Failed to parse sites.json:', err);
+    }
+  }
+  return config.siteUrls;
+}
 
 function urlToKey(url: string): string {
   const u = new URL(url);
@@ -13,12 +34,14 @@ function urlToKey(url: string): string {
 }
 
 export function loadSiteConfigs(): SiteConfig[] {
-  if (config.siteUrls.length === 0) {
-    console.warn('[sites] No SITE_URLS configured. Add URLs to .env.');
+  const urls = loadUrls();
+
+  if (urls.length === 0) {
+    console.warn('[sites] No URLs configured. Add them to sites.json or SITE_URLS in .env.');
     return [];
   }
 
-  return config.siteUrls.flatMap((url) => {
+  return urls.flatMap((url) => {
     try {
       return [
         {
@@ -31,7 +54,7 @@ export function loadSiteConfigs(): SiteConfig[] {
         },
       ];
     } catch (err) {
-      console.error(`[sites] Error parsing URL ${url}:`, err);
+      console.error(`[sites] Invalid URL "${url}":`, err);
       return [];
     }
   });
