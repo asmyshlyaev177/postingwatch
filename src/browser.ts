@@ -392,6 +392,26 @@ function textExtractor(): string {
   return (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000);
 }
 
+/**
+ * Close all open tabs, leaving one blank tab so the browser stays open.
+ * Call this before each scrape cycle to avoid tab accumulation.
+ */
+export async function closeAllTabs(): Promise<void> {
+  const { host, port } = await resolveCdpEndpoint();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const targets: any[] = await CDP.List({ host, port });
+  const pages = targets.filter((t) => t.type === 'page');
+
+  // Open a fresh blank tab first so the browser has at least one tab and won't close
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await withTimeout(CDP.New({ host, port }), 10_000, 'open blank tab');
+
+  // Close all pre-existing tabs
+  await Promise.allSettled(
+    pages.map((t) => withTimeout(CDP.Close({ host, port, id: t.id as string }), 5_000, 'close tab')),
+  );
+}
+
 /** Verify the browser is reachable (attempts launch if needed). */
 export async function isBrowserReachable(): Promise<boolean> {
   try {

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
+import { closeAllTabs, extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
 import { classifyJobPage } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls } from './storage.js';
 import { config } from './config.js';
@@ -151,6 +151,8 @@ export async function runAllSites(sites: SiteConfig[]): Promise<SiteResult[]> {
       'Install Chrome/Brave or set CHROME_CDP_URL in .env.',
     );
   }
+
+  await closeAllTabs();
 
   const enabled = sites.filter((s) => s.enabled);
   if (enabled.length === 0) {
