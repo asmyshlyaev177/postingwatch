@@ -22,7 +22,7 @@ export const config = {
     /** Max characters of page text sent per request (~4 chars/token, leaving room for prompt+output). */
     maxPageChars: Number(process.env.OLLAMA_MAX_PAGE_CHARS ?? 20_000),
     /** Abort LLM call if no response within this many ms. */
-    timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 60_000),
+    timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 70_000),
   },
 
   /** Ignore entries posted more than this many days ago (0 = no limit). */

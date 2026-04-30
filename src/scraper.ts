@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
 import { classifyJobPage } from './ollama.js';
-import { filterAndPersistNew, filterUnseenUrls } from './storage.js';
+import { markUrlsSeen, filterUnseenUrls } from './storage.js';
 import { config } from './config.js';
 import { DEBUG_LOG, debugLog } from './debug.js';
 import type { SiteConfig, Entry, SiteResult } from './types.js';
@@ -66,6 +66,12 @@ function matchesKeywords(entry: Entry): boolean {
   return kw.some((k) => title.includes(k));
 }
 
+function pageTextMatchesKeywords(text: string): boolean {
+  if (config.keywords.length === 0) return true;
+  const lc = text.toLowerCase();
+  return config.keywords.some((k) => lc.includes(k.toLowerCase()));
+}
+
 // ── Per-site scrape ───────────────────────────────────────────────────────────
 
 export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
@@ -103,6 +109,10 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
         console.warn(`[scraper]   Empty text for ${url}, skipping`);
         return;
       }
+      if (!pageTextMatchesKeywords(pageText)) {
+        console.log(`[scraper]   No keywords found in ${url}, skipping LLM`);
+        return;
+      }
       console.log(`[scraper]   Classifying: ${url}`);
       const result = await classifyJobPage(pageText);
       if (!result?.title) return;
@@ -110,15 +120,15 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       entries.push({ id: result.id || url, ...result, url });
     });
 
-    // Keyword filter on title
-    const matched = entries.filter(matchesKeywords);
-    console.log(`[scraper] ${site.name}: ${entries.length} jobs classified → ${matched.length} match keywords`);
+    // Mark all visited URLs as seen so they're never re-fetched, regardless of keyword match
+    markUrlsSeen(toFetch);
 
-    debugLog(`=== ${site.name} — after filters: ${matched.length}/${entries.length} entries ===`);
-    matched.forEach((e) => debugLog(JSON.stringify(e)));
+    // Keyword filter on title — only matched entries go to notification
+    const newEntries = entries.filter(matchesKeywords);
+    console.log(`[scraper] ${site.name}: ${entries.length} jobs classified → ${newEntries.length} match keywords`);
 
-    const newEntries = filterAndPersistNew(site.key, matched);
-    console.log(`[scraper] ${site.name}: ${newEntries.length} new entries`);
+    debugLog(`=== ${site.name} — after filters: ${newEntries.length}/${entries.length} entries ===`);
+    newEntries.forEach((e) => debugLog(JSON.stringify(e)));
 
     return { site, newEntries, landedUrl: currentUrl };
   } catch (err) {
