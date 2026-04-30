@@ -115,6 +115,12 @@ function pageTextMatchesKeywords(text: string): boolean {
   return config.keywords.some((k) => lc.includes(k.toLowerCase()));
 }
 
+function matchesKeywordsTitle(title: string): boolean {
+  if (config.keywords.length === 0) return true;
+  const lc = title.toLowerCase();
+  return config.keywords.some((k) => lc.includes(k.toLowerCase()));
+}
+
 // ── Per-site scrape ───────────────────────────────────────────────────────────
 
 export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
@@ -147,22 +153,23 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       `[scraper] ${site.name}: ${links.length} links → ${jobLinks.length} job links → ${unseenLinks.length} unseen → fetching ${toFetch.length}`,
     );
 
-    // Fetch each detail page and classify immediately — one LLM call per page
+    // Fetch each detail page: extract title from meta, classify with LLM
     const entries: Entry[] = [];
-    await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText) => {
-      if (!pageText) {
-        console.warn(`[scraper]   Empty text for ${url}, skipping`);
+    await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText, metaTitle) => {
+      if (!pageText && !metaTitle) {
+        console.warn(`[scraper]   Empty content for ${url}, skipping`);
         return;
       }
-      if (!pageTextMatchesKeywords(pageText)) {
-        console.log(`[scraper]   No keywords found in ${url}, skipping LLM`);
+      if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(metaTitle)) {
+        console.log(`[scraper]   No keywords found in ${url}, skipping`);
         return;
       }
       console.log(`[scraper]   Classifying: ${url}`);
-      const result = await classifyJobPage(url, pageText);
-      if (!result?.title) return;
+      const classification = await classifyJobPage(url, pageText);
+      if (!classification?.isJob) return;
 
-      entries.push({ ...result, id: jobIdKey(url) ?? url, url });
+      const title = metaTitle || url;
+      entries.push({ title, posted: classification.posted, id: jobIdKey(url) ?? url, url });
     });
 
     // Mark ALL unseen links from the listing page as seen — not just the visited subset.

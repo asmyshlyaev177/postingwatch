@@ -356,7 +356,7 @@ export async function resolveUrlsInTab(
 export async function forEachPage(
   urls: string[],
   waitMs: number,
-  callback: (url: string, text: string) => Promise<boolean | void>,
+  callback: (url: string, text: string, metaTitle: string) => Promise<boolean | void>,
 ): Promise<void> {
   if (urls.length === 0) return;
 
@@ -396,13 +396,40 @@ export async function forEachPage(
           err instanceof Error ? err.message : err,
         );
       }
-      const cont = await callback(url, text);
+
+      let metaTitle = '';
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const metaResult: any = await withTimeout(
+          Runtime.evaluate({
+            expression: `(${metaTitleExtractor.toString()})()`,
+            returnByValue: true,
+          }),
+          3_000,
+          'extract meta title',
+        );
+        metaTitle = (metaResult?.result?.value as string | undefined) ?? '';
+      } catch {
+        // non-fatal
+      }
+
+      const cont = await callback(url, text, metaTitle);
       if (cont === false) break;
     }
   } finally {
     await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
     await withTimeout(CDP.Close({ host, port, id: tabId }), 5_000, 'CDP.Close').catch(() => {});
   }
+}
+
+/** Self-contained — injected into the page context to extract the best available page title. */
+function metaTitleExtractor(): string {
+  const og = document.querySelector('meta[property="og:title"]');
+  if (og) {
+    const content = og.getAttribute('content')?.trim();
+    if (content) return content;
+  }
+  return document.title?.trim() ?? '';
 }
 
 /** Self-contained — injected into the page context for text extraction. */
