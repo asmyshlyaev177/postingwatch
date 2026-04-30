@@ -208,6 +208,7 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
 
     // Fetch each detail page: extract title from meta, classify with LLM
     const entries: Entry[] = [];
+    const resolvedUrls: string[] = [];
     await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText, meta) => {
       if (!pageText && !meta.title) {
         console.warn(`[scraper]   Empty content for ${url}, skipping`);
@@ -217,19 +218,35 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
         console.log(`[scraper]   No keywords found in ${url}, skipping`);
         return;
       }
-      console.log(`[scraper]   Classifying: ${url}`);
-      const classification = await classifyJobPage(url, pageText);
-      if (!classification?.isJob) return;
 
-      const title = meta.title || url;
+      const effectiveUrl = meta?.resolvedUrl || url;
+      if (resolvedUrls.includes(effectiveUrl)) {
+        console.log(`[scraper]   Resolved-URL dup skipped: ${effectiveUrl}`);
+        return;
+      }
+
+      console.log(`[scraper]   Classifying: ${effectiveUrl} — "${meta.title.slice(0, 60)}"`);
+      const classification = await classifyJobPage(effectiveUrl, pageText);
+      if (!classification?.isJob) {
+        console.log(`[scraper]   isJob=false: ${effectiveUrl}`);
+        return;
+      }
+
+      const title = meta.title || effectiveUrl;
       const posted = meta.date || undefined;
-      entries.push({ title, posted, id: jobIdKey(url) ?? url, url });
+      resolvedUrls.push(effectiveUrl);
+      entries.push({
+        title,
+        posted,
+        id: jobIdKey(effectiveUrl) ?? effectiveUrl,
+        url: effectiveUrl,
+      });
     });
 
-    // Mark ALL unseen links from the listing page as seen — not just the visited subset.
-    // This prevents the unvisited tail from draining across future runs as a stale backlog.
-    // New jobs appearing on future listing fetches will have fresh URLs and be processed then.
+    // Mark ALL unseen listing URLs seen (prevents stale backlog across runs).
+    // Also mark resolved URLs so cross-site redirects are deduped on subsequent sites.
     markUrlsSeen(unseenLinks);
+    markUrlsSeen(resolvedUrls);
 
     // Age + keyword filter — only matched entries go to notification
     const fresh = entries.filter(isWithinMaxAge);

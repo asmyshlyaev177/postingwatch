@@ -359,7 +359,7 @@ export async function forEachPage(
   callback: (
     url: string,
     text: string,
-    meta: { title: string; date: string },
+    meta: { title: string; date: string; resolvedUrl: string },
   ) => Promise<boolean | void>,
 ): Promise<void> {
   if (urls.length === 0) return;
@@ -401,7 +401,7 @@ export async function forEachPage(
         );
       }
 
-      let meta = { title: '', date: '' };
+      let meta = { title: '', date: '', resolvedUrl: '' };
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const metaResult: any = await withTimeout(
@@ -412,7 +412,10 @@ export async function forEachPage(
           3_000,
           'extract page meta',
         );
-        meta = (metaResult?.result?.value as { title: string; date: string } | undefined) ?? meta;
+        meta =
+          (metaResult?.result?.value as
+            | { title: string; date: string; resolvedUrl: string }
+            | undefined) ?? meta;
       } catch {
         // non-fatal
       }
@@ -427,7 +430,7 @@ export async function forEachPage(
 }
 
 /** Self-contained — injected into the page context to extract title and posted date from meta/structured data. */
-function pageMetaExtractor(): { title: string; date: string } {
+function pageMetaExtractor(): { title: string; date: string; resolvedUrl: string } {
   // ── Title ────────────────────────────────────────────────────────────────
   const ogTitle = document
     .querySelector('meta[property="og:title"]')
@@ -471,13 +474,16 @@ function pageMetaExtractor(): { title: string; date: string } {
     date = meta?.getAttribute('content')?.trim() || '';
   }
 
-  // 3. <time datetime="..."> element
+  // 3. "Posted N days ago" / "Posted today" text patterns in the page body
   if (!date) {
-    const timeEl = document.querySelector('time[datetime]');
-    date = timeEl?.getAttribute('datetime')?.trim() || '';
+    const bodyText = document.body?.innerText ?? '';
+    const match = bodyText.match(
+      /posted:?\s+(today|yesterday|just\s+now|\d+\s+(?:hour|day|week|month)s?\s+ago|\d{1,2}\/\d{1,2}\/\d{2,4}|\w+\s+\d{1,2},?\s+\d{4})/i,
+    );
+    if (match) date = match[1];
   }
 
-  return { title, date };
+  return { title, date, resolvedUrl: window.location.href };
 }
 
 /** Self-contained — injected into the page context for text extraction. */
