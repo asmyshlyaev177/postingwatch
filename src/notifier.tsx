@@ -1,3 +1,4 @@
+import * as chrono from 'chrono-node';
 import { render } from '@react-email/render';
 import {
   Body,
@@ -15,12 +16,26 @@ import nodemailer from 'nodemailer';
 import { config } from './config.js';
 import type { Entry, SiteResult } from './types.js';
 
+// ── Date formatting ───────────────────────────────────────────────────────────
+
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+
+function formatPosted(posted: unknown): string {
+  if (!posted || typeof posted !== 'string') return '';
+  const parsed = chrono.parseDate(posted);
+  if (!parsed) return posted;
+  const diffDays = Math.round((parsed.getTime() - Date.now()) / 86_400_000);
+  if (Math.abs(diffDays) < 1) return rtf.format(0, 'day'); // "today"
+  if (Math.abs(diffDays) < 7) return rtf.format(diffDays, 'day');
+  if (Math.abs(diffDays) < 30) return rtf.format(Math.round(diffDays / 7), 'week');
+  return rtf.format(Math.round(diffDays / 30), 'month');
+}
+
 // ── Email template ────────────────────────────────────────────────────────────
 
 function JobEntry({ entry }: { entry: Entry }) {
-  const meta = [entry.company, entry.location, entry.posted]
+  const meta = [entry.company, entry.location, formatPosted(entry.posted)]
     .filter(Boolean)
-    .map(String)
     .join(' · ');
 
   return (
@@ -133,7 +148,7 @@ export function buildText(results: SiteResult[]): string {
     for (const r of withNew) {
       parts.push(r.site.name);
       for (const e of r.newEntries) {
-        const meta = [e.company, e.location, e.posted].filter(Boolean).join(' · ');
+        const meta = [e.company, e.location, formatPosted(e.posted)].filter(Boolean).join(' · ');
         parts.push(
           `  • ${e.title ?? e.id}${meta ? `  (${meta})` : ''}${e.url ? `\n    ${e.url}` : ''}`,
         );

@@ -155,12 +155,12 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
 
     // Fetch each detail page: extract title from meta, classify with LLM
     const entries: Entry[] = [];
-    await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText, metaTitle) => {
-      if (!pageText && !metaTitle) {
+    await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText, meta) => {
+      if (!pageText && !meta.title) {
         console.warn(`[scraper]   Empty content for ${url}, skipping`);
         return;
       }
-      if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(metaTitle)) {
+      if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(meta.title)) {
         console.log(`[scraper]   No keywords found in ${url}, skipping`);
         return;
       }
@@ -168,8 +168,9 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       const classification = await classifyJobPage(url, pageText);
       if (!classification?.isJob) return;
 
-      const title = metaTitle || url;
-      entries.push({ title, posted: classification.posted, id: jobIdKey(url) ?? url, url });
+      const title = meta.title || url;
+      const posted = meta.date || undefined;
+      entries.push({ title, posted, id: jobIdKey(url) ?? url, url });
     });
 
     // Mark ALL unseen links from the listing page as seen — not just the visited subset.

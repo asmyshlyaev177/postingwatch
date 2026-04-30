@@ -7,15 +7,11 @@ const ollama = new Ollama({ host: config.ollama.url });
 
 export interface JobClassification {
   isJob: boolean;
-  posted?: string;
 }
 
-const SYSTEM_PROMPT = `You are given a URL and page text. Answer two questions:
-1. Is this page a single job posting? (not a list, not a homepage, not a login page)
-2. When was the job posted?
-
-Return ONLY a JSON object with exactly these fields:
-{ "isJob": true or false, "posted": "date string, e.g. '2 days ago' or '2024-04-01', or null if unknown" }`;
+const SYSTEM_PROMPT = `You are given a URL and page text.
+Is this page a single specific job posting? (not a job list, not a homepage, not a login page)
+Return ONLY: {"isJob": true} or {"isJob": false}`;
 
 export async function classifyJobPage(
   url: string,
@@ -54,9 +50,8 @@ export async function classifyJobPage(
 
     const parsed = JSON.parse(jsonrepair(raw)) as Record<string, unknown>;
     const isJob = parsed['isJob'] === true || String(parsed['isJob']).toLowerCase() === 'true';
-    const posted = typeof parsed['posted'] === 'string' ? parsed['posted'] : undefined;
 
-    return { isJob, posted: posted || undefined };
+    return { isJob };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/unable to load model|model not found|no such file|pull model/i.test(msg)) {

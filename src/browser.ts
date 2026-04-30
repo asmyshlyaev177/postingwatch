@@ -356,7 +356,11 @@ export async function resolveUrlsInTab(
 export async function forEachPage(
   urls: string[],
   waitMs: number,
-  callback: (url: string, text: string, metaTitle: string) => Promise<boolean | void>,
+  callback: (
+    url: string,
+    text: string,
+    meta: { title: string; date: string },
+  ) => Promise<boolean | void>,
 ): Promise<void> {
   if (urls.length === 0) return;
 
@@ -397,23 +401,23 @@ export async function forEachPage(
         );
       }
 
-      let metaTitle = '';
+      let meta = { title: '', date: '' };
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const metaResult: any = await withTimeout(
           Runtime.evaluate({
-            expression: `(${metaTitleExtractor.toString()})()`,
+            expression: `(${pageMetaExtractor.toString()})()`,
             returnByValue: true,
           }),
           3_000,
-          'extract meta title',
+          'extract page meta',
         );
-        metaTitle = (metaResult?.result?.value as string | undefined) ?? '';
+        meta = (metaResult?.result?.value as { title: string; date: string } | undefined) ?? meta;
       } catch {
         // non-fatal
       }
 
-      const cont = await callback(url, text, metaTitle);
+      const cont = await callback(url, text, meta);
       if (cont === false) break;
     }
   } finally {
@@ -422,14 +426,58 @@ export async function forEachPage(
   }
 }
 
-/** Self-contained — injected into the page context to extract the best available page title. */
-function metaTitleExtractor(): string {
-  const og = document.querySelector('meta[property="og:title"]');
-  if (og) {
-    const content = og.getAttribute('content')?.trim();
-    if (content) return content;
+/** Self-contained — injected into the page context to extract title and posted date from meta/structured data. */
+function pageMetaExtractor(): { title: string; date: string } {
+  // ── Title ────────────────────────────────────────────────────────────────
+  const ogTitle = document
+    .querySelector('meta[property="og:title"]')
+    ?.getAttribute('content')
+    ?.trim();
+  const title = ogTitle || document.title?.trim() || '';
+
+  // ── Date ─────────────────────────────────────────────────────────────────
+  let date = '';
+
+  // 1. JSON-LD datePosted (most reliable — Greenhouse, Ashby, Lever, etc.)
+  const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+  for (const script of scripts) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const raw = JSON.parse(script.textContent ?? '') as any;
+      const items: unknown[] = Array.isArray(raw) ? raw : raw?.['@graph'] ? raw['@graph'] : [raw];
+      for (const item of items) {
+        if (!item || typeof item !== 'object') continue;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const obj = item as any;
+        const t = obj['@type'];
+        if (t !== 'JobPosting' && !(Array.isArray(t) && (t as string[]).includes('JobPosting')))
+          continue;
+        if (obj.datePosted && typeof obj.datePosted === 'string') {
+          date = obj.datePosted;
+          break;
+        }
+      }
+    } catch {
+      // malformed JSON-LD — skip
+    }
+    if (date) break;
   }
-  return document.title?.trim() ?? '';
+
+  // 2. OpenGraph / standard meta tags
+  if (!date) {
+    const meta = document.querySelector(
+      'meta[property="article:published_time"], meta[name="date"], meta[itemprop="datePosted"]',
+    );
+    date = meta?.getAttribute('content')?.trim() || '';
+  }
+
+  // 3. <time datetime="..."> element
+  if (!date) {
+    const timeEl = document.querySelector('time[datetime]');
+    date = timeEl?.getAttribute('datetime')?.trim() || '';
+  }
+
+  return { title, date };
 }
 
 /** Self-contained — injected into the page context for text extraction. */
