@@ -7,7 +7,7 @@ import { config } from './config.js';
 import { DEBUG_LOG, debugLog } from './debug.js';
 import type { SiteConfig, Entry, SiteResult } from './types.js';
 
-// ── Auth-wall detection ───────────────────────────────────────────────────────
+// ── Blocked-page detection ────────────────────────────────────────────────────
 
 const AUTH_URL_PATTERNS = [
   /\/login/i,
@@ -43,21 +43,65 @@ const AUTH_TEXT_PHRASES = [
   'send magic link',
 ];
 
-function detectAuthWall(currentUrl: string, expectedUrl: string, pageText: string): boolean {
+const ERROR_TEXT_PHRASES = [
+  'page not found',
+  '404 error',
+  '404 not found',
+  'internal server error',
+  'server error',
+  '500 error',
+  'service unavailable',
+  'something went wrong',
+  'an error occurred',
+  'this page does not exist',
+  'the page you requested was not found',
+];
+
+const BOT_TEXT_PHRASES = [
+  'checking your browser',
+  'just a moment',
+  'please wait',
+  'ddos protection',
+  'verify you are human',
+  "prove you're human",
+  'are you a robot',
+  'i am not a robot',
+  'too many requests',
+  'rate limit exceeded',
+  'suspicious activity detected',
+  'access to this page has been denied',
+  'enable javascript and cookies',
+];
+
+/**
+ * Returns a human-readable reason if the page is blocked/errored, or null if it looks healthy.
+ * 'auth' → login wall (needs manual sign-in)
+ * 'bot'  → CAPTCHA / bot check (needs manual action)
+ * 'error'→ HTTP error page (4xx / 5xx)
+ */
+function detectBlockedPage(
+  currentUrl: string,
+  expectedUrl: string,
+  pageText: string,
+): 'auth' | 'bot' | 'error' | null {
   try {
     const cur = new URL(currentUrl);
     const exp = new URL(expectedUrl);
-    if (cur.origin !== exp.origin) return true;
+    if (cur.origin !== exp.origin) return 'auth';
     if (cur.pathname !== exp.pathname && AUTH_URL_PATTERNS.some((p) => p.test(currentUrl))) {
-      return true;
+      return 'auth';
     }
   } catch {
     // malformed URL — fall through to text check
   }
 
   const lc = pageText.toLowerCase();
-  const hits = AUTH_TEXT_PHRASES.filter((phrase) => lc.includes(phrase));
-  return hits.length >= 2;
+
+  if (AUTH_TEXT_PHRASES.filter((p) => lc.includes(p)).length >= 2) return 'auth';
+  if (BOT_TEXT_PHRASES.filter((p) => lc.includes(p)).length >= 2) return 'bot';
+  if (ERROR_TEXT_PHRASES.some((p) => lc.includes(p))) return 'error';
+
+  return null;
 }
 
 // ── URL validation & deduplication ───────────────────────────────────────────
@@ -136,9 +180,18 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     console.log(`[scraper] Landed URL: ${currentUrl}`);
     console.log(`[scraper] Page text length: ${text.length} chars, links: ${links.length}`);
 
-    if (detectAuthWall(currentUrl, site.url, text)) {
-      console.warn(`[scraper] Auth wall detected on ${site.name} (landed: ${currentUrl})`);
+    const blocked = detectBlockedPage(currentUrl, site.url, text);
+    if (blocked === 'auth') {
+      console.warn(`[scraper] Auth wall on ${site.name} (landed: ${currentUrl})`);
       return { site, newEntries: [], authRequired: true, landedUrl: currentUrl };
+    }
+    if (blocked === 'bot') {
+      console.warn(`[scraper] Bot/CAPTCHA challenge on ${site.name} (landed: ${currentUrl})`);
+      return { site, newEntries: [], authRequired: true, landedUrl: currentUrl };
+    }
+    if (blocked === 'error') {
+      console.warn(`[scraper] Error page on ${site.name} (landed: ${currentUrl})`);
+      return { site, newEntries: [], error: `Error page returned for ${site.url}` };
     }
 
     if (!text) {
