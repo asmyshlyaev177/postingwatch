@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import * as chrono from 'chrono-node';
 import { closeAllTabs, extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
 import { classifyJobPage } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls } from './storage.js';
@@ -51,10 +52,27 @@ function isSpecificJobUrl(url: string): boolean {
   try {
     const { pathname } = new URL(url);
     const segments = pathname.split('/').filter(Boolean);
-    return segments.length >= 2 && /\d{4,}/.test(pathname);
+    return segments.length >= 1 && /\d{4,}/.test(pathname);
   } catch {
     return false;
   }
+}
+
+// ── Age filtering ─────────────────────────────────────────────────────────────
+
+/** Returns days since posting, or null if the date cannot be parsed (entry is kept). */
+function parseDaysAgo(posted: unknown): number | null {
+  if (!posted || typeof posted !== 'string') return null;
+  const parsed = chrono.parseDate(posted);
+  if (!parsed) return null;
+  return Math.floor((Date.now() - parsed.getTime()) / 86_400_000);
+}
+
+function isWithinMaxAge(entry: Entry): boolean {
+  if (config.maxAgeDays === 0) return true;
+  const days = parseDaysAgo(entry.posted);
+  if (days === null) return true; // unknown date — keep
+  return days <= config.maxAgeDays;
 }
 
 // ── Keyword filtering ─────────────────────────────────────────────────────────
@@ -117,15 +135,16 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       const result = await classifyJobPage(pageText);
       if (!result?.title) return;
 
-      entries.push({ id: result.id || url, ...result, url });
+      entries.push({ ...result, id: result.id || url, url });
     });
 
     // Mark all visited URLs as seen so they're never re-fetched, regardless of keyword match
     markUrlsSeen(toFetch);
 
-    // Keyword filter on title — only matched entries go to notification
-    const newEntries = entries.filter(matchesKeywords);
-    console.log(`[scraper] ${site.name}: ${entries.length} jobs classified → ${newEntries.length} match keywords`);
+    // Age + keyword filter — only matched entries go to notification
+    const fresh = entries.filter(isWithinMaxAge);
+    const newEntries = fresh.filter(matchesKeywords);
+    console.log(`[scraper] ${site.name}: ${entries.length} classified → ${fresh.length} within ${config.maxAgeDays}d → ${newEntries.length} match keywords`);
 
     debugLog(`=== ${site.name} — after filters: ${newEntries.length}/${entries.length} entries ===`);
     newEntries.forEach((e) => debugLog(JSON.stringify(e)));
