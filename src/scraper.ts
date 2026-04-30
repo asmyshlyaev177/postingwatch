@@ -159,10 +159,10 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
         return;
       }
       console.log(`[scraper]   Classifying: ${url}`);
-      const result = await classifyJobPage(pageText);
+      const result = await classifyJobPage(url, pageText);
       if (!result?.title) return;
 
-      entries.push({ ...result, id: result.id || url, url });
+      entries.push({ ...result, id: jobIdKey(url) ?? url, url });
     });
 
     // Mark ALL unseen links from the listing page as seen — not just the visited subset.

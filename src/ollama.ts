@@ -5,25 +5,29 @@ import { debugLog } from './debug.js';
 
 const ollama = new Ollama({ host: config.ollama.url });
 
-const JOB_FIELDS = ['id', 'title', 'company', 'location', 'posted'] as const;
-type JobFields = { [K in (typeof JOB_FIELDS)[number]]: string };
+const JOB_FIELDS = ['title', 'company', 'location', 'posted'] as const;
+export type JobFields = { [K in (typeof JOB_FIELDS)[number]]: string };
 
-const SYSTEM_PROMPT = `Extract job posting details and return ONLY a JSON object with these fields:
-- id: numeric job ID or slug from the URL or page content
+const SYSTEM_PROMPT = `You will be given a URL and page text from a job posting. Extract the following fields and return ONLY a JSON object:
 - title: exact job title as written on the page
 - company: exact company name as written on the page
 - location: city/country or "Remote"
 - posted: when posted, e.g. "2 days ago" or "2024-04-01"
 
-Use null for any field you cannot find. Return {} if this is not a job posting page.
+Use null for any field you cannot find. Prefer extracting partial data over returning {}.
+Only return {} if the page is clearly not a job posting (e.g. a search results list, homepage, or login page).
 Return ONLY the JSON object, no explanation.`;
 
-export async function classifyJobPage(pageText: string): Promise<Partial<JobFields> | null> {
+export async function classifyJobPage(
+  url: string,
+  pageText: string,
+): Promise<Partial<JobFields> | null> {
   const truncated = pageText.slice(0, config.ollama.maxPageChars);
+  const userContent = `URL: ${url}\n\n${truncated}`;
   console.log(`[ollama] Sending ${truncated.length} chars to ${config.ollama.model}`);
 
   debugLog(
-    `\n=== LLM INPUT (${config.ollama.model}) ===\n[SYSTEM]\n${SYSTEM_PROMPT}\n[USER]\n${truncated}\n`,
+    `\n=== LLM INPUT (${config.ollama.model}) ===\n[SYSTEM]\n${SYSTEM_PROMPT}\n[USER]\n${userContent}\n`,
   );
 
   const timeoutMs = config.ollama.timeoutMs;
@@ -40,7 +44,7 @@ export async function classifyJobPage(pageText: string): Promise<Partial<JobFiel
         options: { num_ctx: config.ollama.numCtx },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: truncated },
+          { role: 'user', content: userContent },
         ],
       }),
       timeout,
@@ -51,7 +55,6 @@ export async function classifyJobPage(pageText: string): Promise<Partial<JobFiel
 
     const parsed = JSON.parse(jsonrepair(raw)) as Record<string, unknown>;
 
-    // Pick only the known fields
     const result = {} as Record<string, unknown>;
     for (const key of JOB_FIELDS) {
       if (parsed[key] != null) result[key] = parsed[key];
@@ -60,7 +63,6 @@ export async function classifyJobPage(pageText: string): Promise<Partial<JobFiel
     return result as Partial<JobFields>;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    // Fatal model errors — no point retrying subsequent pages
     if (/unable to load model|model not found|no such file|pull model/i.test(msg)) {
       throw new Error(`[ollama] Fatal: ${msg}`, { cause: err });
     }
