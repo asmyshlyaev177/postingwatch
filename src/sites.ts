@@ -25,45 +25,16 @@ function urlToKey(url: string): string {
     .replace(/^-|-$/g, '');
 }
 
-/** Create sites/<key>.md from the default template if it doesn't exist yet. */
-function ensureSiteFile(key: string, url: string): void {
+/** Load overrides from sites/<key>.md if it exists, otherwise return null. */
+function loadSiteOverrides(key: string): Partial<SiteConfig> | null {
   const filePath = path.join(config.sitesDir, `${key}.md`);
-  if (fs.existsSync(filePath)) return;
-
-  const name = new URL(url).hostname;
-  const content = [
-    '---',
-    `name: "${name}"`,
-    `url: "${url}"`,
-    'enabled: true',
-    '# CSS selector to scope content sent to the LLM (keeps tokens low)',
-    'selector: "body"',
-    '# Extra ms to wait after page load (increase for slow SPAs)',
-    'waitMs: 2000',
-    '---',
-  ].join('\n') + '\n';
-
-  fs.writeFileSync(filePath, content);
-  console.log(`[sites] Created ${key}.md`);
-}
-
-function loadSiteFile(key: string): SiteConfig | null {
-  const filePath = path.join(config.sitesDir, `${key}.md`);
+  if (!fs.existsSync(filePath)) return null;
   const { data } = matter(fs.readFileSync(filePath, 'utf8'));
-
-  const url = data['url'] as string | undefined;
-  if (!url) {
-    console.warn(`[sites] Skipping ${key}.md: missing "url" in frontmatter`);
-    return null;
-  }
-
   return {
-    key,
-    name: (data['name'] as string | undefined) ?? key,
-    url,
-    enabled: data['enabled'] !== false,
-    selector: (data['selector'] as string | undefined) ?? 'body',
-    waitMs: (data['waitMs'] as number | undefined) ?? 2000,
+    name: data['name'] as string | undefined,
+    enabled: data['enabled'] as boolean | undefined,
+    selector: data['selector'] as string | undefined,
+    waitMs: data['waitMs'] as number | undefined,
   };
 }
 
@@ -73,14 +44,18 @@ export function loadSiteConfigs(): SiteConfig[] {
     return [];
   }
 
-  fs.mkdirSync(config.sitesDir, { recursive: true });
-
   return config.siteUrls.flatMap((url) => {
     const key = urlToKey(url);
     try {
-      ensureSiteFile(key, url);
-      const cfg = loadSiteFile(key);
-      return cfg ? [cfg] : [];
+      const overrides = loadSiteOverrides(key);
+      return [{
+        key,
+        name: overrides?.name ?? new URL(url).hostname,
+        url,
+        enabled: overrides?.enabled ?? true,
+        selector: overrides?.selector ?? 'body',
+        waitMs: overrides?.waitMs ?? 2000,
+      }];
     } catch (err) {
       console.error(`[sites] Error loading ${key}:`, err);
       return [];
