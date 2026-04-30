@@ -431,7 +431,7 @@ function pageExtractor(selector: string): { text: string; html: string; currentU
   const clone = el.cloneNode(true) as Element;
   clone.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
 
-  const links = Array.from(el.querySelectorAll('a[href]'))
+  const links = [...el.querySelectorAll('a[href]')]
     .map((a) => (a as HTMLAnchorElement).href)
     .filter((href) => href.startsWith('http'))
     .filter((href, i, arr) => arr.indexOf(href) === i)
