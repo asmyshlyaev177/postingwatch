@@ -11,6 +11,8 @@
     "start-browser": "/opt/google/chrome/chrome --remote-debugging-port=9223 --user-data-dir=$HOME/.config/google-chrome --no-first-run --no-default-browser-check --no-sandbox --ozone-platform=wayland &"
   },
   "dependencies": {
+    "@react-email/components": "^1.0.12",
+    "@react-email/render": "^2.0.8",
     "cheerio": "^1.2.0",
     "chrome-remote-interface": "^0.33.2",
     "chrono-node": "^2.9.0",
@@ -18,13 +20,17 @@
     "jsonrepair": "^3.14.0",
     "node-cron": "^4.2.1",
     "nodemailer": "^8.0.7",
-    "ollama": "^0.5.9"
+    "ollama": "^0.5.9",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
   },
   "devDependencies": {
     "@types/chrome-remote-interface": "^0.31.14",
     "@types/node": "^20.14.0",
     "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^6.4.15",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
     "tsx": "^4.15.5",
     "typescript": "^5.4.5"
   }
