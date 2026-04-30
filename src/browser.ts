@@ -366,7 +366,7 @@ export async function forEachPage(
         await sleep(waitMs);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result: any = await withTimeout(
-          Runtime.evaluate({ expression: `(${textExtractor.toString()})()`, returnByValue: true }),
+          Runtime.evaluate({ expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`, returnByValue: true }),
           5_000,
           'extract text',
         );
@@ -384,13 +384,13 @@ export async function forEachPage(
 }
 
 /** Self-contained — injected into the page context for text extraction. */
-function textExtractor(): string {
+function textExtractor(maxChars: number): string {
   const clone = document.body.cloneNode(true) as Element;
   // Remove chrome + application forms — they flood the token budget with noise
   clone.querySelectorAll(
     'script,style,noscript,nav,footer,header,form,select,option,input,textarea,label,svg,img'
   ).forEach((n) => n.remove());
-  return (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000);
+  return (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, maxChars);
 }
 
 /**
