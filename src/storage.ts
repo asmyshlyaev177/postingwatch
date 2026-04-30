@@ -41,19 +41,47 @@ function stripQuery(url: string): string {
   }
 }
 
-/** Return URLs from the list that have not been seen yet. */
+/**
+ * Derive a domain-scoped job ID key from a URL, e.g. "remoteok.com:1130038".
+ * Different URL shapes for the same job (short link vs full slug) share this key.
+ * Returns null when no 4+ digit numeric ID is found in the path.
+ */
+export function jobIdKey(url: string): string | null {
+  try {
+    const { hostname, pathname } = new URL(url);
+    const match = pathname.match(/\d{4,}/g);
+    if (!match) return null;
+    // Use the longest numeric segment as the canonical ID
+    const id = match.reduce((a, b) => (b.length > a.length ? b : a));
+    return `${hostname}:${id}`;
+  } catch {
+    return null;
+  }
+}
+
+/** All keys (URL + job-id) that represent a URL in seen storage. */
+function seenKeys(url: string): string[] {
+  const keys = [stripQuery(url)];
+  const jk = jobIdKey(url);
+  if (jk) keys.push(jk);
+  return keys;
+}
+
+/** Return URLs from the list that have not been seen yet (checks both URL and job-id key). */
 export function filterUnseenUrls(urls: string[]): string[] {
   const store = load();
   const seen = new Set(store.seen);
-  return urls.filter((u) => !seen.has(stripQuery(u)));
+  return urls.filter((u) => seenKeys(u).every((k) => !seen.has(k)));
 }
 
-/** Persist a list of URLs as seen (no dedup check needed — caller already filtered). */
+/** Persist a list of URLs as seen (both URL and job-id key). */
 export function markUrlsSeen(urls: string[]): void {
   if (urls.length === 0) return;
   const store = load();
   const seen = new Set(store.seen);
-  for (const u of urls) seen.add(stripQuery(u));
+  for (const u of urls) {
+    for (const k of seenKeys(u)) seen.add(k);
+  }
   store.seen = [...seen];
   save(store);
 }

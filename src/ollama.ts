@@ -5,21 +5,18 @@ import { debugLog } from './debug.js';
 
 const ollama = new Ollama({ host: config.ollama.url });
 
-const JOB_EXAMPLE = {
-  id: '98765',
-  title: 'Senior Frontend Engineer',
-  company: 'Acme Corp',
-  location: 'Remote',
-  posted: '2 days ago',
-};
+const JOB_FIELDS = ['id', 'title', 'company', 'location', 'posted'] as const;
+type JobFields = { [K in (typeof JOB_FIELDS)[number]]: string };
 
-const SYSTEM_PROMPT =
-  `Return JSON with exactly these fields: ${Object.keys(JOB_EXAMPLE).join(', ')}.\n` +
-  `Example: ${JSON.stringify(JOB_EXAMPLE)}\n` +
-  `No other fields. Use null for unknown values. Return {} if not a job page.`;
+const SYSTEM_PROMPT = `Extract job posting details and return ONLY a JSON object with these fields:
+- id: numeric job ID or slug from the URL or page content
+- title: exact job title as written on the page
+- company: exact company name as written on the page
+- location: city/country or "Remote"
+- posted: when posted, e.g. "2 days ago" or "2024-04-01"
 
-type JobFields = typeof JOB_EXAMPLE;
-const JOB_KEYS = Object.keys(JOB_EXAMPLE) as (keyof JobFields)[];
+Use null for any field you cannot find. Return {} if this is not a job posting page.
+Return ONLY the JSON object, no explanation.`;
 
 export async function classifyJobPage(pageText: string): Promise<Partial<JobFields> | null> {
   const truncated = pageText.slice(0, config.ollama.maxPageChars);
@@ -56,7 +53,7 @@ export async function classifyJobPage(pageText: string): Promise<Partial<JobFiel
 
     // Pick only the known fields
     const result = {} as Record<string, unknown>;
-    for (const key of JOB_KEYS) {
+    for (const key of JOB_FIELDS) {
       if (parsed[key] != null) result[key] = parsed[key];
     }
 

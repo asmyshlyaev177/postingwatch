@@ -124,7 +124,7 @@ const styles = {
 
 // ── Plain text builder ─────────────────────────────────────────────────────────
 
-function buildText(results: SiteResult[]): string {
+export function buildText(results: SiteResult[]): string {
   const parts: string[] = [];
 
   const withNew = results.filter((r) => r.newEntries.length > 0);

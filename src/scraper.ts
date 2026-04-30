@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import * as chrono from 'chrono-node';
 import { closeAllTabs, extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
 import { classifyJobPage } from './ollama.js';
-import { markUrlsSeen, filterUnseenUrls } from './storage.js';
+import { markUrlsSeen, filterUnseenUrls, jobIdKey } from './storage.js';
 import { config } from './config.js';
 import { DEBUG_LOG, debugLog } from './debug.js';
 import type { SiteConfig, Entry, SiteResult } from './types.js';
@@ -60,7 +60,7 @@ function detectAuthWall(currentUrl: string, expectedUrl: string, pageText: strin
   return hits.length >= 2;
 }
 
-// ── URL validation ────────────────────────────────────────────────────────────
+// ── URL validation & deduplication ───────────────────────────────────────────
 
 function isSpecificJobUrl(url: string): boolean {
   try {
@@ -70,6 +70,17 @@ function isSpecificJobUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Within a batch, keep only the first URL per domain+jobId to avoid alias duplicates. */
+function deduplicateJobUrls(urls: string[]): string[] {
+  const seen = new Set<string>();
+  return urls.filter((u) => {
+    const key = jobIdKey(u) ?? u;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 // ── Age filtering ─────────────────────────────────────────────────────────────
@@ -128,8 +139,8 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       return { site, newEntries: [], error: 'Empty page content' };
     }
 
-    // Filter to specific job URLs and remove already-seen ones
-    const jobLinks = links.filter(isSpecificJobUrl);
+    // Filter to specific job URLs, deduplicate aliases, remove already-seen
+    const jobLinks = deduplicateJobUrls(links.filter(isSpecificJobUrl));
     const unseenLinks = filterUnseenUrls(jobLinks);
     const toFetch = unseenLinks.slice(0, config.maxDetailFetches);
     console.log(
@@ -154,8 +165,10 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       entries.push({ ...result, id: result.id || url, url });
     });
 
-    // Mark all visited URLs as seen so they're never re-fetched, regardless of keyword match
-    markUrlsSeen(toFetch);
+    // Mark ALL unseen links from the listing page as seen — not just the visited subset.
+    // This prevents the unvisited tail from draining across future runs as a stale backlog.
+    // New jobs appearing on future listing fetches will have fresh URLs and be processed then.
+    markUrlsSeen(unseenLinks);
 
     // Age + keyword filter — only matched entries go to notification
     const fresh = entries.filter(isWithinMaxAge);

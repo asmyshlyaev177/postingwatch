@@ -2,7 +2,8 @@ import cron from 'node-cron';
 import { config } from './config.js';
 import { loadSiteConfigs } from './sites.js';
 import { runAllSites } from './scraper.js';
-import { sendNotification } from './notifier.js';
+import { sendNotification, buildText } from './notifier.js';
+import { debugLog } from './debug.js';
 
 export async function runOnce(): Promise<void> {
   const started = Date.now();
@@ -16,6 +17,9 @@ export async function runOnce(): Promise<void> {
 
   const results = await runAllSites(sites);
   await sendNotification(results);
+
+  const hasNew = results.some((r) => r.newEntries.length > 0 || r.authRequired);
+  debugLog(hasNew ? buildText(results) : 'No new jobs found.');
 
   const errors = results.filter((r) => r.error);
   if (errors.length > 0) {
