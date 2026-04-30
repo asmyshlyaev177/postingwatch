@@ -29,7 +29,7 @@ export const config = {
   maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? 7),
 
   /** Max detail pages to fetch per site per run. */
-  maxDetailFetches: Number(process.env.MAX_DETAIL_FETCHES ?? 20),
+  maxDetailFetches: Number(process.env.MAX_DETAIL_FETCHES ?? 30),
 
   smtp: {
     host: process.env.SMTP_HOST ?? 'smtp.gmail.com',

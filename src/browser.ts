@@ -276,7 +276,8 @@ export async function extractPageContent(
     const value = evalResult?.result?.value as PageContent | undefined;
     return value ?? { text: '', html: '', currentUrl: url, links: [] };
   } finally {
-    await client.close();
+    await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
+    await withTimeout(CDP.Close({ host, port, id: tabId }), 5_000, 'CDP.Close').catch(() => {});
   }
 }
 

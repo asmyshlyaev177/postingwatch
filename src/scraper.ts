@@ -160,9 +160,13 @@ export async function runAllSites(sites: SiteConfig[]): Promise<SiteResult[]> {
     return [];
   }
 
-  const results: SiteResult[] = [];
-  for (const site of enabled) {
-    results.push(await scrapeSite(site));
+  try {
+    const results: SiteResult[] = [];
+    for (const site of enabled) {
+      results.push(await scrapeSite(site));
+    }
+    return results;
+  } finally {
+    await closeAllTabs();
   }
-  return results;
 }
