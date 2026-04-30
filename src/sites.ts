@@ -20,14 +20,16 @@ export function loadSiteConfigs(): SiteConfig[] {
 
   return config.siteUrls.flatMap((url) => {
     try {
-      return [{
-        key: urlToKey(url),
-        name: new URL(url).hostname,
-        url,
-        enabled: true,
-        selector: 'body',
-        waitMs: 2000,
-      }];
+      return [
+        {
+          key: urlToKey(url),
+          name: new URL(url).hostname,
+          url,
+          enabled: true,
+          selector: 'body',
+          waitMs: 2000,
+        },
+      ];
     } catch (err) {
       console.error(`[sites] Error parsing URL ${url}:`, err);
       return [];

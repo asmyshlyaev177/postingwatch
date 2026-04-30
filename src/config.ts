@@ -11,8 +11,8 @@ export const config = {
    *  jobbot can always bind --remote-debugging-port without conflicting with
    *  any running Chrome instance. Override with CHROME_USER_DATA_DIR if you
    *  want to share the real profile (close Chrome first). */
-  chromeUserDataDir: process.env.CHROME_USER_DATA_DIR
-    ?? path.resolve(root, 'data', 'chrome-profile'),
+  chromeUserDataDir:
+    process.env.CHROME_USER_DATA_DIR ?? path.resolve(root, 'data', 'chrome-profile'),
 
   ollama: {
     url: process.env.OLLAMA_URL ?? 'http://localhost:11434',

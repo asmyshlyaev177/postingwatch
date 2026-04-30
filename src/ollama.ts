@@ -21,13 +21,13 @@ const SYSTEM_PROMPT =
 type JobFields = typeof JOB_EXAMPLE;
 const JOB_KEYS = Object.keys(JOB_EXAMPLE) as (keyof JobFields)[];
 
-export async function classifyJobPage(
-  pageText: string,
-): Promise<Partial<JobFields> | null> {
+export async function classifyJobPage(pageText: string): Promise<Partial<JobFields> | null> {
   const truncated = pageText.slice(0, config.ollama.maxPageChars);
   console.log(`[ollama] Sending ${truncated.length} chars to ${config.ollama.model}`);
 
-  debugLog(`\n=== LLM INPUT (${config.ollama.model}) ===\n[SYSTEM]\n${SYSTEM_PROMPT}\n[USER]\n${truncated}\n`);
+  debugLog(
+    `\n=== LLM INPUT (${config.ollama.model}) ===\n[SYSTEM]\n${SYSTEM_PROMPT}\n[USER]\n${truncated}\n`,
+  );
 
   const timeoutMs = config.ollama.timeoutMs;
   let timer: ReturnType<typeof setTimeout>;
@@ -65,7 +65,7 @@ export async function classifyJobPage(
     const msg = err instanceof Error ? err.message : String(err);
     // Fatal model errors — no point retrying subsequent pages
     if (/unable to load model|model not found|no such file|pull model/i.test(msg)) {
-      throw new Error(`[ollama] Fatal: ${msg}`);
+      throw new Error(`[ollama] Fatal: ${msg}`, { cause: err });
     }
     console.error(`[ollama] Failed to classify page (${msg})`);
     return null;

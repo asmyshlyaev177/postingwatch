@@ -1,7 +1,15 @@
 import { render } from '@react-email/render';
 import {
-  Body, Container, Head, Heading, Hr, Html, Link,
-  Preview, Section, Text,
+  Body,
+  Container,
+  Head,
+  Heading,
+  Hr,
+  Html,
+  Link,
+  Preview,
+  Section,
+  Text,
 } from '@react-email/components';
 import nodemailer from 'nodemailer';
 import { config } from './config.js';
@@ -11,14 +19,19 @@ import type { Entry, SiteResult } from './types.js';
 
 function JobEntry({ entry }: { entry: Entry }) {
   const meta = [entry.company, entry.location, entry.posted]
-    .filter(Boolean).map(String).join(' · ');
+    .filter(Boolean)
+    .map(String)
+    .join(' · ');
 
   return (
     <Section style={{ paddingBottom: 12 }}>
-      {entry.url
-        ? <Link href={entry.url} style={styles.jobLink}>{entry.title ?? entry.id}</Link>
-        : <Text style={styles.jobLink}>{entry.title ?? entry.id}</Text>
-      }
+      {entry.url ? (
+        <Link href={entry.url} style={styles.jobLink}>
+          {entry.title ?? entry.id}
+        </Link>
+      ) : (
+        <Text style={styles.jobLink}>{entry.title ?? entry.id}</Text>
+      )}
       {meta && <Text style={styles.meta}>{meta}</Text>}
     </Section>
   );
@@ -27,8 +40,12 @@ function JobEntry({ entry }: { entry: Entry }) {
 function SiteSection({ result }: { result: SiteResult }) {
   return (
     <Section style={styles.card}>
-      <Heading as="h2" style={styles.siteName}>{result.site.name}</Heading>
-      {result.newEntries.map((e) => <JobEntry key={e.url ?? e.id} entry={e} />)}
+      <Heading as="h2" style={styles.siteName}>
+        {result.site.name}
+      </Heading>
+      {result.newEntries.map((e) => (
+        <JobEntry key={e.url ?? e.id} entry={e} />
+      ))}
     </Section>
   );
 }
@@ -48,10 +65,12 @@ function AuthSection({ results }: { results: SiteResult[] }) {
       {authSites.map((r) => (
         <Section key={r.site.url} style={{ paddingBottom: 8 }}>
           <Text style={{ margin: 0, fontWeight: 'bold' }}>{r.site.name}</Text>
-          <Link href={r.site.url} style={{ color: '#cc0000' }}>{r.site.url}</Link>
-          {r.landedUrl && r.landedUrl !== r.site.url &&
+          <Link href={r.site.url} style={{ color: '#cc0000' }}>
+            {r.site.url}
+          </Link>
+          {r.landedUrl && r.landedUrl !== r.site.url && (
             <Text style={styles.meta}>Redirected to: {r.landedUrl}</Text>
-          }
+          )}
         </Section>
       ))}
     </Section>
@@ -61,9 +80,10 @@ function AuthSection({ results }: { results: SiteResult[] }) {
 function JobBotEmail({ results }: { results: SiteResult[] }) {
   const withNew = results.filter((r) => r.newEntries.length > 0);
   const total = withNew.reduce((s, r) => s + r.newEntries.length, 0);
-  const previewText = withNew.length > 0
-    ? `${total} new job${total === 1 ? '' : 's'} found`
-    : 'Login required on some sites';
+  const previewText =
+    withNew.length > 0
+      ? `${total} new job${total === 1 ? '' : 's'} found`
+      : 'Login required on some sites';
 
   return (
     <Html>
@@ -78,12 +98,12 @@ function JobBotEmail({ results }: { results: SiteResult[] }) {
               </Heading>
             </Section>
           )}
-          {withNew.map((r) => <SiteSection key={r.site.url} result={r} />)}
+          {withNew.map((r) => (
+            <SiteSection key={r.site.url} result={r} />
+          ))}
           <AuthSection results={results} />
           <Hr style={{ borderColor: '#eeeeee', margin: '16px 0' }} />
-          <Text style={styles.footer}>
-            Sent by JobBot · {new Date().toLocaleString()}
-          </Text>
+          <Text style={styles.footer}>Sent by JobBot · {new Date().toLocaleString()}</Text>
         </Container>
       </Body>
     </Html>
@@ -91,15 +111,15 @@ function JobBotEmail({ results }: { results: SiteResult[] }) {
 }
 
 const styles = {
-  body:       { backgroundColor: '#f5f5f5', fontFamily: 'Arial, Helvetica, sans-serif' },
-  container:  { maxWidth: 600, margin: '0 auto', backgroundColor: '#f5f5f5' },
-  header:     { backgroundColor: '#1a73e8', padding: '20px 24px', borderRadius: '4px 4px 0 0' },
+  body: { backgroundColor: '#f5f5f5', fontFamily: 'Arial, Helvetica, sans-serif' },
+  container: { maxWidth: 600, margin: '0 auto', backgroundColor: '#f5f5f5' },
+  header: { backgroundColor: '#1a73e8', padding: '20px 24px', borderRadius: '4px 4px 0 0' },
   headerText: { color: '#ffffff', fontSize: 22, margin: 0 },
-  card:       { backgroundColor: '#ffffff', padding: '16px 24px', marginBottom: 2 },
-  siteName:   { fontSize: 16, fontWeight: 'bold', color: '#111', marginBottom: 8, marginTop: 0 },
-  jobLink:    { color: '#1a73e8', fontWeight: 'bold', textDecoration: 'none', margin: 0 },
-  meta:       { color: '#555555', fontSize: 13, margin: '2px 0 0' },
-  footer:     { color: '#aaaaaa', fontSize: 12, textAlign: 'center' as const },
+  card: { backgroundColor: '#ffffff', padding: '16px 24px', marginBottom: 2 },
+  siteName: { fontSize: 16, fontWeight: 'bold', color: '#111', marginBottom: 8, marginTop: 0 },
+  jobLink: { color: '#1a73e8', fontWeight: 'bold', textDecoration: 'none', margin: 0 },
+  meta: { color: '#555555', fontSize: 13, margin: '2px 0 0' },
+  footer: { color: '#aaaaaa', fontSize: 12, textAlign: 'center' as const },
 };
 
 // ── Plain text builder ─────────────────────────────────────────────────────────
@@ -114,7 +134,9 @@ function buildText(results: SiteResult[]): string {
       parts.push(r.site.name);
       for (const e of r.newEntries) {
         const meta = [e.company, e.location, e.posted].filter(Boolean).join(' · ');
-        parts.push(`  • ${e.title ?? e.id}${meta ? `  (${meta})` : ''}${e.url ? `\n    ${e.url}` : ''}`);
+        parts.push(
+          `  • ${e.title ?? e.id}${meta ? `  (${meta})` : ''}${e.url ? `\n    ${e.url}` : ''}`,
+        );
       }
     }
   }
@@ -123,7 +145,8 @@ function buildText(results: SiteResult[]): string {
   if (authSites.length > 0) {
     parts.push('\n=== Login Required ===\n');
     for (const r of authSites) {
-      const redirect = r.landedUrl && r.landedUrl !== r.site.url ? `\n  (landed: ${r.landedUrl})` : '';
+      const redirect =
+        r.landedUrl && r.landedUrl !== r.site.url ? `\n  (landed: ${r.landedUrl})` : '';
       parts.push(`  ${r.site.name}: ${r.site.url}${redirect}`);
     }
     parts.push('\nPlease sign in manually so JobBot can resume monitoring these sites.');
@@ -148,7 +171,9 @@ export async function sendNotification(results: SiteResult[]): Promise<void> {
   const subjectParts: string[] = [];
   if (withNew.length > 0) {
     const total = withNew.reduce((s, r) => s + r.newEntries.length, 0);
-    subjectParts.push(`${total} new job${total === 1 ? '' : 's'} on ${withNew.map((r) => r.site.name).join(', ')}`);
+    subjectParts.push(
+      `${total} new job${total === 1 ? '' : 's'} on ${withNew.map((r) => r.site.name).join(', ')}`,
+    );
   }
   if (authSites.length > 0) {
     subjectParts.push(`login required on ${authSites.map((r) => r.site.name).join(', ')}`);

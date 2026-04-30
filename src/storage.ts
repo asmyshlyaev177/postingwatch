@@ -13,7 +13,9 @@ function load(): SeenStore {
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       const obj = raw as Record<string, unknown>;
       if (!Array.isArray(obj['seen'])) {
-        const allIds = Object.values(obj).flat().filter((v): v is string => typeof v === 'string');
+        const allIds = Object.values(obj)
+          .flat()
+          .filter((v): v is string => typeof v === 'string');
         return { seen: allIds };
       }
     }

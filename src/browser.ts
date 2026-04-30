@@ -46,7 +46,7 @@ let resolvedPort = 0;
 async function isHeadless(host: string, port: number): Promise<boolean> {
   try {
     const res = await fetch(`http://${host}:${port}/json/version`);
-    const data = await res.json() as { 'User-Agent'?: string; Browser?: string };
+    const data = (await res.json()) as { 'User-Agent'?: string; Browser?: string };
     const ua = (data['User-Agent'] ?? '').toLowerCase();
     const browser = (data['Browser'] ?? '').toLowerCase();
     return ua.includes('headless') || browser.includes('headless');
@@ -67,7 +67,12 @@ function findNonHeadlessCdpProcesses(): Array<{ host: string; port: number }> {
     for (const line of out.split('\n')) {
       if (!line.includes('--remote-debugging-port=')) continue;
       // Exclude renderer/gpu/utility subprocesses (they echo parent flags)
-      if (line.includes('--type=renderer') || line.includes('--type=gpu') || line.includes('--type=utility')) continue;
+      if (
+        line.includes('--type=renderer') ||
+        line.includes('--type=gpu') ||
+        line.includes('--type=utility')
+      )
+        continue;
       // Exclude headless instances
       if (line.includes('--headless')) continue;
 
@@ -93,7 +98,9 @@ async function resolveCdpEndpoint(): Promise<{ host: string; port: number }> {
         console.log(`[browser] Skipping headless CDP at ${candidate.host}:${candidate.port}`);
         continue;
       }
-      console.log(`[browser] Auto-detected visible browser CDP at ${candidate.host}:${candidate.port}`);
+      console.log(
+        `[browser] Auto-detected visible browser CDP at ${candidate.host}:${candidate.port}`,
+      );
       resolvedHost = candidate.host;
       resolvedPort = candidate.port;
       return candidate;
@@ -162,14 +169,14 @@ async function launchVisibleBrowser(port: number): Promise<void> {
   if (!binary) {
     throw new Error(
       'No Chrome browser found. Install Chrome, then retry.\n' +
-      `  Or start it manually: google-chrome --remote-debugging-port=${port}`,
+        `  Or start it manually: google-chrome --remote-debugging-port=${port}`,
     );
   }
 
   console.log(`[browser] Launching visible browser: ${binary} --remote-debugging-port=${port}`);
 
   // Inherit the full display environment so Chrome can open a visible window
-  const env: Record<string, string> = { ...process.env as Record<string, string> };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>) };
 
   const args = [
     `--remote-debugging-port=${port}`,
@@ -311,7 +318,10 @@ export async function resolveUrlsInTab(
 
     for (const url of urls) {
       try {
-        await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
+        await Promise.all([
+          Page.navigate({ url }),
+          withTimeout(Page.loadEventFired(), 30_000, url),
+        ]);
         await sleep(waitMs);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result: any = await withTimeout(
@@ -324,7 +334,10 @@ export async function resolveUrlsInTab(
         onResolved?.(url, resolved);
       } catch (err) {
         results.set(url, url);
-        console.warn(`[browser]   resolveUrlsInTab: failed for ${url}:`, err instanceof Error ? err.message : err);
+        console.warn(
+          `[browser]   resolveUrlsInTab: failed for ${url}:`,
+          err instanceof Error ? err.message : err,
+        );
       }
     }
   } finally {
@@ -362,17 +375,26 @@ export async function forEachPage(
     for (const url of urls) {
       let text = '';
       try {
-        await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
+        await Promise.all([
+          Page.navigate({ url }),
+          withTimeout(Page.loadEventFired(), 30_000, url),
+        ]);
         await sleep(waitMs);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result: any = await withTimeout(
-          Runtime.evaluate({ expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`, returnByValue: true }),
+          Runtime.evaluate({
+            expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`,
+            returnByValue: true,
+          }),
           5_000,
           'extract text',
         );
         text = (result?.result?.value as string | undefined) ?? '';
       } catch (err) {
-        console.warn(`[browser]   forEachPage: failed for ${url}:`, err instanceof Error ? err.message : err);
+        console.warn(
+          `[browser]   forEachPage: failed for ${url}:`,
+          err instanceof Error ? err.message : err,
+        );
       }
       const cont = await callback(url, text);
       if (cont === false) break;
@@ -387,10 +409,15 @@ export async function forEachPage(
 function textExtractor(maxChars: number): string {
   const clone = document.body.cloneNode(true) as Element;
   // Remove chrome + application forms — they flood the token budget with noise
-  clone.querySelectorAll(
-    'script,style,noscript,nav,footer,header,form,select,option,input,textarea,label,svg,img'
-  ).forEach((n) => n.remove());
-  return (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, maxChars);
+  clone
+    .querySelectorAll(
+      'script,style,noscript,nav,footer,header,form,select,option,input,textarea,label,svg,img',
+    )
+    .forEach((n) => n.remove());
+  return (clone.textContent ?? '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, maxChars);
 }
 
 /**
@@ -404,12 +431,13 @@ export async function closeAllTabs(): Promise<void> {
   const pages = targets.filter((t) => t.type === 'page');
 
   // Open a fresh blank tab first so the browser has at least one tab and won't close
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await withTimeout(CDP.New({ host, port }), 10_000, 'open blank tab');
 
   // Close all pre-existing tabs
   await Promise.allSettled(
-    pages.map((t) => withTimeout(CDP.Close({ host, port, id: t.id as string }), 5_000, 'close tab')),
+    pages.map((t) =>
+      withTimeout(CDP.Close({ host, port, id: t.id as string }), 5_000, 'close tab'),
+    ),
   );
 }
 
@@ -426,7 +454,12 @@ export async function isBrowserReachable(): Promise<boolean> {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Self-contained — injected into the page context, no closure captures. */
-function pageExtractor(selector: string): { text: string; html: string; currentUrl: string; links: string[] } {
+function pageExtractor(selector: string): {
+  text: string;
+  html: string;
+  currentUrl: string;
+  links: string[];
+} {
   const el = document.querySelector(selector) ?? document.body;
   const clone = el.cloneNode(true) as Element;
   clone.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
@@ -438,7 +471,10 @@ function pageExtractor(selector: string): { text: string; html: string; currentU
     .slice(0, 500);
 
   return {
-    text: (clone.textContent ?? '').replace(/\s{2,}/g, ' ').trim().slice(0, 40_000),
+    text: (clone.textContent ?? '')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .slice(0, 40_000),
     html: clone.innerHTML,
     currentUrl: window.location.href,
     links,
@@ -452,6 +488,8 @@ function sleep(ms: number): Promise<void> {
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
     promise,
-    sleep(ms).then(() => { throw new Error(`Timeout after ${ms}ms: ${label}`); }),
+    sleep(ms).then(() => {
+      throw new Error(`Timeout after ${ms}ms: ${label}`);
+    }),
   ]);
 }

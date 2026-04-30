@@ -10,10 +10,14 @@ import type { SiteConfig, Entry, SiteResult } from './types.js';
 // ── Auth-wall detection ───────────────────────────────────────────────────────
 
 const AUTH_URL_PATTERNS = [
-  /\/login/i, /\/log[-_]?in/i,
-  /\/signin/i, /\/sign[-_]in/i,
-  /\/auth/i, /\/authenticate/i,
-  /\/session/i, /\/sso/i,
+  /\/login/i,
+  /\/log[-_]?in/i,
+  /\/signin/i,
+  /\/sign[-_]in/i,
+  /\/auth/i,
+  /\/authenticate/i,
+  /\/session/i,
+  /\/sso/i,
   /\/users\/sign/i,
   /\/account\/login/i,
   /accounts\.google\.com/i,
@@ -22,11 +26,21 @@ const AUTH_URL_PATTERNS = [
 ];
 
 const AUTH_TEXT_PHRASES = [
-  'sign in to', 'log in to', 'please sign in', 'please log in',
-  'enter your password', 'enter your email', 'enter your email address',
-  'authentication required', 'you must be logged in', 'access denied',
-  'join to apply', 'create an account to', 'register to view',
-  'send security code', 'send magic link',
+  'sign in to',
+  'log in to',
+  'please sign in',
+  'please log in',
+  'enter your password',
+  'enter your email',
+  'enter your email address',
+  'authentication required',
+  'you must be logged in',
+  'access denied',
+  'join to apply',
+  'create an account to',
+  'register to view',
+  'send security code',
+  'send magic link',
 ];
 
 function detectAuthWall(currentUrl: string, expectedUrl: string, pageText: string): boolean {
@@ -118,7 +132,9 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     const jobLinks = links.filter(isSpecificJobUrl);
     const unseenLinks = filterUnseenUrls(jobLinks);
     const toFetch = unseenLinks.slice(0, config.maxDetailFetches);
-    console.log(`[scraper] ${site.name}: ${links.length} links → ${jobLinks.length} job links → ${unseenLinks.length} unseen → fetching ${toFetch.length}`);
+    console.log(
+      `[scraper] ${site.name}: ${links.length} links → ${jobLinks.length} job links → ${unseenLinks.length} unseen → fetching ${toFetch.length}`,
+    );
 
     // Fetch each detail page and classify immediately — one LLM call per page
     const entries: Entry[] = [];
@@ -144,9 +160,13 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     // Age + keyword filter — only matched entries go to notification
     const fresh = entries.filter(isWithinMaxAge);
     const newEntries = fresh.filter(matchesKeywords);
-    console.log(`[scraper] ${site.name}: ${entries.length} classified → ${fresh.length} within ${config.maxAgeDays}d → ${newEntries.length} match keywords`);
+    console.log(
+      `[scraper] ${site.name}: ${entries.length} classified → ${fresh.length} within ${config.maxAgeDays}d → ${newEntries.length} match keywords`,
+    );
 
-    debugLog(`=== ${site.name} — after filters: ${newEntries.length}/${entries.length} entries ===`);
+    debugLog(
+      `=== ${site.name} — after filters: ${newEntries.length}/${entries.length} entries ===`,
+    );
     newEntries.forEach((e) => debugLog(JSON.stringify(e)));
 
     return { site, newEntries, landedUrl: currentUrl };
@@ -166,8 +186,7 @@ export async function runAllSites(sites: SiteConfig[]): Promise<SiteResult[]> {
   const reachable = await isBrowserReachable();
   if (!reachable) {
     throw new Error(
-      'Cannot reach or launch a browser. ' +
-      'Install Chrome/Brave or set CHROME_CDP_URL in .env.',
+      'Cannot reach or launch a browser. ' + 'Install Chrome/Brave or set CHROME_CDP_URL in .env.',
     );
   }
 
