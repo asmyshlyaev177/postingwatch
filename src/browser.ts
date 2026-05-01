@@ -221,8 +221,7 @@ async function launchVisibleBrowser(port: number): Promise<void> {
 /** List all open page tabs in the connected browser. */
 export async function listTabs(): Promise<Tab[]> {
   const { host, port } = await resolveCdpEndpoint();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const targets: any[] = await CDP.List({ host, port });
+  const targets: CDP.Target[] = await CDP.List({ host, port });
   return targets
     .filter((t) => t.type === 'page')
     .map((t) => ({
@@ -259,13 +258,11 @@ export async function extractPageContent(
   if (match) {
     tabId = match.id;
   } else {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const newTarget: any = await CDP.New({ host, port });
-    tabId = newTarget.id as string;
+    const newTarget: CDP.Target = await CDP.New({ host, port });
+    tabId = newTarget.id;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = await CDP({ host, port, target: tabId });
+  const client: CDP.Client = await CDP({ host, port, target: tabId });
   try {
     const { Page, Runtime, Network } = client;
     await Promise.all([Network.enable(), Page.enable()]);
@@ -306,12 +303,14 @@ export async function resolveUrlsInTab(
 
   const { host, port } = await resolveCdpEndpoint();
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const blankTarget: any = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
-  const tabId = blankTarget.id as string;
+  const blankTarget: CDP.Target = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
+  const tabId = blankTarget.id;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = await withTimeout(CDP({ host, port, target: tabId }), 10_000, 'CDP connect');
+  const client: CDP.Client = await withTimeout(
+    CDP({ host, port, target: tabId }),
+    10_000,
+    'CDP connect',
+  );
   try {
     const { Page, Runtime, Network } = client;
     await withTimeout(Promise.all([Network.enable(), Page.enable()]), 10_000, 'enable domains');
@@ -323,8 +322,7 @@ export async function resolveUrlsInTab(
           withTimeout(Page.loadEventFired(), 30_000, url),
         ]);
         await sleep(waitMs);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result: any = await withTimeout(
+        const result = await withTimeout(
           Runtime.evaluate({ expression: 'window.location.href', returnByValue: true }),
           5_000,
           'get location',
@@ -366,12 +364,14 @@ export async function forEachPage(
 
   const { host, port } = await resolveCdpEndpoint();
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const blankTarget: any = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
-  const tabId = blankTarget.id as string;
+  const blankTarget: CDP.Target = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
+  const tabId = blankTarget.id;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client: any = await withTimeout(CDP({ host, port, target: tabId }), 10_000, 'CDP connect');
+  const client: CDP.Client = await withTimeout(
+    CDP({ host, port, target: tabId }),
+    10_000,
+    'CDP connect',
+  );
   try {
     const { Page, Runtime, Network } = client;
     await withTimeout(Promise.all([Network.enable(), Page.enable()]), 10_000, 'enable domains');
@@ -384,8 +384,7 @@ export async function forEachPage(
           withTimeout(Page.loadEventFired(), 30_000, url),
         ]);
         await sleep(waitMs);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result: any = await withTimeout(
+        const result = await withTimeout(
           Runtime.evaluate({
             expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`,
             returnByValue: true,
@@ -403,8 +402,7 @@ export async function forEachPage(
 
       let meta = { title: '', date: '', resolvedUrl: '' };
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const metaResult: any = await withTimeout(
+        const metaResult = await withTimeout(
           Runtime.evaluate({
             expression: `(${pageMetaExtractor.toString()})()`,
             returnByValue: true,
@@ -445,17 +443,20 @@ function pageMetaExtractor(): { title: string; date: string; resolvedUrl: string
   const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
   for (const script of scripts) {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const raw = JSON.parse(script.textContent ?? '') as any;
-      const items: unknown[] = Array.isArray(raw) ? raw : raw?.['@graph'] ? raw['@graph'] : [raw];
+      const raw: unknown = JSON.parse(script.textContent ?? '');
+      const rawObj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+      const items: unknown[] = Array.isArray(raw)
+        ? raw
+        : Array.isArray(rawObj?.['@graph'])
+          ? (rawObj['@graph'] as unknown[])
+          : [raw];
       for (const item of items) {
         if (!item || typeof item !== 'object') continue;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const obj = item as any;
+        const obj = item as Record<string, unknown>;
         const t = obj['@type'];
         if (t !== 'JobPosting' && !(Array.isArray(t) && (t as string[]).includes('JobPosting')))
           continue;
-        if (obj.datePosted && typeof obj.datePosted === 'string') {
+        if (typeof obj.datePosted === 'string') {
           date = obj.datePosted;
           break;
         }
@@ -507,8 +508,7 @@ function textExtractor(maxChars: number): string {
  */
 export async function closeAllTabs(): Promise<void> {
   const { host, port } = await resolveCdpEndpoint();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const targets: any[] = await CDP.List({ host, port });
+  const targets: CDP.Target[] = await CDP.List({ host, port });
   const pages = targets.filter((t) => t.type === 'page');
 
   // Open a fresh blank tab first so the browser has at least one tab and won't close
