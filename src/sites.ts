@@ -1,16 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as parseJsonc } from 'jsonc-parser';
 import { config } from './config.js';
 import type { SiteConfig } from './types.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SITES_FILE = path.resolve(root, 'sites.json');
+const SITES_FILE = path.resolve(root, 'sites.jsonc');
 
 function loadUrls(): string[] {
   if (fs.existsSync(SITES_FILE)) {
     try {
-      const raw = JSON.parse(fs.readFileSync(SITES_FILE, 'utf8')) as unknown;
+      const raw = parseJsonc(fs.readFileSync(SITES_FILE, 'utf8')) as unknown;
       if (Array.isArray(raw)) {
         const urls = raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
         if (urls.length > 0) return urls;
