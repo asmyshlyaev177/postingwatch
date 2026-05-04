@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
+const _ollamaModel = process.env.OLLAMA_MODEL ?? 'gemma3-UNCENSORED:4b';
+
 export const config = {
   chromeCdpUrl: process.env.CHROME_CDP_URL ?? 'http://localhost:9223',
   chromeLaunchPort: Number(process.env.CHROME_LAUNCH_PORT ?? 9223),
@@ -16,7 +18,9 @@ export const config = {
 
   ollama: {
     url: process.env.OLLAMA_URL ?? 'http://localhost:11434',
-    model: process.env.OLLAMA_MODEL ?? 'gemma3-UNCENSORED:4b',
+    model: _ollamaModel,
+    /** Vision model for bot-challenge screenshot analysis. Defaults to the main model. */
+    visionModel: process.env.OLLAMA_VISION_MODEL ?? _ollamaModel,
     /** Context window size passed to the model (tokens). */
     numCtx: Number(process.env.OLLAMA_NUM_CTX ?? 6000),
     /** Max characters extracted from a page in the browser — wider than maxPageChars so keyword checks cover more of the page. */

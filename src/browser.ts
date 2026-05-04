@@ -15,6 +15,7 @@ import CDP from 'chrome-remote-interface';
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { config } from './config.js';
+import { looksLikeBotPage, tryBotBypass } from './bot-bypass.js';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -238,7 +239,7 @@ export async function listTabs(): Promise<Tab[]> {
 export async function extractPageContent(
   url: string,
   selector = 'body',
-  waitMs = 2000,
+  waitMs = 1300,
 ): Promise<PageContent> {
   const { host, port } = await resolveCdpEndpoint();
   const tabs = await listTabs();
@@ -267,17 +268,23 @@ export async function extractPageContent(
     const { Page, Runtime, Network } = client;
     await Promise.all([Network.enable(), Page.enable()]);
 
-    // Always navigate (force-reload) to the full URL including query string.
+    // Set up network-idle tracking before navigate so no events are missed.
+    const idlePromise = waitForNetworkIdle(client, waitMs);
     await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
-
-    await sleep(waitMs);
+    await idlePromise;
 
     const evalResult = await Runtime.evaluate({
       expression: `(${pageExtractor.toString()})(${JSON.stringify(selector)})`,
       returnByValue: true,
     });
 
-    const value = evalResult?.result?.value as PageContent | undefined;
+    let value = evalResult?.result?.value as PageContent | undefined;
+
+    if (looksLikeBotPage(value?.text ?? '')) {
+      const bypassed = await tryBotBypass(client, url, waitMs, pageExtractor, selector);
+      if (bypassed) value = bypassed;
+    }
+
     return value ?? { text: '', html: '', currentUrl: url, links: [] };
   } finally {
     await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
@@ -379,11 +386,12 @@ export async function forEachPage(
     for (const url of urls) {
       let text = '';
       try {
+        const idlePromise = waitForNetworkIdle(client, waitMs);
         await Promise.all([
           Page.navigate({ url }),
           withTimeout(Page.loadEventFired(), 30_000, url),
         ]);
-        await sleep(waitMs);
+        await idlePromise;
         const result = await withTimeout(
           Runtime.evaluate({
             expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`,
@@ -401,21 +409,30 @@ export async function forEachPage(
       }
 
       let meta = { title: '', date: '', resolvedUrl: '' };
-      try {
-        const metaResult = await withTimeout(
-          Runtime.evaluate({
-            expression: `(${pageMetaExtractor.toString()})()`,
-            returnByValue: true,
-          }),
-          3_000,
-          'extract page meta',
-        );
-        meta =
-          (metaResult?.result?.value as
-            | { title: string; date: string; resolvedUrl: string }
-            | undefined) ?? meta;
-      } catch {
-        // non-fatal
+
+      if (looksLikeBotPage(text)) {
+        const bypassed = await tryBotBypass(client, url, waitMs, pageExtractor);
+        if (bypassed) {
+          text = bypassed.text;
+          meta = { title: '', date: '', resolvedUrl: bypassed.currentUrl };
+        }
+      } else {
+        try {
+          const metaResult = await withTimeout(
+            Runtime.evaluate({
+              expression: `(${pageMetaExtractor.toString()})()`,
+              returnByValue: true,
+            }),
+            3_000,
+            'extract page meta',
+          );
+          meta =
+            (metaResult?.result?.value as
+              | { title: string; date: string; resolvedUrl: string }
+              | undefined) ?? meta;
+        } catch {
+          // non-fatal
+        }
       }
 
       const cont = await callback(url, text, meta);
@@ -430,11 +447,14 @@ export async function forEachPage(
 /** Self-contained — injected into the page context to extract title and posted date from meta/structured data. */
 function pageMetaExtractor(): { title: string; date: string; resolvedUrl: string } {
   // ── Title ────────────────────────────────────────────────────────────────
+  // h1 is preferred because sites like arc.dev set og:title to a generic phrase
+  // ("Hire Top Remote Software Developers") while the actual job title is in the h1.
+  const h1 = document.querySelector('h1')?.textContent?.trim();
   const ogTitle = document
     .querySelector('meta[property="og:title"]')
     ?.getAttribute('content')
     ?.trim();
-  const title = ogTitle || document.title?.trim() || '';
+  const title = h1 || ogTitle || document.title?.trim() || '';
 
   // ── Date ─────────────────────────────────────────────────────────────────
   let date = '';
@@ -560,6 +580,75 @@ function pageExtractor(selector: string): {
     currentUrl: window.location.href,
     links,
   };
+}
+
+/**
+ * Wait until no network requests have been in-flight for `idleMs` milliseconds,
+ * or until `timeoutMs` elapses. Tracks requests by ID via CDP Network events so
+ * there is no counter drift from duplicate or out-of-order events.
+ *
+ * Call this BEFORE Page.navigate so no events are missed; it resolves once the
+ * network has gone quiet after navigation completes.
+ */
+function waitForNetworkIdle(
+  client: CDP.Client,
+  idleMs = 500,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const pending = new Set<string>();
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolved = false;
+
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      if (resolved) return;
+      resolved = true;
+      cleanup();
+      resolve();
+    };
+
+    const scheduleIdle = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = pending.size === 0 ? setTimeout(done, idleMs) : null;
+    };
+
+    // blob: = Service/Web Worker inline scripts — never emit loadingFinished.
+    // chrome-extension: = injected extension scripts — irrelevant to page idle state.
+    const onRequest = ({ requestId, request }: { requestId: string; request?: { url?: string } }) => {
+      const url = request?.url ?? '';
+      if (url.startsWith('blob:') || url.startsWith('chrome-extension:')) return;
+      pending.add(requestId);
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    };
+
+    const onFinished = ({ requestId }: { requestId: string }) => {
+      pending.delete(requestId);
+      scheduleIdle();
+    };
+
+    const timeoutId = setTimeout(() => {
+      console.warn(`[browser] waitForNetworkIdle: timed out after ${timeoutMs}ms (${pending.size} pending)`);
+      done();
+    }, timeoutMs);
+
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      if (idleTimer) clearTimeout(idleTimer);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const em = client as any;
+      em.removeListener('Network.requestWillBeSent', onRequest);
+      em.removeListener('Network.loadingFinished', onFinished);
+      em.removeListener('Network.loadingFailed', onFinished);
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const em = client as any;
+    em.on('Network.requestWillBeSent', onRequest);
+    em.on('Network.loadingFinished', onFinished);
+    em.on('Network.loadingFailed', onFinished);
+
+    scheduleIdle(); // resolve immediately if already idle
+  });
 }
 
 function sleep(ms: number): Promise<void> {

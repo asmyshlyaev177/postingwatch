@@ -5,6 +5,7 @@ import { classifyJobPage } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls, jobIdKey } from './storage.js';
 import { config } from './config.js';
 import { DEBUG_LOG, debugLog } from './debug.js';
+import { BOT_PHRASES } from './bot-bypass.js';
 import type { SiteConfig, Entry, SiteResult } from './types.js';
 
 // ── Blocked-page detection ────────────────────────────────────────────────────
@@ -57,21 +58,6 @@ const ERROR_TEXT_PHRASES = [
   'the page you requested was not found',
 ];
 
-const BOT_TEXT_PHRASES = [
-  'checking your browser',
-  'just a moment',
-  'please wait',
-  'ddos protection',
-  'verify you are human',
-  "prove you're human",
-  'are you a robot',
-  'i am not a robot',
-  'too many requests',
-  'rate limit exceeded',
-  'suspicious activity detected',
-  'access to this page has been denied',
-  'enable javascript and cookies',
-];
 
 /**
  * Returns a human-readable reason if the page is blocked/errored, or null if it looks healthy.
@@ -98,7 +84,7 @@ function detectBlockedPage(
   const lc = pageText.toLowerCase();
 
   if (AUTH_TEXT_PHRASES.filter((p) => lc.includes(p)).length >= 2) return 'auth';
-  if (BOT_TEXT_PHRASES.filter((p) => lc.includes(p)).length >= 2) return 'bot';
+  if (BOT_PHRASES.filter((p: string) => lc.includes(p)).length >= 2) return 'bot';
   if (ERROR_TEXT_PHRASES.some((p) => lc.includes(p))) return 'error';
 
   return null;
@@ -110,7 +96,12 @@ function isSpecificJobUrl(url: string): boolean {
   try {
     const { pathname } = new URL(url);
     const segments = pathname.split('/').filter(Boolean);
-    return segments.length >= 1 && /\d{4,}/.test(pathname);
+    if (segments.length < 2) return false;
+    // Numeric ID (e.g. Greenhouse, Lever, UUIDs): 4+ consecutive digits anywhere in path
+    if (/\d{4,}/.test(pathname)) return true;
+    // Slug-style ID in any segment (not just last — e.g. /jobs/omdz9xhz1u/apply).
+    // Requiring at least one digit distinguishes IDs from nav words like "browse"/"notifications".
+    return segments.some((seg) => /^[a-z0-9]{5,}$/.test(seg) && /[0-9]/.test(seg));
   } catch {
     return false;
   }
@@ -137,21 +128,10 @@ function parseDaysAgo(posted: unknown): number | null {
   return Math.floor((Date.now() - parsed.getTime()) / 86_400_000);
 }
 
-function isWithinMaxAge(entry: Entry): boolean {
-  if (config.maxAgeDays === 0) return true;
-  const days = parseDaysAgo(entry.posted);
-  if (days === null) return true; // unknown date — keep
-  return days <= config.maxAgeDays;
-}
+
 
 // ── Keyword filtering ─────────────────────────────────────────────────────────
 
-function matchesKeywords(entry: Entry): boolean {
-  if (config.keywords.length === 0) return true;
-  const kw = config.keywords.map((k) => k.toLowerCase());
-  const title = (typeof entry.title === 'string' ? entry.title : '').toLowerCase();
-  return kw.some((k) => title.includes(k));
-}
 
 function pageTextMatchesKeywords(text: string): boolean {
   if (config.keywords.length === 0) return true;
@@ -248,11 +228,18 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     markUrlsSeen(unseenLinks);
     markUrlsSeen(resolvedUrls);
 
-    // Age + keyword filter — only matched entries go to notification
-    const fresh = entries.filter(isWithinMaxAge);
-    const newEntries = fresh.filter(matchesKeywords);
+    // Keywords were already checked against full page text before LLM classification,
+    // so only the age filter remains here.
+    const newEntries = entries.filter((e) => {
+      const days = parseDaysAgo(e.posted);
+      const pass = days === null || days <= config.maxAgeDays;
+      const msg = `[scraper]   age-check: "${String(e.title).slice(0, 50)}" posted="${e.posted ?? ''}" → ${days === null ? 'no date' : `${days}d ago`} → ${pass ? 'keep' : `drop (max ${config.maxAgeDays}d)`}`;
+      console.log(msg);
+      debugLog(msg);
+      return pass;
+    });
     console.log(
-      `[scraper] ${site.name}: ${entries.length} classified → ${fresh.length} within ${config.maxAgeDays}d → ${newEntries.length} match keywords`,
+      `[scraper] ${site.name}: ${entries.length} classified → ${newEntries.length} within ${config.maxAgeDays}d`,
     );
 
     debugLog(

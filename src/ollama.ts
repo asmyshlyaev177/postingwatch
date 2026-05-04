@@ -9,9 +9,66 @@ export interface JobClassification {
   isJob: boolean;
 }
 
+export interface BotBypassAction {
+  action: 'click' | 'none' | 'unknown';
+  x?: number;
+  y?: number;
+  description: string;
+}
+
+const BOT_BYPASS_PROMPT = `You are looking at a screenshot of a bot detection challenge (Cloudflare, hCaptcha, reCAPTCHA, or similar).
+Find the element to click (checkbox, button, etc.) to pass the challenge.
+The user message states the screenshot pixel dimensions.
+Return ONLY valid JSON, one of:
+{"action":"click","x":250,"y":380,"description":"Cloudflare checkbox"}
+{"action":"none","description":"no challenge visible, page looks normal"}
+{"action":"unknown","description":"reason you cannot determine the click target"}
+Use pixel coordinates from top-left (0,0). Be precise.`;
+
 const SYSTEM_PROMPT = `You are given a URL and page text.
 Is this page a single specific job posting? (not a job list, not a homepage, not a login page)
 Return ONLY: {"isJob": true} or {"isJob": false}`;
+
+export async function analyzeBotChallenge(
+  screenshotBase64: string,
+  viewportWidth: number,
+  viewportHeight: number,
+): Promise<BotBypassAction | null> {
+  const model = config.ollama.visionModel;
+  console.log(`[ollama] Analyzing bot challenge screenshot with ${model}`);
+
+  try {
+    const response = await ollama.chat({
+      model,
+      format: 'json',
+      messages: [
+        { role: 'system', content: BOT_BYPASS_PROMPT },
+        {
+          role: 'user',
+          content: `Screenshot dimensions: ${viewportWidth}x${viewportHeight} pixels. What should I click?`,
+          images: [screenshotBase64],
+        },
+      ],
+    });
+
+    const raw = response.message.content.trim();
+    debugLog(`=== BOT BYPASS LLM OUTPUT ===\n${raw}\n`);
+
+    const parsed = JSON.parse(jsonrepair(raw)) as Record<string, unknown>;
+    return {
+      action: (['click', 'none', 'unknown'].includes(String(parsed['action']))
+        ? parsed['action']
+        : 'unknown') as BotBypassAction['action'],
+      x: typeof parsed['x'] === 'number' ? parsed['x'] : undefined,
+      y: typeof parsed['y'] === 'number' ? parsed['y'] : undefined,
+      description: String(parsed['description'] ?? ''),
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[ollama] Bot challenge analysis failed: ${msg}`);
+    return null;
+  }
+}
 
 export async function classifyJobPage(
   url: string,

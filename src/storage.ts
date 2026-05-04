@@ -44,16 +44,36 @@ function stripQuery(url: string): string {
 /**
  * Derive a domain-scoped job ID key from a URL, e.g. "remoteok.com:1130038".
  * Different URL shapes for the same job (short link vs full slug) share this key.
- * Returns null when no 4+ digit numeric ID is found in the path.
+ * Returns null when no recognisable ID is found in the path.
+ *
+ * Detection priority:
+ *  1. UUID — compact (32 hex) or hyphenated (8-4-4-4-12) anywhere in the path
+ *  2. Longest numeric run of 4+ digits anywhere in the path
+ *  3. Alphanumeric slug (5+ chars, at least one digit) in any path segment
  */
 export function jobIdKey(url: string): string | null {
   try {
     const { hostname, pathname } = new URL(url);
-    const match = pathname.match(/\d{4,}/g);
-    if (!match) return null;
-    // Use the longest numeric segment as the canonical ID
-    const id = match.reduce((a, b) => (b.length > a.length ? b : a));
-    return `${hostname}:${id}`;
+
+    // 1. UUID — compact 32-char hex or standard hyphenated form
+    const uuidMatch = pathname.match(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32}/i,
+    );
+    if (uuidMatch) return `${hostname}:${uuidMatch[0].replace(/-/g, '').toLowerCase()}`;
+
+    // 2. Longest numeric run (classic job board IDs like Greenhouse, Lever)
+    const numMatches = pathname.match(/\d{4,}/g);
+    if (numMatches) {
+      const id = numMatches.reduce((a, b) => (b.length > a.length ? b : a));
+      return `${hostname}:${id}`;
+    }
+
+    // 3. Alphanumeric slug in any path segment (e.g. arc.dev "omdz9xhz1u")
+    const segments = pathname.split('/').filter(Boolean);
+    const slug = segments.find((s) => /^[a-z0-9]{5,}$/i.test(s) && /[0-9]/.test(s));
+    if (slug) return `${hostname}:${slug.toLowerCase()}`;
+
+    return null;
   } catch {
     return null;
   }
