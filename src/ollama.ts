@@ -78,8 +78,10 @@ export async function classifyJobPage(
   if (min > 0) {
     const lc = pageText.toLowerCase();
     const hits = config.keywords.filter((k) => lc.includes(k.toLowerCase())).length;
+    debugLog(`\n=== KEYWORD SHORTCUT ===\n for job ${pageText}`);
     if (hits >= min) {
       console.log(`[ollama] Keyword shortcut (${hits} keywords matched) — skipping LLM`);
+
       return { isJob: true };
     }
   }
