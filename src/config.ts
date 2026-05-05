@@ -68,4 +68,7 @@ export const config = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+
+  /** Skip the LLM if this many keywords are found in the page text (0 = always use LLM). */
+  minKeywordsForAutoJob: Number(process.env.MIN_KEYWORDS_FOR_AUTO_JOB ?? 2),
 } as const;

@@ -74,6 +74,16 @@ export async function classifyJobPage(
   url: string,
   pageText: string,
 ): Promise<JobClassification | null> {
+  const min = config.minKeywordsForAutoJob;
+  if (min > 0) {
+    const lc = pageText.toLowerCase();
+    const hits = config.keywords.filter((k) => lc.includes(k.toLowerCase())).length;
+    if (hits >= min) {
+      console.log(`[ollama] Keyword shortcut (${hits} keywords matched) — skipping LLM`);
+      return { isJob: true };
+    }
+  }
+
   const truncated = pageText.slice(0, config.ollama.maxPageChars);
   const userContent = `URL: ${url}\n\n${truncated}`;
   console.log(`[ollama] Sending ${truncated.length} chars to ${config.ollama.model}`);
