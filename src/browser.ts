@@ -15,7 +15,7 @@ import CDP from 'chrome-remote-interface';
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { config } from './config.js';
-import { looksLikeBotPage, tryBotBypass } from './bot-bypass.js';
+import { looksLikeBotPage } from './bot-bypass.js';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -278,13 +278,7 @@ export async function extractPageContent(
       returnByValue: true,
     });
 
-    let value = evalResult?.result?.value as PageContent | undefined;
-
-    if (looksLikeBotPage(value?.text ?? '')) {
-      const bypassed = await tryBotBypass(client, url, waitMs, pageExtractor, selector);
-      if (bypassed) value = bypassed;
-    }
-
+    const value = evalResult?.result?.value as PageContent | undefined;
     return value ?? { text: '', html: '', currentUrl: url, links: [] };
   } finally {
     await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
@@ -364,7 +358,7 @@ export async function forEachPage(
   callback: (
     url: string,
     text: string,
-    meta: { title: string; date: string; resolvedUrl: string },
+    meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean },
   ) => Promise<boolean | void>,
 ): Promise<void> {
   if (urls.length === 0) return;
@@ -408,14 +402,11 @@ export async function forEachPage(
         );
       }
 
-      let meta = { title: '', date: '', resolvedUrl: '' };
+      let meta = { title: '', date: '', resolvedUrl: '', botBlocked: false };
 
       if (looksLikeBotPage(text)) {
-        const bypassed = await tryBotBypass(client, url, waitMs, pageExtractor);
-        if (bypassed) {
-          text = bypassed.text;
-          meta = { title: '', date: '', resolvedUrl: bypassed.currentUrl };
-        }
+        console.warn(`[browser]   Bot challenge detected on ${url} — skipping`);
+        meta = { title: '', date: '', resolvedUrl: url, botBlocked: true };
       } else {
         try {
           const metaResult = await withTimeout(
@@ -426,10 +417,10 @@ export async function forEachPage(
             3_000,
             'extract page meta',
           );
-          meta =
-            (metaResult?.result?.value as
-              | { title: string; date: string; resolvedUrl: string }
-              | undefined) ?? meta;
+          const extracted = metaResult?.result?.value as
+            | { title: string; date: string; resolvedUrl: string }
+            | undefined;
+          if (extracted) meta = { ...extracted, botBlocked: false };
         } catch {
           // non-fatal
         }
@@ -590,11 +581,7 @@ function pageExtractor(selector: string): {
  * Call this BEFORE Page.navigate so no events are missed; it resolves once the
  * network has gone quiet after navigation completes.
  */
-function waitForNetworkIdle(
-  client: CDP.Client,
-  idleMs = 500,
-  timeoutMs = 10_000,
-): Promise<void> {
+function waitForNetworkIdle(client: CDP.Client, idleMs = 500, timeoutMs = 10_000): Promise<void> {
   const pending = new Set<string>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let resolved = false;
@@ -614,11 +601,20 @@ function waitForNetworkIdle(
 
     // blob: = Service/Web Worker inline scripts — never emit loadingFinished.
     // chrome-extension: = injected extension scripts — irrelevant to page idle state.
-    const onRequest = ({ requestId, request }: { requestId: string; request?: { url?: string } }) => {
+    const onRequest = ({
+      requestId,
+      request,
+    }: {
+      requestId: string;
+      request?: { url?: string };
+    }) => {
       const url = request?.url ?? '';
       if (url.startsWith('blob:') || url.startsWith('chrome-extension:')) return;
       pending.add(requestId);
-      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
     };
 
     const onFinished = ({ requestId }: { requestId: string }) => {
@@ -627,7 +623,9 @@ function waitForNetworkIdle(
     };
 
     const timeoutId = setTimeout(() => {
-      console.warn(`[browser] waitForNetworkIdle: timed out after ${timeoutMs}ms (${pending.size} pending)`);
+      console.warn(
+        `[browser] waitForNetworkIdle: timed out after ${timeoutMs}ms (${pending.size} pending)`,
+      );
       done();
     }, timeoutMs);
 

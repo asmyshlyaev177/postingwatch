@@ -92,6 +92,30 @@ function AuthSection({ results }: { results: SiteResult[] }) {
   );
 }
 
+function BotBlockedSection({ results }: { results: SiteResult[] }) {
+  const botSites = results.filter((r) => r.botBlocked);
+  if (botSites.length === 0) return null;
+
+  return (
+    <Section style={{ ...styles.card, backgroundColor: '#fffbf0' }}>
+      <Heading as="h2" style={{ ...styles.siteName, color: '#996600' }}>
+        ⚠ Bot Protection
+      </Heading>
+      <Text style={{ color: '#555', marginBottom: 12 }}>
+        These sites showed a bot/CAPTCHA challenge. Visit them manually to check for new jobs.
+      </Text>
+      {botSites.map((r) => (
+        <Section key={r.site.url} style={{ paddingBottom: 8 }}>
+          <Text style={{ margin: 0, fontWeight: 'bold' }}>{r.site.name}</Text>
+          <Link href={r.site.url} style={{ color: '#996600' }}>
+            {r.site.url}
+          </Link>
+        </Section>
+      ))}
+    </Section>
+  );
+}
+
 function JobBotEmail({ results }: { results: SiteResult[] }) {
   const withNew = results.filter((r) => r.newEntries.length > 0);
   const total = withNew.reduce((s, r) => s + r.newEntries.length, 0);
@@ -117,6 +141,7 @@ function JobBotEmail({ results }: { results: SiteResult[] }) {
             <SiteSection key={r.site.url} result={r} />
           ))}
           <AuthSection results={results} />
+          <BotBlockedSection results={results} />
           <Hr style={{ borderColor: '#eeeeee', margin: '16px 0' }} />
           <Text style={styles.footer}>Sent by JobBot · {new Date().toLocaleString()}</Text>
         </Container>
@@ -167,6 +192,15 @@ export function buildText(results: SiteResult[]): string {
     parts.push('\nPlease sign in manually so JobBot can resume monitoring these sites.');
   }
 
+  const botSites = results.filter((r) => r.botBlocked);
+  if (botSites.length > 0) {
+    parts.push('\n=== Bot Protection ===\n');
+    for (const r of botSites) {
+      parts.push(`  ${r.site.name}: ${r.site.url}`);
+    }
+    parts.push('\nThese sites showed a bot/CAPTCHA challenge. Visit them manually.');
+  }
+
   return parts.join('\n\n');
 }
 
@@ -175,8 +209,9 @@ export function buildText(results: SiteResult[]): string {
 export async function sendNotification(results: SiteResult[]): Promise<void> {
   const withNew = results.filter((r) => r.newEntries.length > 0);
   const authSites = results.filter((r) => r.authRequired);
+  const botSites = results.filter((r) => r.botBlocked);
 
-  if (withNew.length === 0 && authSites.length === 0) return;
+  if (withNew.length === 0 && authSites.length === 0 && botSites.length === 0) return;
 
   if (!config.notify.to) {
     console.warn('[notifier] NOTIFY_TO not set — skipping email');
@@ -192,6 +227,9 @@ export async function sendNotification(results: SiteResult[]): Promise<void> {
   }
   if (authSites.length > 0) {
     subjectParts.push(`login required on ${authSites.map((r) => r.site.name).join(', ')}`);
+  }
+  if (botSites.length > 0) {
+    subjectParts.push(`bot challenge on ${botSites.map((r) => r.site.name).join(', ')}`);
   }
 
   const html = await render(<JobBotEmail results={results} />);

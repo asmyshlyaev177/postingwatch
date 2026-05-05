@@ -34,6 +34,8 @@ export interface SiteResult {
   error?: string;
   /** Set when the site redirected to a login/auth page instead of serving content. */
   authRequired?: boolean;
+  /** Set when the site is behind a bot/CAPTCHA challenge that could not be bypassed. */
+  botBlocked?: boolean;
   /** The URL the browser actually landed on (may differ from site.url on auth redirect). */
   landedUrl?: string;
 }

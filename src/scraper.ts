@@ -58,7 +58,6 @@ const ERROR_TEXT_PHRASES = [
   'the page you requested was not found',
 ];
 
-
 /**
  * Returns a human-readable reason if the page is blocked/errored, or null if it looks healthy.
  * 'auth' → login wall (needs manual sign-in)
@@ -128,10 +127,7 @@ function parseDaysAgo(posted: unknown): number | null {
   return Math.floor((Date.now() - parsed.getTime()) / 86_400_000);
 }
 
-
-
 // ── Keyword filtering ─────────────────────────────────────────────────────────
-
 
 function pageTextMatchesKeywords(text: string): boolean {
   if (config.keywords.length === 0) return true;
@@ -167,7 +163,7 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     }
     if (blocked === 'bot') {
       console.warn(`[scraper] Bot/CAPTCHA challenge on ${site.name} (landed: ${currentUrl})`);
-      return { site, newEntries: [], authRequired: true, landedUrl: currentUrl };
+      return { site, newEntries: [], botBlocked: true, landedUrl: currentUrl };
     }
     if (blocked === 'error') {
       console.warn(`[scraper] Error page on ${site.name} (landed: ${currentUrl})`);
@@ -190,6 +186,10 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     const entries: Entry[] = [];
     const resolvedUrls: string[] = [];
     await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText, meta) => {
+      if (meta.botBlocked) {
+        console.warn(`[scraper]   Bot challenge on ${url}, skipping`);
+        return;
+      }
       if (!pageText && !meta.title) {
         console.warn(`[scraper]   Empty content for ${url}, skipping`);
         return;
