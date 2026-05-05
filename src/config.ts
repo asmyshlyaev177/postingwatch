@@ -52,7 +52,7 @@ export const config = {
 
   cronSchedule: process.env.CRON_SCHEDULE ?? '*/15 * * * *',
 
-  dataDir: path.resolve(root, process.env.DATA_DIR ?? 'data'),
+  dataDir: path.resolve(root, 'data'),
 
   /** Comma-separated list of page URLs to monitor. */
   siteUrls: (process.env.SITE_URLS ?? '')

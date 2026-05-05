@@ -87,7 +87,6 @@ Add, remove, or reorder entries freely. If `sites.json` is absent, jobbot falls 
 | `SMTP_PASS` | — | SMTP password (for Gmail: an App Password) |
 | `NOTIFY_TO` | — | Email address to send notifications to |
 | `NOTIFY_FROM` | `JobBot <noreply@localhost>` | From address in sent emails |
-| `DATA_DIR` | `data` | Directory for `seen.json` and debug logs |
 
 ## Source layout
 

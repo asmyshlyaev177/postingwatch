@@ -380,12 +380,12 @@ export async function forEachPage(
     for (const url of urls) {
       let text = '';
       try {
-        const idlePromise = waitForNetworkIdle(client, waitMs);
         await Promise.all([
           Page.navigate({ url }),
           withTimeout(Page.loadEventFired(), 30_000, url),
         ]);
-        await idlePromise;
+        await waitForNetworkIdle(client, waitMs);
+
         const result = await withTimeout(
           Runtime.evaluate({
             expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`,
@@ -438,14 +438,16 @@ export async function forEachPage(
 /** Self-contained — injected into the page context to extract title and posted date from meta/structured data. */
 function pageMetaExtractor(): { title: string; date: string; resolvedUrl: string } {
   // ── Title ────────────────────────────────────────────────────────────────
-  // h1 is preferred because sites like arc.dev set og:title to a generic phrase
-  // ("Hire Top Remote Software Developers") while the actual job title is in the h1.
+  // document.title is tried first — it's usually formatted as "Job Title - Company"
+  // and is more reliable than h1, which can pick up nav or site-level headings.
+  // og:title is a fallback since some sites set it to a generic marketing phrase.
+  const docTitle = document.title?.trim();
   const h1 = document.querySelector('h1')?.textContent?.trim();
   const ogTitle = document
     .querySelector('meta[property="og:title"]')
     ?.getAttribute('content')
     ?.trim();
-  const title = h1 || ogTitle || document.title?.trim() || '';
+  const title = h1 || docTitle || ogTitle || '';
 
   // ── Date ─────────────────────────────────────────────────────────────────
   let date = '';

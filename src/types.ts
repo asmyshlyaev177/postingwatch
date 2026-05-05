@@ -40,7 +40,7 @@ export interface SiteResult {
   landedUrl?: string;
 }
 
-/** Shape of the JSON file persisted in DATA_DIR */
+/** Shape of the JSON file persisted in the data/ directory */
 export interface SeenStore {
   /** Global flat set of seen keys: full URL when available, else "siteKey:entryId" */
   seen: string[];
