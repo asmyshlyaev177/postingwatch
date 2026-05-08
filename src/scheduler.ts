@@ -35,10 +35,21 @@ export function startScheduler(): void {
   console.log(`[scheduler] Starting with schedule: "${config.cronSchedule}"`);
   console.log('[scheduler] Running first check immediately…\n');
 
-  // Run immediately on start
-  runOnce().catch((err) => console.error('[scheduler] Run failed:', err));
+  let running = false;
 
-  cron.schedule(config.cronSchedule, () => {
-    runOnce().catch((err) => console.error('[scheduler] Run failed:', err));
-  });
+  const runSafe = () => {
+    if (running) {
+      console.log('[scheduler] Run already in progress, skipping');
+      return;
+    }
+    running = true;
+    runOnce()
+      .catch((err) => console.error('[scheduler] Run failed:', err))
+      .finally(() => {
+        running = false;
+      });
+  };
+
+  runSafe();
+  cron.schedule(config.cronSchedule, runSafe);
 }
