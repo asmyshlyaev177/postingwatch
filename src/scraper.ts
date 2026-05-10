@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import * as chrono from 'chrono-node';
-import { closeAllTabs, extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
+import {
+  closeAllTabs,
+  extractPageContent,
+  forEachPageParallel,
+  isBrowserReachable,
+} from './browser.js';
 import { getHandler } from './handlers/index.js';
 import { classifyJobPage } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls, jobIdKey } from './storage.js';
@@ -191,40 +196,59 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       `[scraper] ${site.name}: ${links.length} links → ${jobLinks.length} job links → ${unseenLinks.length} unseen → fetching ${toFetch.length}`,
     );
 
-    // Fetch each detail page: extract title from meta, classify with LLM
+    // Phase 1: fetch all detail pages sequentially (one browser tab)
+    type Candidate = {
+      url: string;
+      pageText: string;
+      meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean };
+      effectiveUrl: string;
+    };
+    const candidates: Candidate[] = [];
+    const seenEffective = new Set<string>();
+
+    await forEachPageParallel(
+      toFetch,
+      config.fetchWorkers,
+      site.waitMs ?? 2000,
+      async (url, pageText, meta) => {
+        if (meta.botBlocked) {
+          console.warn(`[scraper]   Bot challenge on ${url}, skipping`);
+          return;
+        }
+        if (!pageText && !meta.title) {
+          console.warn(`[scraper]   Empty content for ${url}, skipping`);
+          return;
+        }
+        if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(meta.title)) {
+          console.log(`[scraper]   No keywords found in ${url}, skipping`);
+          return;
+        }
+        if (handler?.shouldSkipDetail?.(pageText)) {
+          console.log(`[scraper]   Skipped by handler filter: ${url}`);
+          return;
+        }
+
+        const effectiveUrl = meta?.resolvedUrl || url;
+        if (seenEffective.has(effectiveUrl)) {
+          console.log(`[scraper]   Resolved-URL dup skipped: ${effectiveUrl}`);
+          return;
+        }
+        seenEffective.add(effectiveUrl);
+        candidates.push({ url, pageText, meta, effectiveUrl });
+      },
+    );
+
+    // Phase 2: classify candidates one by one
+    console.log(`[scraper] ${site.name}: classifying ${candidates.length} pages`);
     const entries: Entry[] = [];
     const resolvedUrls: string[] = [];
-    await forEachPage(toFetch, site.waitMs ?? 2000, async (url, pageText, meta) => {
-      if (meta.botBlocked) {
-        console.warn(`[scraper]   Bot challenge on ${url}, skipping`);
-        return;
-      }
-      if (!pageText && !meta.title) {
-        console.warn(`[scraper]   Empty content for ${url}, skipping`);
-        return;
-      }
-      if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(meta.title)) {
-        console.log(`[scraper]   No keywords found in ${url}, skipping`);
-        return;
-      }
-      if (handler?.shouldSkipDetail?.(pageText)) {
-        console.log(`[scraper]   Skipped by handler filter: ${url}`);
-        return;
-      }
-
-      const effectiveUrl = meta?.resolvedUrl || url;
-      if (resolvedUrls.includes(effectiveUrl)) {
-        console.log(`[scraper]   Resolved-URL dup skipped: ${effectiveUrl}`);
-        return;
-      }
-
+    for (const { pageText, meta, effectiveUrl } of candidates) {
       console.log(`[scraper]   Classifying: ${effectiveUrl} — "${meta.title.slice(0, 60)}"`);
       const classification = await classifyJobPage(effectiveUrl, pageText);
       if (!classification?.isJob) {
         console.log(`[scraper]   isJob=false: ${effectiveUrl}`);
-        return;
+        continue;
       }
-
       const title = meta.title || effectiveUrl;
       const posted = meta.date || undefined;
       resolvedUrls.push(effectiveUrl);
@@ -234,12 +258,12 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
         id: jobIdKey(effectiveUrl) ?? effectiveUrl,
         url: effectiveUrl,
       });
-    });
+    }
 
     // Mark ALL unseen listing URLs seen (prevents stale backlog across runs).
     // Also mark resolved URLs so cross-site redirects are deduped on subsequent sites.
-    markUrlsSeen(unseenLinks);
-    markUrlsSeen(resolvedUrls);
+    await markUrlsSeen(unseenLinks);
+    await markUrlsSeen(resolvedUrls);
 
     // Keywords were already checked against full page text before LLM classification,
     // so only the age filter remains here.
@@ -291,9 +315,17 @@ export async function runAllSites(sites: SiteConfig[]): Promise<SiteResult[]> {
 
   try {
     const results: SiteResult[] = [];
-    for (const site of enabled) {
-      results.push(await scrapeSite(site));
+    const queue = [...enabled];
+
+    async function worker() {
+      while (queue.length > 0) {
+        const site = queue.shift()!;
+        results.push(await scrapeSite(site));
+      }
     }
+
+    const workerCount = Math.min(config.scrapeWorkers, enabled.length);
+    await Promise.all(Array.from({ length: workerCount }, worker));
     return results;
   } finally {
     await closeAllTabs();

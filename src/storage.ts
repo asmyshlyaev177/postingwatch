@@ -99,14 +99,21 @@ export function filterUnseenUrls(urls: string[]): string[] {
   return urls.filter((u) => seenKeys(u).every((k) => !seen.has(k)));
 }
 
-/** Persist a list of URLs as seen (both URL and job-id key). */
-export function markUrlsSeen(urls: string[]): void {
-  if (urls.length === 0) return;
-  const store = load();
-  const seen = new Set(store.seen);
-  for (const u of urls) {
-    for (const k of seenKeys(u)) seen.add(k);
-  }
-  store.seen = [...seen];
-  save(store);
+// Serializes concurrent write calls so parallel site workers don't overwrite each other.
+let _writeLock: Promise<void> = Promise.resolve();
+
+/** Persist a list of URLs as seen (both URL and job-id key). Safe to call concurrently. */
+export function markUrlsSeen(urls: string[]): Promise<void> {
+  if (urls.length === 0) return Promise.resolve();
+  const next = _writeLock.then(() => {
+    const store = load();
+    const seen = new Set(store.seen);
+    for (const u of urls) {
+      for (const k of seenKeys(u)) seen.add(k);
+    }
+    store.seen = [...seen];
+    save(store);
+  });
+  _writeLock = next.catch(() => {});
+  return next;
 }

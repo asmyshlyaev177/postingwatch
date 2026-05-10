@@ -71,4 +71,10 @@ export const config = {
 
   /** Skip the LLM if this many keywords are found in the page text (0 = always use LLM). */
   minKeywordsForAutoJob: Number(process.env.MIN_KEYWORDS_FOR_AUTO_JOB ?? 2),
+
+  /** Number of sites to scrape in parallel. */
+  scrapeWorkers: Number(process.env.SCRAPE_WORKERS ?? 3),
+
+  /** Number of browser tabs used in parallel when fetching detail pages per site. */
+  fetchWorkers: Number(process.env.FETCH_WORKERS ?? 3),
 } as const;

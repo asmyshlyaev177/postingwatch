@@ -551,6 +551,98 @@ function textExtractor(maxChars: number): string {
 }
 
 /**
+ * Like forEachPage but opens `workers` tabs in parallel, each pulling from a
+ * shared URL queue. Faster when fetching many detail pages per site.
+ */
+export async function forEachPageParallel(
+  urls: string[],
+  workers: number,
+  waitMs: number,
+  callback: (
+    url: string,
+    text: string,
+    meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean },
+  ) => Promise<boolean | void>,
+): Promise<void> {
+  if (urls.length === 0) return;
+
+  const { host, port } = await resolveCdpEndpoint();
+  const queue = [...urls];
+  let abort = false;
+
+  async function runTab(): Promise<void> {
+    const blankTarget: CDP.Target = await withTimeout(CDP.New({ host, port }), 10_000, 'CDP.New');
+    const tabId = blankTarget.id;
+    const client: CDP.Client = await withTimeout(
+      CDP({ host, port, target: tabId }),
+      10_000,
+      'CDP connect',
+    );
+    try {
+      const { Page, Runtime, Network } = client;
+      await withTimeout(Promise.all([Network.enable(), Page.enable()]), 10_000, 'enable domains');
+
+      while (queue.length > 0 && !abort) {
+        const url = queue.shift()!;
+        let text = '';
+        try {
+          await Promise.all([
+            Page.navigate({ url }),
+            withTimeout(Page.loadEventFired(), 30_000, url),
+          ]);
+          await waitForNetworkIdle(client, waitMs);
+          const result = await withTimeout(
+            Runtime.evaluate({
+              expression: `(${textExtractor.toString()})(${config.ollama.maxExtractChars})`,
+              returnByValue: true,
+            }),
+            5_000,
+            'extract text',
+          );
+          text = (result?.result?.value as string | undefined) ?? '';
+        } catch (err) {
+          console.warn(
+            `[browser]   forEachPageParallel: failed for ${url}:`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+
+        let meta = { title: '', date: '', resolvedUrl: '', botBlocked: false };
+        if (looksLikeBotPage(text)) {
+          console.warn(`[browser]   Bot challenge detected on ${url} — skipping`);
+          meta = { title: '', date: '', resolvedUrl: url, botBlocked: true };
+        } else {
+          try {
+            const metaResult = await withTimeout(
+              Runtime.evaluate({
+                expression: `(${pageMetaExtractor.toString()})()`,
+                returnByValue: true,
+              }),
+              3_000,
+              'extract page meta',
+            );
+            const extracted = metaResult?.result?.value as
+              | { title: string; date: string; resolvedUrl: string }
+              | undefined;
+            if (extracted) meta = { ...extracted, botBlocked: false };
+          } catch {
+            // non-fatal
+          }
+        }
+
+        const cont = await callback(url, text, meta);
+        if (cont === false) abort = true;
+      }
+    } finally {
+      await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
+      await withTimeout(CDP.Close({ host, port, id: tabId }), 5_000, 'CDP.Close').catch(() => {});
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(workers, urls.length) }, runTab));
+}
+
+/**
  * Close all open tabs, leaving one blank tab so the browser stays open.
  * Call this before each scrape cycle to avoid tab accumulation.
  */
@@ -623,7 +715,7 @@ function pageExtractor(
  * Call this BEFORE Page.navigate so no events are missed; it resolves once the
  * network has gone quiet after navigation completes.
  */
-function waitForNetworkIdle(client: CDP.Client, idleMs = 500, timeoutMs = 10_000): Promise<void> {
+function waitForNetworkIdle(client: CDP.Client, idleMs = 500, timeoutMs = 6_000): Promise<void> {
   const pending = new Set<string>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let resolved = false;
