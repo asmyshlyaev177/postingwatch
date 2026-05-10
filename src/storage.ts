@@ -53,7 +53,12 @@ function stripQuery(url: string): string {
  */
 export function jobIdKey(url: string): string | null {
   try {
-    const { hostname, pathname } = new URL(url);
+    const parsed = new URL(url);
+    const { hostname, pathname } = parsed;
+
+    // 0. Query-param job ID (Indeed: ?jk=HEXID on /rc/clk paths)
+    const jk = parsed.searchParams.get('jk');
+    if (jk && /^[a-z0-9]{8,}$/i.test(jk)) return `${hostname}:${jk.toLowerCase()}`;
 
     // 1. UUID — compact 32-char hex or standard hyphenated form
     const uuidMatch = pathname.match(

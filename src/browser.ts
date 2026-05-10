@@ -263,7 +263,15 @@ export async function extractPageContent(
     tabId = newTarget.id;
   }
 
-  const client: CDP.Client = await CDP({ host, port, target: tabId });
+  let client: CDP.Client;
+  try {
+    client = await CDP({ host, port, target: tabId });
+  } catch {
+    // Tab may have been closed since we listed it (race with CDP.Close) — open a fresh one
+    const newTarget: CDP.Target = await CDP.New({ host, port });
+    tabId = newTarget.id;
+    client = await CDP({ host, port, target: tabId });
+  }
   try {
     const { Page, Runtime, Network } = client;
     await Promise.all([Network.enable(), Page.enable()]);

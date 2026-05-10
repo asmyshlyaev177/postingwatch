@@ -93,8 +93,14 @@ function detectBlockedPage(
 
 function isSpecificJobUrl(url: string): boolean {
   try {
-    const { pathname } = new URL(url);
+    const parsed = new URL(url);
+    const { pathname } = parsed;
     const segments = pathname.split('/').filter(Boolean);
+
+    // Query-param job IDs: Indeed uses ?jk=HEXID on /rc/clk paths
+    const jk = parsed.searchParams.get('jk');
+    if (jk && /^[a-z0-9]{8,}$/i.test(jk)) return true;
+
     if (segments.length < 2) return false;
     // Numeric ID (e.g. Greenhouse, Lever, UUIDs): 4+ consecutive digits anywhere in path
     if (/\d{4,}/.test(pathname)) return true;
