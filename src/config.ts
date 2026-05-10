@@ -96,7 +96,8 @@ FALSE titles (answer false even if the description mentions React, JS, or TypeSc
   Blockchain, Smart Contract, Solidity, Web3
   Engineering Manager, Tech Lead, Team Lead, Head of, Director, VP, CTO
   Architect (unless "Frontend Architect")
-  Designer, UX Designer, UI Designer, Product Manager, Recruiter, Sales, Marketing, Support
+  UX Designer, UI Designer, Product Designer, Visual Designer, Graphic Designer (pure design, NOT coding)
+  Product Manager, Recruiter, Sales, Marketing, Support
   Go / Golang / Rust / Java / Kotlin / Scala / C++ / C# / .NET / PHP / Ruby / Python Engineer
     (UNLESS the title also says "Fullstack" or "Frontend")
 
@@ -105,6 +106,9 @@ TRUE titles:
   React Engineer, React Developer, Next.js Engineer, TypeScript Engineer, JavaScript Engineer
   Fullstack Engineer / Full-stack Developer (only if React/TS/Next.js appears anywhere)
   Frontend Architect, Frontend Lead (IC, not management)
+  Combo titles where "Developer" / "Engineer" appears alongside another word:
+    "Web Designer / Web Developer", "Designer-Developer", "Frontend Developer / Designer"
+    → treat as Web Developer (TRUE) when the description mentions HTML/CSS/JS coding work
 
 EXAMPLES:
   "Backend Engineer at Acme" → {"isRelevant": false}
@@ -115,9 +119,12 @@ EXAMPLES:
   "Data Scientist (uses TypeScript dashboards)" → {"isRelevant": false}
   "iOS Engineer (React Native experience)" → {"isRelevant": false}
   "VoIP Engineer" → {"isRelevant": false}
+  "UX Designer" → {"isRelevant": false}
+  "Product Designer" → {"isRelevant": false}
   "Frontend Engineer" → {"isRelevant": true}
   "Senior React Developer" → {"isRelevant": true}
   "Fullstack Engineer (React + Node)" → {"isRelevant": true}
+  "Web Designer / Web Developer" → {"isRelevant": true}
 
 Return ONLY one of: {"isRelevant": true} or {"isRelevant": false}. No prose.`,
 
