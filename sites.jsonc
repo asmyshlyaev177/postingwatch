@@ -20,13 +20,13 @@
   "https://findwork.dev/?search=category%3Afrontend&date_range__gte=7&sort_by=date&page=1",
   "https://whoishiring.io/search/-1.2999/-32.6511/2.0000?order=time&search=frontend&time=now-7d",
   "https://www.linkedin.com/jobs/collections/remote-jobs",
-  "https://www.indeed.com/jobs?q=1099+javascript&l=remote&fromage=7&from=searchOnDesktopSerp&vjk=10188be426c573fc",
-  "https://www.indeed.com/jobs?q=react+contractor&l=remote&fromage=7&sc=0kf%3Aattr%28NJXCK%29%3B&from=searchOnDesktopSerp&vjk=d40333fe6a0ebeb0",
+  "https://www.indeed.com/jobs?q=1099+javascript&l=remote&fromage=7&sort=date",
+  "https://www.indeed.com/jobs?q=react+contractor&l=remote&fromage=7&sc=0kf%3Aattr%28NJXCK%29%3B&sort=date",
   "https://www.indeed.com/jobs?q=react%20developer%201099%20contractor&l=Remote&fromage=7&from=searchOnDesktopSerp",
-  "https://www.indeed.com/jobs?q=1099+Contractor+React&l=Remote&fromage=7&from=searchOnDesktopSerp&vjk=6ac27e5783a40732",
+  "https://www.indeed.com/jobs?q=1099+Contractor+React&l=Remote&fromage=7&sort=date",
   "https://www.indeed.com/jobs?q=independent%20contractor%20react%20developer&l=Remote&fromage=7&from=searchOnDesktopSerp",
   "https://www.indeed.com/jobs?q=front+end+developer+1099+contractor&l=Remote&fromage=7&from=searchOnDesktopSerp&vjk=08f678f13effab76",
-  "https://www.indeed.com/jobs?q=1099+web+developer&l=Remote&fromage=7&from=searchOnDesktopSerp&vjk=584e283ea155b179",
-  "https://www.indeed.com/jobs?q=react+developer&l=Remote&fromage=7&sc=0kf%3Aattr%28DSQF7%29attr%28NJXCK%29%3B&sort=date&vjk=6dd7642e46818972"
+  "https://www.indeed.com/jobs?q=1099+web+developer&l=Remote&fromage=7&sort=date",
+  "https://www.indeed.com/jobs?q=react+developer&l=Remote&fromage=7&sc=0kf%3Aattr%28DSQF7%29attr%28NJXCK%29%3B&sort=date"
 
 ]
