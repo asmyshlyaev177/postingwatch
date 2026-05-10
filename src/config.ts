@@ -76,16 +76,50 @@ export const config = {
    */
   relevancePrompt:
     process.env.RELEVANCE_PROMPT ??
-    `You are screening a job posting for a frontend developer.
+    `You screen jobs for a Frontend Engineer who builds web UIs with React, Next.js, TypeScript, JavaScript, HTML, CSS, or Vue.
 
-Decide isRelevant=true ONLY if the PRIMARY role is hands-on frontend / UI / fullstack-with-frontend-emphasis using React, Next.js, TypeScript, JavaScript, HTML/CSS, or Vue.
+PROCEDURE:
+1. Find the JOB TITLE (URL slug or first heading on the page).
+2. If the title matches the FALSE list, answer false. Stop. Do not be lenient.
+3. Only if the title clearly matches the TRUE list, answer true.
+4. When uncertain, answer false.
 
-Decide isRelevant=false for ANY of these, even if the description mentions React/JS in passing:
-- Job title contains: backend, back-end, server, infra, infrastructure, devops, sre, data, ml, machine learning, ai, qa, test, security, mobile, ios, android, manager, lead, head, director, vp, principal, staff, architect, embedded, firmware, hardware, blockchain, smart contract, solidity, golang/go, rust, java, kotlin, scala, c++, c#, .net, php, ruby, python (unless explicitly fullstack with React/TS)
-- Role is primarily about: APIs, databases, microservices, system design, cloud infra, kubernetes, pipelines, ETL, model training, native mobile apps, people management, hiring, strategy
-- Listing is for a different role family (designer, product manager, recruiter, sales, marketing, support)
+FALSE titles (answer false even if the description mentions React, JS, or TypeScript in passing):
+  Backend Engineer, Back-end Engineer, Server Engineer, API Engineer
+  Software Engineer (Backend), Platform Engineer, Infrastructure Engineer
+  DevOps, SRE, Site Reliability, Cloud Engineer, Systems Engineer
+  Data Engineer, Data Scientist, ML Engineer, AI Engineer, Machine Learning
+  QA Engineer, Test Engineer, Automation Engineer, SDET
+  Security Engineer, Penetration Tester
+  iOS Engineer, Android Engineer, Native Mobile Engineer, Flutter Engineer
+  Embedded, Firmware, Hardware, Robotics
+  Blockchain, Smart Contract, Solidity, Web3
+  Engineering Manager, Tech Lead, Team Lead, Head of, Director, VP, CTO
+  Architect (unless "Frontend Architect")
+  Designer, UX Designer, UI Designer, Product Manager, Recruiter, Sales, Marketing, Support
+  Go / Golang / Rust / Java / Kotlin / Scala / C++ / C# / .NET / PHP / Ruby / Python Engineer
+    (UNLESS the title also says "Fullstack" or "Frontend")
 
-Return ONLY: {"isRelevant": true} or {"isRelevant": false}`,
+TRUE titles:
+  Frontend Engineer, Front-end Engineer, Front End Developer, UI Engineer, Web Developer
+  React Engineer, React Developer, Next.js Engineer, TypeScript Engineer, JavaScript Engineer
+  Fullstack Engineer / Full-stack Developer (only if React/TS/Next.js appears anywhere)
+  Frontend Architect, Frontend Lead (IC, not management)
+
+EXAMPLES:
+  "Backend Engineer at Acme" → {"isRelevant": false}
+  "Lead Mobile Engineer" → {"isRelevant": false}
+  "Senior Go Engineer" → {"isRelevant": false}
+  "Engineering Manager, Web Platform" → {"isRelevant": false}
+  "Engineering Manager, Infrastructure" → {"isRelevant": false}
+  "Data Scientist (uses TypeScript dashboards)" → {"isRelevant": false}
+  "iOS Engineer (React Native experience)" → {"isRelevant": false}
+  "VoIP Engineer" → {"isRelevant": false}
+  "Frontend Engineer" → {"isRelevant": true}
+  "Senior React Developer" → {"isRelevant": true}
+  "Fullstack Engineer (React + Node)" → {"isRelevant": true}
+
+Return ONLY one of: {"isRelevant": true} or {"isRelevant": false}. No prose.`,
 
   /** Number of sites to scrape in parallel. */
   scrapeWorkers: Number(process.env.SCRAPE_WORKERS ?? 3),
