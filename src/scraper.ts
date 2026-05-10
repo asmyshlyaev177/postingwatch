@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import * as chrono from 'chrono-node';
 import { closeAllTabs, extractPageContent, forEachPage, isBrowserReachable } from './browser.js';
+import { getHandler } from './handlers/index.js';
 import { classifyJobPage } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls, jobIdKey } from './storage.js';
 import { config } from './config.js';
@@ -153,10 +154,12 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
   console.log(`[scraper] Checking: ${site.name} (${site.url})`);
 
   try {
+    const handler = getHandler(site.url);
     const { text, currentUrl, links } = await extractPageContent(
       site.url,
       site.selector,
       site.waitMs,
+      handler ?? undefined,
     );
 
     console.log(`[scraper] Landed URL: ${currentUrl}`);
@@ -202,6 +205,10 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       }
       if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(meta.title)) {
         console.log(`[scraper]   No keywords found in ${url}, skipping`);
+        return;
+      }
+      if (handler?.shouldSkipDetail?.(pageText)) {
+        console.log(`[scraper]   Skipped by handler filter: ${url}`);
         return;
       }
 

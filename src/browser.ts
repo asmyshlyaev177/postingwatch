@@ -16,6 +16,7 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { config } from './config.js';
 import { looksLikeBotPage } from './bot-bypass.js';
+import type { SiteHandler } from './handlers/types.js';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -235,11 +236,17 @@ export async function listTabs(): Promise<Tab[]> {
 /**
  * Navigate a tab to `url` (reusing an existing tab at the same origin+path),
  * wait for the page to settle, then extract text + compact HTML from `selector`.
+ *
+ * `handler` is an optional per-site handler. If it provides `interactiveExtract`,
+ * that runs on the Node side (for click-based extraction). If it provides
+ * `extractLinks`, that is injected into the page context. Otherwise the default
+ * `a[href]` walk is used.
  */
 export async function extractPageContent(
   url: string,
   selector = 'body',
   waitMs = 1300,
+  handler?: SiteHandler,
 ): Promise<PageContent> {
   const { host, port } = await resolveCdpEndpoint();
   const tabs = await listTabs();
@@ -281,13 +288,33 @@ export async function extractPageContent(
     await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
     await idlePromise;
 
+    let links: string[] = [];
+
+    if (handler?.interactiveExtract) {
+      const ctx = {
+        evaluate: async (expression: string) => {
+          const r = await Runtime.evaluate({ expression, returnByValue: true });
+          return r?.result?.value;
+        },
+        sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+        waitMs,
+      };
+      links = await handler.interactiveExtract(ctx);
+    }
+
+    const extractLinksStr =
+      !handler?.interactiveExtract && handler?.extractLinks
+        ? handler.extractLinks.toString()
+        : 'null';
     const evalResult = await Runtime.evaluate({
-      expression: `(${pageExtractor.toString()})(${JSON.stringify(selector)})`,
+      expression: `(${pageExtractor.toString()})(${JSON.stringify(selector)}, ${extractLinksStr})`,
       returnByValue: true,
     });
 
     const value = evalResult?.result?.value as PageContent | undefined;
-    return value ?? { text: '', html: '', currentUrl: url, links: [] };
+    if (!value) return { text: '', html: '', currentUrl: url, links };
+    if (handler?.interactiveExtract) value.links = links;
+    return value;
   } finally {
     await withTimeout(client.close(), 5_000, 'client.close').catch(() => {});
     await withTimeout(CDP.Close({ host, port, id: tabId }), 5_000, 'CDP.Close').catch(() => {});
@@ -556,7 +583,10 @@ export async function isBrowserReachable(): Promise<boolean> {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Self-contained — injected into the page context, no closure captures. */
-function pageExtractor(selector: string): {
+function pageExtractor(
+  selector: string,
+  customExtractLinks: (() => string[]) | null,
+): {
   text: string;
   html: string;
   currentUrl: string;
@@ -566,11 +596,13 @@ function pageExtractor(selector: string): {
   const clone = el.cloneNode(true) as Element;
   clone.querySelectorAll('script,style,noscript').forEach((n) => n.remove());
 
-  const links = [...el.querySelectorAll('a[href]')]
-    .map((a) => (a as HTMLAnchorElement).href)
-    .filter((href) => href.startsWith('http'))
-    .filter((href, i, arr) => arr.indexOf(href) === i)
-    .slice(0, 500);
+  const links = customExtractLinks
+    ? customExtractLinks()
+    : [...el.querySelectorAll('a[href]')]
+        .map((a) => (a as HTMLAnchorElement).href)
+        .filter((href) => href.startsWith('http'))
+        .filter((href, i, arr) => arr.indexOf(href) === i)
+        .slice(0, 500);
 
   return {
     text: (clone.textContent ?? '')
