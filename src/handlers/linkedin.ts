@@ -78,9 +78,28 @@ async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
       `new URLSearchParams(window.location.search).get('currentJobId')`,
     )) as string | null;
 
-    if (jobId) {
+    // Read the workplace-type marker from the detail pane that just opened.
+    // LinkedIn renders these as bullet-separated tokens like "Full-time · Remote · Mid-Senior".
+    // We accept "Remote" only and reject "Hybrid" / "On-site". Cards with no
+    // workplace marker visible in the detail pane are dropped (uncertain → skip).
+    const workplace = (await ctx.evaluate(`(() => {
+      const txt = (document.querySelector('main')?.innerText ?? document.body.innerText ?? '')
+        .replace(/\\s+/g, ' ');
+      const m = txt.match(/(Remote|Hybrid|On[\\s-]?site)\\s*[·•|,]/i)
+            ?? txt.match(/[·•|,]\\s*(Remote|Hybrid|On[\\s-]?site)/i);
+      return (m?.[1] ?? '').toLowerCase();
+    })()`)) as string;
+
+    const isRemote = workplace === 'remote';
+
+    if (jobId && isRemote) {
       jobIds.add(jobId);
       kept++;
+    } else if (jobId) {
+      skipped++;
+      console.log(
+        `[linkedin]   skipped non-remote (workplace="${workplace || '?'}"): ${jobId} — "${cardText}"`,
+      );
     } else {
       skipped++;
       console.log(`[linkedin]   no currentJobId after click — card text: "${cardText}"`);
