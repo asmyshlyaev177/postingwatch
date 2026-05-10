@@ -585,6 +585,7 @@ export async function forEachPageParallel(
       while (queue.length > 0 && !abort) {
         const url = queue.shift()!;
         let text = '';
+        let socketDead = false;
         try {
           await Promise.all([
             Page.navigate({ url }),
@@ -601,10 +602,26 @@ export async function forEachPageParallel(
           );
           text = (result?.result?.value as string | undefined) ?? '';
         } catch (err) {
-          console.warn(
-            `[browser]   forEachPageParallel: failed for ${url}:`,
-            err instanceof Error ? err.message : err,
-          );
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn(`[browser]   forEachPageParallel: failed for ${url}: ${msg}`);
+          if (/WebSocket is not open|readyState 3|Target closed/i.test(msg)) {
+            socketDead = true;
+            // Diagnostic: list current targets so we can tell if Chrome process-swapped
+            // the page to a different origin (the usual cause of CDP socket death).
+            try {
+              const targets = await CDP.List({ host, port });
+              const pages = targets.filter((t) => t.type === 'page').map((t) => t.url);
+              console.warn(`[browser]   open page targets at failure: ${JSON.stringify(pages)}`);
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        if (socketDead) {
+          console.warn(`[browser]   CDP socket closed — exiting worker, ${queue.length} URLs left`);
+          await callback(url, '', { title: '', date: '', resolvedUrl: url, botBlocked: false });
+          break;
         }
 
         let meta = { title: '', date: '', resolvedUrl: '', botBlocked: false };
@@ -715,7 +732,7 @@ function pageExtractor(
  * Call this BEFORE Page.navigate so no events are missed; it resolves once the
  * network has gone quiet after navigation completes.
  */
-function waitForNetworkIdle(client: CDP.Client, idleMs = 500, timeoutMs = 6_000): Promise<void> {
+function waitForNetworkIdle(client: CDP.Client, idleMs = 500, timeoutMs = 8_000): Promise<void> {
   const pending = new Set<string>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let resolved = false;

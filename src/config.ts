@@ -19,8 +19,6 @@ export const config = {
   ollama: {
     url: process.env.OLLAMA_URL ?? 'http://localhost:11434',
     model: _ollamaModel,
-    /** Vision model for bot-challenge screenshot analysis. Defaults to the main model. */
-    visionModel: process.env.OLLAMA_VISION_MODEL ?? _ollamaModel,
     /** Context window size passed to the model (tokens). */
     numCtx: Number(process.env.OLLAMA_NUM_CTX ?? 6000),
     /** Max characters extracted from a page in the browser — wider than maxPageChars so keyword checks cover more of the page. */
@@ -28,7 +26,7 @@ export const config = {
     /** Max characters of page text sent to the LLM per request (~4 chars/token, leaving room for prompt+output). */
     maxPageChars: Number(process.env.OLLAMA_MAX_PAGE_CHARS ?? 20_000),
     /** Abort LLM call if no response within this many ms. */
-    timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 70_000),
+    timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 120_000),
   },
 
   /** Ignore entries posted more than this many days ago (0 = no limit). */
@@ -71,6 +69,23 @@ export const config = {
 
   /** Skip the LLM if this many keywords are found in the page text (0 = always use LLM). */
   minKeywordsForAutoJob: Number(process.env.MIN_KEYWORDS_FOR_AUTO_JOB ?? 2),
+
+  /**
+   * System prompt for the relevance check. The model must reply with
+   * {"isRelevant": true} or {"isRelevant": false}. Override via RELEVANCE_PROMPT.
+   */
+  relevancePrompt:
+    process.env.RELEVANCE_PROMPT ??
+    `You are screening a job posting for a frontend developer.
+
+Decide isRelevant=true ONLY if the PRIMARY role is hands-on frontend / UI / fullstack-with-frontend-emphasis using React, Next.js, TypeScript, JavaScript, HTML/CSS, or Vue.
+
+Decide isRelevant=false for ANY of these, even if the description mentions React/JS in passing:
+- Job title contains: backend, back-end, server, infra, infrastructure, devops, sre, data, ml, machine learning, ai, qa, test, security, mobile, ios, android, manager, lead, head, director, vp, principal, staff, architect, embedded, firmware, hardware, blockchain, smart contract, solidity, golang/go, rust, java, kotlin, scala, c++, c#, .net, php, ruby, python (unless explicitly fullstack with React/TS)
+- Role is primarily about: APIs, databases, microservices, system design, cloud infra, kubernetes, pipelines, ETL, model training, native mobile apps, people management, hiring, strategy
+- Listing is for a different role family (designer, product manager, recruiter, sales, marketing, support)
+
+Return ONLY: {"isRelevant": true} or {"isRelevant": false}`,
 
   /** Number of sites to scrape in parallel. */
   scrapeWorkers: Number(process.env.SCRAPE_WORKERS ?? 3),

@@ -7,7 +7,7 @@ import {
   isBrowserReachable,
 } from './browser.js';
 import { getHandler } from './handlers/index.js';
-import { classifyJobPage } from './ollama.js';
+import { classifyJobPage, classifyJobRelevance } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls, jobIdKey } from './storage.js';
 import { config } from './config.js';
 import { DEBUG_LOG, debugLog } from './debug.js';
@@ -118,6 +118,25 @@ function isSpecificJobUrl(url: string): boolean {
   }
 }
 
+/**
+ * Indeed's listing pages link to /rc/clk?jk=HEXID — a click-tracker that 302s
+ * to either the company's own ATS (cross-origin → kills our CDP target) or
+ * back to /viewjob?jk=… on indeed.com. Rewrite to /viewjob directly so we
+ * stay same-origin and the WebSocket survives.
+ */
+function normalizeJobUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    if (/(^|\.)indeed\./i.test(u.hostname) && /\/rc\/clk/i.test(u.pathname)) {
+      const jk = u.searchParams.get('jk');
+      if (jk) return `${u.origin}/viewjob?jk=${jk}`;
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 /** Within a batch, keep only the first URL per domain+jobId to avoid alias duplicates. */
 function deduplicateJobUrls(urls: string[]): string[] {
   const seen = new Set<string>();
@@ -151,6 +170,33 @@ function matchesKeywordsTitle(title: string): boolean {
   if (config.keywords.length === 0) return true;
   const lc = title.toLowerCase();
   return config.keywords.some((k) => lc.includes(k.toLowerCase()));
+}
+
+// ── Async queue (pipeline Phase 1 → Phase 2) ─────────────────────────────────
+
+class AsyncQueue<T> {
+  private buf: T[] = [];
+  private waiting: Array<() => void> = [];
+  private done = false;
+
+  push(item: T): void {
+    this.buf.push(item);
+    this.waiting.shift()?.();
+  }
+
+  close(): void {
+    this.done = true;
+    for (const wake of this.waiting) wake();
+    this.waiting = [];
+  }
+
+  async *[Symbol.asyncIterator](): AsyncGenerator<T> {
+    while (true) {
+      while (this.buf.length > 0) yield this.buf.shift()!;
+      if (this.done) return;
+      await new Promise<void>((r) => this.waiting.push(r));
+    }
+  }
 }
 
 // ── Per-site scrape ───────────────────────────────────────────────────────────
@@ -189,24 +235,23 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     }
 
     // Filter to specific job URLs, deduplicate aliases, remove already-seen
-    const jobLinks = deduplicateJobUrls(links.filter(isSpecificJobUrl));
+    const jobLinks = deduplicateJobUrls(links.filter(isSpecificJobUrl).map(normalizeJobUrl));
     const unseenLinks = filterUnseenUrls(jobLinks);
     const toFetch = unseenLinks.slice(0, config.maxDetailFetches);
     console.log(
       `[scraper] ${site.name}: ${links.length} links → ${jobLinks.length} job links → ${unseenLinks.length} unseen → fetching ${toFetch.length}`,
     );
 
-    // Phase 1: fetch all detail pages sequentially (one browser tab)
     type Candidate = {
-      url: string;
       pageText: string;
       meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean };
       effectiveUrl: string;
     };
-    const candidates: Candidate[] = [];
+    const queue = new AsyncQueue<Candidate>();
     const seenEffective = new Set<string>();
 
-    await forEachPageParallel(
+    // Phase 1: fetch pages in parallel, push candidates into the queue as they arrive
+    const phase1 = forEachPageParallel(
       toFetch,
       config.fetchWorkers,
       site.waitMs ?? 2000,
@@ -215,8 +260,8 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
           console.warn(`[scraper]   Bot challenge on ${url}, skipping`);
           return;
         }
-        if (!pageText && !meta.title) {
-          console.warn(`[scraper]   Empty content for ${url}, skipping`);
+        if (!pageText) {
+          console.warn(`[scraper]   Empty page text for ${url}, skipping`);
           return;
         }
         if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(meta.title)) {
@@ -227,61 +272,62 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
           console.log(`[scraper]   Skipped by handler filter: ${url}`);
           return;
         }
-
         const effectiveUrl = meta?.resolvedUrl || url;
         if (seenEffective.has(effectiveUrl)) {
           console.log(`[scraper]   Resolved-URL dup skipped: ${effectiveUrl}`);
           return;
         }
         seenEffective.add(effectiveUrl);
-        candidates.push({ url, pageText, meta, effectiveUrl });
+        queue.push({ pageText, meta, effectiveUrl });
       },
-    );
+    ).then(() => queue.close());
 
-    // Phase 2: classify candidates one by one
-    console.log(`[scraper] ${site.name}: classifying ${candidates.length} pages`);
-    const entries: Entry[] = [];
+    // Phase 2: isJob → age → isRelevant — starts immediately as Phase 1 produces candidates
+    const newEntries: Entry[] = [];
     const resolvedUrls: string[] = [];
-    for (const { pageText, meta, effectiveUrl } of candidates) {
-      console.log(`[scraper]   Classifying: ${effectiveUrl} — "${meta.title.slice(0, 60)}"`);
-      const classification = await classifyJobPage(effectiveUrl, pageText);
-      if (!classification?.isJob) {
-        console.log(`[scraper]   isJob=false: ${effectiveUrl}`);
-        continue;
+    const phase2 = (async () => {
+      for await (const { pageText, meta, effectiveUrl } of queue) {
+        console.log(`[scraper]   Classifying: ${effectiveUrl} — "${meta.title.slice(0, 60)}"`);
+
+        const classification = await classifyJobPage(effectiveUrl, pageText);
+        if (!classification?.isJob) {
+          console.log(`[scraper]   isJob=false: ${effectiveUrl}`);
+          continue;
+        }
+
+        const days = parseDaysAgo(meta.date);
+        const ageOk = days === null || days <= config.maxAgeDays;
+        const ageMsg = `[scraper]   age-check: posted="${meta.date ?? ''}" → ${days === null ? 'no date' : `${days}d ago`} → ${ageOk ? 'keep' : `drop (max ${config.maxAgeDays}d)`}`;
+        console.log(ageMsg);
+        debugLog(ageMsg);
+        if (!ageOk) continue;
+
+        const relevance = await classifyJobRelevance(effectiveUrl, pageText);
+        if (!relevance?.isRelevant) {
+          console.log(`[scraper]   isRelevant=false: ${effectiveUrl}`);
+          continue;
+        }
+
+        const title = meta.title || effectiveUrl;
+        resolvedUrls.push(effectiveUrl);
+        newEntries.push({
+          title,
+          posted: meta.date || undefined,
+          id: jobIdKey(effectiveUrl) ?? effectiveUrl,
+          url: effectiveUrl,
+        });
       }
-      const title = meta.title || effectiveUrl;
-      const posted = meta.date || undefined;
-      resolvedUrls.push(effectiveUrl);
-      entries.push({
-        title,
-        posted,
-        id: jobIdKey(effectiveUrl) ?? effectiveUrl,
-        url: effectiveUrl,
-      });
-    }
+    })();
+
+    await Promise.all([phase1, phase2]);
 
     // Mark ALL unseen listing URLs seen (prevents stale backlog across runs).
     // Also mark resolved URLs so cross-site redirects are deduped on subsequent sites.
     await markUrlsSeen(unseenLinks);
     await markUrlsSeen(resolvedUrls);
 
-    // Keywords were already checked against full page text before LLM classification,
-    // so only the age filter remains here.
-    const newEntries = entries.filter((e) => {
-      const days = parseDaysAgo(e.posted);
-      const pass = days === null || days <= config.maxAgeDays;
-      const msg = `[scraper]   age-check: "${String(e.title).slice(0, 50)}" posted="${e.posted ?? ''}" → ${days === null ? 'no date' : `${days}d ago`} → ${pass ? 'keep' : `drop (max ${config.maxAgeDays}d)`}`;
-      console.log(msg);
-      debugLog(msg);
-      return pass;
-    });
-    console.log(
-      `[scraper] ${site.name}: ${entries.length} classified → ${newEntries.length} within ${config.maxAgeDays}d`,
-    );
-
-    debugLog(
-      `=== ${site.name} — after filters: ${newEntries.length}/${entries.length} entries ===`,
-    );
+    console.log(`[scraper] ${site.name}: ${newEntries.length} entries kept`);
+    debugLog(`=== ${site.name} — after filters: ${newEntries.length} entries ===`);
     newEntries.forEach((e) => debugLog(JSON.stringify(e)));
 
     return { site, newEntries, landedUrl: currentUrl };
