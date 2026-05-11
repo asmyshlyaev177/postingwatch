@@ -285,7 +285,14 @@ export async function extractPageContent(
 
     // Set up network-idle tracking before navigate so no events are missed.
     const idlePromise = waitForNetworkIdle(client, waitMs);
-    await Promise.all([Page.navigate({ url }), withTimeout(Page.loadEventFired(), 30_000, url)]);
+    await Page.navigate({ url });
+    // LinkedIn (and other heavy SPAs) sometimes never fire `load` within 30s.
+    // Treat the timeout as a warning and fall through to networkIdle + handler polling.
+    await withTimeout(Page.loadEventFired(), 30_000, url).catch((err) => {
+      console.warn(
+        `[browser] load event not fired for ${url}: ${err instanceof Error ? err.message : err} — continuing`,
+      );
+    });
     await idlePromise;
 
     let links: string[] = [];
@@ -353,10 +360,12 @@ export async function resolveUrlsInTab(
 
     for (const url of urls) {
       try {
-        await Promise.all([
-          Page.navigate({ url }),
-          withTimeout(Page.loadEventFired(), 30_000, url),
-        ]);
+        await Page.navigate({ url });
+        await withTimeout(Page.loadEventFired(), 30_000, url).catch((err) => {
+          console.warn(
+            `[browser]   resolveUrlsInTab: load event not fired for ${url}: ${err instanceof Error ? err.message : err} — continuing`,
+          );
+        });
         await sleep(waitMs);
         const result = await withTimeout(
           Runtime.evaluate({ expression: 'window.location.href', returnByValue: true }),
@@ -415,10 +424,12 @@ export async function forEachPage(
     for (const url of urls) {
       let text = '';
       try {
-        await Promise.all([
-          Page.navigate({ url }),
-          withTimeout(Page.loadEventFired(), 30_000, url),
-        ]);
+        await Page.navigate({ url });
+        await withTimeout(Page.loadEventFired(), 30_000, url).catch((err) => {
+          console.warn(
+            `[browser]   forEachPage: load event not fired for ${url}: ${err instanceof Error ? err.message : err} — continuing`,
+          );
+        });
         await waitForNetworkIdle(client, waitMs);
 
         const result = await withTimeout(
@@ -587,10 +598,12 @@ export async function forEachPageParallel(
         let text = '';
         let socketDead = false;
         try {
-          await Promise.all([
-            Page.navigate({ url }),
-            withTimeout(Page.loadEventFired(), 30_000, url),
-          ]);
+          await Page.navigate({ url });
+          await withTimeout(Page.loadEventFired(), 30_000, url).catch((err) => {
+            console.warn(
+              `[browser]   forEachPageParallel: load event not fired for ${url}: ${err instanceof Error ? err.message : err} — continuing`,
+            );
+          });
           await waitForNetworkIdle(client, waitMs);
           const result = await withTimeout(
             Runtime.evaluate({
