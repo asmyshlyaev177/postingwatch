@@ -234,6 +234,22 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       return { site, newEntries: [], error: 'Empty page content' };
     }
 
+    // Handlers with skipDetailFetch return final entries directly — no per-URL
+    // detail fetching, no LLM classification. Used for "status only" sites.
+    if (handler?.skipDetailFetch) {
+      const unseen = filterUnseenUrls(links);
+      const entries: Entry[] = unseen.map((u) => ({
+        id: jobIdKey(u) ?? u,
+        url: u,
+        title: handler.entryTitle?.(u) ?? site.name,
+      }));
+      await markUrlsSeen(unseen);
+      console.log(
+        `[scraper] ${site.name}: ${links.length} links → ${unseen.length} unseen (status-only)`,
+      );
+      return { site, newEntries: entries, landedUrl: currentUrl };
+    }
+
     // Filter to specific job URLs, deduplicate aliases, remove already-seen
     const jobLinks = deduplicateJobUrls(links.filter(isSpecificJobUrl).map(normalizeJobUrl));
     const unseenLinks = filterUnseenUrls(jobLinks);

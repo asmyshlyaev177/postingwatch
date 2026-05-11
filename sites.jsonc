@@ -31,6 +31,10 @@
 
   "https://www.linkedin.com/jobs/collections/remote-jobs",
   "https://www.linkedin.com/jobs/search-results/?keywords=react%20developer%20&origin=JOB_SEARCH_PAGE_JOB_FILTER&referralSearchId=tnhWGkWctVs77gA5wWMZiQ%3D%3D&geoId=91000007&f_TPR=r86400&f_SAL=f_SA_id_225001%3A272001",
-  "https://www.linkedin.com/jobs/search-results/?keywords=react%20developer%20&origin=JOB_SEARCH_PAGE_JOB_FILTER&referralSearchId=3fz2gSx9m41Wzt%2BdZtOUVw%3D%3D&geoId=103644278&f_TPR=r86400&f_SAL=f_SA_id_225001%3A272001"
+  "https://www.linkedin.com/jobs/search-results/?keywords=react%20developer%20&origin=JOB_SEARCH_PAGE_JOB_FILTER&referralSearchId=3fz2gSx9m41Wzt%2BdZtOUVw%3D%3D&geoId=103644278&f_TPR=r86400&f_SAL=f_SA_id_225001%3A272001",
+
+  // Welcome to the Jungle — status-only: notifies when the
+  // "All your matches" count changes (no per-job parsing).
+  "https://app.welcometothejungle.com/"
 
 ]

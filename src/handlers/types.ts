@@ -25,4 +25,15 @@ export interface SiteHandler {
    * Return true to skip this job entirely.
    */
   shouldSkipDetail?: (pageText: string) => boolean;
+
+  /**
+   * When true, the URLs returned by extractLinks/interactiveExtract are treated
+   * as final entries. The scraper skips per-URL detail fetching and LLM
+   * classification, and emits one Entry per unseen URL using `entryTitle`
+   * for the notification text.
+   */
+  skipDetailFetch?: boolean;
+
+  /** Title shown for entries produced when skipDetailFetch is set. */
+  entryTitle?: (url: string) => string;
 }
