@@ -78,28 +78,12 @@ async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
       `new URLSearchParams(window.location.search).get('currentJobId')`,
     )) as string | null;
 
-    // Read the workplace-type marker from the detail pane that just opened.
-    // LinkedIn renders these as bullet-separated tokens like "Full-time · Remote · Mid-Senior".
-    // We accept "Remote" only and reject "Hybrid" / "On-site". Cards with no
-    // workplace marker visible in the detail pane are dropped (uncertain → skip).
-    const workplace = (await ctx.evaluate(`(() => {
-      const txt = (document.querySelector('main')?.innerText ?? document.body.innerText ?? '')
-        .replace(/\\s+/g, ' ');
-      const m = txt.match(/(Remote|Hybrid|On[\\s-]?site)\\s*[·•|,]/i)
-            ?? txt.match(/[·•|,]\\s*(Remote|Hybrid|On[\\s-]?site)/i);
-      return (m?.[1] ?? '').toLowerCase();
-    })()`)) as string;
-
-    const isRemote = workplace === 'remote';
-
-    if (jobId && isRemote) {
+    // Workplace filtering is done in shouldSkipDetail against the standalone
+    // detail page — the search-results layout mixes neighboring cards' text
+    // into main.innerText, so we can't reliably detect workplace here.
+    if (jobId) {
       jobIds.add(jobId);
       kept++;
-    } else if (jobId) {
-      skipped++;
-      console.log(
-        `[linkedin]   skipped non-remote (workplace="${workplace || '?'}"): ${jobId} — "${cardText}"`,
-      );
     } else {
       skipped++;
       console.log(`[linkedin]   no currentJobId after click — card text: "${cardText}"`);
@@ -118,7 +102,32 @@ async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
 
 function shouldSkipDetail(pageText: string): boolean {
   const lc = pageText.toLowerCase();
-  return lc.includes('over 100 people clicked apply');
+  if (lc.includes('over 100 people clicked apply')) return true;
+
+  // Workplace-type filter. On the standalone detail page the top card sits
+  // before "About the job" — that anchor lets us isolate the bullet line
+  // ("On-site Full-time" / "Hybrid Full-time" / "Remote ..."). Scoping
+  // matters because the description body can contain "remote"/"on-site" in
+  // unrelated contexts.
+  //
+  // The pageText we receive comes from textContent, which concatenates
+  // adjacent elements with no separator ("LinkedInOn-siteFull-timeApply…").
+  // We re-insert spaces at lowercase→Uppercase transitions so word
+  // boundaries (\b) work for matching.
+  const aboutIdx = pageText.indexOf('About the job');
+  const topCard = (aboutIdx > 0 ? pageText.slice(0, aboutIdx) : pageText.slice(0, 1500))
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\s+/g, ' ');
+  let workplace = '';
+  if (/\bOn[\s-]?site\b/i.test(topCard)) workplace = 'on-site';
+  else if (/\bHybrid\b/i.test(topCard)) workplace = 'hybrid';
+  else if (/\bRemote\b/i.test(topCard)) workplace = 'remote';
+
+  if (workplace !== 'remote') {
+    console.log(`[linkedin]   detail filter: skipping (workplace="${workplace || 'unknown'}")`);
+    return true;
+  }
+  return false;
 }
 
 export const linkedinSearchHandler: SiteHandler = {
