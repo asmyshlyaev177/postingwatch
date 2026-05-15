@@ -13,9 +13,9 @@ export interface JobRelevance {
   isRelevant: boolean;
 }
 
-const SYSTEM_PROMPT = `You are given a URL and page text.
-Is this page a single specific job posting? (not a job list, not a homepage, not a login page)
-Return ONLY: {"isJob": true} or {"isJob": false}`;
+export interface JobEligibility {
+  requiresUsEligibility: boolean;
+}
 
 let _ollamaLock: Promise<void> = Promise.resolve();
 
@@ -91,11 +91,11 @@ export async function classifyJobPage(
     `[ollama] classifyJobPage: sending ${truncated.length} chars to ${config.ollama.model}`,
   );
   debugLog(
-    `\n=== LLM INPUT classifyJobPage ===\n[SYSTEM]\n${SYSTEM_PROMPT}\n[USER]\n${userContent}\n`,
+    `\n=== LLM INPUT classifyJobPage ===\n[SYSTEM]\n${config.jobPrompt}\n[USER]\n${userContent}\n`,
   );
 
   try {
-    const raw = await ollamaChat(SYSTEM_PROMPT, userContent);
+    const raw = await ollamaChat(config.jobPrompt, userContent);
     debugLog(`=== LLM OUTPUT classifyJobPage ===\n${raw}\n`);
     const parsed = JSON.parse(jsonrepair(raw)) as Record<string, unknown>;
     const isJob = parsed['isJob'] === true || String(parsed['isJob']).toLowerCase() === 'true';
@@ -106,6 +106,38 @@ export async function classifyJobPage(
       throw new Error(`[ollama] Fatal: ${msg}`, { cause: err });
     }
     console.error(`[ollama] classifyJobPage failed (${msg})`);
+    return null;
+  }
+}
+
+export async function classifyJobEligibility(
+  url: string,
+  pageText: string,
+): Promise<JobEligibility | null> {
+  const truncated = pageText.slice(0, config.ollama.maxPageChars);
+  const userContent = `URL: ${url}\n\n${truncated}`;
+  console.log(
+    `[ollama] classifyJobEligibility: sending ${truncated.length} chars to ${config.ollama.model}`,
+  );
+  debugLog(
+    `\n=== LLM INPUT classifyJobEligibility ===\n[SYSTEM]\n${config.eligibilityPrompt}\n[USER]\n${userContent}\n`,
+  );
+
+  try {
+    const raw = await ollamaChat(config.eligibilityPrompt, userContent);
+    debugLog(`=== LLM OUTPUT classifyJobEligibility ===\n${raw} ${url}\n`);
+    const parsed = JSON.parse(jsonrepair(raw)) as Record<string, unknown>;
+    const requiresUsEligibility =
+      parsed['requiresUsEligibility'] === true ||
+      String(parsed['requiresUsEligibility']).toLowerCase() === 'true';
+    return { requiresUsEligibility };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/unable to load model|model not found|no such file|pull model/i.test(msg)) {
+      throw new Error(`[ollama] Fatal: ${msg}`, { cause: err });
+    }
+    console.error(`[ollama] classifyJobEligibility failed (${msg})`);
+    debugLog(`[ollama] classifyJobEligibility failed (${msg})`);
     return null;
   }
 }

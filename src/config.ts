@@ -74,6 +74,38 @@ export const config = {
    * System prompt for the relevance check. The model must reply with
    * {"isRelevant": true} or {"isRelevant": false}. Override via RELEVANCE_PROMPT.
    */
+  /**
+   * System prompt for the "is this a job posting page?" check. The model must
+   * reply with {"isJob": true} or {"isJob": false}. Override via JOB_PROMPT.
+   */
+  jobPrompt:
+    process.env.JOB_PROMPT ??
+    `You are given a URL and page text.
+Is this page a single specific job posting? (not a job list, not a homepage, not a login page)
+Return ONLY: {"isJob": true} or {"isJob": false}`,
+
+  /**
+   * System prompt for the US-eligibility check. The model must reply with
+   * {"requiresUsEligibility": true|false}. Override via ELIGIBILITY_PROMPT.
+   */
+  eligibilityPrompt:
+    process.env.ELIGIBILITY_PROMPT ??
+    `You are given a URL and the full text of a job posting.
+Determine if the posting REQUIRES any of the following (which would exclude non-US-citizen applicants without specific status):
+- US Citizenship
+- US Permanent Residency / Green Card
+- US Residency for a minimum period (e.g. "must have resided in the US for the past 3 years")
+- Ability to obtain or hold a US Government security clearance (e.g. Public Trust, Secret, Top Secret, TS/SCI)
+- Ability to pass a US Government background investigation
+- "US Persons only" / ITAR / EAR / export-control restrictions
+- Authorization to work in the US without sponsorship now AND in the future (i.e. no visa sponsorship ever — this is a hard exclusion of visa holders)
+- Federal contractor eligibility requirements
+- Must be located in the US (only if explicitly required as eligibility, not just "remote US preferred")
+
+Do NOT flag generic statements like "must be authorized to work in the US" alone if sponsorship is also offered, or "equal opportunity employer" boilerplate.
+
+Return ONLY: {"requiresUsEligibility": true} if ANY of the above hard requirements are present, otherwise {"requiresUsEligibility": false}.`,
+
   relevancePrompt:
     process.env.RELEVANCE_PROMPT ??
     `You screen jobs for a Frontend Engineer who builds web UIs with React, Next.js, TypeScript, JavaScript, HTML, CSS, or Vue.

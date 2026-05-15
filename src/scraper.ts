@@ -7,7 +7,7 @@ import {
   isBrowserReachable,
 } from './browser.js';
 import { getHandler } from './handlers/index.js';
-import { classifyJobPage, classifyJobRelevance } from './ollama.js';
+import { classifyJobEligibility, classifyJobPage, classifyJobRelevance } from './ollama.js';
 import { markUrlsSeen, filterUnseenUrls, jobIdKey } from './storage.js';
 import { config } from './config.js';
 import { DEBUG_LOG, debugLog } from './debug.js';
@@ -337,6 +337,14 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
         const relevance = await classifyJobRelevance(effectiveUrl, pageText);
         if (!relevance?.isRelevant) {
           const msg = `[scraper]   drop[isRelevant=false] ${effectiveUrl}`;
+          console.log(msg);
+          debugLog(msg);
+          continue;
+        }
+
+        const eligibility = await classifyJobEligibility(effectiveUrl, pageText);
+        if (eligibility?.requiresUsEligibility) {
+          const msg = `[scraper]   drop[requiresUsEligibility=true] ${effectiveUrl}`;
           console.log(msg);
           debugLog(msg);
           continue;
