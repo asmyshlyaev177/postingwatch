@@ -107,12 +107,15 @@ function isSpecificJobUrl(url: string): boolean {
     const jk = parsed.searchParams.get('jk');
     if (jk && /^[a-z0-9]{8,}$/i.test(jk)) return true;
 
-    if (segments.length < 2) return false;
-    // Numeric ID (e.g. Greenhouse, Lever, UUIDs): 4+ consecutive digits anywhere in path
+    if (segments.length === 0) return false;
+    // Numeric ID (e.g. Greenhouse, Lever, UUIDs, or startup.jobs slug-NNNNNNN):
+    // 4+ consecutive digits anywhere in path
     if (/\d{4,}/.test(pathname)) return true;
-    // Slug-style ID in any segment (not just last — e.g. /jobs/omdz9xhz1u/apply).
-    // Requiring at least one digit distinguishes IDs from nav words like "browse"/"notifications".
-    return segments.some((seg) => /^[a-z0-9]{5,}$/.test(seg) && /[0-9]/.test(seg));
+    // Slug-style ID in any segment (e.g. /jobs/omdz9xhz1u/apply, or YC's
+    // /companies/x/jobs/ycUS52d-full-stack-engineer). Allow hyphens/underscores
+    // so mixed-id+slug forms match. Requiring at least one digit distinguishes
+    // IDs from nav words like "browse"/"notifications".
+    return segments.some((seg) => /^[a-z0-9][a-z0-9_-]{4,}$/i.test(seg) && /[0-9]/.test(seg));
   } catch {
     return false;
   }
@@ -260,8 +263,16 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     debugLog(
       `--- ${site.name} — fetching ${toFetch.length}/${unseenLinks.length} unseen (of ${jobLinks.length} job links from ${links.length} total) ---`,
     );
-    toFetch.forEach((u) => debugLog(`  candidate: ${u}`));
-
+    jobLinks.forEach((u) => {
+      const seen = !unseenLinks.includes(u);
+      const fetched = toFetch.includes(u);
+      const tag = fetched ? 'candidate' : seen ? 'seen' : 'over-limit';
+      debugLog(`  ${tag}: ${u}`);
+    });
+    if (jobLinks.length === 0 && links.length > 0) {
+      debugLog(`  no job links matched — listing all ${links.length} raw links:`);
+      links.forEach((u) => debugLog(`    rejected: ${u}`));
+    }
     type Candidate = {
       pageText: string;
       meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean; html: string };
@@ -352,11 +363,16 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     console.log(`[scraper] ${site.name}: ${newEntries.length} entries kept`);
     debugLog(`=== ${site.name} — after filters: ${newEntries.length} entries ===`);
     newEntries.forEach((e) => debugLog(JSON.stringify(e)));
+    debugLog('─'.repeat(80));
+    debugLog('');
 
     return { site, newEntries, landedUrl: currentUrl };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[scraper] Error on ${site.name}:`, message);
+    debugLog(`!!! ${site.name} — error: ${message}`);
+    debugLog('─'.repeat(80));
+    debugLog('');
     return { site, newEntries: [], error: message };
   }
 }
