@@ -402,7 +402,13 @@ export async function forEachPage(
   callback: (
     url: string,
     text: string,
-    meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean },
+    meta: {
+      title: string;
+      date: string;
+      resolvedUrl: string;
+      botBlocked: boolean;
+      html: string;
+    },
   ) => Promise<boolean | void>,
 ): Promise<void> {
   if (urls.length === 0) return;
@@ -448,11 +454,17 @@ export async function forEachPage(
         );
       }
 
-      let meta = { title: '', date: '', resolvedUrl: '', botBlocked: false };
+      let meta: {
+        title: string;
+        date: string;
+        resolvedUrl: string;
+        botBlocked: boolean;
+        html: string;
+      } = { title: '', date: '', resolvedUrl: '', botBlocked: false, html: '' };
 
       if (looksLikeBotPage(text)) {
         console.warn(`[browser]   Bot challenge detected on ${url} — skipping`);
-        meta = { title: '', date: '', resolvedUrl: url, botBlocked: true };
+        meta = { title: '', date: '', resolvedUrl: url, botBlocked: true, html: '' };
       } else {
         try {
           const metaResult = await withTimeout(
@@ -466,7 +478,20 @@ export async function forEachPage(
           const extracted = metaResult?.result?.value as
             | { title: string; date: string; resolvedUrl: string }
             | undefined;
-          if (extracted) meta = { ...extracted, botBlocked: false };
+          if (extracted) meta = { ...extracted, botBlocked: false, html: '' };
+        } catch {
+          // non-fatal
+        }
+        try {
+          const htmlResult = await withTimeout(
+            Runtime.evaluate({
+              expression: `(${htmlExtractor.toString()})(${config.ollama.maxExtractChars * 4})`,
+              returnByValue: true,
+            }),
+            5_000,
+            'extract html',
+          );
+          meta.html = (htmlResult?.result?.value as string | undefined) ?? '';
         } catch {
           // non-fatal
         }
@@ -561,6 +586,14 @@ function textExtractor(maxChars: number): string {
     .slice(0, maxChars);
 }
 
+/** Self-contained — injected into the page context. Returns body HTML with
+ *  scripts/styles stripped so handlers can run DOM selectors via cheerio. */
+function htmlExtractor(maxChars: number): string {
+  const clone = document.body.cloneNode(true) as Element;
+  clone.querySelectorAll('script,style,noscript,svg').forEach((n) => n.remove());
+  return (clone.innerHTML ?? '').slice(0, maxChars);
+}
+
 /**
  * Like forEachPage but opens `workers` tabs in parallel, each pulling from a
  * shared URL queue. Faster when fetching many detail pages per site.
@@ -572,7 +605,13 @@ export async function forEachPageParallel(
   callback: (
     url: string,
     text: string,
-    meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean },
+    meta: {
+      title: string;
+      date: string;
+      resolvedUrl: string;
+      botBlocked: boolean;
+      html: string;
+    },
   ) => Promise<boolean | void>,
 ): Promise<void> {
   if (urls.length === 0) return;
@@ -633,14 +672,26 @@ export async function forEachPageParallel(
 
         if (socketDead) {
           console.warn(`[browser]   CDP socket closed — exiting worker, ${queue.length} URLs left`);
-          await callback(url, '', { title: '', date: '', resolvedUrl: url, botBlocked: false });
+          await callback(url, '', {
+            title: '',
+            date: '',
+            resolvedUrl: url,
+            botBlocked: false,
+            html: '',
+          });
           break;
         }
 
-        let meta = { title: '', date: '', resolvedUrl: '', botBlocked: false };
+        let meta: {
+          title: string;
+          date: string;
+          resolvedUrl: string;
+          botBlocked: boolean;
+          html: string;
+        } = { title: '', date: '', resolvedUrl: '', botBlocked: false, html: '' };
         if (looksLikeBotPage(text)) {
           console.warn(`[browser]   Bot challenge detected on ${url} — skipping`);
-          meta = { title: '', date: '', resolvedUrl: url, botBlocked: true };
+          meta = { title: '', date: '', resolvedUrl: url, botBlocked: true, html: '' };
         } else {
           try {
             const metaResult = await withTimeout(
@@ -654,7 +705,20 @@ export async function forEachPageParallel(
             const extracted = metaResult?.result?.value as
               | { title: string; date: string; resolvedUrl: string }
               | undefined;
-            if (extracted) meta = { ...extracted, botBlocked: false };
+            if (extracted) meta = { ...extracted, botBlocked: false, html: '' };
+          } catch {
+            // non-fatal
+          }
+          try {
+            const htmlResult = await withTimeout(
+              Runtime.evaluate({
+                expression: `(${htmlExtractor.toString()})(${config.ollama.maxExtractChars * 4})`,
+                returnByValue: true,
+              }),
+              5_000,
+              'extract html',
+            );
+            meta.html = (htmlResult?.result?.value as string | undefined) ?? '';
           } catch {
             // non-fatal
           }

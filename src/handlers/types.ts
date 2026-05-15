@@ -21,10 +21,12 @@ export interface SiteHandler {
   interactiveExtract?: (ctx: ExtractContext) => Promise<string[]>;
 
   /**
-   * Called with the full detail-page text before LLM classification.
-   * Return true to skip this job entirely.
+   * Called with the detail-page body HTML before LLM classification.
+   * Return true to skip this job entirely. Handlers that need plain text
+   * should derive it from `html` via cheerio so they can also scope checks
+   * to specific selectors (avoiding false positives in description prose).
    */
-  shouldSkipDetail?: (pageText: string) => boolean;
+  shouldSkipDetail?: (html: string) => boolean;
 
   /**
    * When true, the URLs returned by extractLinks/interactiveExtract are treated

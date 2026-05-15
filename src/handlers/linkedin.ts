@@ -1,3 +1,4 @@
+import * as cheerio from 'cheerio';
 import type { SiteHandler, ExtractContext } from './types.js';
 
 async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
@@ -100,7 +101,12 @@ async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
   return [...jobIds].map((id) => `https://www.linkedin.com/jobs/view/${id}/`);
 }
 
-function shouldSkipDetail(pageText: string): boolean {
+function shouldSkipDetail(html: string): boolean {
+  if (!html) return false;
+  const $ = cheerio.load(html);
+  $('script,style,noscript,svg').remove();
+  const pageText = ($.root().text() ?? '').replace(/\s{2,}/g, ' ').trim();
+
   const lc = pageText.toLowerCase();
   if (lc.includes('over 100 people clicked apply')) return true;
 

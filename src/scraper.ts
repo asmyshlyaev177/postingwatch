@@ -257,10 +257,14 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
     console.log(
       `[scraper] ${site.name}: ${links.length} links → ${jobLinks.length} job links → ${unseenLinks.length} unseen → fetching ${toFetch.length}`,
     );
+    debugLog(
+      `--- ${site.name} — fetching ${toFetch.length}/${unseenLinks.length} unseen (of ${jobLinks.length} job links from ${links.length} total) ---`,
+    );
+    toFetch.forEach((u) => debugLog(`  candidate: ${u}`));
 
     type Candidate = {
       pageText: string;
-      meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean };
+      meta: { title: string; date: string; resolvedUrl: string; botBlocked: boolean; html: string };
       effectiveUrl: string;
     };
     const queue = new AsyncQueue<Candidate>();
@@ -272,26 +276,23 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
       config.fetchWorkers,
       site.waitMs ?? 2000,
       async (url, pageText, meta) => {
-        if (meta.botBlocked) {
-          console.warn(`[scraper]   Bot challenge on ${url}, skipping`);
-          return;
-        }
-        if (!pageText) {
-          console.warn(`[scraper]   Empty page text for ${url}, skipping`);
-          return;
-        }
+        const drop = (reason: string, extra = '') => {
+          const msg = `[scraper]   drop[${reason}] ${url}${extra ? ` — ${extra}` : ''}`;
+          if (reason === 'bot-challenge' || reason === 'empty-page-text') console.warn(msg);
+          else console.log(msg);
+          debugLog(msg);
+        };
+        if (meta.botBlocked) return drop('bot-challenge');
+        if (!pageText) return drop('empty-page-text');
         if (!pageTextMatchesKeywords(pageText) && !matchesKeywordsTitle(meta.title)) {
-          console.log(`[scraper]   No keywords found in ${url}, skipping`);
-          return;
+          return drop('no-keywords', `title="${meta.title.slice(0, 60)}"`);
         }
-        if (handler?.shouldSkipDetail?.(pageText)) {
-          console.log(`[scraper]   Skipped by handler filter: ${url}`);
-          return;
+        if (handler?.shouldSkipDetail?.(meta.html ?? '')) {
+          return drop('handler-filter');
         }
         const effectiveUrl = meta?.resolvedUrl || url;
         if (seenEffective.has(effectiveUrl)) {
-          console.log(`[scraper]   Resolved-URL dup skipped: ${effectiveUrl}`);
-          return;
+          return drop('resolved-url-dup', `→ ${effectiveUrl}`);
         }
         seenEffective.add(effectiveUrl);
         queue.push({ pageText, meta, effectiveUrl });
@@ -307,20 +308,26 @@ export async function scrapeSite(site: SiteConfig): Promise<SiteResult> {
 
         const classification = await classifyJobPage(effectiveUrl, pageText);
         if (!classification?.isJob) {
-          console.log(`[scraper]   isJob=false: ${effectiveUrl}`);
+          const msg = `[scraper]   drop[isJob=false] ${effectiveUrl}`;
+          console.log(msg);
+          debugLog(msg);
           continue;
         }
 
         const days = parseDaysAgo(meta.date);
         const ageOk = days === null || days <= config.maxAgeDays;
-        const ageMsg = `[scraper]   age-check: posted="${meta.date ?? ''}" → ${days === null ? 'no date' : `${days}d ago`} → ${ageOk ? 'keep' : `drop (max ${config.maxAgeDays}d)`}`;
+        const ageMsg = ageOk
+          ? `[scraper]   age-check: ${effectiveUrl} posted="${meta.date ?? ''}" → ${days === null ? 'no date' : `${days}d ago`} → keep`
+          : `[scraper]   drop[age>${config.maxAgeDays}d] ${effectiveUrl} posted="${meta.date ?? ''}" → ${days}d ago`;
         console.log(ageMsg);
         debugLog(ageMsg);
         if (!ageOk) continue;
 
         const relevance = await classifyJobRelevance(effectiveUrl, pageText);
         if (!relevance?.isRelevant) {
-          console.log(`[scraper]   isRelevant=false: ${effectiveUrl}`);
+          const msg = `[scraper]   drop[isRelevant=false] ${effectiveUrl}`;
+          console.log(msg);
+          debugLog(msg);
           continue;
         }
 
