@@ -109,6 +109,17 @@ function shouldSkipDetail(html: string): boolean {
 
   const lc = pageText.toLowerCase();
   if (lc.includes('over 100 people clicked apply')) return true;
+  // LinkedIn also shows raw counts like "183 applicants" or "100+ applicants".
+  // Treat anything >=100 as too competitive to be worth pursuing.
+  const applicantsMatch = lc.match(/(\d[\d,]*)\+?\s+applicants?\b/);
+  if (applicantsMatch) {
+    const n = parseInt(applicantsMatch[1].replace(/,/g, ''), 10);
+    if (Number.isFinite(n) && n >= 100) {
+      console.log(`[linkedin]   detail filter: skipping (${n} applicants)`);
+      return true;
+    }
+  }
+  if (/\bover\s+\d[\d,]*\s+applicants?\b/.test(lc)) return true;
 
   // Workplace-type filter. On the standalone detail page the top card sits
   // before "About the job" — that anchor lets us isolate the bullet line
