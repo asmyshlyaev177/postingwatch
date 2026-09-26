@@ -1,0 +1,273 @@
+# jobbot architecture
+
+> **Read this first** when picking up any jobbot task, especially after a
+> conversation was compacted. It is the short map of the system as of
+> 2026-09-19; [AGENTS.md](AGENTS.md) has the conventions and links the
+> per-module CLAUDE.md files that hold the long form.
+> **Keep it current**: when a package, table, endpoint or invariant changes,
+> change it here in the same task.
+
+## Shape
+
+Five packages in a pnpm workspace (plus the Python sidecar, not a member), one direction of dependency:
+
+```text
+fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api ◀──HTTP── extension
+   └──── types only ────▶ api/contract ◀──── types only ────┘
+```
+
+- `packages/core` (`@jobbot/core`): the classifier and its store. No browser,
+  no handlers. `config`, `db`, `urls`, `jobs`, `queue`, `classify`, `digest`,
+  `health/` (the listing streak's read side, the detail-parse signals, the
+  per-site report), `ollama`, `notifier`, `debug`/`log-formats`.
+- `packages/fetcher` (`@jobbot/fetcher`): browser (CDP), site handlers, ATS
+  readers, `scraper.ts` (list → fetch → parse → submit), `client.ts` (HTTP to
+  the API), `site-health.ts` (write side), `run.ts`. Run by hand:
+  `pnpm fetcher`. No cron.
+- `packages/api` (`@jobbot/api`): express. `contract.ts` (zod schemas, the one
+  description of the API; types inferred from it), `server.ts` (routes, SSE,
+  the dashboard bundle), `index.ts` (starts the worker and listens).
+  `pnpm start`.
+- `packages/dashboard` (`@jobbot/dashboard`): React + Vite; one paged list,
+  patched live, and a page per job over it. Reads only the API. Own `tsconfig.json` (bundler resolution),
+  excluded from the root one.
+- `packages/extension` (`@jobbot/extension`): the browser extension, Bedframe
+  (Vite + crxjs) and Preact. A content script on linkedin.com reads the
+  posting open in the right pane, the one `currentJobId` names, and the
+  service worker posts it to `/api/jobs` as the same `JobFacts` a handler
+  would parse, under the site name the fetcher gives LinkedIn
+  (`www.linkedin.com`); a likely ghost gets a marker above its description,
+  and the popup holds the API URL and the session's tally. In the search list,
+  a card the classifier would drop for its work type, its place (hybrid or
+  on-site outside `ALLOWED_LOCATIONS`) or its company is covered with the
+  reason, LinkedIn's dismiss button kept above the cover, and fades once
+  dismissed. The pane is found from its own `/jobs/view/<id>` link,
+  so a pane still showing the previous posting is never sent under the new
+  id. Own `tsconfig.json` (bundler resolution), excluded from the root one.
+  `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
+  browse LinkedIn with, never the scraping browser: there it would submit
+  every posting the fetcher opens.
+- Repo root holds `.env`, `sites.jsonc`, `data/` (`repoRoot` in core config).
+  Cross-package imports are `@jobbot/core/<module>`; the fetcher and the
+  dashboard import only types from `@jobbot/api/contract`, and the fetcher and
+  the extension write every description with `@jobbot/api/markdown`. The
+  extension also bundles `@jobbot/core/utils`, so a card is covered by the rules
+  that drop the posting: `isWorkTypeMismatch`, `isLocationNotAllowed`,
+  `matchesBlacklistedCompany`. In-package tests
+  use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
+
+## Flow
+
+1. `pnpm fetcher` → `GET /api/health` (fails fast when the API is down).
+2. Per site: list links → `POST /api/links {urls}` → the API answers
+   `{unseen}`: links neither on record nor claimed by this fetch, claimed now,
+   in listing order → fetch the newest `MAX_DETAIL_FETCHES` (50) of them → the
+   handler parses → `POST /api/jobs` with `JobFacts` → `{status: 'queued', id,
+   ghost}` or `{status: 'known', id, ghost}` when the URL or its landing page
+   was on record. `ghost` is the likely-ghost verdict, assessed at submit.
+   Links over the cap are neither recorded nor retried:
+   boards list newest first, so the next fetch takes the newest again.
+3. The fetch ends: the fetcher records site health and sends the login walls
+   and bot challenges it hit as its own message. The API never hears about a
+   fetch as a whole.
+4. Worker (`CLASSIFY_WORKERS`, default 3): `claimNextJob` (one
+   `UPDATE … RETURNING`) → `classifyJob` → `completeJob`, or `mergeJob` when
+   the page fingerprints like a job on record. No LLM endpoint reachable → the
+   job goes back to pending and the loop waits 30 s.
+5. Digest: every settled job restarts a quiet window (`NOTIFY_DEBOUNCE_MS`,
+   90 s). Window elapsed with an empty queue → the record is aged, then one
+   `sendNotification` of all passed-and-unnotified jobs. `notified_at` is set
+   only after delivery. `TELEGRAM_STREAM_ENTRIES` sends per job instead.
+6. Dashboard: `GET /api/jobs?status=&q=&days=&before=&limit=50` for the first
+   page and every filter change, keyset paged on the id; `days` is the window
+   on `created_at` (omitted: `MAX_AGE_DAYS`, the default range; 0: all time).
+   `GET /api/jobs/counts?q=&days=` gives the per-status counts the tabs are
+   labelled with, under the same window and search, plus `ghost`: the likely
+   ghosts among them, which `?ghost=1` lists whatever their status. `GET /api/events` pushes
+   `{type:'upsert', job}` on submit and on every verdict, `{type:'remove', id}`
+   on a merge; the client patches its rows and refetches the counts. Read
+   state is a set of ids in the browser's localStorage; the server never sees
+   it. A title opens the job's page, `GET /api/jobs/:id`: the row plus its
+   `facts`, the text body the list leaves out.
+7. Extension: `POST /api/jobs` with the `JobFacts` read off the posting
+   open in LinkedIn's right pane, once per selection; from there it is
+   step 4. The answer's `ghost` verdict marks the posting in the pane. Nothing is harvested off the list: reading a posting needs a
+   logged-in page, and the scraping browser is not one. The service worker
+   reads `workTypes`, `allowedLocations` and `blacklistedCompanies` from
+   `GET /api/settings` when it starts and every minute into
+   `chrome.storage.local`, and the content script covers the list's cards those
+   settings would drop; a failed read keeps the last ones.
+
+## The contract: facts in, policy in core
+
+`JobFacts` (`packages/core/src/types.ts`, mirrored by the `jobFacts` schema in
+`packages/api/src/contract.ts`): `url` (the listed link, the dedup key), `site`,
+`text`, plus what the handler parsed — `title`, `company`, `posted`,
+`description`, `location`, `workType`, `workTypeSkipUnknown`, `skipReason`,
+`resolvedUrl`, `botBlocked`, `networkIdleTimedOut`; `skipClassification` for
+status-only sites that vouch for their links.
+
+`description` is markdown, written by `@jobbot/api/markdown` (turndown; a link
+keeps its text, an image goes) for both sources, and `text` keeps a line per
+block, so the dashboard can show a posting as it was laid out. Every gate reads
+them as stored except simhash, which fingerprints the description's plain text
+(`markdownToText` in core): a numbered list's numbers are words to its tokenizer.
+
+Sources never decide. `classify.ts` applies, in this order: bot-blocked, empty
+page, keywords, work type, location (+ LLM country fallback), handler skip
+reason, blacklist, simhash (a hit is a merge, or a drop when the match is an
+imported URL with no job), stop-word, language, language requirement, isJob,
+age, isRemote, relevance, outside-exclusion, eligibility, salary, geo hold-back
+(status `geo`, withheld not dropped).
+
+The likely-ghost verdict (`ghost.ts`) is not a gate. It is read off cheap
+signals at submit and stored on the row, and one signal comes later: the
+fetcher looks at notified LinkedIn postings again (`/api/rechecks`) and a
+closure within three days of posting joins the verdict, as does the extension
+reading a closed posting on record. `GHOST_AS_DROPPED` reads a passed or geo
+ghost as dropped at query time, and nothing stored changes.
+
+## Store: `data/jobbot.db` (better-sqlite3, WAL, `user_version` 5)
+
+- `jobs(id, status, reason, site, url, title, company, posted, locations JSON,
+  facts JSON, created_at, classified_at, notified_at, ghost, ghost_signals
+  JSON, rechecked_at)`: one row per posting. `ghost` is `ghost | clear |
+  unknown`, null only until the start-up backfill reaches it; v5 nulls every
+  verdict, since its signals differ. `rechecked_at` dates the last second look.
+  Status `pending → processing → passed | dropped | geo | failed`. `facts` is
+  the submission as received and is never cleared: the text body lives there.
+  `url` is the landing page when the fetch was redirected, else the listed link.
+- `urls(url PK, simhash, last_seen_at, job_id → jobs ON DELETE CASCADE)`:
+  every address ever listed, keyed by `canonicalUrl` (query dropped except
+  `jk` / `jobId`). One job has many: the listed link, the landing page, every
+  copy that fingerprinted the same. The simhash is per URL because copies of
+  one job differ slightly. `job_id` is null only for rows carried over from
+  the run-based layout.
+- `ats_boards(provider + token PK, last_polled_at, misses, etag)`: the employer
+  boards the ATS sweep reads and how each last read went. The fetcher
+  registers what it discovers (`POST /api/ats/boards`, known boards left as
+  they are), reads the list (`GET`) and records its polls (`PUT`). A table of
+  its own, not derived from `urls`, because that record is pruned and a board
+  found once must outlive its postings.
+- Known ⇔ a row in `urls`, by canonical URL. No id is guessed from the path
+  (`jobIdKey` is a display id for logs and the digest): another spelling of a
+  known posting costs one detail fetch, then simhash merges it. Re-listing
+  bumps `last_seen_at`.
+- Housekeeping (`packages/api/src/index.ts`, at start and every 24 h):
+  `pruneUrls` (URLs past `SEEN_TTL_DAYS`, then jobs left with no URL),
+  `reclaimFreePages` (`PRAGMA incremental_vacuum`; the file is opened with
+  `auto_vacuum = INCREMENTAL`, a file without it is rebuilt once), then
+  `backupIfDue` when the newest archive is a day old.
+- Backups (`packages/core/src/backup.ts`, after x-profile-location): `VACUUM
+  INTO` a read-only connection → integrity_check and row counts on the copy →
+  gzip → integrity_check on the live file → keep the newest 5 in
+  `data/backups/jobbot-<UTC stamp>.db.gz`. `restoreDb` unpacks and verifies
+  first, then swaps, keeping the old file and its WAL as `*.replaced-<stamp>`.
+  CLIs: `pnpm backup [--keep N]`, `pnpm restore <archive>` (refuses while the
+  API answers).
+- Migration (`user_version` 4): a version-0 file (the run-based layout) has
+  its `seen` table copied into `urls`; `runs`, the per-run `jobs` and
+  `match_hooks` are dropped. A version-1 file loses `urls.job_key`, the guessed
+  id. A version-2 file gains `ats_boards`, filled once from the
+  `ats-boards.json` beside it. A version-3 file gains the ghost columns, and its
+  `site = 'extension'` rows become `www.linkedin.com` (`facts` keeps what was
+  sent).
+
+## Invariants (do not break)
+
+- core never imports fetcher. A new fact goes into `JobFacts` and the zod
+  schema, a new rule into `classify.ts`, never into a handler.
+- `packages/core/src/utils.ts` has type imports only: the extension bundles it,
+  and a runtime import of `config` would pull Node modules into the page.
+- Link claims are in memory (`jobs.ts`), keyed by canonical URL, per database:
+  coordination for one fetch, not a record. `submitJob` releases one; the fetch
+  reporting finished releases the rest, so a link over its cap or whose page
+  failed is the next fetch's. Only a fetch that dies unreported leaves them the
+  6 h. The fetcher never marks anything known; `submitJob` does, for the listed
+  and the landed URL, in one transaction.
+- `findSimhashDuplicate` skips the job's own URLs, so a requeued job never
+  matches itself. `rememberSimhash` stores only a parsed description (200+
+  chars), fingerprinted from its plain text, on the URL row. No fingerprint
+  cache: the scan is a query.
+- A merge moves URLs first, then deletes the job; the dashboard gets `remove`
+  then the surviving job's `upsert`.
+- Crash safety: `recoverProcessing` requeues `processing` rows at API start;
+  the digest marks only after delivery and retries in five minutes on failure.
+- A drop reason is `fmt.<drop>.reason(args)` from `log-formats.ts`; the same
+  string is logged and stored. Never a bare string.
+- The ghost verdict never gates. `GHOST_AS_DROPPED` is one SQL expression
+  (`shownStatusSql`) that the list, the counts, the digest and the Telegram
+  stream all read through; the stored status never changes.
+- Every request body and query is parsed with the contract's zod schema before
+  a handler sees it; a 400 names each issue.
+- The API reads `.env` once, at start. Nothing reloads it: a reload takes
+  `.env` over the process environment, and a test or a scratch run relies on
+  that environment to keep the model and the notifier out of the loop.
+- Logs (`data/api-*.log`, `data/fetch-*.log`) are debug only. The dashboard
+  reads the database through the API.
+- The API binds to `127.0.0.1` unless `.env` sets `API_HOST=0.0.0.0` for the
+  phone (port 1356, see the API notes); no auth, so ufw decides who reaches it;
+  CORS only for extension origins.
+- The root script is `pnpm fetcher` (`pnpm fetch` is a pnpm built-in).
+- HTML fixtures in `packages/fetcher/tests/fixtures/` are saved pages. Never
+  run a formatter over them.
+
+## Commands
+
+`pnpm start` (API + worker behind portless, serving the built dashboard) ·
+`pnpm dashboard` (build the bundle, then `pnpm start`) · `pnpm extension`
+(build the extension into `packages/extension/dist/chrome`) · `pnpm api` (bare
+port 3001) · `pnpm fetcher` · `pnpm backup [--keep N]` · `pnpm restore
+<archive>` · `pnpm handler-quality [--days N] [--site <name>]` (detail-parse
+signals per site, read off the stored facts; the bands are in
+`packages/core/src/CLAUDE.md`) · `pnpm test` · `pnpm build` (tsc, root + dashboard) · `pnpm lint`
+· `pnpm test:e2e` (needs a CDP browser: `pnpm start-browser`). HMR: `pnpm --filter @jobbot/dashboard dev` beside
+`pnpm api`.
+
+## Status (2026-09-19, evening)
+
+- Store redesigned to `jobs` + `urls`, runs and CV hooks removed, zod contract
+  added, dashboard rewritten as one live list. Uncommitted, like the split.
+- Verified: unit tests green, tsc (root + dashboard) and eslint clean; the
+  dashboard bundle builds; the API smoke-tested over HTTP on a scratch
+  `DATA_DIR` with every LLM gate off (links, submit, repost merged by simhash,
+  list, filters, 400s, SSE); the migration run against a backup of the live
+  `data/jobbot.db` (5468 URLs carried over).
+- `reloadConfig` is gone: the health route briefly reloaded `.env` with
+  override on, which put the real model route and Telegram back into a
+  gates-off smoke run. The API now reads `.env` only at start.
+- Added afterwards: incremental auto-vacuum, the daily housekeeping pass and
+  the backup/restore scripts, both run against a copy of the live store.
+- Not run yet: `pnpm test:e2e` (rewritten around `/api/jobs`, no browser was
+  up), a real LLM route through the worker, the dashboard in a browser.
+- The live API process still runs the run-based code; the migration happens
+  on its next start.
+- 2026-09-20: the browser extension is built (`packages/extension`): it
+  sends the posting open in LinkedIn's right pane as `JobFacts`. A first
+  version sent the list's links into an `inbox` table that a pseudo-site
+  drained; a live fetch read 20 of its 50 links without an auth wall, at
+  30 s a page, and meanwhile the extension harvested 2103 links off the
+  fetcher's own LinkedIn tabs. Both the table and the harvest were removed
+  the same day: postings are read where a person is logged in, one at a
+  time, and the API keeps its two tables.
+- 2026-09-23: likely-ghost detection (`packages/core/src/ghost.ts`): a verdict
+  per job, a Ghost tab and chip in the dashboard, `GHOST_AS_DROPPED`, and a
+  marker in the extension, which now reports `www.linkedin.com` as its site.
+  Verified with unit tests and an API smoke run on a copy of the live store
+  (2,972 rows: 181 ghost, 2,661 clear, 130 unknown).
+- 2026-09-23, later: arc.dev waits for its posting column and fetches one posting
+  at a time (its API answers parallel tabs with 429), Indeed reads JSON-LD
+  first, a list page never adopts an open tab, the sidecar bounds a captcha solve
+  at 45 s, and the Google sweep gives a solver click 15 s. The e2e suite shares
+  `tests/e2e/harness.ts` (no live config file, a browser per file on a scratch
+  profile) and adds board scenarios and pitfall scenarios; see
+  [tests/e2e/CLAUDE.md](tests/e2e/CLAUDE.md).
+- 2026-09-25: a page per job in the dashboard (`/jobs/:id`, over the list; the
+  whole row links to it), and postings keep their layout: `description` became
+  markdown and `text` a line per block. Rows stored before keep flat text. New
+  fingerprints differ a little from old ones, so a repost of a job seen before
+  may not merge and notifies again; Alex accepted that for the transition.
+- Open: the notification model is "per batch with a
+  debounce, improve later"; `matchesStopWord` is whole-word only although the
+  comment in `config.ts` claims `AngularJS` is rejected; `.env` still carries
+  an unused `CRON_SCHEDULE`.

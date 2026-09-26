@@ -1,0 +1,569 @@
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import type { Server } from 'node:http';
+
+// Set before core's config is imported, so a settings write lands in a
+// throwaway file rather than the real one.
+vi.hoisted(() => {
+  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-api-${process.pid}.jsonc`;
+});
+
+vi.mock('@jobbot/core/debug', () => ({
+  log: vi.fn(),
+  logEvent: vi.fn(),
+  withSite: (_s: string, fn: () => unknown) => fn(),
+  newRunId: () => 'run',
+}));
+vi.mock('@jobbot/core/notifier', () => ({
+  sendNotification: vi.fn(),
+  sendEntryTelegram: vi.fn(),
+  notifyDesktop: vi.fn(),
+  isTelegramEnabled: () => false,
+  isEmailEnabled: () => false,
+}));
+vi.mock('@jobbot/core/ollama', () => ({
+  llmInUse: () => false,
+  resolveLlmConn: vi.fn(),
+  resetLlmConn: vi.fn(),
+}));
+vi.mock('@jobbot/core/health/site-health', () => ({
+  degradedSites: () => [],
+  loadHealth: () => ({ 'quiet.test': { zeroRuns: 5, lastLinks: 40 } }),
+}));
+// A source's own skip reason is the one gate this stub honours, so a test can
+// ask for a dropped row.
+vi.mock('@jobbot/core/classify', () => ({
+  classifyJob: vi.fn(async (_job: unknown, facts: { title?: string; skipReason?: string }) =>
+    facts.skipReason
+      ? { status: 'dropped', reason: `filter=${facts.skipReason}` }
+      : { status: 'passed', title: facts.title },
+  ),
+}));
+
+import { config } from '@jobbot/core/config';
+import { closeDb, getDb, openDb } from '@jobbot/core/db';
+import { sendEntryTelegram } from '@jobbot/core/notifier';
+import { startWorker } from '@jobbot/core/queue';
+import type { Worker } from '@jobbot/core/queue';
+import { createApp } from '#src/server.js';
+import type { App } from '#src/server.js';
+import type { Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
+
+let app: App;
+let server: Server;
+let base: string;
+let worker: Worker;
+const onQueued = vi.fn();
+const onSubmitted = vi.fn();
+const onRechecked = vi.fn();
+
+const call = async (
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) => {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : null };
+};
+
+const page = async (path: string): Promise<JobsPage> => (await call('GET', path)).json as JobsPage;
+
+/** 'React body' is too thin a page for a ghost verdict either way. */
+const UNREAD = { verdict: 'unknown', signals: [] };
+
+const facts = (url: string, title = 'Senior React Developer', skipReason?: string) => ({
+  url,
+  site: 'example',
+  text: 'React body',
+  title,
+  ...(skipReason ? { skipReason } : {}),
+});
+
+beforeAll(async () => {
+  openDb(':memory:');
+  worker = startWorker({ concurrency: 1, idlePollMs: 20 });
+  app = createApp({ onQueued, onSubmitted, onRechecked });
+  await new Promise<void>((resolve) => {
+    server = app.listen(0, '127.0.0.1', () => resolve());
+  });
+  const { port } = server.address() as { port: number };
+  base = `http://127.0.0.1:${port}`;
+});
+
+afterAll(async () => {
+  await worker.stop();
+  await new Promise((resolve) => server.close(resolve));
+  closeDb();
+});
+
+beforeEach(() => {
+  onQueued.mockClear();
+  onSubmitted.mockClear();
+});
+
+const until = async <T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<T> => {
+  for (let i = 0; i < 100; i++) {
+    const v = await read();
+    if (ok(v)) return v;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('condition never met');
+};
+
+const settled = (p: JobsPage): boolean =>
+  p.items.every((j) => j.status !== 'pending' && j.status !== 'processing');
+
+describe('a fetch, end to end', () => {
+  const J1 = 'https://example.com/jobs/1';
+  const J2 = 'https://example.com/jobs/2';
+
+  it('checks links, takes facts, classifies in the background, lists the result', async () => {
+    expect((await call('POST', '/api/links', { urls: [J1, J2] })).json).toEqual({
+      unseen: [J1, J2],
+    });
+    // A second site listing the same job in the same fetch gets nothing back for it.
+    expect((await call('POST', '/api/links', { urls: [J1] })).json).toEqual({ unseen: [] });
+
+    const submit = await call('POST', '/api/jobs', facts(J1));
+    expect(submit.status).toBe(202);
+    expect(submit.json).toEqual({ status: 'queued', id: expect.any(Number), ghost: UNREAD });
+    expect(onQueued).toHaveBeenCalledWith(submit.json.id);
+
+    const listed = await until(() => page('/api/jobs'), settled);
+    expect(listed).toEqual({
+      items: [
+        expect.objectContaining({
+          id: submit.json.id,
+          status: 'passed',
+          site: 'example',
+          url: J1,
+          urls: [J1],
+          title: 'Senior React Developer',
+        }),
+      ],
+      next: null,
+    });
+
+    // Submitting it again names the job it already is.
+    onQueued.mockClear();
+    onSubmitted.mockClear();
+    expect((await call('POST', '/api/jobs', facts(J1))).json).toEqual({
+      status: 'known',
+      id: submit.json.id,
+      ghost: UNREAD,
+    });
+    // Nothing to queue, but the source is still working: the digest's quiet
+    // window waits on this, or it fires mid-session.
+    expect(onQueued).not.toHaveBeenCalled();
+    expect(onSubmitted).toHaveBeenCalledTimes(1);
+    expect((await call('POST', '/api/links', { urls: [J1] })).json).toEqual({ unseen: [] });
+    expect((await call('GET', '/api/urls')).json).toEqual([J1]);
+  });
+
+  // A link over one run's cap stayed claimed for six hours, so every run in
+  // between skipped it; the next fetch is meant to take it.
+  it('hands a link it claimed but never took to the next fetch', async () => {
+    const overCap = 'https://example.com/jobs/4';
+    expect((await call('POST', '/api/links', { urls: [overCap] })).json).toEqual({
+      unseen: [overCap],
+    });
+    expect((await call('POST', '/api/links', { urls: [overCap] })).json).toEqual({ unseen: [] });
+
+    await call('POST', '/api/fetch/state', { active: false, walls: [] });
+
+    expect((await call('POST', '/api/links', { urls: [overCap] })).json).toEqual({
+      unseen: [overCap],
+    });
+  });
+});
+
+describe('the job list', () => {
+  const L = (n: number) => `https://list.test/jobs/${n}`;
+
+  it('filters by status, searches, and pages by id', async () => {
+    const ids: number[] = [];
+    for (const [url, title, skip] of [
+      [L(1), 'Alpha role', undefined],
+      [L(2), 'Beta role', 'too many applicants'],
+      [L(3), 'Gamma role', undefined],
+    ] as const) {
+      ids.push((await call('POST', '/api/jobs', facts(url, title, skip))).json.id as number);
+    }
+    await until(
+      () => page('/api/jobs?status=pending&status=processing'),
+      (p) => p.items.length === 0,
+    );
+
+    const idsOf = (p: JobsPage) => p.items.map((j) => j.id);
+    expect(idsOf(await page('/api/jobs?status=dropped'))).toEqual([ids[1]]);
+    expect((await page('/api/jobs?status=dropped')).items[0].reason).toBe(
+      'filter=too many applicants',
+    );
+    expect(idsOf(await page('/api/jobs?q=gamma'))).toEqual([ids[2]]);
+    expect(idsOf(await page('/api/jobs?q=list.test&status=passed'))).toEqual([ids[2], ids[0]]);
+
+    const first = await page('/api/jobs?limit=2');
+    expect(first.items).toHaveLength(2);
+    expect(first.next).toBe(first.items[1].id);
+    const rest = await page(`/api/jobs?limit=2&before=${first.next}`);
+    expect(idsOf(rest).every((id) => id < first.next!)).toBe(true);
+    // A full page cannot know it is the last one; the page after it says so.
+    expect(rest.next).toBe(rest.items[1].id);
+    expect(await page(`/api/jobs?limit=2&before=${rest.next}`)).toEqual({ items: [], next: null });
+  });
+
+  it('shows the last MAX_AGE_DAYS by default, further back on request, and counts each status', async () => {
+    config.maxAgeDays = 7;
+    const D = (n: number) => `https://days.test/jobs/${n}`;
+    const older = (await call('POST', '/api/jobs', facts(D(1), 'Delta older'))).json.id as number;
+    const newer = (await call('POST', '/api/jobs', facts(D(2), 'Delta newer'))).json.id as number;
+    await until(
+      () => page('/api/jobs?q=delta'),
+      (p) => p.items.length === 2 && settled(p),
+    );
+    getDb()
+      .prepare('UPDATE jobs SET created_at = ? WHERE id = ?')
+      .run(Date.now() - 30 * 86_400_000, older);
+
+    const idsOf = (p: JobsPage) => p.items.map((j) => j.id);
+    expect(idsOf(await page('/api/jobs?q=delta'))).toEqual([newer]);
+    expect(idsOf(await page('/api/jobs?q=delta&days=60'))).toEqual([newer, older]);
+    expect(idsOf(await page('/api/jobs?q=delta&days=0'))).toEqual([newer, older]);
+
+    const counts = async (path: string) => (await call('GET', path)).json as JobCounts;
+    const none = { pending: 0, processing: 0, passed: 0, dropped: 0, geo: 0, failed: 0, ghost: 0 };
+    expect(await counts('/api/jobs/counts?q=delta')).toEqual({ ...none, passed: 1 });
+    expect(await counts('/api/jobs/counts?q=delta&days=0')).toEqual({ ...none, passed: 2 });
+    expect((await call('GET', '/api/jobs?days=-1')).status).toBe(400);
+    expect((await call('GET', '/api/jobs/counts?days=x')).status).toBe(400);
+  });
+});
+
+describe('one job', () => {
+  it('answers the row the list shows, plus the facts it was submitted with', async () => {
+    const submitted = {
+      ...facts('https://detail.test/jobs/1', 'Detail role'),
+      description: 'We build things.\n\nApply now.',
+      location: 'Remote, EU',
+      workType: 'remote' as const,
+    };
+    const id = (await call('POST', '/api/jobs', submitted)).json.id as number;
+    const [listed] = (await until(() => page('/api/jobs?q=Detail role'), settled)).items;
+
+    const res = await call('GET', `/api/jobs/${id}`);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ...listed, facts: submitted });
+  });
+
+  it('answers 404 for a job not on record and 400 for a malformed id', async () => {
+    expect((await call('GET', '/api/jobs/999999')).status).toBe(404);
+    expect((await call('GET', '/api/jobs/x')).status).toBe(400);
+    expect((await call('GET', '/api/jobs/0')).status).toBe(400);
+    // A sibling route, not an id.
+    expect((await call('GET', '/api/jobs/counts')).status).toBe(200);
+  });
+});
+
+describe('likely ghosts', () => {
+  const G = (n: number) => `https://ghost.test/jobs/${n}`;
+  const idsOf = (p: JobsPage) => p.items.map((j) => j.id);
+  const stale = (url: string) => ({ ...facts(url, 'Ghost role'), posted: '3 months ago' });
+  const ghost = { verdict: 'ghost', signals: [{ id: 'stale', detail: expect.any(String) }] };
+  let ghostId: number;
+  let plainId: number;
+
+  beforeAll(async () => {
+    ghostId = (await call('POST', '/api/jobs', stale(G(1)))).json.id as number;
+    plainId = (await call('POST', '/api/jobs', facts(G(2), 'Plain role'))).json.id as number;
+    await until(
+      () => page('/api/jobs?q=ghost.test'),
+      (p) => p.items.length === 2 && settled(p),
+    );
+  });
+
+  // The extension marks the posting from this answer.
+  it('answers a submission with the verdict, new or on record', async () => {
+    expect((await call('POST', '/api/jobs', stale(G(3)))).json).toEqual({
+      status: 'queued',
+      id: expect.any(Number),
+      ghost,
+    });
+    expect((await call('POST', '/api/jobs', facts(G(1)))).json).toEqual({
+      status: 'known',
+      id: ghostId,
+      ghost,
+    });
+  });
+
+  it('lists and counts them on their own, keeping them in their status too', async () => {
+    await until(
+      () => page('/api/jobs?q=ghost.test'),
+      (p) => p.items.length === 3 && settled(p),
+    );
+    const ghosts = idsOf(await page('/api/jobs?q=ghost.test&ghost=1'));
+    expect(ghosts).toHaveLength(2);
+    expect(ghosts).toContain(ghostId);
+    expect(idsOf(await page('/api/jobs?q=ghost.test&status=passed'))).toContain(ghostId);
+    expect((await call('GET', '/api/jobs/counts?q=ghost.test')).json).toMatchObject({
+      passed: 3,
+      ghost: 2,
+    });
+    expect((await call('GET', '/api/jobs?ghost=true')).status).toBe(400);
+  });
+
+  it('move to dropped while the setting is on, and back when it is off', async () => {
+    await call('PATCH', '/api/settings', { ghostAsDropped: true });
+    const dropped = await page('/api/jobs?q=ghost.test&status=dropped');
+    expect(idsOf(dropped)).toContain(ghostId);
+    expect(dropped.items.find((j) => j.id === ghostId)?.reason).toBe('ghost=stale');
+    expect(idsOf(await page('/api/jobs?q=ghost.test&status=passed'))).toEqual([plainId]);
+
+    await call('PATCH', '/api/settings', { ghostAsDropped: false });
+    expect(idsOf(await page('/api/jobs?q=ghost.test&status=passed'))).toContain(ghostId);
+  });
+
+  // Streaming sends a job the moment it settles, ahead of the digest's own check.
+  it('keep a likely ghost out of the Telegram stream while the setting is on', async () => {
+    const stream = config.telegram.streamEntries;
+    vi.mocked(sendEntryTelegram).mockClear().mockResolvedValue(undefined);
+    config.telegram.streamEntries = true;
+    config.ghostAsDropped = true;
+    try {
+      await call('POST', '/api/jobs', stale('https://stream.test/jobs/1'));
+      await call('POST', '/api/jobs', facts('https://stream.test/jobs/2', 'Streamed role'));
+      await until(
+        () => page('/api/jobs?q=stream.test'),
+        (p) => p.items.length === 2 && settled(p),
+      );
+      expect(vi.mocked(sendEntryTelegram).mock.calls.map(([entry]) => entry.url)).toEqual([
+        'https://stream.test/jobs/2',
+      ]);
+    } finally {
+      config.telegram.streamEntries = stream;
+      config.ghostAsDropped = false;
+    }
+  });
+});
+
+describe('the second look', () => {
+  const HOUR = 3_600_000;
+  const SITE = 'www.linkedin.com';
+  const URL = 'https://www.linkedin.com/jobs/view/91/';
+
+  it('names notified postings of the site, records what it found, and knows no other job', async () => {
+    const now = Date.now();
+    const posted = new Date(now - 4 * HOUR).toISOString();
+    const id = (
+      await call('POST', '/api/jobs', { ...facts(URL, 'Fresh role'), site: SITE, posted })
+    ).json.id as number;
+    await until(() => page('/api/jobs?q=Fresh role'), settled);
+    // Submitted this instant: too soon for a closure to show.
+    expect((await call('GET', `/api/rechecks?site=${SITE}`)).json).toEqual([]);
+    getDb()
+      .prepare('UPDATE jobs SET created_at = ? WHERE id = ?')
+      .run(now - 3 * HOUR, id);
+    expect((await call('GET', `/api/rechecks?site=${SITE}`)).json).toEqual([{ id, url: URL }]);
+    expect((await call('GET', '/api/rechecks')).status).toBe(400);
+
+    expect((await call('POST', `/api/jobs/${id}/recheck`, { closed: true })).status).toBe(204);
+    expect(onRechecked).toHaveBeenCalledWith(id);
+    expect((await page('/api/jobs?q=Fresh role')).items[0]?.ghost).toEqual({
+      verdict: 'ghost',
+      signals: [{ id: 'closed', detail: expect.stringMatching(/^within \d hours of posting$/) }],
+    });
+    expect((await call('GET', `/api/rechecks?site=${SITE}`)).json).toEqual([]);
+
+    expect((await call('POST', '/api/jobs/999999/recheck', { closed: false })).status).toBe(404);
+    expect((await call('POST', `/api/jobs/${id}/recheck`, { closed: 'yes' })).status).toBe(400);
+    expect((await call('POST', '/api/jobs/x/recheck', { closed: true })).status).toBe(400);
+  });
+});
+
+describe('the ATS board registry', () => {
+  it('registers boards once, lists them, and records how each read went', async () => {
+    const acme = { provider: 'lever', token: 'acme' };
+    const beta = { provider: 'greenhouse', token: 'beta' };
+    const unread = { lastPolledAt: 0, misses: 0, etag: null };
+    expect((await call('POST', '/api/ats/boards', { boards: [acme, beta] })).json).toEqual({
+      added: 2,
+    });
+    expect((await call('POST', '/api/ats/boards', { boards: [acme] })).json).toEqual({ added: 0 });
+    expect((await call('GET', '/api/ats/boards')).json).toEqual([
+      { ...beta, ...unread },
+      { ...acme, ...unread },
+    ]);
+
+    const read = { ...acme, lastPolledAt: 5, misses: 1, etag: 'W/"v1"' };
+    expect((await call('PUT', '/api/ats/boards', { boards: [read] })).status).toBe(204);
+    expect((await call('GET', '/api/ats/boards')).json).toEqual([{ ...beta, ...unread }, read]);
+
+    expect(
+      (await call('POST', '/api/ats/boards', { boards: [{ provider: 'lever' }] })).status,
+    ).toBe(400);
+    expect((await call('PUT', '/api/ats/boards', { boards: [acme] })).status).toBe(400);
+  });
+});
+
+describe('validation', () => {
+  it('rejects malformed input with a 400 naming the field', async () => {
+    expect((await call('POST', '/api/links', { site: 'x' })).status).toBe(400);
+    const bad = await call('POST', '/api/jobs', { url: 'ftp://x', site: 'x', text: '' });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatch(/^url: /);
+    expect((await call('GET', '/api/jobs?status=bogus')).status).toBe(400);
+    expect((await call('GET', '/api/jobs?limit=0')).status).toBe(400);
+    expect((await call('GET', '/api/jobs?before=abc')).status).toBe(400);
+  });
+});
+
+describe('health', () => {
+  it('answers ok with the degraded sites', async () => {
+    expect((await call('GET', '/api/health')).json).toEqual({
+      ok: true,
+      degraded: [],
+      threshold: expect.any(Number),
+      maxAgeDays: expect.any(Number),
+    });
+  });
+});
+
+describe('site health', () => {
+  it('reports every site the window or the health file knows', async () => {
+    const text = 'React body '.repeat(100);
+    const posted = await call('POST', '/api/jobs', {
+      ...facts('https://parsed.test/jobs/1'),
+      site: 'parsed.test',
+      text,
+      description: text,
+    });
+    expect(posted.status).toBe(202);
+
+    const report = (await call('GET', '/api/site-health?days=0')).json as SiteReport[];
+    expect(report.find((r) => r.site === 'quiet.test')).toMatchObject({
+      total: 0,
+      problems: ['no-job-links'],
+      listing: { zeroRuns: 5, lastLinks: 40 },
+    });
+    expect(report.find((r) => r.site === 'parsed.test')).toMatchObject({
+      total: 1,
+      parsed: 1,
+      problems: [],
+      listing: null,
+    });
+    expect((await call('GET', '/api/site-health?days=abc')).status).toBe(400);
+  });
+});
+
+describe('live updates', () => {
+  it('streams job events to every open dashboard', async () => {
+    const res = await fetch(`${base}/api/events`);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let received = '';
+    const collect = (async () => {
+      while (!received.includes('"remove"')) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        received += decoder.decode(value);
+      }
+    })();
+    await until(
+      async () => received,
+      (s) => s.startsWith(':'),
+    );
+    const job = { id: 7, status: 'passed' } as Job;
+    app.broadcast({ type: 'upsert', job });
+    app.broadcast({ type: 'remove', id: 7 });
+    await collect;
+    expect(received).toContain(`data: ${JSON.stringify({ type: 'upsert', job })}\n\n`);
+    expect(received).toContain('data: {"type":"remove","id":7}\n\n');
+    await reader.cancel();
+  });
+});
+
+describe('cross-origin access', () => {
+  it('is granted to browser extensions and nobody else', async () => {
+    const ext = await call('OPTIONS', '/api/jobs', undefined, { origin: 'chrome-extension://abc' });
+    expect(ext.status).toBe(204);
+    expect(ext.headers.get('access-control-allow-origin')).toBe('chrome-extension://abc');
+    const web = await call('OPTIONS', '/api/jobs', undefined, { origin: 'https://evil.example' });
+    expect(web.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('settings', () => {
+  it('reads the live values and never the secrets', async () => {
+    const { status, json } = await call('GET', '/api/settings');
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ maxAgeDays: config.maxAgeDays, openrouterApiKey: '' });
+    expect(json).toHaveProperty('secretsSet');
+  });
+
+  it('applies a patch to the running config and answers with the new state', async () => {
+    const { status, json } = await call('PATCH', '/api/settings', {
+      maxAgeDays: 12,
+      keywords: ['svelte'],
+      telegramEnabled: false,
+    });
+
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ maxAgeDays: 12, keywords: ['svelte'] });
+    expect(config.maxAgeDays).toBe(12);
+    expect(config.keywords).toEqual(['svelte']);
+    // The window the job list defaults to is read off the same config.
+    expect(((await call('GET', '/api/health')).json as { maxAgeDays: number }).maxAgeDays).toBe(12);
+  });
+
+  it('names what was wrong and changes nothing', async () => {
+    const before = config.maxAgeDays;
+    const { status, json } = await call('PATCH', '/api/settings', { maxAgeDays: -3 });
+
+    expect(status).toBe(400);
+    expect((json as { error: string }).error).toContain('maxAgeDays');
+    expect(config.maxAgeDays).toBe(before);
+  });
+
+  it('keeps a secret the patch leaves out', async () => {
+    await call('PATCH', '/api/settings', { openrouterApiKey: 'sk-kept' });
+    await call('PATCH', '/api/settings', { maxAgeDays: 9 });
+
+    const { json } = await call('GET', '/api/settings');
+    expect((json as { secretsSet: Record<string, boolean> }).secretsSet.openrouterApiKey).toBe(
+      true,
+    );
+    expect(config.openrouter.apiKey).toBe('sk-kept');
+    expect(JSON.stringify(json)).not.toContain('sk-kept');
+  });
+});
+
+describe('the settings form options', () => {
+  it('suggests languages the detectors know and places on record', async () => {
+    const { status, json } = await call('GET', '/api/options');
+    const body = json as { languages: string[]; locations: string[]; companies: string[] };
+
+    expect(status).toBe(200);
+    expect(body.languages).toContain('English');
+    expect(body.locations).toContain('Georgia');
+    expect(new Set(body.locations).size).toBe(body.locations.length);
+  });
+
+  it('suggests every company it has seen, and no blanks', async () => {
+    await call('POST', '/api/jobs', {
+      ...facts('https://options.test/jobs/1', 'Role at a known company'),
+      company: 'Acme Robotics',
+    });
+    await until(
+      () => page('/api/jobs?q=options.test'),
+      (p) => p.items.length === 1 && settled(p),
+    );
+
+    const body = (await call('GET', '/api/options')).json as { companies: string[] };
+    expect(body.companies).toContain('Acme Robotics');
+    expect(body.companies).not.toContain('');
+  });
+});

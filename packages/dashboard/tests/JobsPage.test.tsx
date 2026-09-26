@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
+import React from 'react';
+
+import type { Job } from '#src/api.js';
+
+const JOBS = vi.hoisted(() => {
+  const base = {
+    reason: null,
+    site: 'www.linkedin.com',
+    company: 'HexWorld',
+    posted: 'Reposted 2 hours ago',
+    locations: null,
+    createdAt: 1_000_000,
+    classifiedAt: 1_000_000,
+  };
+  const ghost = {
+    ...base,
+    id: 2,
+    status: 'passed',
+    url: 'https://www.linkedin.com/jobs/view/2/',
+    urls: ['https://www.linkedin.com/jobs/view/2/'],
+    title: 'Senior Front End Developer',
+    ghost: {
+      verdict: 'ghost',
+      signals: [{ id: 'reposted', detail: 'Reposted 2 hours ago' }, { id: 'template' }],
+    },
+  };
+  const clear = {
+    ...base,
+    id: 1,
+    status: 'passed',
+    url: 'https://www.linkedin.com/jobs/view/1/',
+    urls: ['https://www.linkedin.com/jobs/view/1/'],
+    title: 'Frontend Engineer',
+    // As JSON-LD sends a date with no time.
+    posted: '2026-09-21T00:00:00.000Z',
+    ghost: { verdict: 'clear', signals: [] },
+  };
+  return [ghost, clear] as Job[];
+});
+
+vi.mock('#src/api.js', () => ({
+  fetchJobs: vi.fn().mockResolvedValue({ items: JOBS, next: null }),
+  fetchCounts: vi.fn().mockResolvedValue({
+    pending: 0,
+    processing: 0,
+    passed: 2,
+    dropped: 0,
+    geo: 0,
+    failed: 0,
+    ghost: 1,
+  }),
+  fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
+  fetchSiteHealth: vi.fn().mockResolvedValue([]),
+  subscribe: () => () => {},
+  subscribeRun: () => () => {},
+  startFetchRun: vi.fn(),
+  stopFetchRun: vi.fn(),
+}));
+
+import { JobsPage } from '#src/pages/JobsPage.js';
+
+setupIntersectionMocking(vi.fn);
+afterEach(cleanup);
+
+const open = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <JobsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+/** The chip sits in the title cell, ahead of the title link. */
+const expectChipBeforeTitle = async () => {
+  const chip = await screen.findByText('ghost?');
+  const title = screen.getByRole('link', { name: 'Senior Front End Developer' });
+  expect(chip.closest('td')).toBe(title.closest('td'));
+  expect(chip.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  return chip;
+};
+
+// Below md the table's header is hidden and each cell shows its own heading,
+// read from data-label.
+describe('the table on a narrow screen', () => {
+  it('labels every cell with the heading of its column', async () => {
+    open();
+    const row = (await screen.findByRole('link', { name: 'Frontend Engineer' })).closest('tr')!;
+    const headings = screen.getAllByRole('columnheader').map((th) => th.textContent);
+    const labels = [...row.querySelectorAll('td')].map((td) => td.dataset.label);
+    expect(headings).toEqual(['Site', 'Title', 'URL', 'Company', 'Posted', 'Status', 'Seen']);
+    expect(labels).toEqual(headings);
+  });
+});
+
+describe('the posted column', () => {
+  it("shows a board's timestamp without the milliseconds", async () => {
+    open();
+    const row = (await screen.findByRole('link', { name: 'Frontend Engineer' })).closest('tr')!;
+    expect(row.querySelector('[data-label="Posted"]')?.textContent).toBe('2026-09-21 00:00:00');
+  });
+
+  it('sets its dates in the monospace face', async () => {
+    open();
+    const row = (await screen.findByRole('link', { name: 'Frontend Engineer' })).closest('tr')!;
+    const posted = row.querySelector<HTMLElement>('[data-label="Posted"]')!;
+    expect(within(posted).getByText('2026-09-21 00:00:00').classList).toContain('font-mono');
+    // Not the cell's: a card shows the column's heading in the cell's own font.
+    expect(posted.classList).not.toContain('font-mono');
+  });
+});
+
+describe('a row already opened', () => {
+  afterEach(() => localStorage.clear());
+
+  it('shows its links in the visited colour, not the colour of its text', async () => {
+    localStorage.setItem('jobbot:read', JSON.stringify([1]));
+    open();
+    const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
+    const row = title.closest('tr')!;
+    const address = within(row).getByRole('link', { name: 'linkedin.com/jobs/view/1/' });
+    expect(row.classList).toContain('text-muted-foreground');
+    expect(title.classList).toContain('text-link-visited');
+    expect(address.classList).toContain('text-link-visited');
+    // A row not yet opened keeps its title in the link colour.
+    const unread = screen.getByRole('link', { name: 'Senior Front End Developer' });
+    expect(unread.classList).toContain('text-primary');
+  });
+});
+
+describe('the list', () => {
+  it("is the page's main landmark", async () => {
+    open();
+    const table = await screen.findByRole('table');
+    expect(screen.getByRole('main').contains(table)).toBe(true);
+  });
+});
+
+describe('a likely ghost in the list', () => {
+  it('carries a chip before its title, whose tooltip names each signal', async () => {
+    open();
+    const chip = await expectChipBeforeTitle();
+    expect(chip.getAttribute('title')).toBe('reposted: Reposted 2 hours ago\ntemplate');
+    expect(screen.getAllByText('ghost?')).toHaveLength(1);
+  });
+
+  // The Ghost tab lists nothing else, and the chip stays all the same.
+  it('keeps the chip on the Ghost tab too', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'ghost (1)' }));
+    await expectChipBeforeTitle();
+  });
+
+  it('has a tab of its own, labelled with the count', async () => {
+    open();
+    expect(await screen.findByRole('button', { name: 'ghost (1)' })).toBeTruthy();
+  });
+});

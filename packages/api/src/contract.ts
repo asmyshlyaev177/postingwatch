@@ -1,0 +1,287 @@
+import { z } from 'zod';
+
+/**
+ * The API's surface, once: the server validates requests against these
+ * schemas, and the fetcher and the dashboard import the inferred types.
+ */
+
+export const JOB_STATUSES = [
+  'pending',
+  'processing',
+  'passed',
+  'dropped',
+  'geo',
+  'failed',
+] as const;
+export const jobStatus = z.enum(JOB_STATUSES);
+
+const httpUrl = z.string().regex(/^https?:\/\//, 'must be an http(s) URL');
+
+/** Mirrors JobFacts in @jobbot/core/types: a new fact goes in both. */
+export const jobFacts = z.object({
+  url: httpUrl,
+  resolvedUrl: httpUrl.optional(),
+  site: z.string().min(1),
+  title: z.string().optional(),
+  company: z.string().optional(),
+  posted: z.string().optional(),
+  description: z.string().optional(),
+  text: z.string(),
+  location: z.string().optional(),
+  workType: z.enum(['remote', 'hybrid', 'on-site']).optional(),
+  workTypeSkipUnknown: z.boolean().optional(),
+  skipReason: z.string().optional(),
+  skipClassification: z.boolean().optional(),
+  botBlocked: z.boolean().optional(),
+  networkIdleTimedOut: z.boolean().optional(),
+});
+
+export const linksRequest = z.object({ urls: z.array(z.string()).max(10_000) });
+export const linksResponse = z.object({ unseen: z.array(z.string()) });
+
+/** A blocked site, as the fetcher reports it at the end of a run. */
+export const siteWall = z.object({
+  site: z.string().min(1),
+  url: z.string().default(''),
+  authRequired: z.boolean().optional(),
+  botBlocked: z.boolean().optional(),
+  landedUrl: z.string().optional(),
+});
+
+/** Whether a fetch run is in flight. The digest waits on it, so a slow site
+ *  cannot let the quiet window expire mid-session. */
+export const fetchStateRequest = z.object({
+  active: z.boolean(),
+  walls: z.array(siteWall).max(500).default([]),
+});
+
+/** How a run ended, as the API settles it — not as an exit code is read. */
+export const RUN_OUTCOMES = ['running', 'finished', 'stopped', 'failed'] as const;
+export const runOutcome = z.enum(RUN_OUTCOMES);
+
+/** The dashboard's run control: one `pnpm fetcher` run, its state and its log. */
+export const fetchRunQuery = z.object({
+  /** The run the cursor belongs to; a cursor from any other run is read as 0. */
+  runId: z.coerce.number().int().positive().optional(),
+  /** Log cursor: the caller already holds every line before this index. */
+  since: z.coerce.number().int().nonnegative().default(0),
+});
+
+export const fetchRunState = z.object({
+  /** The run these lines belong to. Null before the first has ever started. */
+  runId: z.number().int().nullable(),
+  outcome: runOutcome.nullable(),
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  /** The process's own code, whatever the outcome; `outcome` says how to read it. */
+  exitCode: z.number().nullable(),
+  /** Index of `lines[0]` within this run, past `since` when its start was shed. */
+  from: z.number().int(),
+  lines: z.array(z.string()),
+});
+
+/** Mirrors AtsBoard in @jobbot/core/ats-boards. */
+export const atsBoard = z.object({
+  provider: z.string().min(1),
+  token: z.string().min(1),
+  lastPolledAt: z.number().int().nonnegative(),
+  misses: z.number().int().nonnegative(),
+  etag: z.string().nullable(),
+});
+export const atsBoardKey = atsBoard.pick({ provider: true, token: true });
+/** Boards a fetch discovered; those already on record are left as they are. */
+export const registerBoardsRequest = z.object({ boards: z.array(atsBoardKey).max(10_000) });
+export const registerBoardsResponse = z.object({ added: z.number().int() });
+/** How a fetch's reads went; each record replaces the board's. */
+export const recordPollsRequest = z.object({ boards: z.array(atsBoard).max(10_000) });
+
+/** Mirrors GHOST_SIGNALS in @jobbot/core/ghost: a new signal goes in both. */
+export const GHOST_SIGNAL_IDS = [
+  'closed',
+  'intermediary',
+  'reposted',
+  'stale',
+  'evergreen',
+  'template',
+  'sibling',
+  'newUrl',
+] as const;
+
+/** Mirrors GhostAssessment in @jobbot/core/ghost. */
+export const ghostAssessment = z.object({
+  verdict: z.enum(['ghost', 'clear', 'unknown']),
+  signals: z.array(
+    z.object({
+      id: z.enum(GHOST_SIGNAL_IDS),
+      detail: z.string().optional(),
+      /** How many times the evidence came, when more than once. */
+      count: z.number().int().min(2).optional(),
+      /** The jobs the evidence names: a sibling's earlier listings. */
+      jobs: z.array(z.object({ id: z.number().int(), title: z.string() })).optional(),
+    }),
+  ),
+});
+
+/** The second look: the fetcher reads notified postings of a site again for a closure. */
+export const recheckQuery = z.object({ site: z.string().min(1) });
+export const recheckCandidate = z.object({ id: z.number().int(), url: z.string() });
+/** What a second look at one posting found. */
+export const recheckResult = z.object({ closed: z.boolean() });
+export const jobIdParams = z.object({ id: z.coerce.number().int().positive() });
+
+/** The skip reason a closed posting carries, which the API reads as a look that found it closed. */
+export { CLOSED_SKIP_REASON } from '@jobbot/core/types';
+
+/** The ghost verdict needs no model, so it comes back with the submission itself. */
+export const submitResult = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('queued'), id: z.number().int(), ghost: ghostAssessment }),
+  z.object({
+    status: z.literal('known'),
+    id: z.number().int().nullable(),
+    ghost: ghostAssessment.nullable(),
+  }),
+]);
+
+export const job = z.object({
+  id: z.number().int(),
+  status: jobStatus,
+  reason: z.string().nullable(),
+  site: z.string(),
+  url: z.string(),
+  /** Every address on record for the job: listed, landed on, or merged in. */
+  urls: z.array(z.string()),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  posted: z.string().nullable(),
+  /** Places a 'geo' job is limited to. */
+  locations: z.array(z.string()).nullable(),
+  createdAt: z.number(),
+  classifiedAt: z.number().nullable(),
+  /** Null until the API's start-up pass reaches a row from before the check. */
+  ghost: ghostAssessment.nullable(),
+});
+
+/** A job's page: the row the list shows, plus the facts it was submitted with. */
+export const jobDetail = job.extend({ facts: jobFacts });
+
+const asList = (v: unknown): unknown[] => {
+  if (v === undefined) return [];
+  return Array.isArray(v) ? v : [v];
+};
+
+/** `status` repeats (`?status=pending&status=processing`); numbers arrive as strings. */
+export const jobsQuery = z.object({
+  status: z.preprocess(asList, z.array(jobStatus)),
+  /** `?ghost=1`: likely ghosts only. A flag: `true` or `0` is a 400 rather than a guess. */
+  ghost: z
+    .literal('1')
+    .optional()
+    .transform((flag) => flag === '1'),
+  q: z.string().trim().max(200).optional(),
+  /** Only jobs created in the last N days: MAX_AGE_DAYS when omitted, everything for 0. */
+  days: z.coerce.number().int().nonnegative().optional(),
+  /** Page cursor: only jobs older than this id. */
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const jobsPage = z.object({ items: z.array(job), next: z.number().int().nullable() });
+
+export const jobCountsQuery = jobsQuery.pick({ q: true, days: true });
+
+/** The site-health report's window: the same `days` the job list takes. */
+export const siteHealthQuery = jobsQuery.pick({ days: true });
+
+const count = z.number().int();
+
+/** How many jobs of each status the window and the search hold: the tab labels. */
+export const jobCounts = z.object({
+  pending: count,
+  processing: count,
+  passed: count,
+  dropped: count,
+  geo: count,
+  failed: count,
+  /** Not a status: each of these is counted under its own status as well. */
+  ghost: count,
+});
+
+/** What `/api/events` streams: a job's current row, or that a job merged into another. */
+export const jobEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('upsert'), job }),
+  z.object({ type: z.literal('remove'), id: z.number().int() }),
+]);
+
+/** The editable settings, re-exported so the dashboard keeps one import. From
+ *  settings-schema, never settings: that one reaches core's runtime graph. */
+export {
+  SECRET_KEYS,
+  settings,
+  settingsUpdate,
+  settingsView,
+  type SecretKey,
+  type Settings,
+  type SettingsUpdate,
+  type SettingsView,
+} from '@jobbot/core/settings-schema';
+
+/** What the settings form suggests: values it did not invent, so a typo is a
+ *  choice rather than a silent mismatch against what the classifier detects. */
+export const settingsOptions = z.object({
+  languages: z.array(z.string()),
+  locations: z.array(z.string()),
+  companies: z.array(z.string()),
+});
+export type SettingsOptions = z.infer<typeof settingsOptions>;
+
+export const degradedSite = z.object({
+  site: z.string(),
+  zeroRuns: z.number().int(),
+  reason: z.enum(['no-job-links', 'empty-page']),
+  zeroSince: z.string().optional(),
+  lastJobLinksAt: z.string().optional(),
+  lastLinks: z.number().int().optional(),
+});
+
+export const health = z.object({
+  ok: z.literal(true),
+  degraded: z.array(degradedSite),
+  threshold: z.number().int(),
+  /** The job list's default window, in days; 0 means no window. */
+  maxAgeDays: z.number().int().nonnegative(),
+});
+
+export type JobStatus = z.infer<typeof jobStatus>;
+export type JobFacts = z.infer<typeof jobFacts>;
+export type LinksRequest = z.infer<typeof linksRequest>;
+export type LinksResponse = z.infer<typeof linksResponse>;
+export type SiteWall = z.infer<typeof siteWall>;
+export type FetchStateRequest = z.infer<typeof fetchStateRequest>;
+export type RunOutcome = z.infer<typeof runOutcome>;
+export type FetchRunQuery = z.infer<typeof fetchRunQuery>;
+export type FetchRunState = z.infer<typeof fetchRunState>;
+export type AtsBoard = z.infer<typeof atsBoard>;
+export type AtsBoardKey = z.infer<typeof atsBoardKey>;
+export type RegisterBoardsRequest = z.infer<typeof registerBoardsRequest>;
+export type RegisterBoardsResponse = z.infer<typeof registerBoardsResponse>;
+export type RecordPollsRequest = z.infer<typeof recordPollsRequest>;
+export type GhostAssessment = z.infer<typeof ghostAssessment>;
+export type RecheckQuery = z.infer<typeof recheckQuery>;
+export type RecheckCandidate = z.infer<typeof recheckCandidate>;
+export type RecheckResult = z.infer<typeof recheckResult>;
+export type SubmitResult = z.infer<typeof submitResult>;
+export type Job = z.infer<typeof job>;
+export type JobDetail = z.infer<typeof jobDetail>;
+export type JobsQuery = z.infer<typeof jobsQuery>;
+export type JobsPage = z.infer<typeof jobsPage>;
+export type JobCountsQuery = z.infer<typeof jobCountsQuery>;
+export type SiteHealthQuery = z.infer<typeof siteHealthQuery>;
+export type JobCounts = z.infer<typeof jobCounts>;
+export type JobEvent = z.infer<typeof jobEvent>;
+export type DegradedSite = z.infer<typeof degradedSite>;
+export type Health = z.infer<typeof health>;
+
+/** What `/api/site-health` answers, typed off core so the dashboard keeps one import. */
+export type { JobSignals, PageKind } from '@jobbot/core/health/parse-quality';
+export type { SiteHealth } from '@jobbot/core/health/site-health';
+export type { SampleKind, SiteProblem, SiteReport } from '@jobbot/core/health/site-report';

@@ -1,0 +1,29 @@
+{
+  "name": "@jobbot/fetcher",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-based job-board fetcher: navigates boards, parses postings, submits facts to the API",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "imports": {
+    "#src/*": "./src/*",
+    "#tests/*": "./tests/*"
+  },
+  "scripts": {
+    "start": "UV_THREADPOOL_SIZE=$(node ../../scripts/thread-pool-size.mjs) tsx src/index.ts"
+  },
+  "dependencies": {
+    "@jobbot/api": "workspace:*",
+    "@jobbot/core": "workspace:*",
+    "cheerio": "^1.2.0",
+    "chrome-remote-interface": "^0.33.2",
+    "ghost-cursor": "1.4.2",
+    "jsonc-parser": "^3.3.1",
+    "p-retry": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/chrome-remote-interface": "^0.31.14"
+  }
+}

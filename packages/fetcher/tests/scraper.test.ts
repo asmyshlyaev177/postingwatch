@@ -1,0 +1,578 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Mock the browser module — no real CDP in unit tests
+vi.mock('#src/browser.js', () => ({
+  extractPageContent: vi.fn(),
+  forEachPageParallel: vi.fn(),
+  isBrowserReachable: vi.fn().mockResolvedValue(true),
+  closeAllTabs: vi.fn().mockResolvedValue(undefined),
+  clearCdpEndpointCache: vi.fn(),
+}));
+
+// The API is the only thing the fetcher writes to: every link check and every
+// submission goes through it.
+vi.mock('#src/client.js', () => ({
+  checkApi: vi.fn().mockResolvedValue(undefined),
+  filterLinks: vi.fn(),
+  submitJob: vi.fn(),
+  knownUrls: vi.fn().mockResolvedValue([]),
+}));
+
+// Mock debug log — no file I/O
+vi.mock('@jobbot/core/debug', () => ({
+  log: vi.fn(),
+  logEvent: vi.fn(),
+  withSite: vi.fn(<T>(_site: string, fn: () => T) => fn()),
+  currentSite: vi.fn(() => undefined),
+  getRunId: vi.fn(() => 'test-run'),
+  getLogPath: vi.fn(() => '/dev/null'),
+  startRun: vi.fn(() => 'test-run'),
+  newRunId: vi.fn(() => 'test-run'),
+  closeLog: vi.fn(),
+}));
+
+import { factsFromPage, scrapeSite } from '#src/scraper.js';
+import * as api from '#src/client.js';
+import { config } from '@jobbot/core/config';
+import * as browserMod from '#src/browser.js';
+import { getHandler } from '#src/handlers/index.js';
+import type { SiteHandler } from '#src/handlers/index.js';
+import { linkedinSearchHandler } from '#src/handlers/linkedin.js';
+import { atsHandler } from '#src/handlers/ats.js';
+import { wttjHandler } from '#src/handlers/welcometothejungle.js';
+import type { JobFacts, SiteConfig } from '@jobbot/core/types';
+
+const extractPageContent = vi.mocked(browserMod.extractPageContent);
+const forEachPageParallel = vi.mocked(browserMod.forEachPageParallel);
+const clearCdpEndpointCache = vi.mocked(browserMod.clearCdpEndpointCache);
+const filterLinks = vi.mocked(api.filterLinks);
+const submitJob = vi.mocked(api.submitJob);
+
+const JOB_URL = 'https://example.com/jobs/12345';
+const BODY =
+  'React developer — senior level — remote — posted 2 days ago. ' +
+  'Build customer-facing dashboards in React and TypeScript. '.repeat(20);
+
+function makeSite(overrides: Partial<SiteConfig> = {}): SiteConfig {
+  return {
+    url: 'https://example.com/jobs',
+    name: 'example',
+    key: 'example',
+    selector: 'body',
+    waitMs: 0,
+    enabled: true,
+    ...overrides,
+  };
+}
+
+const submitted = (): JobFacts[] => submitJob.mock.calls.map((c) => c[0]);
+const fetchedBatches = () =>
+  forEachPageParallel.mock.calls.map((c) => (c as [string[], ...unknown[]])[0]);
+
+/** Serve `pages` (url → text/meta) through the parallel detail fetcher. */
+function servePages(
+  pages: Record<string, { text: string; title?: string; date?: string; html?: string }>,
+) {
+  forEachPageParallel.mockImplementation(async (urls, _workers, _waitMs, callback) => {
+    for (const url of urls) {
+      const page = pages[url] ?? { text: '' };
+      await callback(url, page.text, {
+        title: page.title ?? '',
+        date: page.date ?? '',
+        resolvedUrl: url,
+        botBlocked: false,
+        html: page.html ?? '',
+      });
+    }
+  });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(browserMod.isBrowserReachable).mockResolvedValue(true);
+  vi.mocked(browserMod.closeAllTabs).mockResolvedValue(undefined);
+  // The API says everything is new, and accepts everything.
+  filterLinks.mockImplementation(async (urls) => ({ unseen: urls }));
+  submitJob.mockResolvedValue({
+    status: 'queued',
+    id: 1,
+    ghost: { verdict: 'clear', signals: [] },
+  });
+
+  extractPageContent.mockResolvedValue({
+    text: 'React developer job posting',
+    html: '<html><body><a href="/jobs/12345">Job</a></body></html>',
+    currentUrl: 'https://example.com/jobs',
+    links: [JOB_URL],
+  });
+  servePages({
+    [JOB_URL]: {
+      text: BODY,
+      title: 'Senior React Developer',
+      date: '2 days ago',
+      html: '<html><body>Senior React Developer</body></html>',
+    },
+  });
+});
+
+describe('a handler that fetches its own list and detail content', () => {
+  const site = () => makeSite({ url: 'https://ats.local/boards', name: 'ats.local' });
+  const jobUrl = 'https://job-boards.greenhouse.io/acme/jobs/1';
+
+  it('never navigates and never fetches a detail page, and parses its own payload', async () => {
+    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([jobUrl]);
+    vi.spyOn(atsHandler, 'fetchDetailContent').mockResolvedValue({
+      html: '<html><body>x</body></html>',
+      text: BODY,
+    });
+    vi.spyOn(atsHandler, 'parseDetailPage').mockReturnValue({
+      title: 'Senior React Developer',
+      company: 'Acme',
+      date: '2026-09-01',
+      description: BODY,
+    });
+
+    const result = await scrapeSite(site());
+
+    expect(extractPageContent).not.toHaveBeenCalled();
+    expect(forEachPageParallel).not.toHaveBeenCalled();
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toMatchObject({
+      url: jobUrl,
+      site: 'ats.local',
+      title: 'Senior React Developer',
+      company: 'Acme',
+      posted: '2026-09-01',
+      description: BODY,
+    });
+  });
+
+  it('asks the API about each canonical link once, whatever its query string', async () => {
+    const otherShape = 'https://job-boards.greenhouse.io/acme/careers/1-dev';
+    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([
+      jobUrl,
+      `${jobUrl}?gh_src=x`,
+      otherShape,
+    ]);
+    filterLinks.mockResolvedValue({ unseen: [] });
+    await scrapeSite(site());
+    expect(filterLinks).toHaveBeenCalledWith([jobUrl, otherShape]);
+  });
+
+  it('reports no error when the rotation found nothing', async () => {
+    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([]);
+    const result = await scrapeSite(site());
+    expect(result.error).toBeUndefined();
+    expect(result.submitted).toBe(0);
+  });
+});
+
+describe('scrapeSite', () => {
+  it('submits the facts of every fetched page', async () => {
+    const result = await scrapeSite(makeSite());
+    expect(result.submitted).toBe(1);
+    expect(filterLinks).toHaveBeenCalledWith([JOB_URL]);
+    expect(submitted()).toEqual([
+      {
+        url: JOB_URL,
+        site: 'example',
+        text: BODY,
+        title: 'Senior React Developer',
+        posted: '2 days ago',
+      },
+    ]);
+    expect(result.linkStats).toEqual({ links: 1, jobLinks: 1 });
+  });
+
+  it('fetches nothing the API already knows', async () => {
+    filterLinks.mockResolvedValue({ unseen: [] });
+    const result = await scrapeSite(makeSite());
+    expect(forEachPageParallel).not.toHaveBeenCalled();
+    expect(result.submitted).toBe(0);
+  });
+
+  it('caps detail fetches per site, leaving the rest reserved for the API to record', async () => {
+    const original = config.maxDetailFetches;
+    config.maxDetailFetches = 1;
+    try {
+      extractPageContent.mockResolvedValue({
+        text: 'React jobs',
+        html: `<html><body><a href="/jobs/1111">A</a><a href="/jobs/2222">B</a></body></html>`,
+        currentUrl: 'https://example.com/jobs',
+        links: [],
+      });
+      await scrapeSite(makeSite());
+      expect(fetchedBatches()).toEqual([['https://example.com/jobs/1111']]);
+    } finally {
+      config.maxDetailFetches = original;
+    }
+  });
+
+  it('returns authRequired when redirected to a login page', async () => {
+    extractPageContent.mockResolvedValue({
+      text: 'Sign in to your account. Please log in to continue.',
+      html: '',
+      currentUrl: 'https://example.com/login',
+      links: [],
+    });
+    const result = await scrapeSite(makeSite());
+    expect(result.authRequired).toBe(true);
+    expect(result.submitted).toBe(0);
+  });
+
+  it('returns botBlocked when CAPTCHA phrases detected', async () => {
+    // BOT_PHRASES requires 2+ matches — use two known phrases from bot-bypass.ts
+    extractPageContent.mockResolvedValue({
+      text: 'Checking your browser before proceeding. Just a moment please.',
+      html: '',
+      currentUrl: 'https://example.com/jobs',
+      links: [],
+    });
+    const result = await scrapeSite(makeSite());
+    expect(result.botBlocked).toBe(true);
+    expect(result.submitted).toBe(0);
+  });
+
+  it('returns botBlocked on a single DataDome iframe marker (wellfound case)', async () => {
+    // DataDome challenge: body.textContent is empty so the only signal is the
+    // iframe-host marker that textExtractor appends. A single occurrence must
+    // suffice — the 2+ threshold would miss it entirely.
+    extractPageContent.mockResolvedValue({
+      text: '\n[iframes: geo.captcha-delivery.com]',
+      html: '',
+      currentUrl: 'https://example.com/jobs',
+      links: [],
+    });
+    const result = await scrapeSite(makeSite());
+    expect(result.botBlocked).toBe(true);
+  });
+
+  it('submits a bot-blocked detail page as such, so the drop is recorded', async () => {
+    forEachPageParallel.mockImplementation(async (_urls, _workers, _waitMs, callback) => {
+      await callback(JOB_URL, '', {
+        title: '',
+        date: '',
+        resolvedUrl: JOB_URL,
+        botBlocked: true,
+        html: '',
+      });
+    });
+    await scrapeSite(makeSite());
+    expect(submitted()).toEqual([{ url: JOB_URL, site: 'example', text: '', botBlocked: true }]);
+  });
+
+  it('returns an error result on unexpected exceptions', async () => {
+    extractPageContent.mockRejectedValue(new Error('CDP disconnected'));
+    const result = await scrapeSite(makeSite());
+    expect(result.error).toContain('CDP disconnected');
+    expect(result.submitted).toBe(0);
+  });
+
+  it('returns an error result when the API refuses a link check', async () => {
+    filterLinks.mockRejectedValue(new Error('jobbot API POST /api/links → 500'));
+    const result = await scrapeSite(makeSite());
+    expect(result.error).toMatch(/500/);
+  });
+
+  it('uses the Greenhouse handler for greenhouse.io URLs', async () => {
+    extractPageContent.mockResolvedValue({
+      text: 'React jobs',
+      html: `<html><body>
+        <a href="https://job-boards.greenhouse.io/acme/jobs/7925966">Job A</a>
+        <a href="/dashboard">Nav</a>
+      </body></html>`,
+      currentUrl: 'https://my.greenhouse.io/jobs',
+      links: [],
+    });
+    servePages({
+      'https://job-boards.greenhouse.io/acme/jobs/7925966': {
+        text: 'React developer job',
+        title: 'React Developer',
+        date: '1 day ago',
+        html: '<html><body>React Developer job</body></html>',
+      },
+    });
+
+    const result = await scrapeSite(makeSite({ url: 'https://my.greenhouse.io/jobs?query=react' }));
+    const [fetchedUrls] = fetchedBatches();
+    expect(fetchedUrls).toContain('https://job-boards.greenhouse.io/acme/jobs/7925966');
+    expect(fetchedUrls).not.toContain('https://my.greenhouse.io/dashboard');
+    expect(result.submitted).toBe(1);
+  });
+
+  it('uses links from interactiveExtract when handler has no parseListPageLinks (LinkedIn fix)', async () => {
+    // linkedinSearchHandler has interactiveExtract but no parseListPageLinks.
+    // The job URLs come back in `links` from extractPageContent — scraper must use them.
+    extractPageContent.mockResolvedValue({
+      text: 'LinkedIn jobs page',
+      html: '<html><body>LinkedIn SPA — no static job links</body></html>',
+      currentUrl: 'https://www.linkedin.com/jobs/search-results/?keywords=react',
+      links: [
+        'https://www.linkedin.com/jobs/view/1111111111/',
+        'https://www.linkedin.com/jobs/view/2222222222/',
+      ],
+    });
+    servePages({
+      'https://www.linkedin.com/jobs/view/1111111111/': {
+        text: 'Remote React developer role',
+        title: 'React Developer',
+        date: '1 day ago',
+        html: '<html><body><h1>React Developer</h1></body></html>',
+      },
+    });
+
+    const result = await scrapeSite(
+      makeSite({ url: 'https://www.linkedin.com/jobs/search-results/?keywords=react' }),
+    );
+
+    const [fetchedUrls] = fetchedBatches();
+    expect(fetchedUrls).toContain('https://www.linkedin.com/jobs/view/1111111111/');
+    expect(fetchedUrls).toContain('https://www.linkedin.com/jobs/view/2222222222/');
+    // The second page came back empty and is submitted as such.
+    expect(result.submitted).toBe(2);
+    expect(submitted().map((f) => f.text.length > 0)).toEqual([true, false]);
+  });
+
+  it('clears CDP endpoint cache after a WebSocket error so the next site can reconnect', async () => {
+    extractPageContent.mockRejectedValue(new Error('WebSocket is not open: readyState 3 (CLOSED)'));
+    const result = await scrapeSite(makeSite());
+    expect(result.error).toMatch(/WebSocket is not open/);
+    expect(clearCdpEndpointCache).toHaveBeenCalledOnce();
+  });
+
+  it('does not clear CDP cache for non-WebSocket errors', async () => {
+    extractPageContent.mockRejectedValue(new Error('Network timeout'));
+    await scrapeSite(makeSite());
+    expect(clearCdpEndpointCache).not.toHaveBeenCalled();
+  });
+});
+
+describe('a status-only site', () => {
+  it('vouches for each unseen link instead of fetching it', async () => {
+    const links = ['https://www.welcometothejungle.com/en/companies/acme/jobs/dev_1'];
+    extractPageContent.mockResolvedValue({
+      text: 'WTTJ',
+      html: '<html><body>x</body></html>',
+      currentUrl: 'https://www.welcometothejungle.com/en/jobs',
+      links,
+    });
+    const result = await scrapeSite(
+      makeSite({ url: 'https://www.welcometothejungle.com/en/jobs', name: 'wttj' }),
+    );
+    expect(forEachPageParallel).not.toHaveBeenCalled();
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toMatchObject({
+      url: links[0],
+      site: 'wttj',
+      skipClassification: true,
+      title: wttjHandler.entryTitle!(links[0]),
+    });
+  });
+});
+
+describe('factsFromPage', () => {
+  const site = makeSite();
+  const meta = (html: string) => ({
+    title: 'Meta Title',
+    date: 'meta date',
+    resolvedUrl: JOB_URL,
+    botBlocked: false,
+    html,
+  });
+
+  it('carries what the handler parsed and flags what it could not', () => {
+    const handler: SiteHandler = {
+      parseWorkType: () => 'on-site',
+      parseLocation: () => 'Pune, India',
+      shouldSkipDetail: () => '142 applicants',
+      parseDetailPage: () => ({
+        title: 'Parsed',
+        company: 'Acme',
+        date: '2026-09-01',
+        description: BODY,
+      }),
+      workTypeSkipUnknown: true,
+    };
+    expect(factsFromPage(site, JOB_URL, BODY, meta('<html/>'), handler)).toEqual({
+      url: JOB_URL,
+      site: 'example',
+      text: BODY,
+      workType: 'on-site',
+      workTypeSkipUnknown: true,
+      location: 'Pune, India',
+      skipReason: '142 applicants',
+      title: 'Parsed',
+      company: 'Acme',
+      posted: '2026-09-01',
+      description: BODY,
+    });
+  });
+
+  it('leaves work type and location out when the handler cannot tell, keeping the skip-unknown trait', () => {
+    const handler: SiteHandler = {
+      parseWorkType: () => null,
+      parseLocation: () => null,
+      workTypeSkipUnknown: true,
+    };
+    expect(factsFromPage(site, JOB_URL, BODY, meta('<html/>'), handler)).toEqual({
+      url: JOB_URL,
+      site: 'example',
+      text: BODY,
+      workTypeSkipUnknown: true,
+      title: 'Meta Title',
+      posted: 'meta date',
+    });
+  });
+
+  it('records where a redirect landed', () => {
+    const facts = factsFromPage(
+      site,
+      JOB_URL,
+      BODY,
+      { ...meta(''), resolvedUrl: 'https://example.com/jobs/final' },
+      {},
+    );
+    expect(facts.resolvedUrl).toBe('https://example.com/jobs/final');
+  });
+
+  // A stalled tab reports these as location.href; the API contract takes
+  // http(s) only, so passing one through 400s and loses the posting.
+  it.each(['about:blank', 'chrome-error://chromewebdata/', ''])(
+    'falls back to the listed URL when the tab reports %j',
+    (resolvedUrl) => {
+      const facts = factsFromPage(site, JOB_URL, BODY, { ...meta(''), resolvedUrl }, {});
+      expect(facts.resolvedUrl).toBeUndefined();
+      expect(facts.url).toBe(JOB_URL);
+    },
+  );
+
+  it('parses nothing on a bot-blocked or empty page', () => {
+    const handler: SiteHandler = { parseDetailPage: () => ({ title: 'Should not run' }) };
+    expect(
+      factsFromPage(site, JOB_URL, '', { ...meta('<html/>'), botBlocked: true }, handler),
+    ).toEqual({
+      url: JOB_URL,
+      site: 'example',
+      text: '',
+      botBlocked: true,
+    });
+    expect(factsFromPage(site, JOB_URL, '', meta('<html/>'), handler)).toEqual({
+      url: JOB_URL,
+      site: 'example',
+      text: '',
+    });
+  });
+
+  it('resolves the handler from the landed URL when nobody owns the content', () => {
+    const html =
+      '<html><head><title>Job Application for Senior Frontend Engineer at Acme</title></head>' +
+      `<body><div class="job__description">${BODY}</div></body></html>`;
+    const url = 'https://job-boards.greenhouse.io/acme/jobs/7925966';
+    const facts = factsFromPage(site, url, BODY, { ...meta(html), resolvedUrl: url });
+    expect(getHandler(url).parseDetailPage).toBeDefined();
+    expect(facts.description).toContain('Merchant Portal MVP'.length > 0 ? 'React' : '');
+    expect(facts.title).toBe('Senior Frontend Engineer');
+  });
+});
+
+describe('handler registry', () => {
+  it('routes linkedin jobs/collections to linkedinSearchHandler', () => {
+    const handler = getHandler('https://www.linkedin.com/jobs/collections/remote-jobs');
+    expect(handler).toBe(linkedinSearchHandler);
+    expect(handler.interactiveExtract).toBeDefined();
+  });
+
+  it('routes linkedin jobs/search-results to linkedinSearchHandler', () => {
+    const handler = getHandler('https://www.linkedin.com/jobs/search-results/?keywords=react');
+    expect(handler).toBe(linkedinSearchHandler);
+  });
+});
+
+describe('an empty page that is an apply form retries the posting', () => {
+  const applyUrl = 'https://example.com/jobs/12345/apply/';
+  const postingUrl = 'https://example.com/jobs/12345/';
+
+  const serveEmptyForForm = () => {
+    extractPageContent.mockResolvedValue({
+      text: 'React jobs',
+      html: `<html><body><a href="${applyUrl}">Job</a></body></html>`,
+      currentUrl: 'https://example.com/jobs',
+      links: [applyUrl],
+    });
+    servePages({
+      [postingUrl]: {
+        text: BODY,
+        title: 'Senior React Developer',
+        html: `<html><body><div class="prose">${BODY}</div></body></html>`,
+      },
+    });
+  };
+
+  it('fetches the posting after the form comes back empty, submitting under the listed URL', async () => {
+    serveEmptyForForm();
+    const result = await scrapeSite(makeSite());
+
+    expect(fetchedBatches()).toEqual([[applyUrl], [postingUrl]]);
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toMatchObject({ url: applyUrl, resolvedUrl: postingUrl, text: BODY });
+  });
+
+  it('does not retry an empty page that is not an apply form', async () => {
+    const plainUrl = 'https://example.com/jobs/12345';
+    extractPageContent.mockResolvedValue({
+      text: 'React jobs',
+      html: `<html><body><a href="${plainUrl}">Job</a></body></html>`,
+      currentUrl: 'https://example.com/jobs',
+      links: [plainUrl],
+    });
+    servePages({});
+
+    const result = await scrapeSite(makeSite());
+    expect(fetchedBatches()).toEqual([[plainUrl]]);
+    // Submitted empty, so the classifier records the drop.
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toEqual({ url: plainUrl, site: 'example', text: '' });
+  });
+});
+
+describe('the apply-form retry draws from the detail-fetch budget', () => {
+  const applyUrl = 'https://example.com/jobs/12345/apply/';
+  const postingUrl = 'https://example.com/jobs/12345/';
+
+  const originalBudget = config.maxDetailFetches;
+  afterEach(() => {
+    config.maxDetailFetches = originalBudget;
+  });
+
+  const runWithBudget = (budget: number) => {
+    config.maxDetailFetches = budget;
+    extractPageContent.mockResolvedValue({
+      text: 'React jobs',
+      html: `<html><body><a href="${applyUrl}">Job</a></body></html>`,
+      currentUrl: 'https://example.com/jobs',
+      links: [applyUrl],
+    });
+    servePages({
+      [postingUrl]: {
+        text: BODY,
+        title: 'Senior React Developer',
+        html: `<html><body><div class="prose">${BODY}</div></body></html>`,
+      },
+    });
+    return scrapeSite(makeSite());
+  };
+
+  it('refuses the retry once the budget is spent, submitting the empty form page', async () => {
+    const result = await runWithBudget(1);
+    expect(fetchedBatches()).toEqual([[applyUrl]]);
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toEqual({ url: applyUrl, site: 'example', text: '' });
+  });
+
+  it('retries while the budget still allows it', async () => {
+    const result = await runWithBudget(2);
+    expect(fetchedBatches()).toEqual([[applyUrl], [postingUrl]]);
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0].text).toBe(BODY);
+  });
+});

@@ -1,0 +1,664 @@
+<!-- source: https://builtin.com/job/senior-software-engineer-frontend/69383310 -->
+
+
+<header class="header sticky-top">
+        <div id="international-header" class="bg-midnight-indigo text-white nav-height d-flex align-items-center" data-site-id="9" data-external-api="https://api.builtin.com"><div class="container d-flex justify-content-between"><div class="d-flex align-items-center gap-2xl"><a href="/"><img class="d-block d-lg-none" src="https://example.com/image.png" height="28" width="32" alt="Built In Logo">
+        <img class="d-none d-lg-block" src="https://example.com/image.png" height="48" width="108" alt="Built In Logo"></a><a href="/companies" class="d-none d-lg-inline fw-semibold fs-sm">Companies</a><a href="/jobs" class="d-none d-lg-inline fw-semibold fs-sm">Jobs</a><a href="/?application-tracker#application-tracker" class="d-none d-lg-inline fw-semibold fs-sm">Application Tracker</a><a href="/tech-topics" class="d-none d-lg-inline fw-semibold fs-sm">Articles</a></div>
+        <div class="d-flex gap-md gap-xl-xl"><div class="search" x-data="headerSearch()"><button id="header-search-dropdown" type="button" class="btn h-100 p-xs p-md-sm" data-bs-toggle="dropdown" aria-expanded="false" data-bs-offset="0,0" data-bs-auto-close="outside" aria-label="search button"><i class="fa-light fa-magnifying-glass fs-md fs-lg-2xl text-white" aria-hidden="true"></i></button>
+    <div class="dropdown-menu"><div class="input-group mb-md px-md"><span class="input-group-text bg-white"><i class="fa-light fa-magnifying-glass fs-xl text-midnight" aria-hidden="true"></i></span>
+            <input autofocus="" type="text" id="header-search-input" name="search jobs input" class="form-control border-start-0" x-model="searchTerm" x-on:input.debounce.100ms="updateCompanies()" x-on:keydown.enter="goToJobSearch" placeholder="Search"></div>
+        <div class="bg-gray-01-highlight px-md mb-md"><a :href="jobSearchUrl" x-text="searchTerm + ' In Jobs'" href="/jobs?search="> In Jobs</a></div>
+        <template x-for="company in companies"><a :href="company.alias" class="text-decoration-none"><div class="mb-md"><div class="d-flex align-items-center bg-gray-01 mx-md rounded-1 px-md py-sm"><div class="rounded-circle bg-white h-4xl w-4xl d-flex align-items-center justify-content-center" style="flex-basis: auto"><img class="object-fit-contain" loading="lazy" width="42" height="42" alt="Company Photo" :src="company.logo"></div>
+                        <div class="ms-lg fill-even"><div x-text="company.title" class="text-midnight fw-semibold"></div>
+                            <div x-text="company.industries" class="font-montserrat-button text-uppercase fs-xs"></div></div></div></div></a></template>
+        <template x-if="searchTerm.length &gt; 0 &amp;&amp; companies.length === 0"><a class="text-decoration-none" href="/node/add/company"><div class="border border-gray-02 d-flex gap-lg p-md m-md rounded-1 align-items-center"><div class="bg-gray-01 rounded-circle h-4xl w-4xl d-flex align-items-center justify-content-center"><i class="fa-thin fa-rocket-launch fs-2xl"></i></div>
+                    <div><div class="fs-xl mb-sm text-midnight fw-semibold">Can't find your company?</div>
+                        <div class="fs-sm">Create a company profile.</div></div></div></a></template>
+        <div class="d-flex justify-content-center"><a class="d-flex align-items-center" href="/jobs">View All Jobs</a></div></div></div><div class="my-auto d-none d-lg-inline"><button id="for-employers-button" type="button" class="dropdown-toggle btn btn-outline-light text-white btn-lg fw-bold fs-sm text-uppercase" data-bs-toggle="dropdown" aria-expanded="false" data-bs-offset="0,0">
+            For Employers
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end round-bottom round-left shadow-sm p-0"><li><a href="https://employers.builtin.com?utm_medium=BIReferral&amp;utm_source=foremployers" class="btn btn-lg fw-bold text-capitalize fs-sm w-100 text-start focus-ring border-0" target="_blank">
+                        Premium Partnership
+                    </a></li>
+                <li class="dropdown-divider m-0"></li><li><a href="/dashboard/jobs" class="btn btn-lg fw-bold fs-sm text-capitalize w-100 text-start focus-ring border-0" target="_blank">
+                        Manage Jobs
+                    </a></li>
+                <li class="dropdown-divider m-0"></li><li><a href="/node/add/job" class="btn btn-lg fw-bold fs-sm text-capitalize w-100 text-start focus-ring border-0" target="_blank">
+                        Post Job
+                    </a></li></ul></div><div class="header-dropdown-items"><button type="button" class="btn h-100 p-xs p-md-sm" data-bs-toggle="dropdown" aria-expanded="false" data-bs-offset="0,0"><i class="fa-light fa-circle-user fs-2xl fs-lg-4xl text-white" aria-hidden="true"></i></button>
+<ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item fw-bold" href="/profile/job-preferences">Job Preferences</a></li><li><a class="dropdown-item fw-bold" href="/profile/edit">Edit Profile</a></li><li><a class="dropdown-item fw-bold" href="/home/jobs/saved">My Items</a></li><li><a href="/auth/logout" type="button" id="logout" class="dropdown-item fw-bold">Sign Out</a></li></ul></div></div></div></div>
+
+</header>
+<div>
+    <main role="main">
+        
+
+<div x-data="jobPost">
+        <div class="bg-gray-01" id="breadcrumbs">
+            <div class="container">
+                <div class="row">
+                    <div class="text-midnight-light d-flex gap-sm align-items-center py-sm fs-xs">
+                        <a href="https://builtin.com/company/coral-anchor" title="Coral Anchor">
+                            <span class="fs-xs fw-semibold">Coral Anchor</span>
+                        </a>
+                            <i class="fa-solid fa-angle-right fs-md" aria-hidden="true"></i>
+                            <a href="https://builtin.com/company/coral-anchor/jobs" title="Jobs">
+                                <span class="fs-xs fw-semibold">Jobs</span>
+                            </a>
+                            <i class="fa-solid fa-angle-right fs-md align-self-center" aria-hidden="true"></i>
+                            <div class="fs-xs fw-semibold">Senior Software Engineer, Frontend</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    <div class="job-post-item bg-gray-01" id="69383310">
+
+<div class="match-background py-xl">
+    <div class="container">
+        <div class="row g-sm">
+            <div class="col-12 col-lg-5">
+                <div class="bg-white rounded-3 p-md position-relative h-100">
+                    <div class="mb-sm d-inline-flex align-items-center">
+                        <a href="/company/coral-anchor" target="_blank">
+                            <picture class="d-inline-block">
+                                <img src="https://example.com/image.png" alt="https://cdn.builtin.com/cdn-cgi/image/f=auto,fit=scale-down,w=200,h=200/sites/www.builtin.com/files/2023-04/coral-anchor.jpeg Logo" height="48" width="48" class="p-xs rounded-2 border border-gray-02 me-md img-default object-fit-contain">
+                            </picture>
+                        </a>
+                        <a href="/company/coral-anchor" target="_blank" class="hover-underline text-pretty-blue font-barlow fw-medium fs-2xl">
+                            <h2 class="text-pretty-blue m-0">Coral Anchor</h2>
+                        </a>
+                    </div>
+                    <h1 class="fw-extrabold fs-xl mb-sm">
+                        <span class="mb-0">Senior Software Engineer, Frontend</span>
+                    </h1>
+                            <div class="mb-sm">
+                                <i class="fa-light text-pretty-blue fa-clock me-sm fs-sm" aria-hidden="true" title="Job Posted 5 Days Ago"></i><span class="sr-only">Job Posted 5 Days Ago</span>
+                                <span class="font-barlow fs-md fw-regular">Posted 5 Days Ago</span>
+                            </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-3">
+                <div class="d-flex flex-column gap-sm bg-white rounded-3 p-md position-relative h-100">
+                    <div class="d-flex flex-wrap gap-sm">
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-start gap-sm">
+                            <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                                <i class="fa-regular fa-location-dot fs-xs text-pretty-blue" aria-hidden="true"></i>
+                            </div>
+                            <div class="font-barlow text-gray-03 position-relative">
+                                <span class="cursor-pointer text-decoration-underline" data-bs-toggle="tooltip" data-bs-placement="bottom" data-html="true" data-bs-original-title="&lt;div class='row g-xs py-sm font-barlow fs-md'&gt;&lt;div class='col-lg-6 px-md'&gt;Toronto, ON, CAN&lt;/div&gt;&lt;div class='col-lg-6 px-md'&gt;Seattle, WA, USA&lt;/div&gt;&lt;div class='col-lg-6 px-md'&gt;New York, NY, USA&lt;/div&gt;&lt;div class='col-lg-6 px-md'&gt;San Francisco, CA, USA&lt;/div&gt;&lt;/div&gt;">
+                                            4 Locations
+                                        </span>
+                            </div>
+                        </div>
+                    </div>
+                        <div class="d-flex gap-md">
+                            <div class="d-flex align-items-start gap-sm">
+                                <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                                    <i class="fa-regular fa-house-building fs-xs text-pretty-blue" aria-hidden="true"></i>
+                                </div>
+                                <span class="font-barlow text-gray-03">In-Office or Remote</span>
+                            </div>
+                        </div>
+                    <div class="d-flex align-items-start gap-sm">
+                        <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                            <i class="fa-regular fa-sack-dollar fs-xs text-pretty-blue" aria-hidden="true"></i>
+                        </div>
+                        <span class="font-barlow text-gray-03">150K-200K Annually</span>
+                    </div>
+                    <div class="d-flex align-items-start gap-sm">
+                        <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                            <i class="fa-regular fa-trophy fs-xs text-pretty-blue" aria-hidden="true"></i>
+                        </div>
+                        <span class="font-barlow text-gray-03">Senior level</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-4">
+                <div class="bg-white rounded-3 p-md h-100">
+                    <div class="font-barlow fw-medium mb-md">Artificial Intelligence • HR Tech • Information Technology • Machine Learning • Software • App development • Industrial</div>
+                    <div class="fs-md fw-regular">Coral Anchor is redefining the future of work</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="container py-lg">
+    <div class="row gx-lg mb-xl">
+        <div class="col-12 col-lg-6 mb-sm mb-lg-0">
+            <div class="bg-midnight text-white rounded-3 mb-sm px-md py-sm fs-xl fw-extrabold">The Role</div>
+            <div class="bg-white rounded-3 p-md mb-sm overflow-hidden position-relative small-size" :class="jobExpanded || !bodyTooLarge(69383310) ? 'full-size' : 'small-size'">
+                <div class="mb-sm">As a Senior Software Engineer, you will lead frontend initiatives using React and React Native, collaborating with product and design to deliver user experiences, while mentoring teammates and shaping frontend architecture.</div>
+                <div class="d-flex align-items-center justify-content-center mb-xl">
+                    <div class="bg-gray-04 w-md" style="height:1.5px;"></div>
+                    <div class="mx-sm">
+                        <div class="fs-xs">Summary Generated by Built In</div>
+                    </div>
+                    <div class="bg-gray-04 w-md" style="height:1.5px;"></div>
+                </div>
+                <div x-ref="job-post-body-69383310" id="job-post-body-69383310" class="fs-md fw-regular mb-md html-parsed-content"><p><strong>About Coral Anchor<br></strong>Coral Anchor is on a mission to help workers earn a better living and live better lives. More than 80 million Americans work hourly jobs, often with unpredictable schedules that pay close to minimum wage and offer limited benefits, leading to financial instability.</p><p>Coral Anchor is revolutionizing frontline work by creating a more flexible and efficient labor market. Powered by AI, the Coral Anchor platform helps businesses quickly access high-quality talent. Workers benefit from same-day pay, free telehealth services, upskilling, and the ability to choose shifts that match their skills and schedules.</p><p>We have the audacious goal to align incentives and solve inefficiencies in the labor market, disrupting the $650 billion staffing and recruiting market. Backed by Khosla Ventures and recognized by the Inc. 5000 for 10x growth, Coral Anchor is reshaping the future of work.</p><p><strong>What you'll do</strong></p><ul><li><p>Partner closely with product, design, and engineering leadership to build high-quality user experiences for workers and businesses</p></li><li><p>Lead frontend initiatives from early design through implementation, launch, and iteration</p></li><li><p>Build and maintain complex user-facing features in React and React Native, with a focus on performance, accessibility, and maintainability</p></li><li><p>Help shape frontend architecture, patterns, and best practices as the product and team scale</p></li><li><p>Support and mentor teammates, contributing to a collaborative and inclusive engineering culture</p></li></ul><p><strong>What we're looking for</strong></p><ul><li><p>Deep experience building frontend applications using JavaScript and React and/or React Native</p></li><li><p>Strong product instincts and the ability to translate user needs into thoughtful UI and interaction design</p></li><li><p>Experience owning features or product areas end-to-end, including technical decision-making</p></li><li><p>Comfort collaborating across disciplines, especially with design and backend engineering</p></li><li><p>Clear, thoughtful communication and a collaborative mindset</p></li><li><p>Interest in mentoring others and raising the overall quality of frontend work</p></li></ul><p><strong>Engineering @ Coral Anchor</strong></p><ul><li><p>We’re a small and mighty team with senior engineers from Rippling, Stripe, DoorDash, Faire among others</p></li><li><p>We value user-centricity, competence, speed, and having fun</p></li><li><p>We embrace independence and take ownership of our projects, yet are also great team players</p></li><li><p>We deal in outcomes, not projects</p></li><li><p>Read more about our team at https://tech.coral-anchor.ai/</p></li></ul><p><strong>Benefits &amp; Perks</strong></p><ul><li><p>Hybrid work culture with office hubs in SF, NY, Seattle &amp; Toronto</p></li><li><p>In-person company offsites</p></li><li><p>Medical, dental, &amp; vision coverage</p></li><li><p>Flexible time off</p></li><li><p>401(k) with employer match</p></li><li><p>WFH stipend to support your home office needs</p></li></ul><p>Coral Anchor has a diverse, mission-driven, and supportive culture—we look for people who want to take ownership, are energized by ambiguity, and strive to make a lasting impact. If this resonates with you, we’d love to chat!</p><p>Coral Anchor is an Equal Opportunity Employer. Women, minorities, individuals with disabilities and protected veterans are encouraged to apply.</p></div>
+                <button @click="toggleJobExpanded" type="button" class="btn show-more-button position-absolute bottom-0 start-0 w-100 h-6xl d-flex align-items-end pb-lg justify-content-center gap-xs rounded-0 border-0 d-block" :class="bodyTooLarge(69383310) &amp;&amp; !jobExpanded ? 'd-block' : 'd-none'" aria-label="Expand Full Description" :tabindex="0" tabindex="0">
+                    <span class="text-decoration-underline">Read Full Description</span>
+                    <i class="fa-regular fa-chevron-down fs-sm" aria-hidden="true"></i>
+                </button>
+            </div>
+                <div class="bg-white rounded-3 mb-sm p-md">
+                    <h2 class="fs-2xl text-transform-unset fw-extrabold mb-sm text-midnight">Coral Anchor Compensation &amp; Benefits Highlights</h2>
+                        <ul class="list-unstyled mb-md">
+                                <li class="d-flex gap-md mb-sm lh-normal">
+                                    <div>
+                                        <span class="fw-extrabold text-midnight fs-md">Healthcare Strength</span>
+                                            <span class="fs-md ps-xs">—</span>
+                                            <span class="fs-md ps-xs">Corporate employees are described as receiving 100% employer‑paid health, dental, and vision with generous family coverage, while eligible W‑2 workers can access medical/dental/vision via an ICHRA and platform-wide virtual health services are highlighted. These offerings indicate strong baseline healthcare access for corporate staff and conditional but meaningful coverage pathways for eligible W‑2 workers.</span>
+                                    </div>
+                                </li>
+                                <li class="d-flex gap-md mb-sm lh-normal">
+                                    <div>
+                                        <span class="fw-extrabold text-midnight fs-md">Leave &amp; Time Off Breadth</span>
+                                            <span class="fs-md ps-xs">—</span>
+                                            <span class="fs-md ps-xs">Corporate roles advertise unlimited PTO. W‑2 workers are described as accruing paid sick time at 1 hour per 30 hours with carryover allowances.</span>
+                                    </div>
+                                </li>
+                                <li class="d-flex gap-md mb-sm lh-normal">
+                                    <div>
+                                        <span class="fw-extrabold text-midnight fs-md">Parental &amp; Family Support</span>
+                                            <span class="fs-md ps-xs">—</span>
+                                            <span class="fs-md ps-xs">Corporate materials describe generous parental leave (16 weeks for birthing parents and 12 weeks for non‑birthing parents). Family coverage is characterized as generous alongside health benefits.</span>
+                                    </div>
+                                </li>
+                        </ul>
+                    <div class="mb-md">
+                        <a href="/company/coral-anchor/faq/compensation-benefits" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline" target="_blank" rel="noopener">
+                            Learn more about Coral Anchor's Compensation &amp; Benefits →
+                        </a>
+                    </div>
+                </div>
+                    <h3 class="bg-midnight text-white rounded-3 mb-sm px-md py-sm fs-xl fw-extrabold">Coral Anchor Insights</h3>
+                    <div class="bg-white rounded-3 mb-sm p-md">
+                        <div class="d-flex flex-column gap-xs">
+                                <a href="/company/coral-anchor/faq/workplace-perception" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline">
+                                    What's It Like to Work at Coral Anchor?
+                                </a>
+                                <a href="/company/coral-anchor/faq/culture-values" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline">
+                                    Coral Anchor Culture &amp; Values
+                                </a>
+                                <a href="/company/coral-anchor/faq/career-growth-development" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline">
+                                    Coral Anchor Career Growth &amp; Development
+                                </a>
+                                <a href="/company/coral-anchor/faq/work-life-balance-wellbeing" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline">
+                                    What's the Work-Life Balance Like at Coral Anchor?
+                                </a>
+                                <a href="/company/coral-anchor/faq/leadership-management" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline">
+                                    Coral Anchor Leadership &amp; Management
+                                </a>
+                                <a href="/company/coral-anchor/faq/stability-growth" class="text-primary font-Montserrat fs-md fw-semibold text-decoration-none hover-underline">
+                                    Coral Anchor Company Growth, Stability &amp; Outlook
+                                </a>
+                        </div>
+                    </div>
+            <div class="row mt-xl font-Montserrat d-none d-lg-block"><div class="mb-sm"><a href="/company/coral-anchor/jobs" class="fs-md" :tabindex="0" target="_blank" tabindex="0"><i class="fa-regular fa-briefcase-blank" aria-hidden="true"></i>
+            <span class="ms-xs d-inline-block text-decoration-underline">View all jobs at Coral Anchor</span></a></div>
+    <div class="mb-sm"><a href="/company/coral-anchor" class="fs-md" :tabindex="0" target="_blank" tabindex="0"><i class="fa-regular fa-chart-tree-map" aria-hidden="true"></i>
+            <span class="ms-xs d-inline-block text-decoration-underline">View Coral Anchor Profile</span></a></div>
+    <div x-data="reportJobModal"><a type="button" @click="openJobReportModal" class="fs-md" :tabindex="0" aria-label="Report Job" tabindex="0"><i class="fa-regular fa-flag" aria-hidden="true"></i>
+            <span class="ms-xs d-inline-block text-decoration-underline">Report Job</span></a></div></div>
+        </div>
+        <div class="col-12 col-lg-6">
+                    <div class="good-fit-header mb-sm rounded-3 p-sm"><div id="main" class="d-flex"><div><i class="fa-solid fa-sparkles fs-md text-white me-sm ms-sm" aria-hidden="true"></i>
+            <span class="fs-lg text-white fw-extrabold">
+                Am I A Good Fit?
+            </span>
+            <i class="fa-regular fa-circle-info fs-sm text-white ms-xs" data-bs-toggle="tooltip" data-bs-placement="bottom" role="tooltip" aria-label="Am I good fit toolTip" data-bs-title="AI-powered job insights to help you understand your fit for a role &amp; how to best position yourself if you apply." aria-hidden="true"></i></div>
+        <div class="beta-button ms-auto px-sm py-xs rounded-4 font-montserrat fs-xs fw-bold me-xs">
+            beta
+        </div></div></div>
+                <div class="mb-lg">
+                    <div class="gradient-border"><div class="upload-container d-flex flex-column px-sm-md px-md-xl py-sm-md py-md-xl"><div class="resume-cta pb-lg"><div class="resume-cta-container"><div class="resume-cta-logo me-md"><img src="https://example.com/image.png" alt="Expert contributor network"></div>
+                <div class="resume-cta-heading"><span class="fw-bold fs-sm-xl fs-md-2xl">Get Personalized Job Insights.</span></div>
+                <div class="resume-cta-description pe-0 mt-xl-lg mt-lg-0 pt-sm-xs pt-md-sm"><span class="fs-sm-xs fs-md-sm">Our AI-powered fit analysis compares your resume with a job listing so you know if your skills &amp; experience align.</span></div></div></div>
+        <div x-data="uploadResume" class="bg-white d-flex flex-column fixed-width"><div class="border rounded-3 position-relative section-height border-dashed-grey" :class="{ 'border' : !isUploadSuccess, 'border-dashed-grey' : showUploadButton &amp;&amp; !isUploadSuccess, 'mb-sm' : !!uploadError}" x-ref="parent"><div><template x-if="showUploadButton &amp;&amp; !isUploadSuccess"><div class="resume-upload p-lg"><label class="btn btn-lg bg-pretty-blue text-white opacity-100" type="button"><input class="d-none" type="file" accept="application/pdf, .pdf,
+                                        application/msword, .doc,
+                                        application/vnd.openxmlformats-officedocument.wordprocessingml.document, .docx,
+                                        text/plain, .txt" @change="profileResumeUploaded(2097152, 'a84e1ead-cb9e-4b33-bd0c-a98f8e52aede', false)" x-on:click="validateAuthAndTrackEvent('/job/senior-software-engineer-frontend/69383310', 'True', $event, 'click_jp_upload_resume')" x-ref="profileResumeInput">
+                                <span>Upload Resume</span></label></div></template><div class="resume-upload p-lg"><label class="btn btn-lg bg-pretty-blue text-white opacity-100" type="button"><input class="d-none" type="file" accept="application/pdf, .pdf,
+                                        application/msword, .doc,
+                                        application/vnd.openxmlformats-officedocument.wordprocessingml.document, .docx,
+                                        text/plain, .txt" @change="profileResumeUploaded(2097152, 'a84e1ead-cb9e-4b33-bd0c-a98f8e52aede', false)" x-on:click="validateAuthAndTrackEvent('/job/senior-software-engineer-frontend/69383310', 'True', $event, 'click_jp_upload_resume')" x-ref="profileResumeInput">
+                                <span>Upload Resume</span></label></div></div>
+                <div id="progressContainer" class="p-sm d-none" :class="showUploadProgress &amp;&amp; !isUploadSuccess ? 'd-block' : 'd-none'"><div id="uploadFileName" class="text-start fw-semibold progress-section fs-xs mb-md-0 text-ellipsis" x-text="uploadedFilename"></div>
+                    <div class="progress-bar-container progress-section"><div id="progressText" :class="showUploadProgress ? 'progressText' : 'd-none'" class="d-none"><p id="progressBytesText" class="fs-xs mb-md-0"></p>
+                            <p id="progressPercentText" class="fs-xs mb-md-0"></p></div>
+                        <div id="progressBar" class="bg-pretty-blue progressBar rounded"></div></div></div>
+                <template x-if="isUploadSuccess"><div class="h-100"><div class="d-flex gap-md h-100 ps-0 ps-md-sm"><div class="d-flex justify-content-center align-content-center success-icon ms-0 ms-md-sm"><i class="fa-regular fa-circle-check fa-4x gradient-success-icon"></i></div>
+                            <div class="align-content-center"><span class="fs-xs">Success! Refresh the page to see how your skills align with this role.</span></div></div></div></template></div>
+            <div class="text-md-center"><span class="text-danger fs-sm" x-show="!!uploadError" x-text="uploadError" style="display: none;"></span></div></div></div></div>
+                </div>
+                <div class="bg-midnight text-white rounded-3 mb-sm px-md py-sm fs-xl fw-extrabold">The Company</div>
+                    <div class="bg-white rounded-3 mb-sm p-md">
+                        <div class="d-flex">
+                                <div class="flex-grow-1">
+                                        <div class="d-flex align-items-start gap-sm">
+                                            <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                                                <i class="fa-regular fa-map-location-dot fs-xs text-pretty-blue" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="font-barlow text-gray-03">
+HQ:  San Francisco, CA                                            </div>
+                                        </div>
+                                        <div class="d-flex align-items-start gap-sm">
+                                            <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                                                <i class="fa-regular fa-user-group fs-xs text-pretty-blue" aria-hidden="true"></i>
+                                            </div>
+                                            <span class="font-barlow text-gray-03">
+                                                100 Employees
+                                            </span>
+                                        </div>
+                                </div>
+                            <div class="flex-grow-1">
+                                    <div class="d-flex align-items-start gap-sm">
+                                        <div class="d-flex justify-content-center align-items-center h-lg min-w-md">
+                                            <i class="fa-regular fa-calendar fs-xs text-pretty-blue" aria-hidden="true"></i>
+                                        </div>
+                                        <span class="font-barlow text-gray-03">Year Founded: 2019</span>
+                                    </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3 p-md mb-sm">
+                        <div>
+                                <h2 class="fs-md-xl fs-md fw-extrabold mb-sm">What We Do</h2>
+                                <p class="mb-lg" style="white-space: pre-line">
+                                    Coral Anchor is an AI-powered next generation labor platform that helps businesses in light industrial, hospitality, and events achieve over 90% fill rates and reduce no-shows through AI and predictive machine learning. We ensure seamless shift execution with trained, on-demand workers supported by on-site leads, real-time performance monitoring, and a robust accountability system. Our worker-first model boosts retention through benefits like next-day pay, telehealth, and free upskilling, while our platform delivers real-time analytics and dedicated support for every client. By combining flexibility, reliability, and deep insights, Coral Anchor helps businesses scale efficiently and stay competitive.
+                                </p>
+                                <h2 class="fs-md-xl fs-md fw-extrabold mb-sm">Why Work With Us</h2>
+                                <p class="mb-lg" style="white-space: pre-line">
+                                    Coral Anchor is a technology platform with product and engineering at its core. Founded by alumni from Google, Meta, Yahoo, and Airbnb, continuous innovation is our strategy. We are an AI-native company that doesn’t just adopt new technologies, we operationalize them at scale to solve real business challenges.
+                                </p>
+                                <h2 class="fs-md-xl fs-md fw-extrabold mb-sm">Gallery</h2>
+                                <div class="row px-md">
+                                        <div class="col-6 mb-sm px-xs">
+                                            <picture>
+                                                <img class="object-fit-cover w-100 rounded-3" width="255" height="145" src="https://example.com/image.png" alt="Gallery">
+                                            </picture>
+                                        </div>
+                                        <div class="col-6 mb-sm px-xs">
+                                            <picture>
+                                                <img class="object-fit-cover w-100 rounded-3" width="255" height="145" src="https://example.com/image.png" alt="Gallery">
+                                            </picture>
+                                        </div>
+                                        <div class="col-6 mb-sm px-xs">
+                                            <picture>
+                                                <img class="object-fit-cover w-100 rounded-3" width="255" height="145" src="https://example.com/image.png" alt="Gallery">
+                                            </picture>
+                                        </div>
+                                        <div class="col-6 mb-sm px-xs">
+                                            <picture>
+                                                <img class="object-fit-cover w-100 rounded-3" width="255" height="145" src="https://example.com/image.png" alt="Gallery">
+                                            </picture>
+                                        </div>
+                                        <div class="col-6 mb-sm px-xs">
+                                            <picture>
+                                                <img class="object-fit-cover w-100 rounded-3" width="255" height="145" src="https://example.com/image.png" alt="Gallery">
+                                            </picture>
+                                        </div>
+                                </div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-3 p-md mb-sm full-size"><div class="mb-0 mb-md"><div class="d-flex flex-wrap justify-content-between align-items-lg-end gap-sm "><div class="fs-md-xl fs-sm"><h2 class="m-0 fw-extrabold text-midnight text-capitalize fs-2xl">Coral Anchor Offices</h2></div><div class="fs-md-xl fs-sm"><a href="/company/coral-anchor/offices" class="btn btn-sm btn-link text-decoration-none hover-underline m-0 p-0 border-0 text-start text-md-end" target="_blank" rel="noopener"><span>Learn More</span>
+                    <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div></div></div>
+    <section class="overview-offices-body"><p class="mb-sm"><i class="fa fa-regular fa-house-building text-primary me-sm" aria-hidden="true"></i>
+            <span class="fw-extrabold text-midnight fs-md">Hybrid Workspace</span></p>
+        <p class="mb-sm fs-sm text-gray-04 fst-italic fw-medium">Employees engage in a combination of remote and on-site work.</p>
+        <p class="mb-sm fs-sm text-gray-04">Our hybrid policy allows workers to work flexibly - either in person in one of our four hubs (San Francisco HQ, New York, Seattle, Toronto), or remote. We encourage employees coming in person to come 2-3x per week. </p>
+        <div class="office-additional-info mb-lg"><div class="office-timing bg-pretty-blue-highlight text-gray-04 fst-italic fs-xs d-inline-block rounded px-sm py-xs">
+                Typical time on-site:
+                <span class="fw-bold">Flexible</span></div></div><div class="blaze-slider w-100 start" x-data="officesSlider" x-ref="officesSlider" style="--slides-to-show: 3; --slide-gap: .5rem;"><div class="blaze-container mb-0"><div class="blaze-track-container"><div id="officesSlider-blaze-track" class="blaze-track m-xs" style="transition-property: transform; transition-timing-function: ease; transition-duration: 300ms; transform: translate3d(0px, 0px, 0px);"><div class="d-flex flex-column position-relative" @click="window.location.href='/company/workwhile/offices#68557563'"><div class="ratio ratio-16x9"><iframe src="https://www.google.com/maps/embed/v1/search?key=000000000000000000000000000000000000000&amp;q=San Francisco,CA,US,94103" title="Company Office Location" referrerpolicy="no-referrer-when-downgrade" class="border-0 rounded" loading="lazy"></iframe></div>
+    <div class="iframe-wrapper position-absolute w-100 h-100 top-0 start-0 z-1 cursor-pointer"></div><div class="office-name mt-sm"><span class="font-barlow text-primary w-md fw-bold fs-md me-sm">HQ</span><span class="text-midnight fs-md fw-extrabold hover-underline cursor-pointer">San Francisco, CA</span></div></div><div class="d-flex flex-column position-relative" @click="window.location.href='/company/workwhile/offices#68563353'"><div class="ratio ratio-16x9"><iframe src="https://www.google.com/maps/embed/v1/search?key=000000000000000000000000000000000000000&amp;q=New York,NY,US" title="Company Office Location" referrerpolicy="no-referrer-when-downgrade" class="border-0 rounded" loading="lazy"></iframe></div>
+    <div class="iframe-wrapper position-absolute w-100 h-100 top-0 start-0 z-1 cursor-pointer"></div><div class="office-name mt-sm"><span class="text-midnight fs-md fw-extrabold hover-underline cursor-pointer">New York, NY</span></div></div><div class="d-flex flex-column position-relative" @click="window.location.href='/company/workwhile/offices#68565585'"><div class="ratio ratio-16x9"><iframe src="https://www.google.com/maps/embed/v1/search?key=000000000000000000000000000000000000000&amp;q=Seattle,WA,US" title="Company Office Location" referrerpolicy="no-referrer-when-downgrade" class="border-0 rounded" loading="lazy"></iframe></div>
+    <div class="iframe-wrapper position-absolute w-100 h-100 top-0 start-0 z-1 cursor-pointer"></div><div class="office-name mt-sm"><span class="text-midnight fs-md fw-extrabold hover-underline cursor-pointer">Seattle, WA</span></div></div><div class="d-flex flex-column position-relative" @click="window.location.href='/company/workwhile/offices#68563354'"><div class="ratio ratio-16x9"><iframe src="https://www.google.com/maps/embed/v1/search?key=000000000000000000000000000000000000000&amp;q=Toronto,ON,CA" title="Company Office Location" referrerpolicy="no-referrer-when-downgrade" class="border-0 rounded" loading="lazy"></iframe></div>
+    <div class="iframe-wrapper position-absolute w-100 h-100 top-0 start-0 z-1 cursor-pointer"></div><div class="office-name mt-sm"><span class="text-midnight fs-md fw-extrabold hover-underline cursor-pointer">Toronto, ON</span></div></div><a class="d-flex flex-column position-relative" href="/company/coral-anchor/offices" target="_blank"><div class="rounded bg-midnight d-flex flex-column justify-content-center align-items-center cursor-pointer ratio ratio-16x9"><div class="position-absolute d-flex flex-column text-center justify-content-center align-items-center"><i class="fa-light fa-city fs-2xl text-light mb-sm" aria-hidden="true"></i>
+                                    <span class="text-light text-uppercase fw-bold fs-sm hover-underline">Learn more</span></div></div></a></div></div></div>
+    <div class="bottom-nav gap-md align-items-center p-xs d-flex" :class="sliderPageCount &gt; 1 ? 'd-flex' : 'd-none'"><div class="d-flex gap-sm align-items-center"><button type="button" aria-label="previous slide" class="btn blaze-prev bg-white elevated-1 h-2xl w-2xl rounded-circle d-flex align-items-center justify-content-center text-pretty-blue border-0" :disabled="currentSlideIndex === 0" disabled="disabled"><i class="fa-solid fa-angle-left fs-lg" aria-hidden="true"></i></button>
+            <button type="button" aria-label="next slide" class="btn blaze-next bg-white elevated-1 h-2xl w-2xl rounded-circle d-flex align-items-center justify-content-center text-pretty-blue border-0" :disabled="currentSlideIndex === sliderPageCount - 1"><i class="fa-solid fa-angle-right fs-lg" aria-hidden="true"></i></button></div>
+            <div x-show.important="!showAlternatePagination" class="blaze-pagination d-flex align-items-center gap-sm blue-buttons"><button aria-label="1 of 3" class="active">1</button><button aria-label="2 of 3">2</button><button aria-label="3 of 3">3</button></div>
+            <div x-show.important="showAlternatePagination" class="d-flex gap-sm alternate-pagination font-barlow" style="display: none !important;"><span x-text="alternatePaginationLabel">Option</span>
+                <span x-text="(currentSlideIndex+1)+' of '+sliderPageCount">1 of 3</span></div></div></div></section></div>
+                    <div class="jobs-at-similar-companies-container bg-white rounded-3 p-md mb-sm full-size">
+                        <div class="mb-0 mb-md"><div class="d-flex flex-wrap justify-content-between align-items-lg-end gap-sm mb-sm "><div class="fs-md-xl fs-sm"><h2 class="m-0 fw-extrabold text-midnight  fs-md fs-md-xl text-transform-unset">Similar Jobs</h2></div></div></div>
+                        <div class="jobs-at-similar-companies d-flex flex-column gap-sm">
+                                <div class="job-unbounded-responsive saved-item-54742163 mb-lg border-top border-gray-02 pt-lg position-relative" type="button"><div id="main" class="row"><a href="/job/senior-software-engineer-fullstack/54742163" class="stretched-link"></a>
+        <div class="col-12 col-md-8 position-relative"><a href="/company/coral-anchor" class="mb-sm d-inline-flex align-items-center position-relative z-1 "><h2 class="font-barlow fs-md fs-xl-xl d-inline-block text-pretty-blue m-0"><picture class="d-inline-block"><img src="https://example.com/image.png" alt="Coral Anchor Logo" height="48" width="48" class="p-xs rounded-2 border border-gray-02 me-md min-h-3xl"></picture>
+                    <span class="fw-medium d-inline-block">Coral Anchor</span></h2></a>
+            <h3 class="fw-extrabold fs-md fs-xl-xl mb-sm position-relative z-1"><a href="/job/senior-software-engineer-fullstack/54742163" class="mb-0 position-relative">Senior Software Engineer</a></h3><div class="font-barlow fw-medium d-sm-none d-md-block">Artificial Intelligence • HR Tech • Information Technology • Machine Learning • Software • App development • Industrial</div></div>
+        <div class="col-12 col-md-4 attribute-section d-flex align-items-center"><div><div class="d-flex gap-md mb-xs mb-md-sm"><div class="d-flex align-items-center"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-house-building fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                                <span class="font-barlow text-gray-03">In-Office or Remote</span></div></div><div class="d-flex align-items-center mb-xs mb-md-sm"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-location-dot fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                        <div><span class="font-barlow text-gray-03 text-decoration-underline z-1 cursor-pointer" data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true" role="tooltip" aria-label="Job locations" data-bs-title="&lt;div class='text-truncate'&gt;Toronto, ON, CAN&lt;/div&gt;&lt;div class='text-truncate'&gt;Seattle, WA, USA&lt;/div&gt;&lt;div class='text-truncate'&gt;New York, NY, USA&lt;/div&gt;&lt;div class='text-truncate'&gt;San Francisco, CA, USA&lt;/div&gt;">4 Locations
+                                </span></div></div><div class="d-flex align-items-center mb-xs mb-md-sm"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-user-group fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                        <span class="font-barlow text-gray-03">100 Employees</span></div><div class="d-flex align-items-center"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-sack-dollar fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                        <span class="font-barlow text-gray-03">150K-200K Annually</span></div></div></div></div></div>
+                                <div class="job-unbounded-responsive saved-item-17407930 border-top border-gray-02 pt-lg position-relative" type="button"><div id="main" class="row"><a href="/job/senior-manager-biz-ops-marketplace-integrations/17407930" class="stretched-link"></a>
+        <div class="col-12 col-md-8 position-relative"><a href="/company/coral-anchor" class="mb-sm d-inline-flex align-items-center position-relative z-1 "><h2 class="font-barlow fs-md fs-xl-xl d-inline-block text-pretty-blue m-0"><picture class="d-inline-block"><img src="https://example.com/image.png" alt="Coral Anchor Logo" height="48" width="48" class="p-xs rounded-2 border border-gray-02 me-md min-h-3xl"></picture>
+                    <span class="fw-medium d-inline-block">Coral Anchor</span></h2></a>
+            <h3 class="fw-extrabold fs-md fs-xl-xl mb-sm position-relative z-1"><a href="/job/senior-manager-biz-ops-marketplace-integrations/17407930" class="mb-0 position-relative">Senior Manager, Biz Ops - Marketplace Integrations</a></h3><div class="font-barlow fw-medium d-sm-none d-md-block">Artificial Intelligence • HR Tech • Information Technology • Machine Learning • Software • App development • Industrial</div></div>
+        <div class="col-12 col-md-4 attribute-section d-flex align-items-center"><div><div class="d-flex gap-md mb-xs mb-md-sm"><div class="d-flex align-items-center"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-house-building fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                                <span class="font-barlow text-gray-03">Remote or Hybrid</span></div></div><div class="d-flex align-items-center mb-xs mb-md-sm"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-location-dot fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                        <div><span class="font-barlow text-gray-03 text-decoration-underline z-1 cursor-pointer" data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true" role="tooltip" aria-label="Job locations" data-bs-title="&lt;div class='text-truncate'&gt;Toronto, ON, CAN&lt;/div&gt;&lt;div class='text-truncate'&gt;Seattle, WA, USA&lt;/div&gt;&lt;div class='text-truncate'&gt;New York, NY, USA&lt;/div&gt;&lt;div class='text-truncate'&gt;San Francisco, CA, USA&lt;/div&gt;">4 Locations
+                                </span></div></div><div class="d-flex align-items-center mb-xs mb-md-sm"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-user-group fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                        <span class="font-barlow text-gray-03">100 Employees</span></div><div class="d-flex align-items-center"><div class="w-md d-flex justify-content-center align-items-center me-sm"><i class="fa-regular fa-sack-dollar fs-xs text-pretty-blue" aria-hidden="true"></i></div>
+                        <span class="font-barlow text-gray-03">160K-195K Annually</span></div></div></div></div></div>
+                        </div>
+                    </div>
+        </div>
+        <div class="row mt-xl font-Montserrat d-lg-none"><div class="mb-sm"><a href="/company/coral-anchor/jobs" class="fs-md" :tabindex="0" target="_blank" tabindex="0"><i class="fa-regular fa-briefcase-blank" aria-hidden="true"></i>
+            <span class="ms-xs d-inline-block text-decoration-underline">View all jobs at Coral Anchor</span></a></div>
+    <div class="mb-sm"><a href="/company/coral-anchor" class="fs-md" :tabindex="0" target="_blank" tabindex="0"><i class="fa-regular fa-chart-tree-map" aria-hidden="true"></i>
+            <span class="ms-xs d-inline-block text-decoration-underline">View Coral Anchor Profile</span></a></div>
+    <div x-data="reportJobModal"><a type="button" @click="openJobReportModal" class="fs-md" :tabindex="0" aria-label="Report Job" tabindex="0"><i class="fa-regular fa-flag" aria-hidden="true"></i>
+            <span class="ms-xs d-inline-block text-decoration-underline">Report Job</span></a></div></div>
+    </div>
+</div>
+
+    </div>
+
+    <div x-data="applyForm" class="job-post-sticky-bar sticky-bottom bg-white d-flex justify-content-center align-items-center gap-sm bottom-3xl flex-column py-sm px-md pb-lg-sm" :class="{'how-to-apply-container-text' : howToApplyText}">
+        <template x-if="!isFormVisible &amp;&amp; !howToApplyText">
+                <div class="d-flex justify-content-center gap-sm w-100 flex-column flex-md-row">
+                            <a id="applyButton" href="https://jobs.ashbyhq.com/coral-anchor/77c104be-b125-4b22-886d-67a4c84a58c0?utm_source=gVOdVek0XR" target="_blank" @click="applyClick" class="btn btn-lg bg-pretty-blue border-pretty-blue rounded-3 text-white flex-grow-1 flex-md-grow-0 job-post-sticky-bar-btn text-uppercase" aria-label="Apply to job">
+                                <i class="fa-solid fa-pen-line me-xs fs-md" aria-hidden="true"></i>
+                                <span x-text="['save', 'saved'].includes(getJobStatusText().toLowerCase()) ? 'Apply' : 'Apply Again'"></span>
+                            </a>
+                    <template x-if="shouldShowSaveButton()">
+                        <button x-on:click="JobStatusClick('Save')" class="btn btn-lg btn-outline-primary job-post-sticky-bar-btn" type="button" x-on:mouseenter="isHovering = true" x-on:mouseleave="isHovering = false">
+                            <i data-id="heart-button" :class="'fa-heart fa-regular ' + (isHovering ? 'text-pink' : '')"></i>
+                            <span>Save</span>
+                        </button>
+                    </template>
+                    <template x-if="shouldShowTrackerStatusDropdown()">
+                        <div class="dropdown">
+                            <button class="btn btn-lg job-post-sticky-bar-btn w-100" :class="getStatusDetails().TextCss + ' ' + (isDropdownHovering ? getStatusDetails().HoverCss :  getStatusDetails().BackgroundCss)" type="button" data-bs-toggle="dropdown" aria-expanded="false" :id="'dropdown-' + currentJob.id" x-on:click="handleDropdownClick($event)" x-on:mouseenter="isDropdownHovering = true" x-on:mouseleave="isDropdownHovering = false">
+                                <i :class="getStatusDetails().IconCss + ' fs-xs d-inline-block me-sm ' + getStatusDetails().TextCss"></i>
+                                <span x-text="getStatusDetails().StatusName"></span>
+                                <i class="fa-solid text-gray-03 ms-sm" :class="isDropdownOpen ? 'fa-caret-up' : 'fa-caret-down'"></i>
+                            </button>
+                            <ul class="dropdown-menu position-absolute rounded-3 w-100">
+                                <li class="dropdown-header d-none d-md-block fs-sm font-barlow fw-medium text-uppercase bg-midnight text-white rounded-top">
+                                    <i class="fa-solid fa-chart-kanban fs-md me-sm"></i>Change Application Tracker Status
+                                </li>
+                                 <li class="dropdown-header d-block d-md-none fs-sm font-barlow fw-medium text-uppercase text-gray-03">
+                                    Change Application Tracker Status
+                                </li>
+                                <template x-for="option in getAvailableStatusOptions()" :key="option.key">
+                                    <li><button type="button" class="dropdown-item fs-md" x-on:click="JobStatusClick(option.key)" x-text="option.value"></button></li>
+                                </template>
+                                <hr class="dropdown-divider">
+                                <li><a class="dropdown-item fs-md" href="/home/#application-tracker-section">Open Application Tracker</a></li>
+                            </ul>
+                        </div>
+                    </template>
+                </div>
+        </template><div class="d-flex justify-content-center gap-sm w-100 flex-column flex-md-row">
+                            <a id="applyButton" href="https://jobs.ashbyhq.com/coral-anchor/77c104be-b125-4b22-886d-67a4c84a58c0?utm_source=gVOdVek0XR" target="_blank" @click="applyClick" class="btn btn-lg bg-pretty-blue border-pretty-blue rounded-3 text-white flex-grow-1 flex-md-grow-0 job-post-sticky-bar-btn text-uppercase" aria-label="Apply to job">
+                                <i class="fa-solid fa-pen-line me-xs fs-md" aria-hidden="true"></i>
+                                <span x-text="['save', 'saved'].includes(getJobStatusText().toLowerCase()) ? 'Apply' : 'Apply Again'">Apply</span>
+                            </a>
+                    <template x-if="shouldShowSaveButton()">
+                        <button x-on:click="JobStatusClick('Save')" class="btn btn-lg btn-outline-primary job-post-sticky-bar-btn" type="button" x-on:mouseenter="isHovering = true" x-on:mouseleave="isHovering = false">
+                            <i data-id="heart-button" :class="'fa-heart fa-regular ' + (isHovering ? 'text-pink' : '')"></i>
+                            <span>Save</span>
+                        </button>
+                    </template><button x-on:click="JobStatusClick('Save')" class="btn btn-lg btn-outline-primary job-post-sticky-bar-btn" type="button" x-on:mouseenter="isHovering = true" x-on:mouseleave="isHovering = false">
+                            <i data-id="heart-button" :class="'fa-heart fa-regular ' + (isHovering ? 'text-pink' : '')" class="fa-heart fa-regular" aria-hidden="true"></i>
+                            <span>Save</span>
+                        </button>
+                    <template x-if="shouldShowTrackerStatusDropdown()">
+                        <div class="dropdown">
+                            <button class="btn btn-lg job-post-sticky-bar-btn w-100" :class="getStatusDetails().TextCss + ' ' + (isDropdownHovering ? getStatusDetails().HoverCss :  getStatusDetails().BackgroundCss)" type="button" data-bs-toggle="dropdown" aria-expanded="false" :id="'dropdown-' + currentJob.id" x-on:click="handleDropdownClick($event)" x-on:mouseenter="isDropdownHovering = true" x-on:mouseleave="isDropdownHovering = false">
+                                <i :class="getStatusDetails().IconCss + ' fs-xs d-inline-block me-sm ' + getStatusDetails().TextCss"></i>
+                                <span x-text="getStatusDetails().StatusName"></span>
+                                <i class="fa-solid text-gray-03 ms-sm" :class="isDropdownOpen ? 'fa-caret-up' : 'fa-caret-down'"></i>
+                            </button>
+                            <ul class="dropdown-menu position-absolute rounded-3 w-100">
+                                <li class="dropdown-header d-none d-md-block fs-sm font-barlow fw-medium text-uppercase bg-midnight text-white rounded-top">
+                                    <i class="fa-solid fa-chart-kanban fs-md me-sm"></i>Change Application Tracker Status
+                                </li>
+                                 <li class="dropdown-header d-block d-md-none fs-sm font-barlow fw-medium text-uppercase text-gray-03">
+                                    Change Application Tracker Status
+                                </li>
+                                <template x-for="option in getAvailableStatusOptions()" :key="option.key">
+                                    <li><button type="button" class="dropdown-item fs-md" x-on:click="JobStatusClick(option.key)" x-text="option.value"></button></li>
+                                </template>
+                                <hr class="dropdown-divider">
+                                <li><a class="dropdown-item fs-md" href="/home/#application-tracker-section">Open Application Tracker</a></li>
+                            </ul>
+                        </div>
+                    </template>
+                </div>
+        <template x-if="errorMessage">
+            <div class="error text-danger text-center" x-text="errorMessage"></div>
+        </template>
+        <template x-if="howToApplyText">
+            <div class="fs-xs text-center py-md">
+                <div class="fs-md fw-bold">Apply Instructions</div>
+                <div class="fs-sm howToApplyText-js" x-html="howToApplyText"></div>
+            </div>
+        </template>
+        <template x-if="!howToApplyText">
+                <div class="fs-xs text-gray-03 text-center">
+                    By clicking Apply Now you agree to <a class="text-decoration-underline" href="https://builtin.com/privacy-policy" target="_blank" rel="noopener" aria-label="Privacy Policy">share your profile information</a> with the hiring
+                    company.
+                </div>
+        </template><div class="fs-xs text-gray-03 text-center">
+                    By clicking Apply Now you agree to <a class="text-decoration-underline" href="https://builtin.com/privacy-policy" target="_blank" rel="noopener" aria-label="Privacy Policy">share your profile information</a> with the hiring
+                    company.
+                </div>
+    </div>
+</div>
+
+    <div id="report-user-popup" x-data="reportJobModal">
+        <div class="modal fade report-modal-main pb-xl" id="reportJobModal" role="dialog" tabindex="-1" aria-labelledby="reportJobModalLabel" aria-hidden="true"><div class="modal-dialog font-Montserrat"><div class="modal-content"><div class="modal-header border-0 p-lg"><h5 class="modal-title fs-xl fw-bold text-midnight" id="reportJobModalLabel">Report a job</h5>
+                    <button type="button" class="btn btn-close" aria-label="Close" @click="closeReportModal"><i class="fa-regular text-gray-03 fs-md fa-close" aria-hidden="true"></i></button></div>
+                <template x-if="!isFormSubmitted"><div><div class="modal-body pt-0 px-lg overflow-x-auto"><form id="jobReportForm" x-on:submit.prevent="submitReport" action="https://builtintech--bifull.sandbox.my.salesforce.com/servlet/servlet.WebToCase?encoding=UTF-8&amp;orgId=00DDd0000000Ptn"><div class="mb-sm"><label for="name" class="form-label text-midnight fs-md fw-semibold mb-sm">Contact Name</label>
+                                    <input id="name" class="form-control" x-model="report.name" maxlength="80" name="name" size="20" type="text" required=""></div>
+                                <div class="mb-sm"><label for="email" class="form-label text-midnight fs-md fw-semibold mb-sm" required="">Email</label>
+                                    <input id="email" class="form-control" maxlength="80" x-model="report.email" name="email" size="20" type="email"></div>
+                                <div class="mb-sm text-gray-04 fs-md"><label class="form-label fs-md text-midnight fw-semibold mb-sm">What would you like to report?</label>
+                                    <select class="form-select" x-model="report.option"><option value="" disabled="" selected="">--Please choose--</option>
+                                        <option value="no_longer_available">This job is no longer available</option>
+                                        <option value="incorrect_location">This is not fully-remote or this job has an incorrect location</option>
+                                        <option value="scam">This job is a scam/phishing/promoting an illegal service</option>
+                                        <option value="missing_salary_info">This job is in a state that legally requires salary info, but it is not showing a salary</option>
+                                        <option value="something_broken">Something is broken on this job (Ex. incorrect formatting, link broken, photo broken, etc.)</option>
+                                        <option value="other">Other</option></select></div>
+                                <div class="mb-lg"><label for="additionalDetails" class="form-label text-midnight fs-md fw-semibold mb-sm">Please provide any additional details you think we should know about.</label>
+                                    <textarea class="form-control" id="additionalDetails" x-model="report.details" rows="4" maxlength="400"></textarea>
+                                    <div class="form-text mt-0 fs-xs text-gray-04 text-end">(<span id="report-symbols-count" x-text="detailsTextCount">0</span>/400)</div></div></form></div>
+                        <div class="modal-footer border-gray-02 border-top p-md font-Montserrat"><button form="jobReportForm" type="submit" :disabled="isFormSubmitting || report.option === ''" class="btn btn-primary text-uppercase m-0 px-md py-sm">Submit</button></div></div></template><div><div class="modal-body pt-0 px-lg overflow-x-auto"><form id="jobReportForm" x-on:submit.prevent="submitReport" action="https://builtintech--bifull.sandbox.my.salesforce.com/servlet/servlet.WebToCase?encoding=UTF-8&amp;orgId=00DDd0000000Ptn"><div class="mb-sm"><label for="name" class="form-label text-midnight fs-md fw-semibold mb-sm">Contact Name</label>
+                                    <input id="name" class="form-control" x-model="report.name" maxlength="80" name="name" size="20" type="text" required=""></div>
+                                <div class="mb-sm"><label for="email" class="form-label text-midnight fs-md fw-semibold mb-sm" required="">Email</label>
+                                    <input id="email" class="form-control" maxlength="80" x-model="report.email" name="email" size="20" type="email"></div>
+                                <div class="mb-sm text-gray-04 fs-md"><label class="form-label fs-md text-midnight fw-semibold mb-sm">What would you like to report?</label>
+                                    <select class="form-select" x-model="report.option"><option value="" disabled="" selected="">--Please choose--</option>
+                                        <option value="no_longer_available">This job is no longer available</option>
+                                        <option value="incorrect_location">This is not fully-remote or this job has an incorrect location</option>
+                                        <option value="scam">This job is a scam/phishing/promoting an illegal service</option>
+                                        <option value="missing_salary_info">This job is in a state that legally requires salary info, but it is not showing a salary</option>
+                                        <option value="something_broken">Something is broken on this job (Ex. incorrect formatting, link broken, photo broken, etc.)</option>
+                                        <option value="other">Other</option></select></div>
+                                <div class="mb-lg"><label for="additionalDetails" class="form-label text-midnight fs-md fw-semibold mb-sm">Please provide any additional details you think we should know about.</label>
+                                    <textarea class="form-control" id="additionalDetails" x-model="report.details" rows="4" maxlength="400"></textarea>
+                                    <div class="form-text mt-0 fs-xs text-gray-04 text-end">(<span id="report-symbols-count" x-text="detailsTextCount">0</span>/400)</div></div></form></div>
+                        <div class="modal-footer border-gray-02 border-top p-md font-Montserrat"><button form="jobReportForm" type="submit" :disabled="isFormSubmitting || report.option === ''" class="btn btn-primary text-uppercase m-0 px-md py-sm" disabled="disabled">Submit</button></div></div>
+                <template x-if="isFormSubmitted"><div class="modal-body pt-0 pb-lg px-lg overflow-x-auto text-midnight fs-md"><template x-if="isAlreadyReported"><div>You have already reported this job. We will review it and take appropriate action.</div></template>
+                        <template x-if="!isAlreadyReported"><div>Thank you for reporting this job. We will review it and take appropriate action.</div></template></div></template></div></div></div>
+    </div>
+
+    <div id="upload-resume-popup" x-data="uploadResumeModal"><div class="modal fade" id="uploadResumeModal" tabindex="-1" aria-labelledby="uploadResume" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header border-0 p-md pb-0 p-lg-lg pb-lg-0"><button type="button" class="btn btn-close" aria-label="Close" @click="closeUploadResumeModal"><i class="fa-regular text-gray-03 fs-md fa-close" aria-hidden="true"></i></button></div>
+                <div class="modal-body p-md p-lg-lg pt-md"><div class="text d-flex p-sm p-lg-md bg-gray-01-highlight rounded-3"><i class="fa-solid fa-arrow-up-right-from-square text-pretty-blue fs-lg" aria-hidden="true"></i>
+                        <div class="fs-sm fs-lg-md text-pretty-blue fw-semibold ps-sm">
+                            You have been redirected to the company's career site in another tab to complete your application.
+                        </div></div>
+                    <hr class="my-md my-lg-lg">
+                    <div class="icon d-flex justify-content-center"><svg width="54" height="72" viewBox="0 0 54 72" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M51.4806 68.5781H0V3.07349H31.336L51.4806 20.6717V68.5781Z" fill="white"></path>
+                            <path d="M51.3281 17.7188L36.2813 2.67188C34.5938 0.984375 32.3438 0 29.9531 0H9C3.9375 0 0 4.07812 0 9V63C0 68.0625 3.9375 72 9 72H45C49.9219 72 54 68.0625 54 63V24.0469C54 21.6562 53.0156 19.4062 51.3281 17.7188ZM31.5 4.92188C32.0625 5.0625 32.625 5.34375 33.1875 5.90625L48.0938 20.8125C48.6563 21.375 48.9375 21.9375 49.0781 22.5H33.75C32.4844 22.5 31.5 21.5156 31.5 20.25V4.92188ZM49.5 63C49.5 65.5312 47.3906 67.5 45 67.5H9C6.46875 67.5 4.5 65.5312 4.5 63V9C4.5 6.60938 6.46875 4.5 9 4.5H27V20.25C27 24.0469 29.9531 27 33.75 27H49.5V63Z" fill="#04003F"></path>
+                            <path d="M26.8594 58.5703C25.7344 58.5703 24.6094 57.4453 24.6094 56.3203L24.6094 39.1641L17.2969 46.6172C16.4531 47.4609 14.9062 47.4609 14.0625 46.6172C13.2187 45.7734 13.2187 44.2266 14.0625 43.3828L25.3125 32.1328C26.1562 31.2891 27.7031 31.2891 28.5469 32.1328L39.7969 43.3828C40.6406 44.2266 40.6406 45.7734 39.7969 46.6172C39.375 47.0391 38.8125 47.3203 38.1094 47.3203C37.5469 47.3203 36.9844 47.0391 36.5625 46.6172L29.1094 39.1641L29.1094 56.3203C29.1094 57.4453 28.125 58.5703 26.8594 58.5703Z" fill="#244FE7"></path></svg></div>
+                    <div class="title font-playfair text-black fw-black fs-xl fs-lg-3xl mt-sm mb-md mt-lg-md mb-lg-xl text-center">
+                        Be seen by recruiters from <br>
+                        <i>thousands</i> of companies<span class="text-mint">.</span></div>
+                    <template x-if="!isUploadingResume &amp;&amp; !uploadedResume"><div class="upload d-flex justify-content-center p-md p-lg-lg border-1 rounded-3"><label class="btn btn-lg bg-pretty-blue border-pretty-blue rounded-3 text-white" type="button"><input class="d-none" type="file" accept="application/pdf, .pdf,
+                                       application/msword, .doc,
+                                       application/vnd.openxmlformats-officedocument.wordprocessingml.document, .docx,
+                                       application/vnd.oasis.opendocument.text, .odt,
+                                       application/rtf, .rtf,
+                                       text/plain, .txt" @change="profileResumeUploaded()" x-ref="profileResumeInput">
+                                <span>Upload Resume</span></label>
+                            <div class="text-danger mt-xs text-center w-100 mt-xs" x-show="!!uploadResumeError" x-text="uploadResumeError"></div></div></template><div class="upload d-flex justify-content-center p-md p-lg-lg border-1 rounded-3"><label class="btn btn-lg bg-pretty-blue border-pretty-blue rounded-3 text-white" type="button"><input class="d-none" type="file" accept="application/pdf, .pdf,
+                                       application/msword, .doc,
+                                       application/vnd.openxmlformats-officedocument.wordprocessingml.document, .docx,
+                                       application/vnd.oasis.opendocument.text, .odt,
+                                       application/rtf, .rtf,
+                                       text/plain, .txt" @change="profileResumeUploaded()" x-ref="profileResumeInput">
+                                <span>Upload Resume</span></label>
+                            <div class="text-danger mt-xs text-center w-100 mt-xs" x-show="!!uploadResumeError" x-text="uploadResumeError" style="display: none;"></div></div>
+                    <template x-if="isUploadingResume || uploadedResume"><div class="upload-process p-sm p-lg-md border border-2 border-gray-01 rounded-3 font-Montserrat"><div><div class="d-flex mb-sm"><div class="file-name fs-xs fs-lg-sm fw-semibold text-gray-04" x-text="fileData.name"></div>
+                                    <div class="close ms-auto"><button type="button" class="btn fs-lg text-gray-03 p-0 btn-abort" aria-label="Close" @click="abortRequest"><i class="fa-light fa-times"></i></button></div></div>
+                                <div class="upload-info d-flex text-gray-03 fs-xs fw-medium"><div class="file-size"><span x-text="(fileData.size / 1024).toFixed(2)"></span><span>kb</span></div>
+                                    <div class="upload-percent ms-auto"><span x-text="progressBarComplete"></span>%</div></div></div>
+                            <div class="progress"><div class="progress-bar" role="progressbar" :style="{ width: `${progressBarComplete}%` }" :aria-valuenow="progressBarComplete" aria-valuemin="0" aria-valuemax="100"></div></div></div></template></div>
+                <div class="modal-footer" x-show="!!uploadedResume" style="display: none;"><button type="button" class="btn btn-lg btn-outline-primary border-pretty-blue text-pretty-blue" data-bs-dismiss="modal" @click="uploadResumeDone()">Done</button></div></div></div></div></div>
+
+
+
+
+    <div id="job-apply-question" x-data="jobApplyQuestion"><div class="modal fade" id="jobApplyQuestion" tabindex="-1" aria-labelledby="jobApplyQuestion" aria-hidden="true"><div class="modal-dialog modal-lg py-lg-lg modal-dialog-centered" :class="{'modal-dialog-centered': !isTopPosition}"><div class="modal-content pb-0"><div class="modal-header border-0 p-md pb-0 p-lg-lg pb-lg-0"><button type="button" class="btn btn-close" aria-label="Close" @click="closeModal(true)"><i class="fa-regular text-gray-03 fs-md fa-xmark" aria-hidden="true"></i></button></div>
+                <div class="modal-body pb-0 px-lg-4xl"><div class="text-center mb-xs mb-lg-md"><i class="fa-regular fa-circle-exclamation-check fs-lg fs-lg-5xl text-shamrock" aria-hidden="true"></i></div>
+
+                    <div class="text-midnight font-barlow fs-xl fs-lg-3xl fw-medium text-center">
+                        Did you apply to this <span x-text="jobTitle"></span> job at <span x-text="companyName"></span>?
+                    </div>
+
+                    <hr class="my-md my-lg-xl border-top-2"></div>
+                <div class="modal-footer border-top-0 d-block py-0 px-md p-lg-0"><div class="text-center m-0"><button type="button" class="btn btn-lg border-pretty-blue btn-app-primary bg-pretty-blue w-100 job-apply-question-button mb-sm mb-lg-0" @click="updateJobTrackerStatus()" :disabled="isLoading"><span x-text="isLoading ? 'Saving...' : 'Yes, I applied'">Yes, I applied</span></button>
+                        <button type="button" class="btn btn-lg btn-outline-primary border-pretty-blue text-pretty-blue w-100 job-apply-question-button" @click="closeModal()">Maybe later
+                        </button></div>
+
+                    <div class="text-center pb-lg pb-lg-2xl text-midnight font-Montserrat fs-xs fs-lg-md m-0 pt-md pt-lg-lg">
+                        Keep your application tracker up-to-date.
+                    </div>
+                    <template x-if="error"><div class="text-danger font-Montserrat text-center fs-md mt-xs" x-text="error"></div></template></div></div></div></div></div>
+
+    </main>
+</div>
+<div>
+    <nav class="mobile-nav d-lg-none"><ul class="position-relative d-flex h-100 p-0 list-unstyled" style="z-index: 1"><li class="fs-xs fw-bold flex-grow-1 text-center h-100"><a href="/companies" class="d-flex align-items-center justify-content-center flex-column h-100 w-100 text-black"><div class="text-center"><i class="fa-light fa-globe fs-lg text-midnight" aria-hidden="true"></i></div>
+                <div class="text-midnight">Companies</div></a></li>
+        <li class="fs-xs fw-bold flex-grow-1 text-center h-100"><a href="/jobs" class="d-flex align-items-center justify-content-center flex-column h-100 w-100 text-black"><div class="text-center"><i class="fa-light fa-laptop fs-lg text-midnight" aria-hidden="true"></i></div>
+                <div class="text-midnight">Jobs</div></a></li>
+        <li class="fs-xs fw-bold flex-grow-1 text-center h-100"><a href="/#application-tracker" onclick="bix.eventTracking.logBuiltinTrackEvent('click_nav_apptracker', {}); bootstrap.Modal.getInstance(document.getElementById('moreModal')).hide();" class="d-flex align-items-center justify-content-center flex-column h-100 w-100 text-black"><div class="text-center"><i class="fa-light fa-layer-group fs-lg text-midnight" aria-hidden="true"></i></div>
+                <div class="text-midnight">Tracker</div></a></li>
+        <li class="fs-xs fw-bold flex-grow-1 text-center h-100"><a href="/tech-topics" class="d-flex align-items-center justify-content-center flex-column h-100 w-100 text-black"><div class="text-center"><i class="fa-light fa-newspaper fs-lg text-midnight" aria-hidden="true"></i></div>
+                <div class="text-midnight">Articles</div></a></li>
+        <li class="fs-xs fw-bold flex-grow-1 text-center h-100"><div class="d-flex flex-column h-100 w-100 align-items-center justify-content-center" data-bs-toggle="modal" data-bs-target="#moreModal"><div class="text-center"><i class="fa-light fa-bars-staggered fs-lg text-midnight" aria-hidden="true"></i></div>
+                <div class="text-midnight">More</div></div></li></ul></nav>
+<div class="modal fade mobile-nav-dialog" id="moreModal" tabindex="-1" aria-labelledby="moreModal" aria-hidden="true"><div class="modal-dialog modal-fullscreen-lg-down"><div class="modal-content"><div class="p-md border-bottom border-black"><img src="https://example.com/image.png" width="72" height="32" loading="lazy" alt="Built In" class="visible"></div>
+            <div class="p-md bg-white"><ul class="more-links position-relative list-unstyled d-flex flex-column p-0"><li><a href="/jobs" class="d-flex align-items-center text-midnight border-bottom border-black fw-bold"><div class="me-md w-lg text-center py-md px-0 fs-lg"><i class="fa-light fa-briefcase fs-lg text-midnight" aria-hidden="true"></i></div>
+                            <div class="text-center fw-bold fs-lg">Tech Jobs</div></a></li>
+                    <li><a href="/companies" class="d-flex align-items-center text-midnight border-bottom border-black fw-bold"><div class="me-md w-lg text-center py-md px-0 fs-lg"><i class="fa-light fa-rocket-launch fs-lg text-midnight" aria-hidden="true"></i></div>
+                            <div class="text-center fw-bold fs-lg">Companies</div></a></li>
+                    <li><a href="/tech-topics" class="d-flex align-items-center text-midnight border-bottom border-black fw-bold"><div class="me-md w-lg text-center py-md px-0 fs-lg"><i class="fa-light fa-newspaper fs-lg text-midnight" aria-hidden="true"></i></div>
+                            <div class="text-center fw-bold fs-lg">Articles</div></a></li>
+                    <li><a href="/jobs/remote" class="d-flex align-items-center text-midnight border-bottom border-black fw-bold"><div class="me-md w-lg text-center py-md px-0 fs-lg"><i class="fa-light fa-signal-stream fs-lg text-midnight" aria-hidden="true"></i></div>
+                            <div class="text-center fw-bold fs-lg">Remote</div></a></li><li><a href="https://builtin.com/awards/us/2026/best-places-to-work" class="d-flex align-items-center text-midnight border-bottom border-black fw-bold"><div class="me-md w-lg text-center py-md px-0 fs-lg"><i class="fa-light fa-award" aria-hidden="true"></i></div>
+                                    <div class="text-center fw-bold fs-lg">Best Places To Work</div></a></li><li><a href="/tech-hubs" class="d-flex align-items-center text-midnight border-bottom border-black fw-bold"><div class="me-md w-lg text-center py-md px-0 fs-lg"><i class="fa-light fa-location-dot" aria-hidden="true"></i></div>
+                                <div class="text-center fw-bold fs-lg">Tech Hubs</div></a></li></ul>
+                <div><a href="https://employers.builtin.com/membership?utm_medium=BIReferral&amp;utm_source=foremployers" class="btn bg-medium-blue text-white btn-lg fw-bold fs-sm text-uppercase w-100" role="button" aria-disabled="true">
+                        Post Job
+                    </a></div></div></div></div></div>
+</div>
+<footer class="footer">
+        <div class="bg-pretty-blue-highlight text-midnight-indigo py-5xl"><div class="container"><div class="row footer-content gap-lg gap-md-0 mb-lg"><div class="col-md"><div class="mb-lg"><a href="/"><img width="105px" height="47px" loading="lazy" src="https://example.com/image.png" alt="BuiltIn"></a></div>
+                <div class="d-flex justify-content-start fw-bold fs-xs d-block d-md-none"> © 2026 Built In. All rights reserved.</div></div>
+            <div class="col-sm-auto col-md col-lg-auto"><div id="block-about-menu" class="text-midnight-indigo mb-md font-barlow fw-medium fs-xl">About</div>
+                <nav role="navigation" aria-labelledby="block-about-menu" class="flex-column small d-flex gap-md"><div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/our-story" rel="noopener noreferrer" target="_blank">
+                            Our Story
+                        </a></div>
+                    <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://employers.builtin.com/careers/" rel="noopener noreferrer" target="_blank">
+                            Careers
+                        </a></div>
+                    <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/our-staff" rel="noopener noreferrer" target="_blank">
+                            Our Staff Writers
+                        </a></div>
+                    <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/content-descriptions" rel="noopener noreferrer" target="_blank">
+                            Content Descriptions
+                        </a></div></nav></div>
+            <div class="col-md"><div id="block-getinvolved-menu" class="text-midnight-indigo mb-md font-barlow fw-medium fs-xl">Get Involved</div>
+                <nav role="navigation" aria-labelledby="block-getinvolved-menu" class="flex-column small d-flex gap-md"><div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://employers.builtin.com/membership?utm_medium=BIReferral&amp;utm_source=foremployers" rel="noopener noreferrer" target="_blank">
+                            Recruit With Built In
+                        </a></div>
+                    <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/expert-contributors" rel="noopener noreferrer" target="_blank">
+                            Become an Expert Contributor
+                        </a></div></nav></div>
+            <div class="col-md"><div id="block-resources-menu" class="text-midnight-indigo mb-md font-barlow fw-medium fs-xl">Resources</div>
+                <nav role="navigation" aria-labelledby="block-resources-menu" class="flex-column small d-flex gap-md"><div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://knowledgebase.builtin.com/s/">
+                            Customer Support
+                        </a></div>
+                    <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://form.jotform.com/223044927257054">
+                            Share Feedback
+                        </a></div>
+                    <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://knowledgebase.builtin.com/s/contactsupport">
+                            Report a Bug
+                        </a></div><div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/articles/grow-your-career">
+                                Tech Job Tools + Career Resources
+                            </a></div>
+                        <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/browse-jobs">
+                                Browse Jobs
+                            </a></div>
+                        <div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/tech-dictionary" data-drupal-link-system-path="tech-dictionary">
+                                Tech A-Z
+                            </a></div></nav></div><div class="col-sm-auto col-md col-lg-auto"><div id="block-poweredbybuiltin-menu" class="text-midnight-indigo mb-md font-barlow fw-medium fs-xl">Tech
+                        Hubs
+                    </div>
+                    <nav role="navigation" aria-labelledby="block-poweredbybuiltin-menu" class="flex-column small d-flex gap-md"><div><a class="nav-link text-midnight-indigo fs-sm fw-regular special-link-electric-peri" href="https://builtin.com/our-sites" target="_blank" rel="noopener noreferrer">Our Sites</a></div></nav></div></div>
+        <div class="d-flex justify-content-start fw-bold fs-xs d-none d-md-block"> © 2026 Built In. All rights reserved.</div>
+        <hr class="border-medium-blue opacity-100 my-lg">
+        <div class="fs-xs mb-3xl mb-lg-0"><nav role="navigation" aria-label="Footer Bottom Navigation" class="d-flex flex-column align-items-center align-items-md-start text-center text-md-start flex-md-row justify-content-between gap-md footer-bottom-nav"><a class="nav-link text-midnight-indigo fs-xs fw-regular special-link-electric-peri" href="https://builtin.com/learning-lab-user-agreement">
+                    Learning Lab User Agreement
+                </a>
+
+                <a class="nav-link text-midnight-indigo fs-xs fw-regular special-link-electric-peri" href="https://builtin.com/accessibility-statement">
+                    Accessibility Statement
+                </a>
+                <a class="nav-link text-midnight-indigo fs-xs fw-regular special-link-electric-peri" href="https://builtin.com/copyright-policy">
+                    Copyright Policy
+                </a>
+                <a class="nav-link text-midnight-indigo fs-xs fw-regular special-link-electric-peri" href="https://builtin.com/privacy-policy">
+                    Privacy Policy
+                </a>
+                <a class="nav-link text-midnight-indigo fs-xs fw-regular special-link-electric-peri" href="https://builtin.com/community-terms-of-use">
+                    Terms of Use
+                </a>
+                <a class="nav-link text-midnight-indigo fs-xs fw-regular do-not-sell-my-info special-link-electric-peri" href="https://builtin.com/california-do-not-sell-my-information">
+                    Your Privacy Choices/Cookie Settings
+                </a>
+                <a class="nav-link text-midnight-indigo fs-xs fw-regular special-link-electric-peri" href="https://builtin.com/ca-notice-collection">
+                    CA Notice of Collection
+                </a></nav></div></div></div>
+
+</footer>
+
+
+
+
+
+
+
+        
+    
+    
+    
+    <div class="toast align-items-center text-bg-primary border-0 position-fixed z-1 bg-danger top-50 end-0 translate-middle-y " role="alert" id="form-server-error" aria-live="assertive" aria-atomic="true"><div class="d-flex justify-content-between"><div class="toast-body fw-bold">Oops, something went wrong. Please try again.</div>
+        <button type="button" class="btn btn-lg btn-close" data-bs-dismiss="toast" aria-label="Close"><i class="fa-regular fa-close fs-lg text-white" aria-hidden="true"></i></button></div></div>
+
+
+
+
+

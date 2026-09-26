@@ -5,3 +5,15 @@ data/
 *.log
 sites/*.md
 !sites/default.md
+.pnpm-store
+
+.claude/settings.json
+# tests
+
+__pycache__/
+# SeleniumBase's PyAutoGUI lock, created in the cwd by the captcha solver
+downloaded_files/
+
+
+# Dashboard-editable settings: holds secrets
+settings.jsonc

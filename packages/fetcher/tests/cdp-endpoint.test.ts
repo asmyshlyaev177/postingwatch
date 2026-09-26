@@ -1,0 +1,100 @@
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// Set before browser.js is imported: config reads it once, and the endpoint
+// record is written into this dir rather than the real profile.
+const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-cdp-'));
+process.env.CHROME_USER_DATA_DIR = profileDir;
+
+// resolveCdpEndpoint launches a real browser through the sidecar, so the
+// sidecar and the /json/list probe are stubbed; only the resolve is under test.
+const LIVE = { host: '127.0.0.1', port: 56031 };
+
+// Ports answering /json/list right now. The browser SeleniumBase launched binds
+// one of its own choosing, never the configured 9222.
+const listening = new Set<number>();
+const launches: Array<{
+  userDataDir?: string;
+  host?: string;
+  port?: number;
+  /** A saved session on disk at launch is what the browser reopens as tabs. */
+  sessionOnDisk?: boolean;
+}> = [];
+const sessionsDir = path.join(profileDir, 'Default', 'Sessions');
+
+vi.mock('chrome-remote-interface', () => {
+  const CDP = () => Promise.resolve({ close: async () => {} });
+  CDP.List = vi.fn(({ port }: { port: number }) => {
+    if (!listening.has(port)) return Promise.reject(new Error(`connect ECONNREFUSED :${port}`));
+    return Promise.resolve([]);
+  });
+  CDP.New = vi.fn();
+  CDP.Close = vi.fn();
+  return { default: CDP };
+});
+
+vi.mock('#src/sidecar.js', () => ({
+  launchBrowser: vi.fn((req: { userDataDir?: string; host?: string; port?: number }) => {
+    launches.push({ ...req, sessionOnDisk: fs.existsSync(sessionsDir) });
+    // Attaching returns the endpoint asked for; a fresh launch binds its own.
+    if (req.host && req.port) return Promise.resolve({ host: req.host, port: req.port });
+    listening.add(LIVE.port);
+    return Promise.resolve({ ...LIVE });
+  }),
+  closeBrowser: vi.fn().mockResolvedValue(undefined),
+}));
+
+const { resolveCdpEndpoint, clearCdpEndpointCache } = await import('#src/browser.js');
+
+beforeEach(() => {
+  listening.clear();
+  launches.length = 0;
+  fs.rmSync(path.join(profileDir, '.jobbot-cdp'), { force: true });
+  clearCdpEndpointCache();
+});
+
+afterAll(() => fs.rmSync(profileDir, { recursive: true, force: true }));
+
+describe('resolveCdpEndpoint after the cache is invalidated', () => {
+  it('re-attaches to the browser still answering instead of launching over it', async () => {
+    const first = await resolveCdpEndpoint();
+    expect(first).toEqual(LIVE);
+    expect(launches).toHaveLength(1);
+
+    // What a dead tab socket does: scrapeSite drops the cached endpoint even
+    // though the browser itself is fine and still holds its profile dir.
+    clearCdpEndpointCache();
+    const second = await resolveCdpEndpoint();
+
+    expect(second).toEqual(LIVE);
+    // The bug: it asked for a fresh launch on a profile the live browser holds,
+    // which Chrome refuses and the sidecar waits on forever.
+    expect(launches[1]).toMatchObject(LIVE);
+  });
+
+  it('launches when nothing is answering any more', async () => {
+    await resolveCdpEndpoint();
+    clearCdpEndpointCache();
+    listening.clear();
+
+    await resolveCdpEndpoint();
+
+    expect(launches[1]?.host).toBeUndefined();
+  });
+});
+
+describe('a main-browser launch', () => {
+  // 2026-09-24: a relaunch reopened every tab the profile held when it was last
+  // stopped. tests/e2e/search-browser.test.ts shows a real Brave doing it.
+  it('leaves the browser no saved session to reopen', async () => {
+    fs.mkdirSync(sessionsDir, { recursive: true });
+    fs.writeFileSync(path.join(sessionsDir, 'Session_13434731443074594'), 'SNSS');
+
+    await resolveCdpEndpoint();
+
+    expect(launches[0]?.host).toBeUndefined();
+    expect(launches[0]?.sessionOnDisk).toBe(false);
+  });
+});

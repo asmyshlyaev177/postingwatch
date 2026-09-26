@@ -1,0 +1,590 @@
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { linkedinSearchHandler, extractJobLinksFromHtml } from '#src/handlers/linkedin.js';
+import { parseDetailPageGeneric } from '#src/handlers/detail-page.js';
+import type { ExtractContext } from '#src/handlers/types.js';
+
+const fixture = (name: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
+
+async function withExcluded(needles: string[]) {
+  vi.resetModules();
+  vi.doMock('@jobbot/core/config', () => ({
+    config: { excludedLocations: needles, dataDir: '/tmp' },
+  }));
+  const handlerMod = await import('#src/handlers/linkedin.js');
+  const locMod = await import('@jobbot/core/location/location');
+  return {
+    handler: handlerMod.linkedinSearchHandler,
+    locationExcluded: locMod.locationExcluded,
+  };
+}
+
+describe('linkedinSearchHandler.shouldSkipDetail', () => {
+  it('skips jobs with 100+ applicants', () => {
+    const html = fixture('linkedin-detail-too-many-applicants.html');
+    expect(linkedinSearchHandler.shouldSkipDetail!(html)).toBe('183 applicants');
+  });
+
+  it('skips jobs with "over 100 people clicked apply"', () => {
+    const html = `
+      <html><body>
+        <div>RemoteFull-time</div>
+        <div>About the job</div>
+        <p>Over 100 people clicked apply</p>
+      </body></html>
+    `;
+    expect(linkedinSearchHandler.shouldSkipDetail!(html)).toBe('>100 clicked apply');
+  });
+
+  it('returns null for empty html', () => {
+    expect(linkedinSearchHandler.shouldSkipDetail!('')).toBeNull();
+  });
+
+  it('does not skip when listing is reposted, even with 100+ applicants', () => {
+    const html =
+      '<span>Reposted 2 days ago</span>·<span>183 applicants</span>' + '<p>About the job</p>';
+    expect(linkedinSearchHandler.shouldSkipDetail!(html)).toBeNull();
+  });
+
+  it('skips closed listings ("No longer accepting applications")', () => {
+    const html =
+      '<span>12 applicants</span>' +
+      '<figcaption class="closed-job__flavor--closed">No longer accepting applications</figcaption>' +
+      '<p>About the job</p>';
+    expect(linkedinSearchHandler.shouldSkipDetail!(html)).toBe('closed');
+  });
+
+  it('skips closed listings even when reposted', () => {
+    const html =
+      '<span>Reposted 2 days ago</span>·<span>3 applicants</span>' +
+      '<figcaption class="closed-job__flavor--closed">No longer accepting applications</figcaption>';
+    expect(linkedinSearchHandler.shouldSkipDetail!(html)).toBe('closed');
+  });
+
+  it('skips when "100 applicants" text runs into the next element with no whitespace', () => {
+    // LinkedIn's SPA renders sibling spans without separating whitespace, so
+    // cheerio.text() concatenates them: "Over 100 applicantsNo response insights".
+    // The applicants-count regex must still match in that case.
+    const html =
+      '<span>New York, NY</span>·<span>3 weeks ago</span>·<span>Over 100 applicants</span>' +
+      '<p>No response insights available yet</p>';
+    expect(linkedinSearchHandler.shouldSkipDetail!(html)).toBe('>100 applicants');
+  });
+});
+
+describe('linkedinSearchHandler.parseWorkType', () => {
+  it('detects on-site from fixture', () => {
+    const html = fixture('linkedin-detail-on-site.html');
+    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('on-site');
+  });
+
+  it('detects remote from fixture', () => {
+    const html = fixture('linkedin-detail-remote-ok.html');
+    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('remote');
+  });
+
+  // Real SDUI pages captured from Opera — each has hashed CSS classes and no <h1>.
+  it('detects remote from real SDUI page (job 4771783933)', () => {
+    expect(linkedinSearchHandler.parseWorkType!(fixture('linkedin-detail-remote.html'))).toBe(
+      'remote',
+    );
+  });
+
+  it('detects hybrid from real SDUI page (job 1646834710)', () => {
+    expect(linkedinSearchHandler.parseWorkType!(fixture('linkedin-detail-hybrid.html'))).toBe(
+      'hybrid',
+    );
+  });
+
+  it('detects on-site from real SDUI page (job 2295935828 Topaz Cove)', () => {
+    expect(linkedinSearchHandler.parseWorkType!(fixture('linkedin-detail-on-site-real.html'))).toBe(
+      'on-site',
+    );
+  });
+
+  it('detects hybrid from camelCase-joined text', () => {
+    const html = `
+      <html><body>
+        <h1>Senior Engineer</h1>
+        <span>HybridFull-time</span>
+        <div>About the job</div>
+        <p>Join our team.</p>
+      </body></html>
+    `;
+    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('hybrid');
+  });
+
+  it('detects remote from SDUI plain-text badge (no class selector)', () => {
+    // SDUI layout renders work type as unstyled text without stable class names.
+    const html = `
+      <html><body>
+        <h1>Senior Engineer</h1>
+        <p>Acme Corp</p>
+        <p>United States · 2 days ago · 12 applicants</p>
+        <span>Remote Full-time</span>
+        <div data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob">
+          About the job<p>We build great things.</p>
+        </div>
+      </body></html>
+    `;
+    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('remote');
+  });
+
+  it('returns null when no work type is present', () => {
+    const html = `<html><body><p>Full-time position in Berlin.</p></body></html>`;
+    expect(linkedinSearchHandler.parseWorkType!(html)).toBeNull();
+  });
+
+  it('workTypeSkipUnknown is true', () => {
+    expect(linkedinSearchHandler.workTypeSkipUnknown).toBe(true);
+  });
+});
+
+describe('linkedinSearchHandler.parseDetailPage description', () => {
+  const p = (html: string) => linkedinSearchHandler.parseDetailPage!(html, '');
+
+  it('extracts description from data-sdui-component aboutTheJob (SDUI primary)', () => {
+    const html = `
+      <html><body>
+        <div data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob">
+          About the job
+          <p>We are looking for a talented engineer to join our fully remote team and build scalable systems.</p>
+        </div>
+      </body></html>
+    `;
+    expect(p(html).description).toContain('talented engineer');
+  });
+
+  // The whole posting is in the page, clamped by CSS behind a "… more" button, which
+  // ended every SDUI description and made a whole posting read as a cut one.
+  it('reads the whole SDUI posting, without its "… more" button', () => {
+    const SDUI = [
+      'linkedin-detail-remote.html',
+      'linkedin-detail-remote2.html',
+      'linkedin-detail-hybrid.html',
+      'linkedin-detail-on-site-real.html',
+      'linkedin-detail-onsite-candidate.html',
+    ];
+    for (const name of SDUI) {
+      expect.soft(p(fixture(name)).description, name).not.toContain('… more');
+    }
+    expect(p(fixture('linkedin-detail-remote.html')).description).toMatch(
+      /results are available at Ashby, Covey\.$/,
+    );
+  });
+
+  it('falls back to #workspace when SDUI selector absent', () => {
+    const html = `
+      <html><body>
+        <div id="workspace">
+          <p>Senior Engineer · Remote · 2 days ago</p>
+          <p>We are seeking an experienced developer to lead our platform engineering efforts across multiple cloud environments.</p>
+        </div>
+      </body></html>
+    `;
+    expect(p(html).description).toContain('platform engineering');
+  });
+
+  it('falls back to old class selectors when newer selectors absent', () => {
+    const html = `
+      <html><body>
+        <div class="jobs-description-content__text">
+          <p>Build and maintain large-scale distributed systems with a focus on reliability and performance metrics.</p>
+        </div>
+      </body></html>
+    `;
+    expect(p(html).description).toContain('distributed systems');
+  });
+});
+
+describe('linkedinSearchHandler.parseDetailPage', () => {
+  it('extracts date from the job card matching the URL job ID', () => {
+    const html = fixture('linkedin-detail-with-date.html');
+    // Job 11111 should return "Posted 3 days ago"; other cards are ignored.
+    const result = linkedinSearchHandler.parseDetailPage!(
+      html,
+      'https://www.linkedin.com/jobs/view/11111/',
+    );
+    expect(result.date).toBe('Posted 3 days ago');
+  });
+
+  it('ignores other job cards when URL scopes to a specific job', () => {
+    const html = fixture('linkedin-detail-with-date.html');
+    // Job 99999 has "Posted 2 weeks ago"; should not see job 11111's date.
+    const result = linkedinSearchHandler.parseDetailPage!(
+      html,
+      'https://www.linkedin.com/jobs/view/99999/',
+    );
+    expect(result.date).toBe('Posted 2 weeks ago');
+  });
+
+  it('returns empty when no URL is provided', () => {
+    const html = fixture('linkedin-detail-with-date.html');
+    expect(linkedinSearchHandler.parseDetailPage!(html).date).toBeUndefined();
+  });
+
+  it('returns empty object for empty html', () => {
+    const result = linkedinSearchHandler.parseDetailPage!(
+      '',
+      'https://www.linkedin.com/jobs/view/11111/',
+    );
+    expect(result.date).toBeUndefined();
+  });
+
+  it('extracts bare "N weeks ago" from a hashed-class span (standalone detail page)', () => {
+    // The standalone /jobs/view/<id>/ page renders the date in a hashed-class
+    // <span> with no "Posted" prefix and no /jobs/view/<id>/ anchor to scope to.
+    const html = `
+      <html><body>
+        <span class="_98cb9b8f">New York, NY</span>
+        <span class="d9d6e9c0">·</span>
+        <span class="_98cb9b8f">3 weeks ago</span>
+        <span class="d9d6e9c0">·</span>
+        <span class="_98cb9b8f">Over 100 applicants</span>
+      </body></html>
+    `;
+    expect(
+      linkedinSearchHandler.parseDetailPage!(html, 'https://www.linkedin.com/jobs/view/4405872629/')
+        .date,
+    ).toBe('3 weeks ago');
+  });
+});
+
+describe('linkedinSearchHandler.parseDetailPage title/company', () => {
+  const URL = 'https://www.linkedin.com/jobs/view/4381209088/';
+  const p = (title: string) =>
+    linkedinSearchHandler.parseDetailPage!(
+      `<html><head><title>${title}</title></head><body></body></html>`,
+      URL,
+    );
+
+  // Guest pages dropped their JSON-LD, so <title> is the only structured source
+  // of title/company left on them.
+  it('parses the guest "Title at Company — Location" format', () => {
+    const r = p('Frontend Engineer at Ivory Otter — London Area, United Kingdom | LinkedIn Jobs');
+    expect(r.title).toBe('Frontend Engineer');
+    expect(r.company).toBe('Ivory Otter');
+  });
+
+  it('parses the guest format with no location segment', () => {
+    const r = p('Staff Platform Engineer at Vercel | LinkedIn Jobs');
+    expect(r.title).toBe('Staff Platform Engineer');
+    expect(r.company).toBe('Vercel');
+  });
+
+  it('still parses the older "Company hiring Title in Location" format', () => {
+    const r = p('Hazel Heron d.o.o. hiring Frontend Developer in Bar, Montenegro | LinkedIn');
+    expect(r.title).toBe('Frontend Developer');
+    expect(r.company).toBe('Hazel Heron d.o.o.');
+  });
+
+  it('still parses the browser "Title | Company | LinkedIn" format', () => {
+    const r = p('Senior React Developer | Acme | LinkedIn');
+    expect(r.title).toBe('Senior React Developer');
+    expect(r.company).toBe('Acme');
+  });
+
+  it('takes the description from markup when no JSON-LD is present', () => {
+    const body =
+      'We are hiring a frontend engineer to build our onboarding funnel and design system.';
+    const r = linkedinSearchHandler.parseDetailPage!(
+      `<html><head><title>Frontend Engineer at Ivory Otter — London | LinkedIn Jobs</title></head>
+       <body><div class="show-more-less-html__markup">${body}</div></body></html>`,
+      URL,
+    );
+    expect(r.description).toBe(body);
+  });
+});
+
+describe('extractJobLinksFromHtml', () => {
+  // Only the canonical URL (country subdomain + slug) serves JobPosting JSON-LD,
+  // so the card's own href must survive rather than being rebuilt from the id.
+  it('keeps the canonical href and strips its tracking query', () => {
+    const html = `<html><body>
+      <div class="base-card" data-entity-urn="urn:li:jobPosting:9758579623">
+        <a class="base-card__full-link"
+           href="https://nz.linkedin.com/jobs/view/frontend-at-ember-beacon-9758579623?position=1&amp;refId=abc"></a>
+      </div>
+    </body></html>`;
+    expect(extractJobLinksFromHtml(html)).toEqual([
+      'https://nz.linkedin.com/jobs/view/frontend-at-ember-beacon-9758579623',
+    ]);
+  });
+
+  it('falls back to a bare-id URL for a card with no anchor', () => {
+    const html = `<html><body>
+      <div class="base-card" data-entity-urn="urn:li:jobPosting:9758579623"></div>
+    </body></html>`;
+    expect(extractJobLinksFromHtml(html)).toEqual([
+      'https://www.linkedin.com/jobs/view/9758579623/',
+    ]);
+  });
+
+  it('does not emit the same job twice when the urn and anchor agree', () => {
+    const html = fixture('linkedin-guest-search.html');
+    const links = extractJobLinksFromHtml(html);
+    expect(links.length).toBeGreaterThan(5);
+    expect(new Set(links).size).toBe(links.length);
+    // Real guest markup links country subdomains, never www.
+    expect(
+      links.every((l) => /^https:\/\/[a-z]{2,3}\.linkedin\.com\/jobs\/view\/.+-\d+$/.test(l)),
+    ).toBe(true);
+  });
+});
+
+describe('parseDetailPageGeneric', () => {
+  it('extracts datePosted from JSON-LD', () => {
+    const html = `
+      <html><head>
+        <script type="application/ld+json">
+          {"@type":"JobPosting","datePosted":"2026-05-10","title":"Dev"}
+        </script>
+      </head><body></body></html>
+    `;
+    expect(parseDetailPageGeneric(html).date).toBe('2026-05-10');
+  });
+
+  it('returns undefined when no date markup is present', () => {
+    const html = `<html><body><p>No date info here.</p></body></html>`;
+    expect(parseDetailPageGeneric(html).date).toBeUndefined();
+  });
+
+  it('returns empty object for empty html', () => {
+    expect(parseDetailPageGeneric('').date).toBeUndefined();
+  });
+});
+
+describe('linkedinSearchHandler.parseLocation', () => {
+  const p = (html: string) => linkedinSearchHandler.parseLocation!(html);
+
+  it('reads location from SDUI · separator paragraph', () => {
+    // SDUI layout: <p> whose own text contains ·; first non-date span is location.
+    const html = `
+      <html><body>
+        <p>·<span>Georgia</span><span> </span><span>1 week ago</span></p>
+      </body></html>
+    `;
+    expect(p(html)).toBe('Georgia');
+  });
+
+  it('skips date spans and returns the location span', () => {
+    const html = `
+      <html><body>
+        <p>·<span>3 days ago</span><span>United States</span></p>
+      </body></html>
+    `;
+    expect(p(html)).toBe('United States');
+  });
+
+  it('reads the unified top-card bullet (old layout fallback)', () => {
+    const html = `<div class="job-details-jobs-unified-top-card__bullet">San Francisco Bay Area, CA</div>`;
+    expect(p(html)).toBe('San Francisco Bay Area, CA');
+  });
+
+  it('falls back to the legacy topcard__flavor--bullet', () => {
+    const html = `<div class="topcard__flavor--bullet">London, United Kingdom</div>`;
+    expect(p(html)).toBe('London, United Kingdom');
+  });
+
+  it('returns null on an empty page', () => {
+    expect(p('<html></html>')).toBeNull();
+  });
+});
+
+describe('linkedinSearchHandler location filtering', () => {
+  it('excludes a Bangalore entry when EXCLUDED_LOCATIONS=india', async () => {
+    const { handler, locationExcluded } = await withExcluded(['india']);
+    const html = `<div class="job-details-jobs-unified-top-card__bullet">Bangalore, Karnataka, India</div>`;
+    const loc = handler.parseLocation!(html);
+    expect(locationExcluded(loc)).toBe(true);
+  });
+
+  it('keeps an SF entry when excluding india', async () => {
+    const { handler, locationExcluded } = await withExcluded(['india']);
+    const html = `<div class="job-details-jobs-unified-top-card__bullet">San Francisco Bay Area, CA</div>`;
+    const loc = handler.parseLocation!(html);
+    expect(locationExcluded(loc)).toBe(false);
+  });
+});
+
+// ── interactiveExtract pagination ─────────────────────────────────────────────
+
+function makeCtx(
+  cardCounts: number[],
+  pageButtonExists = true,
+): {
+  ctx: ExtractContext;
+  calls: { humanClick: string[]; waitFor: string[]; evaluate: string[] };
+} {
+  const calls = {
+    humanClick: [] as string[],
+    waitFor: [] as string[],
+    evaluate: [] as string[],
+  };
+  let countIdx = 0;
+  const ctx: ExtractContext = {
+    evaluate: vi.fn(async (expr: string) => {
+      calls.evaluate.push(expr.slice(0, 80));
+      // querySelectorAll("[aria-label^='Dismiss']").length → return the configured per-call sequence
+      if (expr.includes('Dismiss ') && expr.includes('.length')) {
+        const v = cardCounts[countIdx] ?? 0;
+        countIdx++;
+        return v;
+      }
+      // currentJobId — irrelevant in this test
+      if (expr.includes('currentJobId')) return null;
+      // page snippet
+      if (expr.includes('innerText')) return '';
+      return null;
+    }),
+    sleep: vi.fn().mockResolvedValue(undefined),
+    waitMs: 0,
+    type: vi.fn(),
+    click: vi.fn(),
+    waitFor: vi.fn(async (selector: string) => {
+      calls.waitFor.push(selector);
+      return pageButtonExists;
+    }),
+    humanScroll: vi.fn().mockResolvedValue(undefined),
+    humanClick: vi.fn(async (selector: string) => {
+      calls.humanClick.push(selector);
+      return true;
+    }),
+    alertChallenge: vi.fn().mockResolvedValue(undefined),
+  };
+  return { ctx, calls };
+}
+
+describe('linkedinSearchHandler.interactiveExtract pagination', () => {
+  it('clicks the "Page 2" pagination button after exhausting page 1', async () => {
+    // 0 cards on both pages → harvest exits fast without dismissing anything.
+    // Counts pattern: [initial-poll-page1, post-scroll-page1, initial-poll-page2, post-scroll-page2]
+    // The poll loop returns the count up to 20 times, so we just return 0 each
+    // time and let it bail; that means each page contributes 21 reads (20 poll
+    // attempts + 1 post-scroll). Returning 0 for everything beyond cardCounts.
+    const { ctx, calls } = makeCtx([]);
+    await linkedinSearchHandler.interactiveExtract!(ctx);
+
+    expect(calls.waitFor).toContain('button[aria-label="Page 2"]');
+    // The button is clicked when present.
+    expect(calls.humanClick).toContain('button[aria-label="Page 2"]');
+  });
+
+  it('does not throw when the "Page 2" button never appears', async () => {
+    const { ctx, calls } = makeCtx([], /* pageButtonExists */ false);
+    await expect(linkedinSearchHandler.interactiveExtract!(ctx)).resolves.toEqual([]);
+    // It tried to wait for the button but never clicked it.
+    expect(calls.waitFor).toContain('button[aria-label="Page 2"]');
+    expect(calls.humanClick).not.toContain('button[aria-label="Page 2"]');
+  });
+
+  it('harvests job cards on page 2 after clicking the pagination button', async () => {
+    // Two cards per page; jobIds differ so we can prove page 2 was scanned.
+    let onPage2 = false;
+    let p1Counter = 0;
+    let p2Counter = 0;
+    const ctx: ExtractContext = {
+      evaluate: vi.fn(async (expr: string) => {
+        // Check flatMap first — the flatMap expression also contains "Dismiss" and ".length",
+        // so the count check must not run for it.
+        if (expr.includes('flatMap')) {
+          if (onPage2) return { ids: [`p2-${++p2Counter}`, `p2-${++p2Counter}`], debugSamples: [] };
+          return { ids: [`p1-${++p1Counter}`, `p1-${++p1Counter}`], debugSamples: [] };
+        }
+        if (expr.includes('Dismiss ') && expr.includes('.length')) return 2;
+        return null;
+      }),
+      sleep: vi.fn().mockResolvedValue(undefined),
+      waitMs: 0,
+      type: vi.fn(),
+      click: vi.fn(),
+      waitFor: vi.fn().mockResolvedValue(true),
+      humanScroll: vi.fn().mockResolvedValue(undefined),
+      humanClick: vi.fn(async (selector: string) => {
+        if (selector === 'button[aria-label="Page 2"]') onPage2 = true;
+        return true;
+      }),
+      alertChallenge: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const urls = await linkedinSearchHandler.interactiveExtract!(ctx);
+    // Two distinct jobIds harvested on each page → 4 total.
+    expect(urls.sort()).toEqual([
+      'https://www.linkedin.com/jobs/view/p1-1/',
+      'https://www.linkedin.com/jobs/view/p1-2/',
+      'https://www.linkedin.com/jobs/view/p2-1/',
+      'https://www.linkedin.com/jobs/view/p2-2/',
+    ]);
+    expect(onPage2).toBe(true);
+  });
+});
+
+describe('linkedinSearchHandler.waitForDetailContent', () => {
+  it('returns immediately once <main> exceeds the threshold', async () => {
+    const handler = linkedinSearchHandler;
+    expect(handler.waitForDetailContent).toBeDefined();
+
+    // Simulate hydration: chrome-only first 2 <main> polls, then full description.
+    // Key off the expression so added evaluate calls (modal dismissal, show-more)
+    // don't perturb the count.
+    let lenPolls = 0;
+    const evaluate = vi.fn(async (expr: string) => {
+      if (expr.includes("querySelector('main')")) {
+        lenPolls += 1;
+        return lenPolls < 3 ? 800 : 5200;
+      }
+      return undefined;
+    });
+
+    const start = Date.now();
+    await handler.waitForDetailContent!(evaluate);
+    const elapsed = Date.now() - start;
+
+    expect(lenPolls).toBe(3);
+    expect(elapsed).toBeLessThan(2000);
+    expect(evaluate.mock.calls.some((c) => String(c[0]).includes("querySelector('main')"))).toBe(
+      true,
+    );
+  });
+
+  it('gives up after timeout when content never appears', async () => {
+    const handler = linkedinSearchHandler;
+    const evaluate = vi.fn(async () => 500);
+
+    vi.useFakeTimers();
+    try {
+      const p = handler.waitForDetailContent!(evaluate);
+      // Advance well past the 12s deadline.
+      await vi.advanceTimersByTimeAsync(13_000);
+      await p;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Should have polled multiple times without throwing.
+    expect(evaluate.mock.calls.length).toBeGreaterThan(5);
+  });
+
+  it('does not return for chrome-only content (the real-world bug)', async () => {
+    const handler = linkedinSearchHandler;
+    // 1300 chars is the typical chrome-only length observed in the wild.
+    const evaluate = vi.fn(async () => 1300);
+
+    vi.useFakeTimers();
+    let resolved = false;
+    try {
+      handler.waitForDetailContent!(evaluate).then(() => {
+        resolved = true;
+      });
+      // After 2s the hook should still be polling, not returned.
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(resolved).toBe(false);
+      // Drain the rest of the deadline so the test cleans up.
+      await vi.advanceTimersByTimeAsync(11_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

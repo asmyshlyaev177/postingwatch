@@ -1,0 +1,133 @@
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { markdownToText } from '@jobbot/core/markdown';
+import { indeedHandler } from '#src/handlers/indeed.js';
+
+const parse = (html: string) => indeedHandler.parseListPageLinks!(html);
+
+const fixture = (name: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
+const locFixture = (name: string) => fixture(path.join('locations', name));
+
+async function withExcluded(needles: string[]) {
+  vi.resetModules();
+  vi.doMock('@jobbot/core/config', () => ({
+    config: { excludedLocations: needles, dataDir: '/tmp' },
+  }));
+  const handlerMod = await import('#src/handlers/indeed.js');
+  const locMod = await import('@jobbot/core/location/location');
+  return { handler: handlerMod.indeedHandler, locationExcluded: locMod.locationExcluded };
+}
+
+describe('indeedHandler.parseListPageLinks', () => {
+  it('rewrites /rc/clk?jk= tracker links to canonical /viewjob?jk= URL', () => {
+    const html = `<a href="/rc/clk?jk=abc123def456&fccid=xyz">Job 1</a>`;
+    const links = parse(html);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toBe('https://www.indeed.com/viewjob?jk=abc123def456');
+  });
+
+  it('keeps direct /viewjob?jk= links unchanged', () => {
+    const html = `<a href="/viewjob?jk=ff00aa11bb22cc33">Job 2</a>`;
+    const links = parse(html);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toBe('https://www.indeed.com/viewjob?jk=ff00aa11bb22cc33');
+  });
+
+  it('deduplicates by jk value across different click-tracker variants', () => {
+    const html = `
+      <a href="/rc/clk?jk=abc123def456&fccid=foo">Job</a>
+      <a href="/rc/clk?jk=abc123def456&fccid=bar">Job (dup)</a>
+      <a href="/viewjob?jk=ff00aa11bb22cc33">Other Job</a>
+    `;
+    const links = parse(html);
+    expect(links).toHaveLength(2);
+    expect(links[0]).toBe('https://www.indeed.com/viewjob?jk=abc123def456');
+    expect(links[1]).toBe('https://www.indeed.com/viewjob?jk=ff00aa11bb22cc33');
+  });
+
+  it('ignores links without a jk param', () => {
+    const html = `
+      <a href="/account/login">Sign in</a>
+      <a href="/companies">Companies</a>
+      <a href="https://careers.external.com/jobs/123">External</a>
+    `;
+    expect(parse(html)).toHaveLength(0);
+  });
+
+  it('ignores jk values shorter than 8 characters', () => {
+    const html = `<a href="/viewjob?jk=short">Bad</a>`;
+    expect(parse(html)).toHaveLength(0);
+  });
+
+  it('ignores non-indeed hostnames even if they have jk params', () => {
+    const html = `<a href="https://other.com/viewjob?jk=abc123def456">External</a>`;
+    expect(parse(html)).toHaveLength(0);
+  });
+
+  it('keeps the origin of the page the links were listed on', () => {
+    const html = `<a href="/rc/clk?jk=abc123def456">Job</a>`;
+    const links = indeedHandler.parseListPageLinks!(html, 'http://indeed.com.localhost:4000/jobs');
+    expect(links).toEqual(['http://indeed.com.localhost:4000/viewjob?jk=abc123def456']);
+  });
+});
+
+// Saved 2026-09-23, React Native Web markup: hashed classes and no
+// #jobDescriptionText, which matched nothing on this layout from 2026-09-20.
+describe('indeedHandler.parseDetailPage, current layout', () => {
+  const html = fixture('indeed-detail.html');
+  const p = (page: string) => indeedHandler.parseDetailPage!(page);
+
+  it('reads title, company, date and the whole description', () => {
+    const parsed = p(html);
+    expect(parsed.title).toBe('Senior GTM & Performance Analyst');
+    expect(parsed.company).toBe('Aspen Raven');
+    expect(parsed.date).toMatch(/^2026-09-22/);
+    expect(markdownToText(parsed.description!)).toMatch(/^About Aspen Raven/);
+    expect(parsed.description!.length).toBeGreaterThan(5000);
+  });
+
+  it('keeps the description when the rendered block is renamed again', () => {
+    const renamed = html.replaceAll('simple-job-description-html', 'css-9x8y7z');
+    expect(markdownToText(p(renamed).description!)).toMatch(/^About Aspen Raven/);
+  });
+
+  // Same text from either source, so reading JSON-LD first moved no fingerprint.
+  it('reads the rendered block, word for word, on a page without JSON-LD', () => {
+    const withoutJsonLd = html.replace(/<script type="application\/ld\+json">.*?<\/script>/s, '');
+    expect(withoutJsonLd).not.toContain('application/ld+json');
+    expect(markdownToText(p(withoutJsonLd).description!)).toMatch(/^About Aspen Raven/);
+    expect(p(withoutJsonLd).description).toBe(p(html).description);
+  });
+});
+
+describe('indeedHandler.parseLocation', () => {
+  const p = (html: string) => indeedHandler.parseLocation!(html);
+
+  it('reads the first data-testid="*location*" element', () => {
+    expect(p(locFixture('indeed-detail-1.html'))).toBe('San Francisco, CA');
+  });
+
+  it('reads the JSON-LD address on the current layout, which labels no location', () => {
+    expect(p(fixture('indeed-detail.html'))).toBe('Atlanta, GA, US');
+  });
+
+  it('returns null when bot-walled (no job content)', () => {
+    expect(p(locFixture('indeed-detail-2.html'))).toBeNull();
+  });
+});
+
+describe('indeedHandler location filtering', () => {
+  it('excludes "San Francisco, CA" when EXCLUDED_LOCATIONS=san francisco', async () => {
+    const { handler, locationExcluded } = await withExcluded(['san francisco']);
+    const loc = handler.parseLocation!(locFixture('indeed-detail-1.html'));
+    expect(locationExcluded(loc)).toBe(true);
+  });
+
+  it('keeps the entry when parseLocation returns null (unknown → keep)', async () => {
+    const { handler, locationExcluded } = await withExcluded(['india']);
+    const loc = handler.parseLocation!(locFixture('indeed-detail-2.html'));
+    expect(locationExcluded(loc)).toBe(false);
+  });
+});

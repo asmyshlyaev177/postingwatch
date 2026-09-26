@@ -1,0 +1,42 @@
+/* The card contains its cover, and keeps its own buttons (dismiss, or undo once
+   dismissed) above it so they stay visible and clickable. A flex item, which the
+   button is, takes z-index without being positioned. */
+[componentkey]:has(> .jobbot-blocked) {
+  position: relative;
+  isolation: isolate;
+}
+
+[componentkey]:has(> .jobbot-blocked) button {
+  z-index: 2;
+}
+
+/* Dismissed, a blocked card has been dealt with: it fades, undo included. LinkedIn
+   relabels the dismiss button at the click, so this needs no pass of the script. */
+[componentkey]:has(> .jobbot-blocked):has(button[aria-label$='dismissed, undo']) {
+  opacity: 0.4;
+}
+
+/* Translucent grey over a blurred backdrop, so the dismiss icon keeps the page's
+   own contrast in the light and the dark theme alike. */
+.jobbot-blocked {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: rgb(128 128 128 / 0.3);
+  backdrop-filter: grayscale(1) blur(3px);
+}
+
+.jobbot-blocked > span {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #374151;
+  color: #fff;
+  font:
+    600 13px/1.4 system-ui,
+    sans-serif;
+  text-align: center;
+}

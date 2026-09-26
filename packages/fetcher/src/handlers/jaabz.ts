@@ -1,0 +1,82 @@
+import * as cheerio from 'cheerio';
+import { markdownOf, parseDetailPageGeneric } from './detail-page.js';
+import { parseWorkTypeGeneric } from './work-type.js';
+import { stripNoise } from './html-utils.js';
+import type { SiteHandler } from './types.js';
+
+// Job URLs: /jobs/{numeric-id}-{slug}
+function parseListPageLinks(html: string): string[] {
+  const $ = cheerio.load(html);
+  const seen = new Set<string>();
+  const urls: string[] = [];
+
+  $('a.job-title-link').each((_, el) => {
+    const href = $(el).attr('href') ?? '';
+    try {
+      const u = new URL(href, 'https://jaabz.com');
+      if (u.hostname !== 'jaabz.com') return;
+      if (!/^\/jobs\/\d+-[a-z0-9-]+\/?$/.test(u.pathname)) return;
+      if (!seen.has(u.href)) {
+        seen.add(u.href);
+        urls.push(u.href);
+      }
+    } catch {
+      /* ignore */
+    }
+  });
+
+  return urls;
+}
+
+// Pull a labelled value from the .overview-item-simple list in the sidebar.
+function overviewValue($: cheerio.CheerioAPI, label: string): string | undefined {
+  let val: string | undefined;
+  $('.overview-item-simple').each((_, el) => {
+    const lbl = $(el).find('.overview-label-simple').text().trim();
+    if (lbl === label) {
+      val = $(el).find('.overview-value-simple').text().replace(/\s+/g, ' ').trim() || undefined;
+      return false;
+    }
+  });
+  return val;
+}
+
+function parseDetailPage(html: string): {
+  title?: string;
+  company?: string;
+  date?: string;
+  description?: string;
+} {
+  if (!html) return {};
+  const $ = cheerio.load(html);
+
+  // JSON-LD JobPosting covers datePosted + hiringOrganization
+  const generic = parseDetailPageGeneric(html);
+
+  const title = $('.hero-title').first().text().trim() || undefined;
+  const company = generic.company ?? overviewValue($, 'Company');
+  const date = generic.date ?? overviewValue($, 'Posted Date');
+  const single = $('.content-single').first();
+  single.find('.category-links-box').remove();
+  const description = markdownOf(single) || undefined;
+
+  return { title, company, date, description };
+}
+
+function parseWorkType(html: string) {
+  return parseWorkTypeGeneric(html);
+}
+
+function parseLocation(html: string): string | null {
+  if (!html) return null;
+  const $ = cheerio.load(html);
+  stripNoise($);
+  return overviewValue($, 'Location') ?? null;
+}
+
+export const jaabzHandler: SiteHandler = {
+  parseListPageLinks,
+  parseDetailPage,
+  parseWorkType,
+  parseLocation,
+};

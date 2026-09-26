@@ -1,0 +1,360 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import type { Request, Response } from 'express';
+import type { ZodError, ZodType } from 'zod';
+import { config, repoRoot } from '@jobbot/core/config';
+import { listBoards, recordPolls, registerBoards } from '@jobbot/core/ats-boards';
+import { log } from '@jobbot/core/debug';
+import { listRecheckCandidates, recordRecheck } from '@jobbot/core/ghost';
+import {
+  countJobs,
+  filterLinks,
+  getJobDetail,
+  listJobs,
+  releaseLinkClaims,
+  submitJob,
+} from '@jobbot/core/jobs';
+import { degradedSites } from '@jobbot/core/health/site-health';
+import { siteReport } from '@jobbot/core/health/site-report';
+import { readOptions, readSettings, settingsUpdate, writeSettings } from '@jobbot/core/settings';
+import { knownUrls } from '@jobbot/core/urls';
+import {
+  fetchRunQuery,
+  fetchStateRequest,
+  jobCountsQuery,
+  jobFacts,
+  jobIdParams,
+  jobsQuery,
+  linksRequest,
+  recheckQuery,
+  recheckResult,
+  recordPollsRequest,
+  registerBoardsRequest,
+  siteHealthQuery,
+} from './contract.js';
+import { readFetchRun, startFetchRun, stopFetchRun, subscribeFetchRun } from './fetch-run.js';
+import type {
+  AtsBoard,
+  FetchRunState,
+  FetchStateRequest,
+  Health,
+  JobCounts,
+  JobDetail,
+  JobEvent,
+  JobsPage,
+  LinksResponse,
+  RecheckCandidate,
+  RegisterBoardsResponse,
+  SettingsOptions,
+  SettingsView,
+  SiteReport,
+  SubmitResult,
+} from './contract.js';
+
+const STATIC_DIR = path.join(repoRoot, 'packages', 'dashboard', 'dist');
+const DAY_MS = 86_400_000;
+
+/** The start of a `days` window: MAX_AGE_DAYS when unsaid, no start for 0. */
+const sinceOf = (days = config.maxAgeDays): number | undefined =>
+  days > 0 ? Date.now() - days * DAY_MS : undefined;
+
+// The dashboard is same-origin; a page on any other site must not be able to
+// queue jobs or spend LLM calls.
+const EXTENSION_ORIGIN = /^(chrome|moz|safari-web)-extension:\/\//;
+
+export interface ServerHooks {
+  /** A job was queued: wake the worker, tell the dashboards. */
+  onQueued?: (id: number) => void;
+  /** Any submission, verdict included: a `known` queues nothing, and is still a source at work. */
+  onSubmitted?: () => void;
+  /** A fetch run started or ended. The digest holds while one is in flight. */
+  onFetchState?: (state: FetchStateRequest) => void;
+  /** A second look at a job was recorded: its row may read differently now. */
+  onRechecked?: (id: number) => void;
+}
+
+const describeIssues = (error: ZodError): string =>
+  error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
+
+/** Bad input is the caller's fault: a 400 naming each issue, and null for the handler to stop on. */
+function parse<T>(schema: ZodType<T>, value: unknown, res: Response): T | null {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  res.status(400).json({ error: describeIssues(result.error) });
+  return null;
+}
+
+export type App = express.Express & { broadcast(event: JobEvent): void };
+
+export function createApp(hooks: ServerHooks = {}): App {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '5mb' }));
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && EXTENSION_ORIGIN.test(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    const body: Health = {
+      ok: true,
+      degraded: degradedSites(),
+      threshold: config.siteHealthZeroRuns,
+      maxAgeDays: config.maxAgeDays,
+    };
+    res.json(body);
+  });
+
+  // ── Intake: the fetcher's link checks and submissions, the extension's one-offs
+
+  app.post('/api/links', (req, res) => {
+    const body = parse(linksRequest, req.body, res);
+    if (!body) return;
+    const verdicts: LinksResponse = filterLinks(body.urls);
+    res.json(verdicts);
+  });
+
+  app.post('/api/jobs', (req, res) => {
+    const facts = parse(jobFacts, req.body, res);
+    if (!facts) return;
+    const result: SubmitResult = submitJob(facts);
+    hooks.onSubmitted?.();
+    if (result.status === 'queued') hooks.onQueued?.(result.id);
+    res.status(202).json(result);
+  });
+
+  app.post('/api/fetch/state', (req, res) => {
+    const body = parse(fetchStateRequest, req.body, res);
+    if (!body) return;
+    // Held six hours, a link over one run's cap was skipped by every run after it
+    // for as long (e2e, 2026-09-23), where the next fetch should take it.
+    if (!body.active) releaseLinkClaims();
+    hooks.onFetchState?.(body);
+    res.status(204).end();
+  });
+
+  app.get('/api/urls', (_req, res) => {
+    res.json(knownUrls());
+  });
+
+  // ── The second look: the fetcher reads notified postings again for a closure ─
+
+  app.get('/api/rechecks', (req, res) => {
+    const query = parse(recheckQuery, req.query, res);
+    if (!query) return;
+    const candidates: RecheckCandidate[] = listRecheckCandidates(query.site);
+    res.json(candidates);
+  });
+
+  app.post('/api/jobs/:id/recheck', (req, res) => {
+    const params = parse(jobIdParams, req.params, res);
+    if (!params) return;
+    const body = parse(recheckResult, req.body, res);
+    if (!body) return;
+    if (!recordRecheck(params.id, body.closed)) {
+      res.status(404).json({ error: `no job ${params.id}` });
+      return;
+    }
+    hooks.onRechecked?.(params.id);
+    res.status(204).end();
+  });
+
+  // ── The run control: the dashboard starting and stopping `pnpm fetcher` ────
+
+  app.get('/api/fetch/run', (req, res) => {
+    const query = parse(fetchRunQuery, req.query, res);
+    if (!query) return;
+    const state: FetchRunState = readFetchRun(query);
+    res.json(state);
+  });
+
+  // Not folded into /api/events: that one broadcasts to every dashboard alike,
+  // and a log reader needs its own cursor to resume instead of replaying.
+  app.get('/api/fetch/log', (req, res) => {
+    const query = parse(fetchRunQuery, req.query, res);
+    if (!query) return;
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    const unsubscribe = subscribeFetchRun(query, (state) => {
+      res.write(`data: ${JSON.stringify(state)}\n\n`);
+    });
+    req.on('close', unsubscribe);
+  });
+
+  app.post('/api/fetch/run', (req, res) => {
+    // A cross-site page can POST here without a preflight, but not with this
+    // content-type — and the CORS block above answers no preflight it sends.
+    if (!req.headers['content-type']?.toLowerCase().startsWith('application/json')) {
+      res.status(415).json({ error: 'expected content-type: application/json' });
+      return;
+    }
+    const query = parse(fetchRunQuery, req.query, res);
+    if (!query) return;
+    const result = startFetchRun();
+    if (!result.ok) {
+      res.status(409).json({ error: result.error });
+      return;
+    }
+    const state: FetchRunState = readFetchRun(query);
+    res.status(202).json(state);
+  });
+
+  // DELETE is never a simple request, so the preflight the CORS block refuses
+  // is this one's guard.
+  app.delete('/api/fetch/run', (req, res) => {
+    const query = parse(fetchRunQuery, req.query, res);
+    if (!query) return;
+    const result = stopFetchRun();
+    if (!result.ok) {
+      res.status(409).json({ error: result.error });
+      return;
+    }
+    const state: FetchRunState = readFetchRun(query);
+    res.status(202).json(state);
+  });
+
+  // ── The ATS board registry: the fetcher's, kept here so it outlives the URL record
+
+  app.get('/api/ats/boards', (_req, res) => {
+    const boards: AtsBoard[] = listBoards();
+    res.json(boards);
+  });
+
+  app.post('/api/ats/boards', (req, res) => {
+    const body = parse(registerBoardsRequest, req.body, res);
+    if (!body) return;
+    const result: RegisterBoardsResponse = { added: registerBoards(body.boards) };
+    res.json(result);
+  });
+
+  app.put('/api/ats/boards', (req, res) => {
+    const body = parse(recordPollsRequest, req.body, res);
+    if (!body) return;
+    recordPolls(body.boards);
+    res.sendStatus(204);
+  });
+
+  // ── Read side: the dashboard ───────────────────────────────────────────────
+
+  app.get('/api/jobs', (req, res) => {
+    const query = parse(jobsQuery, req.query, res);
+    if (!query) return;
+    const { days, ...rest } = query;
+    const page: JobsPage = listJobs({ ...rest, since: sinceOf(days) });
+    res.json(page);
+  });
+
+  app.get('/api/jobs/counts', (req, res) => {
+    const query = parse(jobCountsQuery, req.query, res);
+    if (!query) return;
+    const counts: JobCounts = countJobs({ q: query.q, since: sinceOf(query.days) });
+    res.json(counts);
+  });
+
+  // After /api/jobs/counts: registered first, it would read `counts` as an id and answer 400.
+  app.get('/api/jobs/:id', (req, res) => {
+    const params = parse(jobIdParams, req.params, res);
+    if (!params) return;
+    const detail: JobDetail | null = getJobDetail(params.id);
+    if (!detail) {
+      res.status(404).json({ error: `no job ${params.id}` });
+      return;
+    }
+    res.json(detail);
+  });
+
+  // Every site the window or site-health.json knows, problems first; the
+  // thresholds are core's, so the dashboard shows a verdict it never computes.
+  app.get('/api/site-health', (req, res) => {
+    const query = parse(siteHealthQuery, req.query, res);
+    if (!query) return;
+    const report: SiteReport[] = siteReport(sinceOf(query.days) ?? 0);
+    res.json(report);
+  });
+
+  // ── Settings ───────────────────────────────────────────────────────────────
+
+  // Suggestions for the settings form, so a value it offers is one the
+  // classifier can actually match.
+  app.get('/api/options', (_req, res) => {
+    const body: SettingsOptions = readOptions();
+    res.json(body);
+  });
+
+  app.get('/api/settings', (_req, res) => {
+    const body: SettingsView = readSettings();
+    res.json(body);
+  });
+
+  app.patch('/api/settings', (req, res) => {
+    const body = parse(settingsUpdate, req.body, res);
+    if (!body) return;
+    try {
+      const saved: SettingsView = writeSettings(body);
+      res.json(saved);
+    } catch (err) {
+      // The value was already validated above, so what is left is the file
+      // itself — unwritable, or full. Nothing has been applied.
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // ── Live updates ───────────────────────────────────────────────────────────
+
+  const sseClients = new Set<Response>();
+  app.get('/api/events', (req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    res.write(':\n\n');
+    sseClients.add(res);
+    req.on('close', () => sseClients.delete(res));
+  });
+
+  // ── The dashboard bundle, with SPA fallback ────────────────────────────────
+
+  app.use(express.static(STATIC_DIR));
+  app.get(/^\/(?!api\/).*/, (_req, res) => {
+    const index = path.join(STATIC_DIR, 'index.html');
+    if (!fs.existsSync(index)) {
+      res.status(503).type('text').send('Dashboard not built — run `pnpm dashboard`.');
+      return;
+    }
+    res.sendFile(index);
+  });
+
+  app.use((err: Error, _req: Request, res: Response, _next: express.NextFunction) => {
+    log(`[api] ${err.message}`, 'error');
+    res.status(500).json({ error: err.message });
+  });
+
+  return Object.assign(app, {
+    /** Push a job event to every open dashboard. */
+    broadcast(event: JobEvent): void {
+      const payload = JSON.stringify(event);
+      for (const client of sseClients) {
+        try {
+          client.write(`data: ${payload}\n\n`);
+        } catch {
+          sseClients.delete(client);
+        }
+      }
+    },
+  });
+}

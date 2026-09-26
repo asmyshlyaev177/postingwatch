@@ -1,0 +1,55 @@
+import type { GhostAssessment, Job } from '../api';
+import { Badge } from './ui/badge';
+
+type GhostSignal = GhostAssessment['signals'][number];
+
+/** The signal with what tripped it: "reposted: Reposted 2 hours ago". */
+export const describeSignal = (signal: GhostSignal): string =>
+  signal.detail ? `${signal.id}: ${signal.detail}` : signal.id;
+
+/** The likely-ghost chip. Its tooltip names each signal, one per line. */
+export function GhostChip({ ghost, className }: { ghost: GhostAssessment; className?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={className}
+      title={ghost.signals.map(describeSignal).join('\n')}
+    >
+      ghost?
+    </Badge>
+  );
+}
+
+export function StatusBadge({ job }: { job: Job }) {
+  return <Badge variant={statusVariant(job)}>{statusLabel(job)}</Badge>;
+}
+
+const WARNING_REASONS = new Set([
+  'isRemote=false',
+  'requiresUsEligibility=true',
+  'outsideExclusion=true',
+  'belowMinSalary=true',
+]);
+
+function statusVariant(job: Job): React.ComponentProps<typeof Badge>['variant'] {
+  if (job.status === 'passed') return 'success';
+  if (job.status === 'geo') return 'yellow';
+  if (job.status === 'pending' || job.status === 'processing') return 'muted';
+  const reason = job.reason ?? '';
+  if (reason === 'isRelevant=false') return 'destructive';
+  if (WARNING_REASONS.has(reason)) return 'warning';
+  if (reason.startsWith('lang=')) return 'yellow';
+  return 'muted';
+}
+
+function statusLabel(job: Job): string {
+  if (job.status === 'passed') return 'sent';
+  if (job.status === 'failed') return `error: ${job.reason ?? 'unknown'}`;
+  // Matched everything, hires only where we can't be: name the places.
+  if (job.status === 'geo') {
+    const where = (job.locations ?? []).join(', ');
+    return where ? `geo: ${where.slice(0, 40)}` : 'geo-restricted';
+  }
+  if (job.status === 'dropped') return job.reason ?? 'dropped';
+  return job.status;
+}

@@ -1,0 +1,101 @@
+import { describe, it, expect } from 'vitest';
+import { jobIdKey, canonicalUrl, siteKey } from '#src/url.js';
+
+describe('jobIdKey', () => {
+  it('extracts the jk query param from Indeed viewjob URLs', () => {
+    expect(jobIdKey('https://www.indeed.com/viewjob?jk=abc123def456')).toBe(
+      'www.indeed.com:abc123def456',
+    );
+  });
+
+  it('normalises jk param to lowercase', () => {
+    expect(jobIdKey('https://www.indeed.com/viewjob?jk=ABC123DEF456')).toBe(
+      'www.indeed.com:abc123def456',
+    );
+  });
+
+  it('ignores jk params shorter than 8 chars and falls through to numeric detection', () => {
+    // path has 7925966 → numeric match
+    const result = jobIdKey('https://example.com/jobs/7925966?jk=short');
+    expect(result).toBe('example.com:7925966');
+  });
+
+  it('extracts a levels.fyi jobId, numeric or base36', () => {
+    expect(jobIdKey('https://www.levels.fyi/jobs?jobId=104167246237967046')).toBe(
+      'www.levels.fyi:104167246237967046',
+    );
+    expect(jobIdKey('https://www.levels.fyi/jobs?jobId=0onkt9m5fluck')).toBe(
+      'www.levels.fyi:0onkt9m5fluck',
+    );
+  });
+
+  it('extracts a hyphenated UUID from the path', () => {
+    const result = jobIdKey('https://example.com/jobs/550e8400-e29b-41d4-a716-446655440000');
+    expect(result).toBe('example.com:550e8400e29b41d4a716446655440000');
+  });
+
+  it('extracts a compact 32-char hex UUID from the path', () => {
+    const result = jobIdKey('https://example.com/550e8400e29b41d4a716446655440000');
+    expect(result).toBe('example.com:550e8400e29b41d4a716446655440000');
+  });
+
+  it('extracts the longest numeric run of 4+ digits (Greenhouse, Lever)', () => {
+    expect(jobIdKey('https://boards.greenhouse.io/acme/jobs/7925966')).toBe(
+      'boards.greenhouse.io:7925966',
+    );
+  });
+
+  it('picks the longer of multiple numeric segments', () => {
+    // "/v2/jobs/123456789" — 2 is too short to match (< 4 digits), 123456789 is the winner
+    const result = jobIdKey('https://example.com/v2/jobs/123456789');
+    expect(result).toBe('example.com:123456789');
+  });
+
+  it('extracts an alphanumeric slug that contains at least one digit', () => {
+    expect(jobIdKey('https://arc.dev/remote-jobs/omdz9xhz1u')).toBe('arc.dev:omdz9xhz1u');
+  });
+
+  it('returns null when the path has no recognisable job ID', () => {
+    expect(jobIdKey('https://example.com/jobs')).toBeNull();
+    expect(jobIdKey('https://example.com/')).toBeNull();
+    expect(jobIdKey('https://example.com/jobs/senior-react-developer')).toBeNull();
+  });
+
+  it('returns null for malformed URLs', () => {
+    expect(jobIdKey('not-a-url')).toBeNull();
+    expect(jobIdKey('')).toBeNull();
+  });
+
+  it('scopes keys by hostname so identical IDs on different sites stay distinct', () => {
+    const keyA = jobIdKey('https://siteA.com/jobs/12345678');
+    const keyB = jobIdKey('https://siteB.com/jobs/12345678');
+    expect(keyA).not.toBe(keyB);
+    expect(keyA).toMatch(/sitea\.com/i);
+    expect(keyB).toMatch(/siteb\.com/i);
+  });
+});
+
+describe('canonicalUrl', () => {
+  it('drops the query string and keeps the rest', () => {
+    expect(canonicalUrl('https://example.com/jobs/1?utm=x&ref=y')).toBe(
+      'https://example.com/jobs/1',
+    );
+  });
+  it('keeps a query param that is the job id', () => {
+    expect(canonicalUrl('https://www.indeed.com/viewjob?jk=abc123def456&from=serp')).toBe(
+      'https://www.indeed.com/viewjob?jk=abc123def456',
+    );
+    expect(canonicalUrl('https://www.levels.fyi/jobs?jobId=123456789&utm=x')).toBe(
+      'https://www.levels.fyi/jobs?jobId=123456789',
+    );
+  });
+  it('returns a non-URL unchanged', () => {
+    expect(canonicalUrl('not a url')).toBe('not a url');
+  });
+});
+
+describe('siteKey', () => {
+  it('is the hostname', () => {
+    expect(siteKey('https://www.indeed.com/viewjob?jk=1')).toBe('www.indeed.com');
+  });
+});

@@ -1,0 +1,242 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["seleniumbase>=4.44"]
+# ///
+"""Sidecar protocol self-check, no browser needed: uv run --script test_sidecar.py"""
+
+import asyncio
+import contextlib
+import io
+import json
+import pathlib
+import re
+import types
+
+import sidecar
+
+
+class FakeTab:
+    def __init__(self, target_id, solves=True, hangs=False):
+        self.target = types.SimpleNamespace(target_id=target_id)
+        self._solves = solves
+        self._hangs = hangs
+        self.solve_calls = 0
+        self.real_fronts = 0
+
+    async def bring_to_front(self):
+        self.real_fronts += 1
+
+    async def solve_captcha(self):
+        self.solve_calls += 1
+        # What SeleniumBase does internally before clicking reCAPTCHA.
+        await self.bring_to_front()
+        if self._hangs:
+            # A tab closed under the solve: the answer it waits for never comes.
+            await asyncio.Event().wait()
+        return self._solves
+
+
+class FakeBrowser:
+    def __init__(self, port):
+        self.port = port
+        self.stops = 0
+        self.tabs = []
+        self.updates = 0
+
+    async def update_targets(self):
+        self.updates += 1
+
+    def get_rd_host(self):
+        return "127.0.0.1"
+
+    def get_rd_port(self):
+        return self.port
+
+    def is_running(self):
+        return True
+
+    def stop(self):
+        self.stops += 1
+
+
+class FakeCdpUtil:
+    def __init__(self, fail=None):
+        self.calls = []
+        self.browsers = []
+        self.fail = fail
+
+    async def start(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.fail:
+            raise self.fail
+        browser = FakeBrowser(9000 + len(self.calls))
+        self.browsers.append(browser)
+        return browser
+
+
+def send(line):
+    """Feeds one raw line in and returns the parsed reply, or None if silent."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        asyncio.run(sidecar._dispatch(line.encode()))
+    printed = out.getvalue().strip()
+    return json.loads(printed) if printed else None
+
+
+def reset(fake):
+    sidecar._browsers.clear()
+    sidecar.cdp_util = fake
+    return fake
+
+
+LAUNCH = {
+    "id": 1,
+    "cmd": "launch",
+    "profile": "main",
+    "userDataDir": "/tmp/prof",
+    "binary": "/usr/bin/brave",
+}
+
+
+def test_launch_reports_endpoint_and_forwards_flags():
+    fake = reset(FakeCdpUtil())
+    reply = send(json.dumps({**LAUNCH, "binary": "/usr/bin/brave", "args": ["--class=x"]}))
+    assert reply == {"id": 1, "ok": True, "host": "127.0.0.1", "port": 9001}, reply
+    call = fake.calls[0]
+    assert call["user_data_dir"] == "/tmp/prof"
+    assert call["browser_executable_path"] == "/usr/bin/brave"
+    assert call["browser_args"] == ["--class=x"]
+    # Linux would otherwise start an Xvfb display and hide the window.
+    assert call["headed"] is True
+
+
+def test_launch_refuses_to_guess_the_browser():
+    fake = reset(FakeCdpUtil())
+    reply = send(json.dumps({**LAUNCH, "binary": None}))
+    # Guessing means Chrome, and the stealth here is Brave's.
+    assert reply["ok"] is False, reply
+    assert "explicit browser binary" in reply["error"]
+    assert fake.calls == []
+
+
+def test_second_launch_reuses_the_live_browser():
+    fake = reset(FakeCdpUtil())
+    first = send(json.dumps(LAUNCH))
+    second = send(json.dumps({**LAUNCH, "id": 2}))
+    assert len(fake.calls) == 1, fake.calls
+    assert first["port"] == second["port"]
+
+
+def test_close_stops_it_and_frees_the_profile():
+    fake = reset(FakeCdpUtil())
+    send(json.dumps(LAUNCH))
+    assert send(json.dumps({"id": 2, "cmd": "close", "profile": "main"})) == {"id": 2, "ok": True}
+    assert fake.browsers[0].stops == 1
+    send(json.dumps({**LAUNCH, "id": 3}))
+    assert len(fake.calls) == 2
+
+
+def test_attached_browser_is_never_stopped():
+    fake = reset(FakeCdpUtil())
+    send(json.dumps({**LAUNCH, "host": "127.0.0.1", "port": 9223}))
+    send(json.dumps({"id": 2, "cmd": "close", "profile": "main"}))
+    assert fake.browsers[0].stops == 0
+
+
+def test_launch_failure_is_reported_not_raised():
+    reset(FakeCdpUtil(fail=RuntimeError("chrome is gone")))
+    reply = send(json.dumps(LAUNCH))
+    assert reply["ok"] is False
+    assert "chrome is gone" in reply["error"]
+
+
+def test_solve_clicks_the_widget_in_the_named_tab():
+    fake = reset(FakeCdpUtil())
+    send(json.dumps(LAUNCH))
+    tab = FakeTab("T1")
+    fake.browsers[0].tabs = [tab]
+
+    reply = send(json.dumps({"id": 2, "cmd": "solve", "profile": "main", "targetId": "T1"}))
+
+    assert reply == {"id": 2, "ok": True, "solved": True}, reply
+    assert tab.solve_calls == 1
+    # Node opens the tab over its own CDP connection, so this one has to re-list.
+    assert fake.browsers[0].updates == 1
+
+
+def test_solve_never_takes_the_foreground():
+    fake = reset(FakeCdpUtil())
+    send(json.dumps(LAUNCH))
+    tab = FakeTab("T1")
+    fake.browsers[0].tabs = [tab]
+
+    send(json.dumps({"id": 2, "cmd": "solve", "profile": "main", "targetId": "T1"}))
+
+    # Raising the user's window is the manual fallback's job, not the click's.
+    assert tab.real_fronts == 0
+    # Restored afterwards, so nothing else on the tab is left patched.
+    asyncio.run(tab.bring_to_front())
+    assert tab.real_fronts == 1
+
+
+def test_solve_reports_a_widget_it_does_not_recognise():
+    fake = reset(FakeCdpUtil())
+    send(json.dumps(LAUNCH))
+    fake.browsers[0].tabs = [FakeTab("T1", solves=False)]
+
+    reply = send(json.dumps({"id": 2, "cmd": "solve", "profile": "main", "targetId": "T1"}))
+
+    assert reply["solved"] is False, reply
+
+
+def test_solve_declines_for_an_unknown_browser_or_tab():
+    fake = reset(FakeCdpUtil())
+    no_browser = send(json.dumps({"id": 1, "cmd": "solve", "profile": "main", "targetId": "T1"}))
+    assert no_browser["solved"] is False
+    assert "no browser" in no_browser["reason"]
+
+    send(json.dumps(LAUNCH))
+    fake.browsers[0].tabs = [FakeTab("T1")]
+    no_tab = send(json.dumps({"id": 2, "cmd": "solve", "profile": "main", "targetId": "gone"}))
+    assert no_tab["solved"] is False
+    assert "no tab gone" in no_tab["reason"]
+
+
+def test_a_solve_that_never_answers_gives_the_sidecar_back():
+    fake = reset(FakeCdpUtil())
+    send(json.dumps(LAUNCH))
+    tab = FakeTab("T1", hangs=True)
+    fake.browsers[0].tabs = [tab]
+    bound = sidecar.SOLVE_TIMEOUT_SECONDS
+    sidecar.SOLVE_TIMEOUT_SECONDS = 0.1
+    try:
+        reply = send(json.dumps({"id": 2, "cmd": "solve", "profile": "main", "targetId": "T1"}))
+    finally:
+        sidecar.SOLVE_TIMEOUT_SECONDS = bound
+
+    assert reply["ok"] is True and reply["solved"] is False, reply
+    assert "no answer" in reply["reason"]
+    # Restored on the way out, as after any solve.
+    asyncio.run(tab.bring_to_front())
+    assert tab.real_fronts == 1
+
+
+def test_the_solve_bound_answers_before_the_node_side_gives_up():
+    # A reply after the Node side's own timeout is dropped unread.
+    ts = (pathlib.Path(__file__).parent.parent / "fetcher/src/sidecar.ts").read_text()
+    node_ms = int(re.search(r"SOLVE_TIMEOUT_MS = ([\d_]+)", ts).group(1).replace("_", ""))
+    assert sidecar.SOLVE_TIMEOUT_SECONDS * 1000 < node_ms
+
+
+def test_unknown_command_answers_and_library_chatter_is_ignored():
+    reset(FakeCdpUtil())
+    assert send(json.dumps({"id": 7, "cmd": "nope"}))["ok"] is False
+    assert send("Chromium 141 starting...") is None
+
+
+if __name__ == "__main__":
+    for name, case in sorted(globals().items()):
+        if name.startswith("test_"):
+            case()
+            print(f"ok  {name}")
+    print("all sidecar checks passed")

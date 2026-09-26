@@ -1,0 +1,123 @@
+[
+  {
+    "note": "KEEP — real reactjobs: $3,000-$4,000 USD/mo — top $4000 above $3500, keep",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://reactjobs.io/react-jobs/flint-meadow/79362829-mobile-app-developer-react-native",
+    "body": "Flint Meadow Website 1 active jobs View company profile Apply now ← All jobs More Find similar jobs Print job Report this job Job details Mobile App Developer (React Native) Python REST iOS Android PostgreSQL React Native API Posted: 5 days ago You will own our React Native app end-to-end on iOS and Android, shipping new features and maintaining a fast, reliable production experience for our “sellers”. You’ll work alongside our other mobile developer and the broader engineering team. Core areas include onboarding/auth, profile management, orders, and in-app chat.You’ll also build and maintain the backend APIs in Python + Django (DRF) that power the app, with a strong focus on performance, mobile late […]  remote, asynchronous environment with high ownershipExperience using Notion or similar organizational toolsPortfolio or projects demonstrating shipped mobile appsNot mandatory, but highly valued: Proficiency in Figma or similar design toolsSalary: $3,000–$4,000 USD per month.Contract Type: Contractor.Work from anywhere, with an emphasis on async collaboration.Performance Bonus: Annual cash bonus tied to company growth (13th-month pay).Annual Reviews: Yearly performance and compensation reviews with opportunities for raises.Paid Time Off: 2 weeks of vacation to recharge.Paid Holidays: All local and federal holidays observed in your country.Paid Sic"
+  },
+  {
+    "note": "REJECT — real YC: $2K-$2.5K/monthly — below",
+    "expected": true,
+    "hasSalary": true,
+    "url": "https://www.ycombinator.com/companies/slate-grove/jobs/TPlz61l-full-stack-developer",
+    "body": "Hi, Alice! Browse by salary, industry, size and more across 6000+ jobs on YC's Work at a Startup.Browse jobsSlate GroveAI-powered scalable infrastructure + mental health services, starting…Full Stack Developer$2K - $2.5K / monthly•PE / PY / CO / CL / BO / DO / PR / AR / AW / MX / Remote (PE; PY; CO; CL; BO; DO; PR; AR; AW; MX)Job typeContractRoleProductExperience6+ yearsVisaUS citizenship/visa not requiredSkillsAmazon Web Services (AWS), Git, React, TypeScript, SQLConnect directly with founders of the best YC-funded startups.Apply to role ›Sipra LaddhaFounderSipra LaddhaFounderAbout the roleJob Title: Full Stack Developer Department: Product/IT Reports to: Lead Software Engineer Location: Remote About Slate Grove Slate Grove is a leading provider of mental health services, specializing in supporting women through their mental wellness journey. We offer holistic therapy and medication management to help women overcome challenges like postpartum mental health issues. Our dedicated team of professionals works in a collaborative, flexible, and remote environment, ensuring comprehensive care for our clients. We are rapidly expanding and committed to improving access to quality mental health services across the U.S. Founded by Dr. Sipra Laddha and Dr. Shama Rathi, two psychiatrists who saw the gaps in maternal mental health care firsthand, we're building the infrastructure they wished they had. Job Overview We’re looking for a Full Stack Developer with 6+ years of experience to help us build and scale the software that powers our patient and clinician experiences. You'll work cl"
+  },
+  {
+    "note": "KEEP — real: GHC 3,500-4,500/mo — non-USD range, top ≥ 3,500 at face value, keep (fail-open on ambiguous currency)",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://www.workingnomads.com/jobs/frontend-software-engineer-flint-thistle-11942246",
+    "body": "Company DescriptionFlint Thistle Inc. is a leading technology company that provides software development services to meet the evolving needs of businesses and individuals across multiple industries. With a strong focus on cutting-edge technologies, we strive to empower our clients with the tools and expertise to thrive in the digital era. Our commitment to excellence and customer satisfaction sets us apart as a trusted partner for all technology-related requirements.Job DescriptionWe are looking for a creative and detail-oriented Frontend Engineer to join our team. The ideal candidate is an expert in React and Angular with a strong passion for designing and implementing visually stunning and highl […] ity (WCAG standards) and internationalization.Familiarity with back-end integration (e.g., consuming RESTful APIs, GraphQL).Contributions to open-source projects or a portfolio showcasing your work.Additional InformationWhat We Offer:Salary offer is GHC3,500 - 4,500 per monthFully remote work with once-in-a-while in-person meetings to keep team chemistryOpportunity to work on exciting projects in a collaborative environment.A chance to make a significant impact on the growth and success of our products."
+  },
+  {
+    "note": "KEEP — real reactjobs: $5,000 USD/mo — above",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://reactjobs.io/react-jobs/coral-ridge/2076-senior-frontend-engineer-react-latam",
+    "body": "Coral Ridge Website 1 active jobs View company profile Apply now ← All jobs More Find similar jobs Print job Report this job Job details Senior Frontend Engineer (React) - LATAM REST GraphQL TypeScript Next.js SaaS Jest Posted: 2 weeks ago About the JobCoral Ridge is hiring a Senior Frontend Engineer to help build polished, high-performing web experiences for ambitious eCommerce and SaaS clients. You will turn thoughtful designs and product direction into production-ready interfaces, bringing the care, judgment, and craft that make digital products reliable and easy to love.This is a senior role for someone who enjoys ownership, but not isolation. We keep specifications lean because we trust strong engineer […]  who takes pride in excellent user interfaces, enjoys turning ambiguity into thoughtful implementation, communicates clearly, and wants to do high-quality work with a close-knit team that cares deeply about client outcomes.Role DetailsCompensation: $5,000 USD per monthEngagement: Contract (independent contractor)Location: Remote, based in Latin AmericaSchedule: Available during standard business hours in US Central Time, for strong overlap with the teamReports to: Engineering ManagerAbout Coral RidgeCoral Ridge is a growing digital design and development agency that creates high-impact websites, AI-native apps, and standout eCommerce experiences for ambitious modern "
+  },
+  {
+    "note": "KEEP — real WaaS: $4,000-$10,000/mo — top above",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://www.workatastartup.com/jobs/66158683",
+    "body": "Why Onyx Thistle Onyx Thistle (YC W26) is building a real-world index every AI agent and App will need. Google says '4.2 stars, open till 10’ – Onyx Thistle knows the chef left, wait times doubled, and locals moved on. This is 1T agentic queries per year that need every place verified and always fresh. Existing sources disagree with each other, go stale within months, and nobody maintains them fast enough. Everyone loves maps. No one is building this at the infrastructure layer for AI. We do. We are backed by Y Combinator and top investors with a multi-year runway. We already have real revenue and enterprise contracts. The founders are tech industry veterans (ex-Google Search & Maps, Meta, McKinsey, Harvard). Yo […] shness scoring, and an API designed for AI agents. It's a data + ML + systems problem. Python, FastAPI · ML/AI: custom models, LLM APIs (Maple Thistle, Gemini, Anthropic) · PostgreSQL, PostGIS, DynamoDB · AWS (EKS, CloudWatch), Docker, Redis What we offer $4,000–$10,000/mo depending on location and experience Remote – work from anywhere with at least 4 hours of overlap with US Eastern time For the right person: path to relocating to the US, converting to full-time with equity and visa sponsorship"
+  },
+  {
+    "note": "KEEP — real LI contract: $20-$70/hour — top ≈ $145k/yr",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://www.linkedin.com/jobs/view/7204641496/",
+    "body": "Role: FrontEnd Web Developer (Remote)Location: Remote (Work from Anywhere)Job Type: ContractPayout: $20 - $70/hourRole Overview:We are hiring for one of our clients, seeking a Web Developer to work on a contract basis to build and maintain web applications and platforms. The role involves collaborating with cross-functional teams to deliver high-quality digital solutions.Key Responsibilities:• Develop and maintain responsive, user-friendly web applications using modern frameworks and technologies.• Write clean, efficient, and maintainable code following best practices and coding standards.• Debug, troubleshoot, and resolve technical issues to ensure optimal performance and functionality.• Collaborate with designers and product teams to translate UI/UX designs into functional web interfaces.• Participate in code reviews and contribute to architectural discussions for scalable solutions.Required Skills & Qualifications:• Proficiency in front-end technologies such as HTML5, CSS3, JavaScript, and modern frameworks like React or Angular.• Experience with back-end development using languages such as Node.js, Python, or PHP.• Familiarity with version control systems like Git and CI/CD pipelines.• Understanding of RESTful APIs and experience integrating third-party services.• Knowledge of databases such as SQL or NoSQL for data management.More About the Opportunity:This role offers a unique opportunity to work with a global leader in the Software Development industry, contributing to the development of scalable and innovative digital platforms. The project focuses on delivering hig"
+  },
+  {
+    "note": "KEEP — real Indeed: $20-$30/hour — top ≈ $62k/yr",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://www.indeed.com/viewjob?jk=4344ddf6cd1ddfa8",
+    "body": "AI-Focused Software Engineer (Python, Django, React, Azure, GenAI) Location: Remote / Hybrid (as applicable) Employment Type: Contract 1099 ( 6 Months - 1 Year) Experience Required: 2–5 Years About Us We are an innovative healthcare technology company building next-generation AI-powered solutions that improve healthcare workflows, automation, and patient outcomes. We are looking for a passionate AI-Focused Software Engineer to join our growing engineering team and work directly with leadership to develop scalable, intelligent applications. What You'll Do Design, develop, and maintain scalable applications using Python, Django, and React. Build AI-powered solutions using Large Language Models […]  Opportunity to work on GenAI, AI Agents, and workflow automation. Long-term growth in a fast-paced startup environment. Meaningful impact on healthcare technology and patient outcomes. please share your updated resume on bob.petrov@example.com Pay: $20.00 - $30.00 per hour Benefits: Flexible schedule Paid time off Work Location: Remote"
+  },
+  {
+    "note": "KEEP — real Greenhouse: $4,600-$9,500/mo gross USD — above",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://my.greenhouse.io/quartz-lantern/jobs/6384318630",
+    "body": "LocationSearchDate postedSalaryWork typeEmployment typeBrowse jobsSenior Software Engineer - Java (Contract, Poland) NearformRemotePosted todaySales Associate (part-time) - Perry EllisPerry Ellis International - Retail In personPosted todayIT Support SpecialistInsurifyHybridPosted todaySenior Analyst - MIS - IndiaWPPIn personPosted todayHeavy Equipment Field Technician (Mechanic)EquipmentShareIn personDouglasville, GAPosted todayInternship - Strategy & TransformationKimbalIn personNew Delhi, DLPosted todayAssistant Clinic Director - Physical Therapist Fusion Physical Therapy PartnersIn personPelham, NHPosted todayTracking Operator (m/f/d) SG BBM BIETIGHEIM KINEXONIn personBietigheim-Bissinge […] g.Loading...This site uses cookiesBy continuing to use this site, you are agreeing to our use of cookies. See Privacy PolicyOk ProfileNotificationsLog outSenior Mobile Engineer Quartz LanternRemoteBogotá, DCPosted yesterdayThe salary range for this role is $4,600 - $9,500 per month (Gross in USD) About Quartz Lantern: With a mission to financially empower the next generation, Quartz Lantern is revolutionizing the shopping experience beyond payments, blending cutting-edge tech with seamless, interest-free installment plans that make shopping smarter and more accessible. We’re not just transforming payments; we’re redefining how people discover, interact with, and purchase"
+  },
+  {
+    "note": "KEEP — real YC: $120K-$180K/yr — well above",
+    "expected": false,
+    "hasSalary": true,
+    "url": "https://www.ycombinator.com/companies/ember-bridge/jobs/9tvO7bd-ai-first-fullstack-software-engineer-in-person-5x-a-week",
+    "body": "Hi, Alice! Browse by salary, industry, size and more across 6000+ jobs on YC's Work at a Startup.Browse jobsEmber BridgeAI tax workflow platform for accounting firms AI-first Fullstack Software Engineer (in-person 5x a week)$120K - $180K•0.05% - 0.15%•Chandler, AZ, USJob typeFull-timeRoleEngineering, Full stackExperience6+ yearsVisaUS citizen/visa onlySkillsJavaScript, Python, React, Ruby on Rails, TypeScriptApply to Ember Bridge and hundreds of other fast-growing YC startups with a single profile.Apply to role ›About the roleWhy this role exists Ember Bridge is building the AI that takes the manual work out of tax preparation. Our platform runs the entire workflow for accounting firms — client intake (Collect), data entry into their tax software (Connect), AI-native return prep (Prepare), and delivery with e-sign and payments (Deliver). Here's how we move: our product engineers build the MVP, ~80% of the way there, validated against a clear roadmap. Your job is to take those MVPs to production: fast, and properly. Reliability, tests, scale, and the kind of UX polish that makes a skeptical CPA trust AI. This is the highest-leverage engineering work in the company. We need more builders who are great at it. This is in-person 5x a week in Chandler, Arizona. What you'll actually work on Not \"product features.\" Real problems, this quarter: Production-harden MVPs across our four products against a roadmap that's already scoped — you'll rarely wonder what to build, the bar is how well and how fast. Make document pipelines reliable at scale — classification and extraction across W-2s, the 10"
+  },
+  {
+    "note": "KEEP — real Workable: full JD, no pay figure",
+    "expected": false,
+    "hasSalary": false,
+    "url": "https://jobs.workable.com/view/tiBJh0PRmrSTbIkzrnxK8J/full-stack-engineer---remote-in-lebanon-at-quartz-summit",
+    "body": "Quartz Summit is at the forefront of integrating advanced technology within the asset and property management sector. We are currently looking for a talented Full Stack Engineer to join our dynamic team remotely. In this role, you will be responsible for developing and maintaining our web applications, contributing to both front-end and back-end development while ensuring a seamless user experience.Key Responsibilities:Design, build, and maintain efficient, reusable, and reliable code for both front-end and back-end applications.Collaborate with UI/UX designers to implement intuitive and responsive user interfaces that enhance user engagement.Develop server-side logic, define and maintain databases, and ensure high performance and responsiveness to requests from the front-end.Work with a variety of web technologies, frameworks, and languages, ensuring optimal architecture and functionalities.Participate in code reviews, contributing to team knowledge sharing and continuous improvement initiatives.Identify and troubleshoot performance and scalability issues, implementing solutions to enhance the user experience.Stay up-to-date with emerging technologies and industry trends, applying them to improve our products."
+  },
+  {
+    "note": "KEEP — real LI: robotics FE JD, no salary",
+    "expected": false,
+    "hasSalary": false,
+    "url": "https://www.linkedin.com/jobs/view/9813375501/",
+    "body": "We are seeking a talented Front End Engineer with over 5 years of professional experience to join our dynamic team. You will be responsible for building sleek, responsive, and user-friendly interfaces to enable real-time control and monitoring of robotic swarms and sensor systems. Your work will directly contribute to the usability and efficiency of our cutting-edge robotics solutions.What is your Day to Day Mission:Design, develop, and optimize frontend applications for controlling and visualizing robotic swarms and sensor data.Collaborate with backend engineers to integrate APIs and ensure seamless data flow between frontend and backend systems.Build intuitive, performant, and responsive user interfaces using modern frontend frameworks such as React or comparable web component frameworks.Work closely with UX/UI designers to translate designs into functional applications.Ensure code quality, maintainability, and scalability through clean coding practices and code reviews.Troubleshoot and optimize frontend performance for real-time applications.What you bring to the team:5+ years of professional experience in frontend development.Proficiency in TypeScript and web component frameworks.Strong understanding of modern web development tools, concepts, and practices.Basic knowledge of backend systems and API integration.Experience with custom web-based rendering enginesFamiliarity with RESTful APIs, WebSockets, and data visualization tools.Ability to write clean, efficient, and well-documented code.Excellent problem-solving skills and a passion for building user-friendly applicat"
+  },
+  {
+    "note": "KEEP — real Jobicy: trap 'USD $0/month' is a Jobicy plan tier, not the job salary",
+    "expected": false,
+    "hasSalary": false,
+    "url": "https://jobicy.com/jobs/43820912-python-react-engineer-with-ai-remote-latam?ref=https://remotefrontendjobs.com",
+    "body": "All jobs Topaz Atlas is hiring a About Topaz Atlas We create innovative software solutions that empower businesses to visualize and analyze their data effectively.Computer Software 2003Actively Hiring Verified job posting This job post has been manually reviewed for authenticity and compliance. Tailor Resume Check Job Fit Cover Letter Tailor my resume to this job Discover how to best rewrite and optimize your resume for this specific job. You'll receive personalized suggestions and detailed guidance to highlight your key strengths, effectively address the job requirements, and make your application more compelling to recruiters and hiring managers. After analyzing your resume, I can provide seve […] ry, report it for going against our policies and we'll review it.Share this jobFacebookTwitter (X)LinkedInWhatsAppTelegramCopy link Ask AI Jobicy+ SubscriptionJobicy617 professionals pay to access exclusive and experimental features on JobicyFreeUSD $0/monthFor people just getting started• Unlimited applies and searches• Access on web and mobile apps• Weekly job alerts and digest• Access to additional tools like Bookmarks, Applications, and more PlusUSD $8/monthEverything in Free, and:• Ad-free experience• Daily job alerts and digest• Personal career consultant• AI-powered job advice Go to account › Feedback"
+  },
+  {
+    "note": "KEEP — real YC: no salary listed",
+    "expected": false,
+    "hasSalary": false,
+    "url": "https://www.ycombinator.com/companies/cobalt-canyon/jobs/lkJV27b-full-stack-engineer",
+    "body": "Hi, Alice! Browse by salary, industry, size and more across 6000+ jobs on YC's Work at a Startup.Browse jobsCobalt CanyonThe data layer for physical AIFull-Stack Engineer•LondonJob typeFull-timeRoleEngineering, Full stackExperience3+ yearsVisaUS citizen/visa onlySkillsPython, TypeScriptApply to Cobalt Canyon and hundreds of other fast-growing YC startups with a single profile.Apply to role ›About the roleAbout us Cobalt Canyon is the universal data layer for AI that helps 300+ AI teams train and run models on the right data. Our platform indexes, curates, annotates, and evaluates data across the full AI lifecycle, from development through production. Trusted by Woven by Toyota, AXA, UiPath, Zipline, and more. We're an ambitious team of 100+ working at the frontier of AI and have raised $60M in Series C funding from Wellington Management, CRV, Next47 and Y Combinator. The role We're looking for an outstanding experienced engineer to push our platform to the next level of performance and reliability. You'll join us at a crucial stage of accelerated development for the company, product, and team. As part of a small, highly collaborative group, you'll be a key driver of vital projects — operating with a high degree of autonomy, building and extending multiple foundational systems, and crafting performant, reliable, and maintainable solutions to challenging technical and product problems. What you'll do Build and extend foundational systems across the full stack — from backend services to frontend interfaces Take end-to-end ownership of projects, from product and architectural decisions through "
+  },
+  {
+    "note": "REJECT — synthetic: $8/hour ≈ $16.6k/yr — clearly below",
+    "expected": true,
+    "hasSalary": true,
+    "body": "Part-time Frontend Assistant — Remote. Pay rate: $8 per hour. Help our team update landing pages in React, tweak CSS, and test across browsers. Flexible hours, great for students. Requirements: basic React, HTML, CSS. Send a short intro and portfolio."
+  },
+  {
+    "note": "REJECT — synthetic: $18,000/year = $1,500/mo — below",
+    "expected": true,
+    "hasSalary": true,
+    "body": "Remote Web Developer. Compensation: USD 18,000 per year. Maintain and extend a React storefront, handle small feature requests, and respond to support tickets. Looking for a reliable self-starter comfortable with Git and REST APIs."
+  },
+  {
+    "note": "KEEP — synthetic: competitive salary + equity, no number",
+    "expected": false,
+    "hasSalary": false,
+    "body": "Senior Frontend Engineer (React, TypeScript) — Fully remote. Series B startup building developer tools. You will own our design system, ship features end-to-end, and mentor two junior engineers. Requirements: 5+ years React, strong TypeScript, testing culture. We offer a competitive salary, generous equity, unlimited PTO, and a yearly learning budget."
+  },
+  {
+    "note": "KEEP — synthetic trap: $20M Series B funding is not compensation",
+    "expected": false,
+    "hasSalary": false,
+    "body": "React Engineer — Remote worldwide. Backed by $20M in Series B funding from top-tier investors, we are scaling our fintech platform to 1M users. You will build performant UI with React and TypeScript, work with WebSockets for real-time data, and improve Core Web Vitals. Standard benefits apply."
+  },
+  {
+    "note": "KEEP — synthetic trap: '8+ years experience' number is not pay",
+    "expected": false,
+    "hasSalary": false,
+    "body": "We are hiring a Full Stack Developer (Node.js + React). 100% remote. Looking for 8+ years of professional experience shipping web apps, deep knowledge of PostgreSQL, and comfort owning CI/CD. You will join a team of 12 engineers. Perks: annual offsite, top-tier hardware, health insurance."
+  }
+]

@@ -1,0 +1,367 @@
+[
+  {
+    "name": "india-dave-bloggs",
+    "expect": "india",
+    "author": "dave-bloggs",
+    "permalink": "https://reddit.com/r/PandR/",
+    "subCounts": {
+      "india": 14,
+      "israel": 0,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 0,
+    "words": 157,
+    "text": "But Leslie showed she was willing to change. Her house no longer looked like a hoarder’s nest once she moved in with Ben.\n\nAnd eating 10k calories of sugar is an exaggeration. The woman was in good/decent shape, that too in one of the most obese cities of the country. She worked very hard and used to forget to eat most of the time due to how hard she worked. She enjoyed the occasional waffle with whipped cream, she wasn’t gorging everyday. Remember how ridiculous she thought those soda sizes were.\n\nI would be willing to be in a relationship with many of the characters like Ann, Leslie, Ben, Chris, Donna, even Gerry if I were older. Despite their eccentricities. \n\nRon was also normal, but I wouldn’t be with him just for his dietary habits. He seems fine for most other omnivores though.   \n\nTom, April, Andy would be a nope for me. Tom is way too selfish."
+  },
+  {
+    "name": "india-carol-mustermann",
+    "expect": "india",
+    "author": "carol-mustermann",
+    "permalink": "https://reddit.com/r/RelationshipIndia/",
+    "subCounts": {
+      "india": 23,
+      "israel": 0,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 0,
+    "words": 143,
+    "text": "People ask money when they know that you have it. To maintain fine balance between money and relationship, you need to walk a tight rope of \"acting\". Declare that you found some great way to multiply money fast by investing in crypto, stocks, whatever non-sense. If relatives ask money, ridicule them and say you're going to be rich by investing. After 3 months, you tell them that you got cheated by some cunning broker and you lost all your money and is it debt. Manufacture some chatgpt evidence and show them to bring legibility. Tell them you have to payback the loan in a period of 2-3 years and you don't have money for food as well. Ask them money for food. You will see them all disappear from your life. Only thing is that, you have to be dead serious in acting."
+  },
+  {
+    "name": "inerin-bloggs",
+    "expect": "india",
+    "author": "erin-bloggs",
+    "permalink": "https://reddit.com/r/oneplus/",
+    "subCounts": {
+      "india": 16,
+      "israel": 0,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 0,
+    "words": 188,
+    "text": "There is very minor difference between buds 3 , buds 3 pro and buds 4... Honestly the only difference is wireless charging , rest all are the same and yes buds 4 and pro come with dual DACs.\n\nSoftware wise all are the same , all support all codecs and audio forms, you can test it on flacs offline or lossless from tidal or Spotify or soundcloud.\n\nInfact they are the best built tws with s great sound, to hear this level of sound you need a samsungs buds 3 pro which is double the cost, apple airpods can take the bronze, otherwise they very well compete with Sony mx5s or even bose maybe.\n\nYou can hear real difference with studio monitors and bowers and wilkins, or mivi is trying to touch grass they will get there soon, rest all are secondary yeah if you buy a klipsch, jabra elite 7 and above, and may be one or 2 sennheisers you may see a very minor difference, rest all are subpar.\n\nGo for a buds 4 instead, it's everything that buds pro 3 is with half the cost"
+  },
+  {
+    "name": "india-olivia-roe",
+    "expect": "india",
+    "author": "olivia-roe",
+    "permalink": "https://reddit.com/r/harrypotter/",
+    "subCounts": {
+      "india": 7,
+      "israel": 0,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 0,
+    "words": 136,
+    "text": "This is one of the things the book explains way better than the movies.\n\nUmbridge admits that she was the one who sent the dementors after Harry before they even got to school. She did it to get Harry into trouble because Fudge wanted to discredit Harry and Dumbledore along with anyone else peddling the information that Voldemort was back. She expected Harry to be expelled and have his wand destroyed. So when that didn't work, she obviously got mad.\n\nAt school, Umbridge employs the same line of torture and punishment for all students that get detention, not just Harry. This is shown when Lee Jordan gets detention. \n\nUmbridge is a power-hungry sycophant who is just plain evil. She is to Fudge, for all intents and purposes, what Filch was to her throughout the fifth year."
+  },
+  {
+    "name": "india-carol-jansen",
+    "expect": "india",
+    "author": "carol-jansen",
+    "permalink": "https://reddit.com/r/expats/",
+    "subCounts": {
+      "india": 4,
+      "israel": 0,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 0,
+    "words": 124,
+    "text": "I mostly agree with you.\n\nPeople are more understanding/sympathetic to what they go through themselves or see others around them go through. People and places far away from our lived experience become just numbers or words, not the reality we see and experience everyday.\n\nSo what? Life is unfair. We have to deal with the cards we have, and not rely on or expect any help or understanding from others. If we get any help from others, that's an unexpected bonus.\n\nIf you are in a situation where you can help those you consider most needing of whatever help you can give, be their unexpected bonus.\n\nTry not to become bitter. I don't see any benefit in comparing privileges or who has it worse"
+  },
+  {
+    "name": "istrent-kowalski",
+    "expect": "israel",
+    "author": "trent-kowalski",
+    "permalink": "https://reddit.com/r/cryptography/",
+    "subCounts": {
+      "india": 0,
+      "israel": 9,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 1,
+    "words": 89,
+    "text": "I'm not sure if my understanding is correct. Someone correct me please. \n\nSo I would imagine *.sign to be the checksum that's signed by a private key which is verified by the downloader. If this succeeds, you have achieved authenticity. Or else it would fail right?\n\nSo after verification, you get a file/checksum after \"decryption\" using their public key I assume. You calculate the SHA512sum of the ISO file on your machine a\nnd you check that against *SUMS file content. If they match integrity is ensured as well."
+  },
+  {
+    "name": "israelpeggy-dupont",
+    "expect": "israel",
+    "author": "peggy-dupont",
+    "permalink": "https://reddit.com/r/interesting/",
+    "subCounts": {
+      "india": 0,
+      "israel": 10,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 0,
+    "words": 147,
+    "text": "Ok. To clarify, was your reply meant as a reply to my comment? I don't remember editing it and I don't see the mark to show it was edited. So, I am not sure if your comment on editing was in regard to my comment or the OP. \nI will be upfront, given that stuff is actually re-entering the atmosphere and some of that can reach the earth's surface, I made a general statement thinking about -- not stating -- if the probability of two events were increased (more air travel and more space debris) then the probability of a third event (collisions between falling debris and a flying plane) could increase. \nI am not sure why that upset you and then lead to the reply. I know that line of reasoning hasn't caused a response like that IRL or online before. I assumed you were trolling."
+  },
+  {
+    "name": "israel-peggy-nerk",
+    "expect": "israel",
+    "author": "peggy-nerk",
+    "permalink": "https://reddit.com/r/ArcRaiders/",
+    "subCounts": {
+      "india": 0,
+      "israel": 10,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 17,
+    "words": 89,
+    "text": "I played on PC two days ago and this other player asked me to follow him so he can show me loot in blue gate. He then asks two other players. \n\nSo were four players on solo queue running around the map looting. Then he takes us to this small room and pulls out a torrente and downs the two other players before I take him out with the shotgun. What a rat. \n\nBut that’s like one match out of 100 other encounters where people are super nice 😊"
+  },
+  {
+    "name": "israel-olivia-svensson",
+    "expect": "israel",
+    "author": "olivia-svensson",
+    "permalink": "https://reddit.com/r/UsbCHardware/",
+    "subCounts": {
+      "india": 0,
+      "israel": 24,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 1,
+    "words": 103,
+    "text": "I'm not sure this is the best device for me. This is what I need:\n\n1. Measure both voltage and current! If the machine wants to do the multiplication and tell me the wattage that's fine too, but I need separate voltage and current measurements.\n2. Tell me what the connected cable supports - e.g. if it has an e-marker then read it. If it can tell other capabilities, e.g. video, that would be appreciated but I'm not sure if it's possible.\n3. Tell me what charging protocol is in use.\n4. Measure against time, to determine e.g. the capacity of battery packs."
+  },
+  {
+    "name": "israel-carol-jansen",
+    "expect": "israel",
+    "author": "carol-jansen",
+    "permalink": "https://reddit.com/r/Israel/",
+    "subCounts": {
+      "india": 0,
+      "israel": 27,
+      "china": 0,
+      "usa": 0
+    },
+    "scriptHits": 1,
+    "words": 94,
+    "text": "Hi, I really apologize if I hurt you. I didn't mean to and I hear your pain. I know how challenging dental problems can be, and was only trying to help. The TA clinic was recommended to me by a trusted dentist and I know there are good people there. If this isn't the solution for you, (and perhaps it still could be if you present your situation to them,) them I hope you find a solution. I totally didn't mean to dictate: I respect your hardship and believe. Sending good wishes to you."
+  },
+  {
+    "name": "china-significantpeggy-svensson",
+    "expect": "china",
+    "author": "peggy-svensson",
+    "permalink": "https://reddit.com/r/DotA2/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 30,
+      "usa": 0
+    },
+    "scriptHits": 22,
+    "words": 270,
+    "text": "thanks for the reply, but your comment is a testament of this...\n\n\"one is reading too much into it\" in itself is an attempt to degrade or shame or disincentivize an obvious subjective opinion of others humans regarding something artistic or abstract because you operate under the context of the Great Loom whichs a predefined set of standards or rules or traditions taught to u by ur peers or family and u conform to those standards, and all you wanna do is to maintain that order\n\nto voice out one's genuine and raw opinion on the internet without using AI or grammarly is a virtue, and its an act of creation and it should be encouraged \n\nthe Weaver's (the dota hero) whole lore is about him being deported from his world by his masters who wanted him to maintain the Loom but the Weaver wanted to create instead of mantain... thats why he became a dota 2 hero\n\nif ur into literature, u will know that this monologue is full of symbolism and metaphors. the truth is that no one is capable of reading \"too much\" or \"too little\" into something abstract cuz this is not engineering or science and thats the reason why valve wont explicitly explain the meanings behind these words  \n  \nanything that u dont see with your own eyes (physical 3d actions), like all the written words, sounds, music, essays, or any literary or artistic works are all abstract concepts which are unique to human (reason why they are called 'humanities' or 'liberal arts') and they are meant to be open for interpretation... \n\njust my 2 cents"
+  },
+  {
+    "name": "chwalter-roe",
+    "expect": "china",
+    "author": "walter-roe",
+    "permalink": "https://reddit.com/r/projecteternity/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 39,
+      "usa": 0
+    },
+    "scriptHits": 47,
+    "words": 167,
+    "text": "Thanks for the review! I’ve completed POE1 a couple of times before, and I’m currently playing through it in turn-based mode again. Exploring the turn-based mode has made the game fun for me again, though some of the mechanics feel a bit opaque, which can get frustrating sometimes.   \n  \nLike, how EXACTLY does attack speed work in turn-based mode? Are there certain breakpoints where it actually starts to matter, and anything before that is basically wasted?\n\nAlso, early on I geared everyone up with the best armor I could find, but as I kept playing, I started to feel like stripping down my ranged characters is actually the better choice in turn-based mode, since initiative is just so important. It does make things feel a bit weird, though.\n\nOverall, I still think the turn-based mode is well worth trying again. The writing in Pillars of Eternity is incredibly deep and engaging—I’ve always felt that if it were released today, it might get the same reception with Disco Elysium."
+  },
+  {
+    "name": "china-medium_paswendy-kowalski",
+    "expect": "china",
+    "author": "wendy-kowalski",
+    "permalink": "https://reddit.com/r/RiseOfBerk/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 25,
+      "usa": 0
+    },
+    "scriptHits": 27,
+    "words": 148,
+    "text": "There was a better layout with more grids were utilized. For me, it was not necessary because I want my island full of commons/uncommons; they are randomly occupying my islands, so no more dragons can be placed. The advantage of my layout is that I don't need to purchase any new hangar spots; when your islands are full, all the new dragons will be sent to the hangar. When I need to upgrade one, I can easily release the commons/uncommons to free the spots to upgrade the dragon that need to upgrade.\n\nUnder such concept, another better layout idea is to keep the same type of house on the same island, when you are able to upgrade your houses, you can find it from random spots from the Meade Hall. But once you upgrade it, you may need to look for it to see if it was completed."
+  },
+  {
+    "name": "china-investigativan-nerk",
+    "expect": "china",
+    "author": "ivan-nerk",
+    "permalink": "https://reddit.com/r/survivor/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 23,
+      "usa": 0
+    },
+    "scriptHits": 23,
+    "words": 83,
+    "text": "personal background plays a huge part. Austin came from a rich family, with good education and income. Dee was poor, running her own business and is truly street smart. Person like Austin is very easily manipulated by Dee.  I also watched Dee in the challenge. Her charm doesn’t work with crew there because all attendants in the challenge are tough cookie in their real life. Although Banana likes her, she is actually afraid of doing him any wrong like she did to Austin."
+  },
+  {
+    "name": "chvictor-rossi",
+    "expect": "china",
+    "author": "victor-rossi",
+    "permalink": "https://reddit.com/r/ChineseHistory/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 34,
+      "usa": 0
+    },
+    "scriptHits": 30,
+    "words": 133,
+    "text": "That's a bit harsh to say, but I would agree that Yongle emperor (Zhu Di) was a bit overrated. Sure, I would say that he has more 'good' than 'bad' (disclaimer: very irresponsible to classify history as simply good and bad), but the guy was hugely paranoid, because he overthrew (partially forced to though) his nephew to become emperor. Some say that the true purpose of Zheng He's voyages is because Yongle emperor want to find the disposed Jianwen emperor, possibly to eliminate him, or at least keep him tightly under control.\nDuring Yongle's reign, the country also ran huge deficits almost every year, due to constant wars, infrastructure and voyages. If didn't have a GOATED son literally taking care of the country for him, his historical ranking could be very much lower."
+  },
+  {
+    "name": "frank-jansen",
+    "expect": "usa",
+    "author": "frank-jansen",
+    "permalink": "https://reddit.com/r/Waiting_To_Wed/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 0,
+      "usa": 6
+    },
+    "scriptHits": 0,
+    "words": 148,
+    "text": "I think you misunderstood me, I mean he can’t feel pressured to do something he wants to do so you talking about it and if he feels pressure it means he doesn’t want to. \n\nYou’re young and are probably still trying to be the ‘cool girlfriend’.  When you’re 30 (my favorite decade but each decade has gotten better in some way since 30) it’ll be much easier to say ‘this is what I want and if you don’t want that it’s okay, we should both keep looking until we both find what we want.’ and not just in romantic relationships. Life will be much less stressful for you when you stop trying to figure him out because his words aren’t matching his actions. Don’t listen to words, only actions.\n\nI mean think about it, your brain isn’t even fully formed yet. Go find yourself. Trust us internet strangers!"
+  },
+  {
+    "name": "usa-olivia-svensson",
+    "expect": "usa",
+    "author": "olivia-svensson",
+    "permalink": "https://reddit.com/r/KingOfTheHill/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 0,
+      "usa": 4
+    },
+    "scriptHits": 0,
+    "words": 82,
+    "text": "I hate that.  I took care of my Nana for a few years when her Alzheimer's got to where she couldn't be alone anymore and the brief moments of clarity genuinely broke me.  I hated seeing her realize just how truly fucked she was.  It sounds horrible, but I was honestly relieved when she finally passed.  To watch such a strong, intelligent, independent woman become a literal shell of a human was gut wrenching.  I was just glad she wasn't hurting anymore."
+  },
+  {
+    "name": "usa-grace-jansen",
+    "expect": "usa",
+    "author": "grace-jansen",
+    "permalink": "https://reddit.com/r/texts/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 0,
+      "usa": 6
+    },
+    "scriptHits": 0,
+    "words": 91,
+    "text": "Oh I'm definitely one of those people. Its a mix of a bunch of things, but honestly the notifications just dont bother me. I'll sometimes hit 150 or so before clearing them out. Most of them are from stuff like credit card purchases (i get texts when I use certain cards for tacking spending and such), or random marketing texts or from businesses (your order is ready type things) but probably 10% of those are actual texts from people or group chats.\n\nThe short answer is it just doesn't bother me."
+  },
+  {
+    "name": "usa-ivan-svensson",
+    "expect": "usa",
+    "author": "ivan-svensson",
+    "permalink": "https://reddit.com/r/EngineBuilding/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 0,
+      "usa": 7
+    },
+    "scriptHits": 0,
+    "words": 173,
+    "text": "1. You’re going to want to support both ends during whatever operation you do, so this isn’t just 4 jaw eccentric fun at the headstock. You’ll need to offset the tailstock end. Doing this properly on a common metal lathe is going to be either a huge pain, or more expensive than it costs to get the crank ground.  Slightly less obnoxious if the crank isn’t bent, but still not fun.\n2. Getting great form control (cylindricity) on a grinder is a borderline trivial task.  Doing the same on a lathe big enough to swing a crank often is not.  This is doubly true down in a slot which this effectively is.  It’s easy to creep up to a size on a grinder whereas there’s effectively a minimum cut on a turning op.\n3. Have fun getting decent surface finish with the tool overhang this is going to need to clear the rest of the crank.\n\nHonestly as much as the fixturing sucks, it isn’t the major problem doing this on a lathe."
+  },
+  {
+    "name": "usa-ivan-kowalski",
+    "expect": "usa",
+    "author": "ivan-kowalski",
+    "permalink": "https://reddit.com/r/Cooking/",
+    "subCounts": {
+      "india": 0,
+      "israel": 0,
+      "china": 0,
+      "usa": 22
+    },
+    "scriptHits": 0,
+    "words": 129,
+    "text": "I’ve found that some spices and herbs can be more loaded up than the recipe calls for and some can’t. I never ever overdo rosemary, because it grows fresh in my garden and is very potent. And never overdo allspice or cloves, they will absolutely take over. Same with fennel and caraway seeds. \n\nI do think you guys are extra sensitive to cumin or something. I buy cumin and cumin seeds regularly and my containers are always fresh. But if I see a recipe call for a teaspoon of cumin, I side eye it. I enter a lot of chili cook offs and make big vats of chili and you probably don’t want to know how much cumin I add, lol. And I often get the People’s Choice award."
+  },
+  {
+    "name": "russia-bob-kowalski",
+    "expect": "russia",
+    "author": "bob-kowalski",
+    "permalink": "https://reddit.com/r/JanitorAI_Refuges/",
+    "subCounts": {
+      "russia": 71,
+      "notHome": 0
+    },
+    "scriptHits": 33,
+    "words": 158,
+    "text": "I think I can provide an opinion nobody here will consider too positive towards Composite and its team, as I was banned from their server just recently, for complaining about free models.\n\nOn one hand, I can't agree with them banning users for voicing their opinions.\n\nOn the other hand, I kinda understand why they banned them (including myself).\n\nThey do provide free, high quality models, which sometimes have very poor stability (as far as I know, the problem isn't on their end). This led to the support channel on their server being bombarded with hundreds of complaints and identical questions about those free, unstable models every day.\n\nSo the mods can get stressed, annoyed, and trigger happy. This behavior shouldn't be supported, but it's understandable.\n\nEdit: BTW, the image is incorrect, you need a linked Discord account only to use free models  without subscription or credit purchase. Discord ban =/= site ban or a lose of credits."
+  },
+  {
+    "name": "russia-wendy-rossi",
+    "expect": "russia",
+    "author": "wendy-rossi",
+    "permalink": "https://reddit.com/r/AskARussian/",
+    "subCounts": {
+      "russia": 93,
+      "notHome": 0
+    },
+    "scriptHits": 10,
+    "words": 223,
+    "text": "You see I would like to know how exactly and at what circumstances those samples was aquired. What was the formal procedures during sample collections and how it was documented. What tests was performed, by whom exactly. Who was witnesses, what exact timestamps of every procedure - a normal stuff.\n\nI don't really like to read digest written by nobody on a website I have 0 trust. I would like to read scientifically verifyable chain of investigation that beyond reasonable doubt lead to the conclusions made in the article. I'm okay with the fact that I am not qualified to verify everything and fact check everything but I'm sure there are people in the community who have such qualification.  \n\nRight now conclusions are made public but somehow investigation is not.\n\n  \nOh and by the way those conclusions are suggesting a murder which HAVE to be investigated, so everyone who participated in producing frog-poison conclusion should be happy to show up and provide explanation, because I am all for justics. Frog-poisoner should be caught and put to justice.   \n  \nThat of course if it's not just pr bullshit as it usually is. Right now bullshit that is and the only argument I hear is \"You are too dumb to understand the evidence, so you don't need one\". Let's go real - realease everything let's investigate."
+  },
+  {
+    "name": "russia-then-measurdave-doe",
+    "expect": "russia",
+    "author": "dave-doe",
+    "permalink": "https://reddit.com/r/Armor/",
+    "subCounts": {
+      "russia": 10,
+      "notHome": 0
+    },
+    "scriptHits": 22,
+    "words": 117,
+    "text": "Easiest way is trial and error with some measurements. Grab this long soft ruler (I believe it's called a meter), probably your granma has one in a cookie jar. Then approximately measure parts of your body and then transfer them to paper. Because this ruller tape is soft, you can include the roundness of your body, therefore making it easier to make a correct pattern. Still it will take a couple of tries to get a good fit.\n\nAlso, try to find existing patterns, some of them have a table with some math, you just put your body measurements into equation ans you will get correct size. But probably it's very hard to find those for armor"
+  },
+  {
+    "name": "russcarol-bloggs",
+    "expect": "russia",
+    "author": "carol-bloggs",
+    "permalink": "https://reddit.com/r/kingdomcome/",
+    "subCounts": {
+      "russia": 4,
+      "notHome": 0
+    },
+    "scriptHits": 12,
+    "words": 169,
+    "text": "It is complicated. From the pov of Bohemia he was definitely an invader. The legit king was Venceslau IV. But it is well known that his reign was not an era of prosperity for the kingdom. There was a lot of political conflicts between him, church and nobility. In KCD we also see a concept known as grey moral. There are lots of characters in the game from peasants to nobels who could be a good or bad guys depends on the point of view. In fact, ordinary people did not receive anything good from either the legitimate king or the invader. Local princes are also shown in most cases as having little interest in the happiness of their people. Or rather, in words they speak about Bohemia, tormented by strife, but in fact they worry only about their money and their status. With rare exceptions. Perhaps if Sigismund had been the crown prince, then everything would have turned out differently. But history, as you know, knows no \"ifs\"..."
+  },
+  {
+    "name": "russolivia-nordmann",
+    "expect": "russia",
+    "author": "olivia-nordmann",
+    "permalink": "https://reddit.com/r/LSD/",
+    "subCounts": {
+      "russia": 11,
+      "notHome": 0
+    },
+    "scriptHits": 25,
+    "words": 161,
+    "text": "for me and my observations, acid either amplifies mind chatter which can cause bad trip and even psychosis or it  clears it(you need to let go of thoughts), your neurons fire in more organized, even beautiful patterns, so thoughts are clear, deep and profound, but you can go further and still the mind to the point where everything stops, time, thoughts, breathing, it can be scary.\ni recommend regular meditation, it can bring you the dopest feelings in life, and make acid trips 100%good deep and profound, you just need to know how to let it all go.\nso I'd say it makes you smarter or at least wiser, if you want and expect that. and i believe it can make total idiot, it has very high potential of rewiring your brain, in no good or bad way, but rather good if you let your ego die and become observer.\nye i like acid, it made me realize i am GOD😎"
+  }
+]

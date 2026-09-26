@@ -1,118 +1,266 @@
 # JobBot
 
-A job board monitor that scrapes configured URLs on a schedule, uses a local LLM to extract job details, and emails you new listings that match your keywords.
+A job-board monitor in three parts. A **fetcher** walks a list of boards in a
+real browser and submits every posting it finds. A **classifier API** queues
+those postings, puts each through a chain of filters — keyword, work type,
+location, dedup, then an LLM for the judgement calls — and emails or Telegrams
+the handful that survive. A **dashboard**, served by the API, shows what was
+dropped and why, and the text saved for each posting. A browser extension sends the posting you open on LinkedIn
+to the same API.
+
+`AGENTS.md` covers the internals: the package layout, the facts contract and
+the conventions, with a `CLAUDE.md` beside each module for the rest — LLM
+routes and storage under `packages/core/src/`, site handlers under
+`packages/fetcher/src/handlers/`.
 
 ## How it works
 
 ```
-Scheduler → Scraper → Browser (CDP) → LLM (Ollama) → Email (SMTP)
+pnpm fetcher   →  browser (CDP) → handlers → facts  ──POST──▶  API queue
+                                                                  │
+                                              classifier worker: keyword, work
+                                              type, location, dedup, LLM gates
+                                                                  │
+                                                     email / Telegram digest
+                                                                  │
+                                                     dashboard (same server)
 ```
 
-Each run:
-1. Opens a visible Chrome/Brave window via the Chrome DevTools Protocol (CDP)
-2. Navigates to each configured job board URL and extracts all links
-3. Filters links to those that look like individual job postings (URL has a numeric ID and 2+ path segments)
-4. Skips links already in `data/seen.json` (visited on previous runs)
-5. For each unseen link: fetches the page, checks if the page text contains at least one keyword — if not, skips the LLM call entirely
-6. Sends matching pages to a local Ollama model, which extracts title, company, location, posted date
-7. Marks all fetched URLs as seen (whether or not they matched keywords) so they are never re-fetched
-8. Sends a single email listing all new keyword-matching jobs found across all sites
-9. Also emails a warning if any site redirected to a login page (auth wall)
+The fetcher checks that the API is up, walks every site in `sites.jsonc` (three
+at a time), asks the API which links are new, fetches the newest of those (50
+per site), and submits what the site's handler parsed out of each: title,
+company, date, description, location, work type. It decides nothing. The API's
+worker takes each posting through the gates in order: the URL and title checks,
+the work-type and location policy, a fingerprint match against every page seen
+before, then the LLM gates — is this a job page, is it remote, is it relevant
+to the stack, does it require citizenship or a language you don't speak, is the
+stated pay below your floor. A posting whose text fingerprints like one already
+on record is not a new job: it becomes another address of that job. Once the
+queue has been quiet for a moment, everything that passed goes out in one
+email.
 
-Tabs are closed before the run starts, after it ends, and after any error, to keep the browser clean.
+Two things are deliberately not drops. A job whose employer hires only in places
+out of reach is withheld from the email but shown in the dashboard under a "geo"
+badge, since those are the ones worth eyeballing. And every gate fails open: a
+model that times out or answers nothing keeps the job rather than losing it.
+With no LLM endpoint reachable at all, postings wait in the queue instead.
+
+Every posting also gets a "likely ghost" verdict, which guesses that no live
+vacancy stands behind it. The verdict is read off cheap signals:
+
+- It closed within three days of going up. The fetcher looks at notified
+  LinkedIn postings again after each run, and the extension reports a closed
+  posting it opens.
+- The poster hires for someone else: a board or an agency relaying the role.
+- The posting says it was reposted.
+- It was posted 30 or more days before jobbot saw it.
+- It says it is not a live vacancy.
+- LinkedIn's posting generator wrote it.
+- The same company listed the same role on the same site days earlier. Listed
+  twice before, that alone makes a likely ghost.
+
+A likely ghost carries a chip in the dashboard and shows under its own Ghost tab
+as well as its status tab. It is a warning rather than a filter, so the job keeps
+its status unless `GHOST_AS_DROPPED` is on.
+
+Boards that need more than a link scrape have their own handler in
+`packages/fetcher/src/handlers/` — around thirty of them, including a Google
+sweep that queries `site:lever.co "Frontend" after:<date>` across the ATS
+domains and feeds the results back through the same pipeline.
 
 ## Prerequisites
 
-- **Node.js** 20+
-- **Chrome or Brave** (visible, not headless) — jobbot opens it automatically if not running
-- **Ollama** running locally with a model pulled (default: `gemma3-UNCENSORED:4b`)
-- An **SMTP account** for outgoing email (Gmail App Password works)
+- **Node.js 24+** and **pnpm**
+- **Chrome or Brave**, visible rather than headless — the fetcher launches one
+  if none is running
+- **An LLM endpoint**: either the sibling `llm-queue serve` package holding a
+  local model, or an OpenRouter key. With neither reachable, submitted postings
+  stay queued instead of being mailed unfiltered.
+- **An SMTP account** for the email (a Gmail App Password works), or a Telegram
+  bot token
+
+### Optional system packages
+
+Each of these powers a feature that degrades gracefully without it.
+
+| Package | Used for | Needed when |
+| --- | --- | --- |
+| `libnotify` (`notify-send`) | Desktop notification when a captcha appears | `BOT_BYPASS_MODE=manual` (the default). Without it the run polls silently. |
+| `wmctrl` | Raising the browser window with that notification | `BOT_BYPASS_MODE=manual`. Best-effort — not every Wayland compositor honours it. |
+
+```bash
+sudo dnf install libnotify wmctrl        # Fedora
+sudo apt install libnotify-bin wmctrl     # Debian/Ubuntu
+```
 
 ## Setup
 
 ```bash
-npm install
-cp .env.example .env
-# Edit .env — see configuration reference below
+pnpm install
+cp .env.example .env     # every variable is documented inline
 ```
 
 ## Running
 
 ```bash
-# Start the scheduler (runs immediately, then on CRON_SCHEDULE)
-npm start
+pnpm start          # the API + classifier worker, serving the built dashboard (http://jobbot.localhost:1355)
+pnpm fetcher        # one fetch: walk every board, submit to the API, exit
+pnpm api            # the API without the portless proxy (port 3001)
+pnpm dashboard      # build the dashboard bundle, then serve it through the API at the same URL
+pnpm start-browser  # launch the scraping browser to log into a board by hand
+pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
+pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
+pnpm restore <file> # put a snapshot back, with the API stopped
 
-# Run once and exit — useful for testing or systemd timers
-npm run run-once
-
-# Watch mode for development
-npm run dev
-
-# Type-check only
-npm run build
+pnpm test           # unit + handler + API tests
+pnpm build          # type-check every package
+pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
+
+`pnpm dashboard` builds the bundle and starts the API if none is up; a running
+API picks the new bundle up on the next reload. `pnpm start` alone serves
+whatever was built last, and answers 503 until a bundle exists. The API must be
+up before a fetch: `pnpm fetcher` opens a run on it first and exits with an
+error when nothing answers.
 
 ## Configuring sites
 
-Edit `sites.json` in the project root — it's a plain JSON array of URLs:
+`sites.jsonc` is a commented JSON array of listing-page URLs, walked in order:
 
-```json
+```jsonc
 [
-  "https://wellfound.com/jobs",
-  "https://startup.jobs/react-jobs?remote=true&since=7d"
+  "https://startup.jobs/react-jobs?remote=true&since=7d",
+  "https://4dayweek.io/react-jobs",
 ]
 ```
 
-Add, remove, or reorder entries freely. If `sites.json` is absent, jobbot falls back to the `SITE_URLS` environment variable (comma-separated).
+Adding a board that needs no special handling is just a line here — the generic
+handler reads JSON-LD, OG tags and then common selectors. A board that hides its
+jobs behind a click, an infinite scroll or an unusual markup shape needs a
+handler in `packages/fetcher/src/handlers/`; see the CLAUDE.md there.
 
-## Configuration (`.env`)
+## Configuration
 
-| Variable | Default | Description |
-|---|---|---|
-| `SITE_URLS` | — | Fallback comma-separated URLs, used only when `sites.json` is absent |
-| `KEYWORDS` | `react.js,react,next.js,frontend,typescript` | Comma-separated keywords; a page must contain at least one to be sent to the LLM, and the extracted job title must also match for the job to be emailed |
-| `CRON_SCHEDULE` | `*/15 * * * *` | How often to run (standard cron syntax) |
-| `MAX_DETAIL_FETCHES` | `20` | Max individual job pages to visit per site per run |
-| `OLLAMA_URL` | `http://localhost:11434` | Ollama server address |
-| `OLLAMA_MODEL` | `gemma3-UNCENSORED:4b` | Model name (must be pulled in Ollama) |
-| `OLLAMA_MAX_PAGE_CHARS` | `20000` | Page text truncation before sending to LLM |
-| `OLLAMA_NUM_CTX` | `6000` | LLM context window size in tokens |
-| `OLLAMA_TIMEOUT_MS` | `70000` | Abort LLM call after this many ms |
-| `CHROME_CDP_URL` | `http://localhost:9222` | CDP endpoint to connect to if Chrome is already running |
-| `CHROME_LAUNCH_PORT` | `9223` | Port used when jobbot launches its own Chrome |
-| `CHROME_USER_DATA_DIR` | `data/chrome-profile` | Chrome profile directory used when jobbot launches Chrome |
-| `SMTP_HOST` | `smtp.gmail.com` | SMTP server |
-| `SMTP_PORT` | `587` | SMTP port |
-| `SMTP_USER` | — | SMTP username |
-| `SMTP_PASS` | — | SMTP password (for Gmail: an App Password) |
-| `NOTIFY_TO` | — | Email address to send notifications to |
-| `NOTIFY_FROM` | `JobBot <noreply@localhost>` | From address in sent emails |
+Everything lives in `.env`, and `.env.example` documents each variable where it
+is defined. The API reads it once at start, so restart `pnpm start` after an
+edit; the fetcher is a new process each time and needs nothing. The ones worth
+knowing about:
 
-## Source layout
-
-```
-src/
-  index.ts      Entry point — parses --once flag, starts scheduler
-  scheduler.ts  Cron loop; calls scraper then notifier each tick
-  scraper.ts    Per-site scrape logic, auth-wall detection, keyword filtering
-  browser.ts    Chrome CDP wrapper — tab management, page extraction, forEachPage
-  ollama.ts     LLM client — sends page text, parses JSON response
-  notifier.ts   Builds and sends the HTML/text email via SMTP
-  sites.ts      Loads site URLs from sites.json (falls back to SITE_URLS env var)
-  storage.ts    Reads/writes seen.json to track visited URLs
-  config.ts     Typed config object derived from environment variables
-  types.ts      Shared TypeScript interfaces
-```
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `KEYWORDS` | `react.js,react,next.js,frontend,typescript` | A page must contain one to reach the LLM |
+| `STOP_WORDS` | `Angular` | Rejected in a job TITLE, at word boundaries |
+| `WORK_TYPES` | `remote` | `remote` / `hybrid` / `on-site`; empty accepts any |
+| `ALLOWED_LOCATIONS` | — | For hybrid and on-site roles; remote skips it |
+| `EXCLUDED_LOCATIONS` | — | Dropped outright, resolved through an offline gazetteer |
+| `MIN_MONTHLY_SALARY_USD` | `0` | Drops a job only when it states pay below this |
+| `MAX_AGE_DAYS` | `7` | Ignore anything posted earlier; also how far back the dashboard shows by default |
+| `GHOST_AS_DROPPED` | `false` | Show likely ghost jobs as dropped and keep them out of the email and Telegram. Nothing stored changes, so `false` brings them back |
+| `MAX_DETAIL_FETCHES` | `50` | Detail pages per site per fetch, newest listed first |
+| `NOTIFY_DEBOUNCE_MS` | `90000` | Quiet period before the digest goes out |
+| `LLMQ_URL` | `http://localhost:11500` | The local llm-queue service |
+| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `google/gemini-3.1-flash-lite` | The paid route, primary when both are set |
+| `MERGED_PROMPT` | — | The paid route's single prompt; required for it |
+| `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
+| `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
+| `SEARCH_PROFILE_COUNT` | `1` | Aged Google-sweep profiles to rotate between |
+| `BOT_BYPASS_MODE` | `manual` | `off` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
+| `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
+| `DASHBOARD_PORT` | `3001` | The API port |
+| `JOBBOT_API_URL` | `http://localhost:3001` | Where the fetcher submits |
 
 ## Data files
 
-- `data/seen.json` — flat list of all URLs visited across runs; prevents re-fetching and re-notifying
-- `data/debug.log` — overwritten each run; contains full LLM inputs and outputs for inspection
+- `data/jobbot.db` — the SQLite store: every posting the classifier saw, with
+  its facts and verdict (`jobs`), and every URL ever listed with its
+  fingerprint and the job it belongs to (`urls`), so a job is never re-fetched
+  or re-notified.
+- `data/backups/jobbot-<stamp>.db.gz` — the verified snapshots, five kept.
+- `data/api-<timestamp>.log`, `data/fetch-<timestamp>.log` — one NDJSON record
+  per event, for debugging. The dashboard reads the database, not these.
+- `data/browser-profile/`, `data/google-profile-*/` — the scraping browser's
+  profiles. The Google ones are throwaway; the main one holds your logins.
+- `data/site-health.json` — the fetcher's per-site link-parsing streaks. The
+  ATS board registry is the database's `ats_boards` table; an `ats-boards.json`
+  from before is read once on the first start and can then be deleted.
+- `data/extensions/` — unpacked extensions, from `pnpm install-extensions`.
 
-## Auth walls
+## Browser extension
 
-If a site redirects to a login page, jobbot detects it (by URL pattern and page text heuristics), skips scraping that site, and includes a warning in the next email with a link to log in manually. After you log in with the same Chrome profile, the next run will succeed.
+`packages/extension` is a Bedframe (Vite + crxjs) and Preact extension for
+the browser you browse LinkedIn with. Open a posting in the right pane of a
+jobs search and it is sent to `POST /api/jobs` with the same facts the
+fetcher's LinkedIn handler would parse: title, company, location, work
+type, posted, description, applicant count. The classifier treats it like
+any other submission, so the dashboard shows the verdict under its site,
+`www.linkedin.com`. A posting the API judges a likely ghost gets a marker
+above its description naming the signals, and the popup counts them. The toolbar badge counts the postings queued this session; the
+popup holds the API URL (`http://jobbot.localhost:1355` by default), the
+last posting's verdict and the last error.
 
-## Adding a new site
+In the search list, a card the classifier would drop is covered with the
+reason: a work type not in `WORK_TYPES` (`Blocked · On-site`), a hybrid or
+on-site place outside `ALLOWED_LOCATIONS` (`Blocked · Hybrid in London`),
+or a company on `BLACKLISTED_COMPANIES` (`Blocked · <company>`). LinkedIn's
+dismiss button stays on top, and a card you dismiss fades. The settings come
+from `GET /api/settings` when the service worker starts and every minute,
+so a change in the dashboard reaches an open page within a minute, no
+reload. `EXCLUDED_LOCATIONS` is not applied to cards.
 
-Add its URL to `sites.json`. That's it. All sites use the same defaults (`selector: body`, `waitMs: 2000`).
+```bash
+pnpm extension        # build packages/extension/dist/chrome
+```
+
+Then load that directory unpacked at `chrome://extensions` (Developer mode,
+Load unpacked). After a rebuild, remove the extension there and load it
+again. Chromium can keep an unpacked extension's old service worker while it
+re-reads the content script on every page, so a stale worker answers new
+page scripts with nothing. On 2026-09-26 bumping the version in
+`packages/extension/package.json` did not replace it (the old worker never
+stored the settings, so no card was covered); removing the extension did.
+Do not load it into the scraping browser: it would submit every posting the
+fetcher opens there.
+
+## Backups
+
+The API takes a snapshot of `data/jobbot.db` into `data/backups/` once a day:
+at start when the newest archive is a day old, then every 24 hours. It keeps
+the five newest. `pnpm backup` takes one now, and `--keep N` changes how many
+stay. An archive is a `VACUUM INTO` copy, one consistent read of the live file
+taken without stopping the API, that passed `integrity_check` and holds at
+least as many jobs and URLs as the source, then gzipped. The live file gets
+its own integrity check before anything older is pruned. A copy that fails is
+deleted and the run exits 1.
+
+To restore, stop the API first, because the file it holds open would not be
+the one restored, then:
+
+```bash
+pnpm restore data/backups/jobbot-20260919-120000.db.gz
+```
+
+The archive is unpacked and verified before anything is touched, and the
+previous database is kept beside it as `jobbot.db.replaced-<stamp>`, WAL
+included.
+
+The store also looks after itself in the same daily pass. It forgets URLs not
+listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then
+hands the freed pages back through SQLite's incremental auto-vacuum, so the
+file shrinks without a manual `VACUUM`.
+
+## Auth walls and broken handlers
+
+A site that redirects to a login page is detected, skipped, and reported by the
+fetcher in its own message when the fetch ends, with a link to sign in. Log in
+once through `pnpm start-browser` and the next fetch works.
+
+A board that changes its markup breaks more quietly: the page loads, the fetch
+succeeds, and the handler parses zero links every time. Two consecutive
+zero-link fetches flag the site in the dashboard — measured against the run
+logs, no healthy site ever went two runs without a job link.
+
+## Useful extensions
+
+- [WebRTC Leak Prevent](https://chromewebstore.google.com/detail/webrtc-leak-prevent/eiadekoaikejlgdbkbdfeijglgfdalml)
+- [Fingerprint Spoofer](https://chromewebstore.google.com/detail/fingerprint-spoofer/facgnnelgcipeopfbjcajpaibhhdjgcp)

@@ -1,0 +1,84 @@
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { findworkHandler } from '#src/handlers/findwork.js';
+
+const locFixture = (name: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, '../fixtures/locations', name), 'utf8');
+
+async function withExcluded(needles: string[]) {
+  vi.resetModules();
+  vi.doMock('@jobbot/core/config', () => ({
+    config: { excludedLocations: needles, dataDir: '/tmp' },
+  }));
+  const handlerMod = await import('#src/handlers/findwork.js');
+  const locMod = await import('@jobbot/core/location/location');
+  return { handler: handlerMod.findworkHandler, locationExcluded: locMod.locationExcluded };
+}
+
+describe('findworkHandler.parseLocation', () => {
+  const p = (html: string) => findworkHandler.parseLocation!(html);
+
+  it('reads the location segment after the pipe', () => {
+    expect(p(locFixture('findwork-detail-2.html'))).toBe('Remote (Us)');
+    expect(p(locFixture('findwork-detail-3.html'))).toBe('Remote (Germany)');
+  });
+
+  it('returns null when the company line has no pipe-separated location', () => {
+    expect(p(locFixture('findwork-detail-1.html'))).toBeNull();
+  });
+});
+
+describe('findworkHandler location filtering', () => {
+  it('excludes "Remote (Germany)" when EXCLUDED_LOCATIONS=germany', async () => {
+    const { handler, locationExcluded } = await withExcluded(['germany']);
+    const loc = handler.parseLocation!(locFixture('findwork-detail-3.html'));
+    expect(locationExcluded(loc)).toBe(true);
+  });
+
+  it('keeps a missing-location entry (null → keep)', async () => {
+    const { handler, locationExcluded } = await withExcluded(['germany']);
+    const loc = handler.parseLocation!(locFixture('findwork-detail-1.html'));
+    expect(locationExcluded(loc)).toBe(false);
+  });
+});
+
+describe('findworkHandler.parseDetailPage', () => {
+  const parse = (name: string) =>
+    findworkHandler.parseDetailPage!(locFixture(name), '').description ?? '';
+
+  it('extracts the posting body from every committed fixture', () => {
+    for (const n of [
+      'findwork-detail-1.html',
+      'findwork-detail-2.html',
+      'findwork-detail-3.html',
+    ]) {
+      expect(parse(n).length, n).toBeGreaterThanOrEqual(200);
+    }
+  });
+
+  it('returns the posting itself, without the surrounding page chrome', () => {
+    const body = parse('findwork-detail-2.html');
+    expect(body).toContain('Instinct Science is the AI leader in veterinary medicine');
+    expect(body).not.toContain('Date listed');
+    expect(body).not.toContain('Found on');
+    expect(body).not.toContain('Keywords');
+  });
+});
+
+describe('findworkHandler.parseDetailPage — a split posting', () => {
+  const para = (n: number, word: string) => `<p>${`${word} `.repeat(n).trim()}</p>`;
+
+  it('joins the posting’s paragraphs instead of keeping the longest', () => {
+    const html = `<html><body>
+      ${para(60, 'alpha')}
+      ${para(40, 'bravo')}
+      <p>Date listed 2 months ago</p>
+    </body></html>`;
+
+    const body = findworkHandler.parseDetailPage!(html, '').description ?? '';
+    expect(body).toContain('alpha');
+    expect(body).toContain('bravo');
+    expect(body).not.toContain('Date listed');
+  });
+});

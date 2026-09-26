@@ -1,0 +1,85 @@
+import type { GhostAssessment, JobFacts, Settings, SubmitResult } from '@jobbot/api/contract';
+
+export const DEFAULT_API_URL = 'http://jobbot.localhost:1355';
+
+/** Content script → service worker: the posting open on the page. */
+export interface JobMessage {
+  type: 'job';
+  facts: JobFacts;
+}
+
+/** `ok` means the page need not send this posting again, whatever the API said. */
+export interface JobReply {
+  ok: boolean;
+  status?: SubmitResult['status'];
+  /** What the page marks the posting with. */
+  ghost?: GhostAssessment | null;
+}
+
+/** This browser session's tally, the API's backlog, and the last failure. */
+export interface Stats {
+  sent: number;
+  queued: number;
+  known: number;
+  /** Sends the API answered with a likely ghost, known ones included. */
+  ghost: number;
+  /** Jobs the API has yet to classify: `pending + processing`, all time. */
+  pending: number;
+  lastError: string | null;
+}
+
+export const EMPTY_STATS: Stats = {
+  sent: 0,
+  queued: 0,
+  known: 0,
+  ghost: 0,
+  pending: 0,
+  lastError: null,
+};
+
+/** The session tally after one send the API answered. */
+export function tallySend(
+  stats: Stats,
+  result: SubmitResult,
+): Pick<Stats, 'sent' | 'queued' | 'known' | 'ghost'> {
+  return {
+    sent: stats.sent + 1,
+    queued: stats.queued + (result.status === 'queued' ? 1 : 0),
+    known: stats.known + (result.status === 'known' ? 1 : 0),
+    ghost: stats.ghost + (result.ghost?.verdict === 'ghost' ? 1 : 0),
+  };
+}
+
+/** The backlog, not a session tally: a tally only ever climbs. */
+export function badgeOf(stats: Stats): string {
+  if (stats.lastError) return '!';
+  return stats.pending > 0 ? String(stats.pending) : '';
+}
+
+export async function getApiUrl(): Promise<string> {
+  const { apiUrl } = await chrome.storage.local.get('apiUrl');
+  return typeof apiUrl === 'string' && apiUrl ? apiUrl : DEFAULT_API_URL;
+}
+
+/** The classifier's settings a job card is covered by. */
+export type CoverSettings = Pick<
+  Settings,
+  'workTypes' | 'allowedLocations' | 'blacklistedCompanies'
+>;
+
+export const NO_COVER_SETTINGS: CoverSettings = {
+  workTypes: [],
+  allowedLocations: [],
+  blacklistedCompanies: [],
+};
+
+/** As the service worker last read them from the API. */
+export async function getCoverSettings(): Promise<CoverSettings> {
+  const { coverSettings } = await chrome.storage.local.get('coverSettings');
+  return { ...NO_COVER_SETTINGS, ...(coverSettings as Partial<CoverSettings> | undefined) };
+}
+
+export async function getStats(): Promise<Stats> {
+  const { stats } = await chrome.storage.session.get('stats');
+  return { ...EMPTY_STATS, ...(stats as Partial<Stats> | undefined) };
+}

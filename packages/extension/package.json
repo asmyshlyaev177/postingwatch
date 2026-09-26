@@ -1,0 +1,27 @@
+{
+  "name": "@jobbot/extension",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Sends the LinkedIn job postings you open to the jobbot API and covers blacklisted companies in the job list",
+  "type": "module",
+  "imports": {
+    "#src/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "bedframe dev",
+    "build": "bedframe build"
+  },
+  "dependencies": {
+    "@jobbot/api": "workspace:*",
+    "@jobbot/core": "workspace:*",
+    "preact": "^10.29.0"
+  },
+  "devDependencies": {
+    "@bedframe/cli": "^0.1.2",
+    "@bedframe/core": "^0.1.0",
+    "@preact/preset-vite": "^2.10.5",
+    "@types/chrome": "^0.1.38",
+    "happy-dom": "^20.14.5",
+    "vite": "^8.0.14"
+  }
+}

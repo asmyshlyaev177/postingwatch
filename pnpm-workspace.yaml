@@ -1,0 +1,9 @@
+packages:
+  - packages/*
+  - scripts/llm-bench
+  - tests/e2e/fixture-app
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true
+minimumReleaseAgeExclude:
+  - state-in-url@8.0.0

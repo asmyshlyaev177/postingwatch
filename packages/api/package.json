@@ -1,0 +1,27 @@
+{
+  "name": "@jobbot/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HTTP API over the classifier queue, plus the dashboard bundle",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "imports": {
+    "#src/*": "./src/*",
+    "#tests/*": "./tests/*"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@jobbot/core": "workspace:*",
+    "express": "^5.1.0",
+    "turndown": "^7.2.4",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/turndown": "^5.0.6"
+  }
+}

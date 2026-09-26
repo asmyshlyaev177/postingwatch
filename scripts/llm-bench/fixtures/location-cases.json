@@ -1,0 +1,18 @@
+[
+  { "location": "Hiring Remotely in Hinjawadi, Pune, Mahārāshtra, IND", "expected": "IN", "note": "motivating case: town+region+ISO3" },
+  { "location": "Bengaluru, KA", "expected": "IN", "note": "city + 2-letter state abbrev (offline can't disambiguate KA)" },
+  { "location": "Gurgaon, Haryana", "expected": "IN", "note": "city + Indian state, no country code" },
+  { "location": "San Francisco, CA", "expected": "US", "note": "US city + state, ambiguous CA (offline returns empty)" },
+  { "location": "Austin, TX", "expected": "US", "note": "US city + 2-letter state" },
+  { "location": "Remote (US)", "expected": "US", "note": "parenthetical country code" },
+  { "location": "Toronto, ON", "expected": "CA", "note": "Canadian city + province abbrev" },
+  { "location": "Berlin", "expected": "DE", "note": "city only, well-known" },
+  { "location": "Kraków, Lesser Poland", "expected": "PL", "note": "city + region, no country" },
+  { "location": "Lahore", "expected": "PK", "note": "city only" },
+  { "location": "São Paulo", "expected": "BR", "note": "city with diacritics, no country" },
+  { "location": "Dubai", "expected": "AE", "note": "city → UAE" },
+  { "location": "Tel Aviv", "expected": "IL", "note": "city only" },
+  { "location": "Remote - EMEA", "expected": null, "note": "macro-region, not a country" },
+  { "location": "Fully remote, worldwide", "expected": null, "note": "no country at all" },
+  { "location": "Anywhere", "expected": null, "note": "no country" }
+]

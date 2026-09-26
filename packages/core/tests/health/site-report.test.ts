@@ -1,0 +1,120 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { config } from '#src/config.js';
+import { closeDb, openDb } from '#src/db.js';
+import { submitJob } from '#src/jobs.js';
+import { siteReport } from '#src/health/site-report.js';
+import type { HealthState } from '#src/health/site-health.js';
+import type { JobFacts } from '#src/types.js';
+
+const ROLE = 'Frontend work: build customer-facing dashboards in React and TypeScript. '.repeat(5);
+const BLURB = 'Enterprises have millions of interactions a year and monitor few of them. '.repeat(
+  4,
+);
+const DAY = 86_400_000;
+const NOW = '2026-09-23T07:00:00.000Z';
+const daysBefore = (n: number): string => new Date(Date.parse(NOW) - n * DAY).toISOString();
+
+const facts = (site: string, n: number, title: string, description: string): JobFacts => ({
+  url: `https://${site}/jobs/${n}`,
+  site,
+  title,
+  company: 'Acme',
+  text: `${title}\n${description}\nfooter`.padEnd(2000, ' nav'),
+  description,
+});
+const role = (site: string, n: number) => facts(site, n, 'Frontend Developer', ROLE);
+const blurb = (site: string, n: number) => facts(site, n, 'Brand Editorial Lead', BLURB);
+const unparsed = (site: string, n: number) => facts(site, n, 'Frontend Developer', '');
+const shell = (site: string, n: number) => ({ ...unparsed(site, n), text: 'Log in to continue' });
+
+function seed(site: string, n: number, make: (site: string, i: number) => JobFacts): void {
+  for (let i = 1; i <= n; i++) submitJob(make(site, i));
+}
+/** The first `bad` postings one way, the rest healthy. */
+const mixed =
+  (bad: number, make: typeof role) =>
+  (site: string, i: number): JobFacts =>
+    i <= bad ? make(site, i) : role(site, i);
+
+const HEALTH: HealthState = {
+  'good.test': { zeroRuns: 0, lastJobLinksAt: NOW },
+  'quiet.test': { zeroRuns: 2, lastJobLinksAt: daysBefore(1), zeroSince: NOW, lastLinks: 40 },
+  'stale.test': { zeroRuns: 0, lastJobLinksAt: daysBefore(4) },
+  'fresh.test': { zeroRuns: 1, lastJobLinksAt: daysBefore(2) },
+};
+
+const floor = config.relevanceMinChars;
+const streak = config.siteHealthZeroRuns;
+beforeEach(() => {
+  openDb(':memory:');
+  config.relevanceMinChars = 800;
+  config.siteHealthZeroRuns = 2;
+});
+afterEach(() => {
+  config.relevanceMinChars = floor;
+  config.siteHealthZeroRuns = streak;
+  closeDb();
+});
+
+describe('siteReport', () => {
+  it('names each failure by how it shows, and only past the sample floor', () => {
+    seed('good.test', 6, role);
+    seed('shell.test', 6, mixed(4, shell));
+    seed('blurb.test', 6, mixed(4, blurb));
+    seed('noselector.test', 6, mixed(3, unparsed));
+    seed('tiny.test', 2, unparsed); // every page unparsed, too few to read
+
+    const report = siteReport(0, HEALTH);
+    expect(Object.fromEntries(report.map((r) => [r.site, r.problems]))).toEqual({
+      'shell.test': ['pages-unloaded'],
+      'blurb.test': ['title-missing'],
+      'noselector.test': ['description-unparsed'],
+      'quiet.test': ['no-job-links'],
+      'stale.test': ['listing-stale'],
+      'good.test': [],
+      'fresh.test': [],
+      'tiny.test': [],
+    });
+    expect(report.map((r) => r.site)).toEqual([
+      'blurb.test',
+      'noselector.test',
+      'shell.test',
+      'quiet.test',
+      'stale.test',
+      'good.test',
+      'tiny.test',
+      'fresh.test',
+    ]);
+
+    const shells = report.find((r) => r.site === 'shell.test');
+    expect(shells).toMatchObject({ total: 6, unloaded: 4, parsed: 2, listing: null });
+    expect(shells?.samples.unloaded.map((s) => s.textChars)).toEqual([18, 18, 18, 18]);
+    const blurbs = report.find((r) => r.site === 'blurb.test');
+    expect(blurbs?.samples.titleMissing).toHaveLength(4);
+    expect(blurbs?.samples.titleMissing[0]).toMatchObject({
+      title: 'Brand Editorial Lead',
+      url: 'https://blurb.test/jobs/1',
+      descriptionHead: BLURB.slice(0, 60),
+    });
+    expect(report.find((r) => r.site === 'quiet.test')).toMatchObject({
+      total: 0,
+      listing: HEALTH['quiet.test'],
+    });
+  });
+
+  it('keeps the first five postings behind a count', () => {
+    seed('shell.test', 8, shell);
+    const [site] = siteReport(0, {});
+    expect(site.unloaded).toBe(8);
+    expect(site.samples.unloaded.map((s) => s.id)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('reads staleness against the newest working listing, never the clock', () => {
+    // Nothing fetched for over a week: every listing is old, none is behind the others.
+    const idle: HealthState = {
+      'a.test': { zeroRuns: 0, lastJobLinksAt: daysBefore(10) },
+      'b.test': { zeroRuns: 0, lastJobLinksAt: daysBefore(11) },
+    };
+    expect(siteReport(0, idle).flatMap((r) => r.problems)).toEqual([]);
+  });
+});

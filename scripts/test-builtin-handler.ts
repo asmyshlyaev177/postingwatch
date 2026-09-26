@@ -1,9 +1,9 @@
 /**
- * One-off check: fetch two known builtin.com job pages over HTTP and confirm
- * `builtinHandler.shouldSkipDetail` correctly drops the "Not Eligible" job
- * and keeps the apply-eligible one. Run via `tsx scripts/test-builtin-handler.ts`.
+ * Fetches two known builtin.com pages and checks that
+ * `builtinHandler.shouldSkipDetail` drops the "Not Eligible" one and keeps the
+ * other.
  */
-import { builtinHandler } from '../src/handlers/builtin.js';
+import { builtinHandler } from '@jobbot/fetcher/handlers/builtin';
 
 const cases: Array<{ url: string; expected: boolean; label: string }> = [
   {

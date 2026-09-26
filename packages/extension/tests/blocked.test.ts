@@ -1,0 +1,189 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  COVER_CLASS,
+  companyOf,
+  placeOf,
+  showBlocked,
+  workTypeShownOn,
+} from '#src/scripts/blocked.js';
+import { NO_COVER_SETTINGS } from '#src/scripts/shared.js';
+import type { CoverSettings } from '#src/scripts/shared.js';
+
+/**
+ * Four cards saved from a logged-in search results page on 2026-09-26, markup
+ * untouched: a plain card, the selected one, one dismissed, and another plain one.
+ */
+const CARDS = fs.readFileSync(
+  path.join(import.meta.dirname, 'fixtures/linkedin-search-cards.html'),
+  'utf8',
+);
+
+const cards = () => [
+  ...document.querySelectorAll('[role="button"][componentkey^="job-card-component-ref-"]'),
+];
+const labels = () => [...document.querySelectorAll(`.${COVER_CLASS}`)].map((c) => c.textContent);
+
+const blacklist = (...blacklistedCompanies: string[]): CoverSettings => ({
+  ...NO_COVER_SETTINGS,
+  blacklistedCompanies,
+});
+const only = (...workTypes: CoverSettings['workTypes']): CoverSettings => ({
+  ...NO_COVER_SETTINGS,
+  workTypes,
+});
+
+beforeEach(() => {
+  document.body.innerHTML = CARDS;
+});
+
+describe('reading a card', () => {
+  it('reads the company line of each card, a dismissed one included', () => {
+    expect(cards().map(companyOf)).toEqual([
+      'Umber Bison',
+      'Onyx Tundra',
+      'Aspen Beacon',
+      'Birch Raven',
+    ]);
+  });
+
+  it('reads the work type LinkedIn appends to the location, when it shows one', () => {
+    expect(cards().map(workTypeShownOn)).toEqual(['Remote', 'Remote', 'Hybrid', undefined]);
+  });
+
+  it('reads the place without it', () => {
+    expect(cards().map(placeOf)).toEqual(['United Kingdom', 'United Kingdom', 'London', 'Prague']);
+  });
+});
+
+describe('showBlocked', () => {
+  it('covers each card of a blacklisted company once, naming the company', () => {
+    showBlocked(document, blacklist('Umber Bison'));
+    expect(labels()).toEqual(['Blocked · Umber Bison']);
+    // On the card itself, not on the element LinkedIn nests in it under the same key.
+    expect(document.querySelector(`.${COVER_CLASS}`)?.parentElement).toBe(cards()[0]);
+  });
+
+  it('matches companies the way the classifier does: whole words, any case', () => {
+    showBlocked(document, blacklist('onyx', 'Biso', 'aspen beacon'));
+    expect(labels()).toEqual(['Blocked · Onyx Tundra', 'Blocked · Aspen Beacon']);
+  });
+
+  it('covers each card whose work type is not selected, naming it', () => {
+    showBlocked(document, only('hybrid', 'on-site'));
+    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote']);
+  });
+
+  it('keeps a card that shows no work type, and every card when none is selected', () => {
+    showBlocked(document, only('on-site'));
+    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote', 'Blocked · Hybrid']);
+    showBlocked(document, only());
+    expect(labels()).toEqual([]);
+  });
+
+  it('covers a hybrid card outside the allowed places, naming the place', () => {
+    const hybridIn = (...allowedLocations: string[]): CoverSettings => ({
+      ...only('hybrid', 'remote'),
+      allowedLocations,
+    });
+    showBlocked(document, hybridIn('tbilisi', 'georgia'));
+    expect(labels()).toEqual(['Blocked · Hybrid in London']);
+    showBlocked(document, hybridIn('london'));
+    expect(labels()).toEqual([]);
+    // Remote cards and the card showing no work type never face the list.
+    showBlocked(document, hybridIn('nowhere'));
+    expect(labels()).toEqual(['Blocked · Hybrid in London']);
+  });
+
+  // The classifier checks the work type before the blacklist, so that is the drop
+  // reason the dashboard shows for the same posting.
+  it('names the work type ahead of the company', () => {
+    showBlocked(document, {
+      ...only('hybrid'),
+      blacklistedCompanies: ['Umber Bison'],
+    });
+    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote']);
+  });
+
+  it('leaves the dismiss button, and a dismissed card’s undo, out of the cover', () => {
+    showBlocked(document, blacklist('Umber Bison', 'Aspen Beacon'));
+    const [plain, , dismissed] = cards();
+    for (const card of [plain!, dismissed!]) {
+      const cover = card.querySelector(`.${COVER_CLASS}`);
+      const button = card.querySelector('button');
+      expect(cover).not.toBeNull();
+      expect(button).not.toBeNull();
+      expect(cover?.contains(button!)).toBe(false);
+    }
+    expect(dismissed?.querySelector('button')?.getAttribute('aria-label')).toMatch(/undo$/);
+  });
+
+  it('follows the settings and the card: relabels, then uncovers', () => {
+    showBlocked(document, blacklist('Umber Bison', 'Birch Raven'));
+    // LinkedIn reuses a card element for another posting.
+    cards()[0]!.querySelectorAll('p')[1]!.textContent = 'Birch Raven';
+    showBlocked(document, blacklist('Umber Bison', 'Birch Raven'));
+    expect(labels()).toEqual(['Blocked · Birch Raven', 'Blocked · Birch Raven']);
+
+    showBlocked(document, NO_COVER_SETTINGS);
+    expect(labels()).toEqual([]);
+  });
+
+  // LinkedIn marks the click itself: the dismiss button becomes "<title> job is dismissed, undo".
+  describe('once dismissed', () => {
+    const opacityOf = (card: Element | undefined) => getComputedStyle(card!).opacity || '1';
+
+    beforeEach(() => {
+      const style = document.createElement('style');
+      style.textContent = fs.readFileSync(
+        path.join(import.meta.dirname, '../src/scripts/blocked.css'),
+        'utf8',
+      );
+      document.head.replaceChildren(style);
+    });
+
+    it('fades a blocked card', () => {
+      showBlocked(document, only('remote'));
+      const [plain, , dismissed] = cards();
+      expect(opacityOf(dismissed)).toBe('0.4');
+      expect(opacityOf(plain)).toBe('1');
+    });
+
+    it('leaves a card that is not blocked to LinkedIn', () => {
+      showBlocked(document, blacklist('Umber Bison'));
+      expect(opacityOf(cards()[2])).toBe('1');
+    });
+  });
+
+  // The content script's own MutationObserver sees every write this makes.
+  describe('writes nothing', () => {
+    const writesOf = async (act: () => void): Promise<MutationRecord[]> => {
+      const writes: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => writes.push(...records));
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+      });
+      act();
+      await Promise.resolve();
+      writes.push(...observer.takeRecords());
+      observer.disconnect();
+      return writes;
+    };
+
+    it('when the page already shows every cover', async () => {
+      const settings = { ...only('remote'), blacklistedCompanies: ['Birch Raven'] };
+      showBlocked(document, settings);
+      expect(await writesOf(() => showBlocked(document, settings))).toHaveLength(0);
+    });
+
+    it('when no card is blocked', async () => {
+      expect(await writesOf(() => showBlocked(document, blacklist('Globex')))).toHaveLength(0);
+      expect(await writesOf(() => showBlocked(document, NO_COVER_SETTINGS))).toHaveLength(0);
+    });
+  });
+});

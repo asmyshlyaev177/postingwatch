@@ -1,0 +1,570 @@
+/**
+ * Each entry carries its `event` name, a `format()` for console and dashboard,
+ * and a `log()` writing the record at the right level.
+ *
+ * One JSON object per line, so readers get fields back as data instead of
+ * regexing a message apart; `format()` output is presentation only.
+ *
+ * Node callers call setLogEvent(logEvent) once at startup. The browser never
+ * does and gets a silent no-op, which keeps this module safe to bundle.
+ */
+
+import type { Level } from './debug.js';
+
+// ── Logger wiring ─────────────────────────────────────────────────────────────
+
+type LogEventFn = (
+  event: string,
+  fields: Record<string, unknown>,
+  msg: string,
+  level?: Level,
+) => void;
+
+let _logEvent: LogEventFn = () => {};
+export function setLogEvent(fn: LogEventFn): void {
+  _logEvent = fn;
+}
+
+// ── Entry builders ────────────────────────────────────────────────────────────
+
+export interface LogEntry<TArgs> {
+  event: string;
+  format(args: TArgs): string;
+  log(args: TArgs): void;
+}
+
+export interface LogEntryVoid {
+  event: string;
+  format(): string;
+  log(): void;
+}
+
+/** A drop: `reason` is the dashboard-facing label the classifier stores. */
+export interface DropEntry<TArgs> extends LogEntry<TArgs> {
+  reason(args: TArgs): string;
+}
+
+/** Event with no fields. */
+function entry0(event: string, format: () => string, level?: Level): LogEntryVoid {
+  return { event, format, log: () => _logEvent(event, {}, format(), level) };
+}
+
+/** Event carrying `args` as its record fields. */
+function entry<TArgs extends Record<string, unknown>>(
+  event: string,
+  format: (args: TArgs) => string,
+  level?: Level,
+): LogEntry<TArgs> {
+  return { event, format, log: (args: TArgs) => _logEvent(event, args, format(args), level) };
+}
+
+const DROP_PREFIX = '[scraper]   drop';
+
+/**
+ * `reason` is the dashboard-facing label, dynamic when it embeds a value
+ * (`stop-word=manager`); `detail` is console-only.
+ */
+function dropEntry<TArgs extends Record<string, unknown>>(
+  event: string,
+  reason: (args: TArgs) => string,
+  detail?: (args: TArgs) => string,
+  level?: Level,
+): DropEntry<TArgs> {
+  const format = (args: TArgs): string => {
+    const extra = detail?.(args);
+    return `${DROP_PREFIX}[${reason(args)}] ${args.url as string}${extra ? ` — ${extra}` : ''}`;
+  };
+  return {
+    event,
+    format,
+    reason,
+    log: (args: TArgs) => _logEvent(event, { ...args, reason: reason(args) }, format(args), level),
+  };
+}
+
+/** Drop with a fixed reason and no extra detail — the common case. */
+function simpleDrop(event: string, reason: string, level?: Level): DropEntry<{ url: string }> {
+  return dropEntry(event, () => reason, undefined, level);
+}
+
+// ── Scheduler ────────────────────────────────────────────────────────────────
+
+export const schedulerRunStarted = entry(
+  'schedulerRunStarted',
+  ({ runId, startTime }: { runId: string; startTime: string }) =>
+    `\n[scheduler] Run ${runId} started at ${startTime}`,
+);
+
+export const schedulerDone = entry(
+  'schedulerDone',
+  ({ durationSecs }: { durationSecs: number }) => `[scheduler] Done in ${durationSecs}s\n`,
+);
+
+export const schedulerSiteError = entry(
+  'schedulerSiteError',
+  ({ siteName, error }: { siteName: string; error: string }) => `  ${siteName}: ${error}`,
+  'warn',
+);
+
+export const atsSweep = entry(
+  'atsSweep',
+  ({
+    polled,
+    known,
+    unchanged,
+    failed,
+    postings,
+    matching,
+  }: {
+    polled: number;
+    known: number;
+    unchanged: number;
+    failed: number;
+    postings: number;
+    matching: number;
+  }) =>
+    `[ats]   polled ${polled}/${known} boards (${unchanged} unchanged, ${failed} failed) → ` +
+    `${postings} postings → ${matching} matching`,
+);
+
+/**
+ * A vendor whose boards all answered but parsed to nothing: an API that changed
+ * under us. Loud, because the sweep otherwise reports a healthy zero.
+ */
+export const atsProviderBroken = entry(
+  'atsProviderBroken',
+  ({ provider, boards }: { provider: string; boards: number }) =>
+    `[ats]   ${provider}: ${boards} boards answered 200 and parsed to zero postings — ` +
+    `its API shape has probably changed`,
+  'error',
+);
+
+export const schedulerNoSiteConfigs = entry0(
+  'schedulerNoSiteConfigs',
+  () => '[scheduler] No site configs found. Add .md files to the sites/ directory.',
+);
+
+export const schedulerSitesWithErrors = entry0(
+  'schedulerSitesWithErrors',
+  () => '[scheduler] Sites with errors:',
+  'warn',
+);
+
+// ── Queue (the API worker) ───────────────────────────────────────────────────
+
+export const queueJobFailed = entry(
+  'queueJobFailed',
+  ({ url, error }: { url: string; error: string }) => `[queue] job failed ${url}: ${error}`,
+  'error',
+);
+
+export const queueLlmUnavailable = entry(
+  'queueLlmUnavailable',
+  ({ error }: { error: string }) =>
+    `[queue] no LLM endpoint — jobs stay queued until one answers: ${error}`,
+  'warn',
+);
+
+export const digestSent = entry(
+  'digestSent',
+  ({ jobs }: { jobs: number }) => `[digest] notified ${jobs} job${jobs === 1 ? '' : 's'}`,
+);
+
+// ── Scraper — navigation ─────────────────────────────────────────────────────
+
+export const scraperChecking = entry(
+  'scraperChecking',
+  ({ siteName, url }: { siteName: string; url: string }) =>
+    `[scraper] Checking: ${siteName} (${url})`,
+);
+
+export const scraperLanded = entry(
+  'scraperLanded',
+  ({ currentUrl, chars, links }: { currentUrl: string; chars: number; links: number }) =>
+    `[scraper] Landed: ${currentUrl} | ${chars} chars, ${links} links`,
+);
+
+export const scraperAuthWall = entry(
+  'scraperAuthWall',
+  ({ siteName, currentUrl, check }: { siteName: string; currentUrl: string; check?: string }) =>
+    `[scraper] Auth wall on ${siteName} (${check ? `${check}, ` : ''}landed: ${currentUrl})`,
+  'warn',
+);
+
+export const scraperSiteBotBlocked = entry(
+  'scraperSiteBotBlocked',
+  ({ siteName, currentUrl }: { siteName: string; currentUrl: string }) =>
+    `[scraper] Bot/CAPTCHA challenge on ${siteName} (landed: ${currentUrl})`,
+  'warn',
+);
+
+export const scraperSiteErrorPage = entry(
+  'scraperSiteErrorPage',
+  ({ siteName, currentUrl }: { siteName: string; currentUrl: string }) =>
+    `[scraper] Error page on ${siteName} (landed: ${currentUrl})`,
+  'warn',
+);
+
+export const scraperLinksStatusOnly = entry(
+  'scraperLinksStatusOnly',
+  ({ siteName, links, unseen }: { siteName: string; links: number; unseen: number }) =>
+    `[scraper] ${siteName}: ${links} links → ${unseen} unseen (status-only)`,
+);
+
+export const scraperLinks = entry(
+  'scraperLinks',
+  ({
+    siteName,
+    links,
+    jobLinks,
+    unseen,
+    fetching,
+  }: {
+    siteName: string;
+    links: number;
+    jobLinks: number;
+    unseen: number;
+    fetching: number;
+  }) =>
+    `[scraper] ${siteName}: ${links} links → ${jobLinks} job links → ${unseen} unseen → fetching ${fetching}`,
+);
+
+export interface SeenLink {
+  url: string;
+  source?: string;
+}
+
+/**
+ * Candidate/seen/over-limit for one site, plus the raw links when nothing
+ * matched. `seenKeyMap` names the dedup key a seen link matched, when known.
+ */
+export const scraperLinksDebug = {
+  event: 'scraperLinksDebug',
+  log: ({
+    jobLinks,
+    toFetch,
+    unseenLinks,
+    allLinks,
+    seenKeyMap,
+  }: {
+    jobLinks: string[];
+    toFetch: string[];
+    unseenLinks: string[];
+    allLinks: string[];
+    seenKeyMap?: Map<string, string | null>;
+  }): void => {
+    const candidates: string[] = [];
+    const seen: SeenLink[] = [];
+    const overLimit: string[] = [];
+    for (const url of jobLinks) {
+      if (toFetch.includes(url)) candidates.push(url);
+      else if (!unseenLinks.includes(url)) {
+        seen.push({ url, ...(seenKeyMap?.get(url) ? { source: seenKeyMap.get(url)! } : {}) });
+      } else overLimit.push(url);
+    }
+    const rejected = jobLinks.length === 0 ? allLinks : [];
+    if (candidates.length + seen.length + overLimit.length + rejected.length === 0) return;
+    _logEvent(
+      'scraperLinksDebug',
+      { candidates, seen, overLimit, rejected },
+      `[scraper]   link triage: ${candidates.length} candidate, ${seen.length} seen, ` +
+        `${overLimit.length} over-limit, ${rejected.length} rejected`,
+      'debug',
+    );
+  },
+};
+
+export const scraperClassifying = entry(
+  'scraperClassifying',
+  ({
+    url,
+    title,
+    company,
+    source,
+  }: {
+    url: string;
+    title: string;
+    company?: string;
+    source?: string;
+  }) =>
+    `[scraper]   Classifying: ${url} — "${title}"${company ? ` company="${company}"` : ''}${source ? ` source=${source}` : ''}`,
+);
+
+export const scraperAgeCheck = entry(
+  'scraperAgeCheck',
+  ({ url, posted, daysAgo }: { url: string; posted: string; daysAgo: number | null }) =>
+    `[scraper]   age-check: ${url} posted="${posted}" → ${daysAgo === null ? 'no date' : `${daysAgo}d ago`} → keep`,
+);
+
+/**
+ * One record, not the old header line plus a JSON line per entry — which forced
+ * readers to track how many lines were still part of the block.
+ */
+export const scraperEntriesSubmitted = entry(
+  'scraperEntriesSubmitted',
+  ({ siteName, count }: { siteName: string; count: number }) =>
+    `[scraper] ${siteName}: ${count} postings submitted to the API`,
+);
+
+export const scraperSiteError = entry(
+  'scraperSiteError',
+  ({ siteName, message }: { siteName: string; message: string }) =>
+    `[scraper] Error on ${siteName}: ${message}`,
+  'error',
+);
+
+export const scraperNoEnabledSites = entry0(
+  'scraperNoEnabledSites',
+  () => '[scraper] No enabled sites.',
+);
+
+// ── Scraper — parse warnings ──────────────────────────────────────────────────
+
+export const scraperWarnWorkTypeNotParsed = entry(
+  'scraperWarnWorkTypeNotParsed',
+  ({
+    url,
+    htmlLen,
+    hasDetailsRow,
+    hasAboutContainer,
+  }: {
+    url: string;
+    htmlLen: number;
+    hasDetailsRow: boolean;
+    hasAboutContainer: boolean;
+  }) =>
+    `[scraper]   warn[workType-not-parsed] ${url} html=${htmlLen} detailsRow=${hasDetailsRow} aboutContainer=${hasAboutContainer}`,
+  'warn',
+);
+
+export const scraperWarnDescriptionNotParsed = entry(
+  'scraperWarnDescriptionNotParsed',
+  ({
+    siteName,
+    url,
+    htmlLen,
+    hasDetailsRow,
+    hasAboutContainer,
+  }: {
+    siteName: string;
+    url: string;
+    htmlLen: number;
+    hasDetailsRow: boolean;
+    hasAboutContainer: boolean;
+  }) =>
+    `[scraper]   warn[description-not-parsed] site=${siteName} ${url} html=${htmlLen} detailsRow=${hasDetailsRow} aboutContainer=${hasAboutContainer}`,
+  'warn',
+);
+
+export const scraperWarnLocationNotParsed = entry(
+  'scraperWarnLocationNotParsed',
+  ({ url }: { url: string }) => `[scraper]   warn[location-not-parsed] ${url}`,
+  'warn',
+);
+
+export const scraperWarnCompanyNotParsed = entry(
+  'scraperWarnCompanyNotParsed',
+  ({ url }: { url: string }) => `[scraper]   warn[company-not-parsed] ${url}`,
+  'warn',
+);
+
+export const scraperWarnNetworkIdleTimeout = entry(
+  'scraperWarnNetworkIdleTimeout',
+  ({ url, chars }: { url: string; chars: number }) =>
+    `[scraper]   network-idle timed out before classification — page may not be fully hydrated (${chars} chars): ${url}`,
+  'warn',
+);
+
+// NOT a drop: the job passed every filter and is only out of geographic reach,
+// so it is withheld from notifications and badged "geo" in the dashboard.
+export const scraperGeoRestricted = entry(
+  'scraperGeoRestricted',
+  ({
+    url,
+    reason,
+    title,
+    company,
+  }: {
+    url: string;
+    reason: string;
+    locations: string[];
+    title?: string;
+    company?: string;
+    posted?: string;
+  }) =>
+    `[scraper]   geo-restricted[${reason}] ${title ? `${title} — ` : ''}${company ?? ''} ${url}`,
+);
+
+// Not a drop — the job is kept, only its fingerprint is withheld from the store.
+export const scraperSkipSimhashStore = entry(
+  'scraperSkipSimhashStore',
+  ({ url }: { url: string }) =>
+    `[scraper]   simhash not stored — page was not fully hydrated: ${url}`,
+  'debug',
+);
+
+export const scraperWarnOnEntryFailed = entry(
+  'scraperWarnOnEntryFailed',
+  ({ err }: { err: unknown }) => `[scraper]   onEntry callback failed: ${err}`,
+  'warn',
+);
+
+export const scraperDebugLangInput = {
+  event: 'scraperDebugLangInput',
+  log: ({ langSource, langText }: { langSource: string; langText: string }): void =>
+    _logEvent(
+      'scraperDebugLangInput',
+      { langSource, langLen: langText.length, preview: langText.slice(0, 200) },
+      `[scraper]   lang-input[src=${langSource} len=${langText.length}]: ${langText.slice(0, 200).replace(/\s+/g, ' ')}`,
+      'debug',
+    ),
+};
+
+// ── Scraper — phase-1 drops (pre-classification) ─────────────────────────────
+
+export const scraperDropBotChallenge = simpleDrop(
+  'scraperDropBotChallenge',
+  'bot-challenge',
+  'warn',
+);
+
+export const scraperDropEmptyPage = simpleDrop('scraperDropEmptyPage', 'empty-page-text', 'warn');
+
+export const scraperRetryApplyForm = entry(
+  'scraperRetryApplyForm',
+  ({ url, posting }: { url: string; posting: string }) =>
+    `[scraper]   empty page is an apply form, retrying the posting: ${url} → ${posting}`,
+);
+
+export const scraperDropNoKeywords = dropEntry(
+  'scraperDropNoKeywords',
+  () => 'no-keywords',
+  ({ title }: { url: string; title: string }) => `title="${title}"`,
+);
+
+export const scraperDropWorkTypeMismatch = simpleDrop(
+  'scraperDropWorkTypeMismatch',
+  'workTypeMismatch',
+);
+
+export const scraperDropExcludedLocation = dropEntry(
+  'scraperDropExcludedLocation',
+  () => 'excluded-location',
+  ({ location }: { url: string; location: string }) => location,
+);
+
+export const scraperDropNotAllowedLocation = dropEntry(
+  'scraperDropNotAllowedLocation',
+  () => 'not-allowed-location',
+  ({ location }: { url: string; location: string }) => location,
+);
+
+export const scraperDropHandlerFilter = dropEntry(
+  'scraperDropHandlerFilter',
+  ({ filter }: { url: string; filter: string }) => `filter=${filter}`,
+);
+
+// ── Scraper — phase-2 drops (post-classification) ────────────────────────────
+
+export const scraperDropSimhashDup = dropEntry(
+  'scraperDropSimhashDup',
+  ({ distance }: { url: string; matchedUrl: string; distance: number }) =>
+    `simhash-dup dist=${distance}`,
+  ({ matchedUrl }) => `~ ${matchedUrl}`,
+);
+
+/** The page fingerprints like a job on record: merged into it as another address. */
+export const scraperMergeSimhashDup = entry(
+  'scraperMergeSimhashDup',
+  ({ url, matchedUrl, distance }: { url: string; matchedUrl: string; distance: number }) =>
+    `[scraper]   merge[simhash dist=${distance}] ${url} ~ ${matchedUrl}`,
+);
+
+export const scraperDropStopWord = dropEntry(
+  'scraperDropStopWord',
+  ({ stopWord }: { url: string; stopWord: string; title: string }) => `stop-word=${stopWord}`,
+  ({ title }) => `"${title}"`,
+);
+
+export const scraperDropBlacklistedCompany = dropEntry(
+  'scraperDropBlacklistedCompany',
+  ({ company }: { url: string; company: string; title: string }) =>
+    `blacklisted-company=${company}`,
+  ({ title }) => `"${title}"`,
+);
+
+// `lang` comes from franc/cld3, so it is set for a detected-language drop and
+// absent for the LLM's language-requirement verdict, which names no language.
+export const scraperDropLang = dropEntry(
+  'scraperDropLang',
+  ({ langSource, lang }: { url: string; langSource: string; lang?: string }) =>
+    `lang=${langSource}${lang ? `=${lang.toUpperCase()}` : ''}`,
+);
+
+export const scraperDropIsJobFalse = simpleDrop('scraperDropIsJobFalse', 'isJob=false');
+
+export const scraperDropAge = dropEntry(
+  'scraperDropAge',
+  ({ maxDays }: { url: string; maxDays: number; posted: string; daysAgo: number }) =>
+    `age>${maxDays}d`,
+  ({ posted, daysAgo }) => `posted="${posted}" → ${daysAgo}d ago`,
+);
+
+export const scraperDropIsRemoteFalse = simpleDrop('scraperDropIsRemoteFalse', 'isRemote=false');
+
+export const scraperDropIsRelevantFalse = simpleDrop(
+  'scraperDropIsRelevantFalse',
+  'isRelevant=false',
+);
+
+export const scraperDropOutsideExclusion = simpleDrop(
+  'scraperDropOutsideExclusion',
+  'outsideExclusion=true',
+);
+
+export const scraperDropUsEligibility = simpleDrop(
+  'scraperDropUsEligibility',
+  'requiresGovEligibility=true',
+);
+
+export const scraperDropBelowSalary = simpleDrop('scraperDropBelowSalary', 'belowMinSalary=true');
+
+/** Read-time only, never logged: GHOST_AS_DROPPED shows a likely ghost as this drop. */
+export const scraperDropGhost = dropEntry(
+  'scraperDropGhost',
+  ({ signals }: { url: string; signals: string[] }) => `ghost=${signals.join(',')}`,
+);
+
+// ── Ghost jobs ───────────────────────────────────────────────────────────────
+
+// A warning, not a drop. The job keeps its status, and the gates decide it as before.
+export const ghostAssessed = entry(
+  'ghostAssessed',
+  ({ url, signals }: { url: string; signals: string[] }) =>
+    `[ghost] likely ghost ${url}: ${signals.join(', ')}`,
+);
+
+/** Every drop event name. Readers treat any record with one of these as a drop. */
+export const DROP_EVENTS = new Set(
+  [
+    scraperDropBotChallenge,
+    scraperDropEmptyPage,
+    scraperDropNoKeywords,
+    scraperDropWorkTypeMismatch,
+    scraperDropExcludedLocation,
+    scraperDropNotAllowedLocation,
+    scraperDropHandlerFilter,
+    scraperDropSimhashDup,
+    scraperDropStopWord,
+    scraperDropBlacklistedCompany,
+    scraperDropLang,
+    scraperDropIsJobFalse,
+    scraperDropAge,
+    scraperDropIsRemoteFalse,
+    scraperDropIsRelevantFalse,
+    scraperDropOutsideExclusion,
+    scraperDropUsEligibility,
+    scraperDropBelowSalary,
+    scraperDropGhost,
+  ].map((d) => d.event),
+);

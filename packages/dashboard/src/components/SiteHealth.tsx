@@ -1,0 +1,325 @@
+import { useEffect, useRef, useState } from 'react';
+import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
+import {
+  Activity,
+  ChevronRight,
+  FileCheck,
+  FileQuestion,
+  FileX,
+  TextSearch,
+  Unplug,
+  X,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type {
+  JobSignals,
+  SampleKind,
+  SiteHealth as Listing,
+  SiteProblem,
+  SiteReport,
+} from '../api';
+import { DAYS_OF_RANGE, useDashboardState } from '../hooks/useDashboardState';
+import type { Range } from '../hooks/useDashboardState';
+import { useSiteHealth } from '../hooks/useJobs';
+import { cn } from '../lib/utils';
+import { RangeSelect } from './RangeSelect';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+
+dayjs.extend(relativeTime);
+
+/** The API decides what fails; this only names each verdict. */
+const PROBLEM_LABEL: Record<SiteProblem, string> = {
+  'no-job-links': 'no job links',
+  'listing-stale': 'listing stale',
+  'pages-unloaded': 'pages not loading',
+  'description-unparsed': 'description not parsed',
+  'title-missing': 'title missing from description',
+};
+
+const PROBLEM_HINT: Record<SiteProblem, string> = {
+  'no-job-links':
+    'The listing page loads, but the handler parsed no job links from it for consecutive fetches: the listing markup likely changed.',
+  'listing-stale':
+    'No job links from this listing for days while other sites kept working: the fetch is walled or erroring, or the board is gone.',
+  'pages-unloaded':
+    'Most posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
+  'description-unparsed':
+    "Most loaded pages had no description parsed: the handler's description selector no longer matches the markup.",
+  'title-missing':
+    'Most parsed descriptions hold no word of the title: the handler likely returns the company blurb instead of the posting.',
+};
+
+const SAMPLE_KINDS: SampleKind[] = ['unloaded', 'unparsed', 'titleMissing'];
+const SAMPLE_LABEL: Record<SampleKind, string> = {
+  unloaded: 'Pages that never loaded',
+  unparsed: 'Loaded pages without a description',
+  titleMissing: 'Descriptions without a title word',
+};
+
+/** Past this the badge reads "9+": two characters at most, so the button keeps one width. */
+const MAX_BADGE_COUNT = 9;
+
+const badgeOf = (n: number): string => (n > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : String(n));
+
+const plural = (n: number, word: string): string => (n === 1 ? word : `${word}es`);
+
+function listingLine(listing: Listing | null): string {
+  if (!listing) return 'Listing: not fetched by the scraper; its postings arrive submitted.';
+  const worked = listing.lastJobLinksAt
+    ? `last parsed job links ${dayjs(listing.lastJobLinksAt).fromNow()}`
+    : 'never parsed a job link';
+  if (listing.zeroRuns === 0) return `Listing: ${worked}.`;
+  const links = listing.lastLinks ? ` (the last page had ${listing.lastLinks} links)` : '';
+  return `Listing: ${worked}; ${listing.zeroRuns} ${plural(listing.zeroRuns, 'fetch')} in a row without one${links}.`;
+}
+
+interface MetricProps {
+  icon: LucideIcon;
+  value: string;
+  hint: string;
+  alert: boolean;
+}
+
+function Metric({ icon: Icon, value, hint, alert }: MetricProps) {
+  return (
+    <span
+      title={hint}
+      className={cn(
+        'inline-flex items-center gap-1 tabular-nums',
+        alert ? 'font-medium text-destructive' : 'text-muted-foreground',
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      {value}
+    </span>
+  );
+}
+
+function Metrics({ site }: { site: SiteReport }) {
+  const has = (problem: SiteProblem): boolean => site.problems.includes(problem);
+  const fetched = site.total - site.statusOnly;
+  if (site.total > 0 && fetched === 0) {
+    return (
+      <span
+        className="text-muted-foreground"
+        title="Every posting was a status-only submission: vouched for by the source, never parsed here."
+      >
+        status-only
+      </span>
+    );
+  }
+  return (
+    <>
+      <Metric
+        icon={FileCheck}
+        value={`${site.parsed}/${fetched}`}
+        hint={`${site.parsed} of ${fetched} fetched postings had a description parsed`}
+        alert={false}
+      />
+      <Metric
+        icon={FileX}
+        value={String(site.unloaded)}
+        hint={`${site.unloaded} pages never loaded: bot walls, login shells, not-found pages`}
+        alert={has('pages-unloaded')}
+      />
+      <Metric
+        icon={FileQuestion}
+        value={String(site.unparsed)}
+        hint={`${site.unparsed} loaded pages had no description parsed: the handler's selector missed`}
+        alert={has('description-unparsed')}
+      />
+      <Metric
+        icon={TextSearch}
+        value={`${site.titleMissing}/${site.judged}`}
+        hint={`${site.titleMissing} of ${site.judged} judged descriptions hold no word of the title: likely the company blurb`}
+        alert={has('title-missing')}
+      />
+    </>
+  );
+}
+
+function Samples({ kind, rows }: { kind: SampleKind; rows: JobSignals[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <div>
+      <div className="font-medium text-foreground">{SAMPLE_LABEL[kind]}</div>
+      <ul className="mt-0.5 space-y-0.5">
+        {rows.map((s) => (
+          <li key={s.id} className="truncate">
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline"
+            >
+              {s.title || s.url}
+            </a>
+            <span> · page text {s.textChars} chars</span>
+            {s.descriptionHead && <span> · “{s.descriptionHead}…”</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SiteRow({ site }: { site: SiteReport }) {
+  const has = (problem: SiteProblem): boolean => site.problems.includes(problem);
+  const failed = site.problems.length > 0;
+  return (
+    <details className="group border-b border-border last:border-0">
+      <summary
+        className={cn(
+          'flex cursor-pointer list-none items-baseline gap-3 px-4 py-2 text-xs hover:bg-muted/40',
+          failed && 'bg-destructive/5',
+        )}
+      >
+        {/* Inline, so the chevron centres on the name's letters however many lines follow. */}
+        <span className="shrink-0">
+          <ChevronRight className="inline h-3.5 w-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
+        </span>
+        {/* Name, counts and problems wrap under one another when a line cannot hold them;
+            the name's width lines the counts up across rows wherever it fits. */}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="w-56 max-w-full truncate font-mono">{site.site}</span>
+          <span className="flex flex-wrap items-center gap-3">
+            <Metrics site={site} />
+            {site.listing && (
+              <Metric
+                icon={Unplug}
+                value={String(site.listing.zeroRuns)}
+                hint={`${site.listing.zeroRuns} consecutive fetches parsed no job links from the listing`}
+                alert={has('no-job-links') || has('listing-stale')}
+              />
+            )}
+          </span>
+          <span className="ml-auto flex flex-wrap justify-end gap-1">
+            {site.problems.map((p) => (
+              <Badge key={p} variant="destructive">
+                {PROBLEM_LABEL[p]}
+              </Badge>
+            ))}
+          </span>
+        </span>
+      </summary>
+      <div className="space-y-2 pb-3 pl-11 pr-4 text-xs text-muted-foreground">
+        {site.problems.map((p) => (
+          <p key={p}>
+            <strong className="text-destructive">{PROBLEM_LABEL[p]}.</strong> {PROBLEM_HINT[p]}
+          </p>
+        ))}
+        <p>{listingLine(site.listing)}</p>
+        <p>
+          {site.total} postings: {site.parsed} parsed, {site.unparsed} without a description,{' '}
+          {site.unloaded} never loaded, {site.statusOnly} status-only. Median description{' '}
+          {site.medianDescriptionChars} chars, {site.medianDescriptionRatio.toFixed(2)} of the page
+          text.
+        </p>
+        {SAMPLE_KINDS.map((kind) => (
+          <Samples key={kind} kind={kind} rows={site.samples[kind]} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function summaryOf(sites: SiteReport[] | undefined, failed: number, error: Error | null): string {
+  if (error) return error.message;
+  if (!sites) return 'Loading…';
+  return `${failed} of ${sites.length} handlers with problems`;
+}
+
+/** The site-health button and its dialog: one row per handler, the API's verdict on each. */
+export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
+  const { state } = useDashboardState();
+  const [open, setOpen] = useState(false);
+  // The dialog's window follows the list's until the reader picks one here.
+  const [picked, setPicked] = useState<Range | null>(null);
+  const range = picked ?? state.range;
+  const { data: sites, error } = useSiteHealth(DAYS_OF_RANGE[range]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const failed = sites?.filter((s) => s.problems.length > 0).length ?? 0;
+
+  // `showModal` puts the dialog in the top layer, above the list's sticky header.
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (open && el && !el.open) el.showModal();
+  }, [open]);
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={failed > 0 ? 'destructive' : 'ghost'}
+        onClick={() => setOpen(true)}
+        className="gap-1.5"
+        title={error ? error.message : 'How each site handler is doing'}
+      >
+        <Activity className="h-3.5 w-3.5" />
+        {/* A phone's header row needs the width for the run control; the name stays. */}
+        <span className="max-sm:sr-only">Site health</span>
+        {/* Laid out while empty too, so a count appearing mid-fetch never shifts the header. */}
+        <span
+          className={cn(
+            'w-6 rounded-full text-center text-[10px] font-semibold',
+            failed > 0 && 'bg-background/25',
+          )}
+        >
+          {failed > 0 && badgeOf(failed)}
+        </span>
+      </Button>
+
+      {open && (
+        <dialog
+          ref={dialogRef}
+          aria-label="Site health"
+          onClose={() => setOpen(false)}
+          // A click on the backdrop targets the dialog itself, never a child.
+          onClick={(e) => {
+            if (e.target === dialogRef.current) setOpen(false);
+          }}
+          className="m-auto w-[min(64rem,92vw)] rounded-lg border border-border bg-background p-0 text-foreground shadow-lg backdrop:bg-foreground/40"
+        >
+          {/* The close button stays beside the group rather than in it, so however the
+              group wraps, it keeps the top-right corner. */}
+          <div className="flex items-start gap-3 border-b border-border px-4 py-2.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h2 className="text-sm font-semibold">Site health</h2>
+              <RangeSelect
+                value={range}
+                onChange={setPicked}
+                maxAgeDays={maxAgeDays}
+                label="Site health window"
+              />
+              <span className="text-xs text-muted-foreground">
+                {summaryOf(sites, failed, error)}
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setOpen(false)}
+              aria-label="Close site health"
+              className="shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <div className="max-h-[70vh] overflow-auto">
+            {sites?.length === 0 && (
+              <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                No postings in this window.
+              </p>
+            )}
+            {sites?.map((site) => (
+              <SiteRow key={site.site} site={site} />
+            ))}
+          </div>
+        </dialog>
+      )}
+    </>
+  );
+}

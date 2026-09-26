@@ -1,0 +1,280 @@
+# Site handlers
+
+One handler per job board, registered by hostname in [index.ts](./index.ts);
+`getHandler()` falls back to `genericHandler`. The hook list and the order the
+scraper calls them in is [types.ts](./types.ts) — this file holds the reasons a
+hook exists and the per-board quirks that are not visible from the markup.
+
+
+## Why these hooks exist
+
+- **`parseListPageLinks` over `interactiveExtract`.** The first is unit-testable
+  against a saved fixture; the second needs a live browser. Prefer it wherever
+  the links are in the served HTML.
+- **`shouldSkipDetail` derives its text through cheerio**, scoped to a selector.
+  Matching the whole page false-positives on description prose.
+- **`workTypeSkipUnknown`** is for boards that always display the arrangement
+  (LinkedIn), where a missing badge is suspicious rather than unknown.
+- **`maxFetchWorkers: 1`** is for sites that throttle one session's concurrent
+  requests — levels.fyi silently drops `/v1/job/<id>` when several tabs open together,
+  and arc.dev answers three tabs with HTTP 429 within five postings (2026-09-23).
+- **`networkIdleTimeoutMs`** exists because LinkedIn holds long-poll connections
+  open past render, so the default 8s fires before the description hydrates.
+- **`waitForDetailContent` never falls back to `<body>` from a handler's own
+  selectors.** An SPA's body holds its inline script text, which clears any length
+  floor while the page still reads "Loading...": arc.dev lost 31 of 42 postings
+  that way (2026-09-23). Only the default gate lists `body`, and last.
+- **`useSearchBrowser`** keeps search-engine sweeps on the throwaway profile:
+  automated queries can flag the *account*, not just the IP. Detail pages go back
+  to the main browser, which carries the user's other sessions.
+- **`perDomainDetailFetch`** is for aggregators only. A Google result spans many
+  boards, so each URL needs the profile of the handler matching it rather than
+  the list handler's.
+- **`streamListLinks`** overlaps main-browser detail fetching with the search
+  browser's later boards. The scraper dedups across boards, so the overlap is safe.
+- **`clearSessionBeforeFetch`** is scoped to the target's registrable domain so
+  other sites' logins survive. Never set it on a handler that needs a session.
+
+## The work-type ladder
+
+A confirmed work type outranks the LLM on the in-person question, so the rungs
+are ordered by how much they have earned that:
+
+1. **A site-specific badge selector.** Best, where the board has a stable one.
+2. **`parseWorkTypeJsonLd`.** Reads a structured field and only ever *confirms*
+   remote — schema.org defines `TELECOMMUTE` and nothing else, so a posting
+   without it is null rather than a guess.
+3. **`parseWorkTypeGeneric`.** A text scan, and the weakest: on a board whose
+   chrome reads "Remote Jobs" it calls every posting remote, "Head of
+   Engineering (Berlin, hybrid)" included. Only for boards with no badge at all.
+
+Null defers to `workTypeSkipUnknown`.
+
+## Boards that need a browser, and why
+
+| Board | Reason |
+| --- | --- |
+| devjobs.at | Vercel bot checkpoint — a plain fetch gets a 429 "Vercel Security Checkpoint" |
+| wellfound | DataDome captcha on unauthenticated traffic; the HTML is usually the captcha iframe |
+| linkedin (guest) | Unauthenticated bulk fetches are throttled into empty/challenge bodies |
+
+Everything else with a server-rendered JSON-LD body sets `httpFetchDetail` and
+skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
+
+## Per-board quirks
+
+- **arc.dev** — the detail dialog has two columns. `#tab-job-details` is the
+  employer's posting; `.details` is Arc's own summary, whose "Not open to
+  candidates in \<your country\>" line is derived from the ticked regions and so
+  appears on globally-hired roles too. The classifiers read it as a statement
+  about the applicant, and a worldwide role came back scored as if it named Georgia.
+  The dashboard renders that column 1.3-1.6 s after navigation, behind a shell
+  reading "Loading..." and then the nav, so the readiness gate waits on it. A 429
+  from its API leaves the page that shell for good, which no wait fixes; one tab
+  at a time drew none in 12 postings.
+- **builtin** — the sticky bar's Apply button is matched on
+  `aria-label="Not Eligible"`, not visible text, so a description mentioning
+  "not eligible" stays out of it. No parent scope: the server ships the button
+  inside an Alpine `<template x-if>`, which cheerio's `.find()` cannot reach.
+  Location sits beside a `fa-location-dot` icon; the grandparent block keeps
+  "Hiring Remotely in Prague, CZE" whole. HQ rows use `fa-map-location-dot`.
+- **devjobs.at** — "Arbeitsmodell" lists every model offered, and remote wins if
+  present. No text fallback: a confirmed work type outranks the LLM, so a guess
+  is worse than unknown.
+- **dice** — prints a glued "Full TimeOn-site" badge in the header even on fully
+  remote listings, which the isRemote classifier over-trusts into dropping the
+  role. The badge exists only in the header, never in the JSON-LD, so the
+  generic JSON-LD parser is used whole.
+- **greenhouse** — `my.greenhouse.io/jobs/<company>/<id>` is an SPA route with no
+  description markup at all, behind the account session. It is rewritten to
+  `job-boards.greenhouse.io`, which serves the same posting publicly. Those pages
+  ship no JSON-LD, so company comes off `<title>` ("Job Application for \<Title\>
+  at \<Company\>") — `companyFromTitle` only splits on `" | "`, so without parsing
+  it here the (company, title) cross-listing dedup would silently never fire.
+- **indeed** — React Native Web markup since 2026-09-20: every class hashed, no
+  `#jobDescriptionText`, no location `data-testid`. The selector matched nothing
+  for 3 days while JSON-LD carried the same description word for word, so JSON-LD
+  is read first and the rendered block only for a page without it. All four
+  searches share `/jobs`; why that matters is in [../CLAUDE.md](../CLAUDE.md).
+- **landing.jobs** — no `parseLocation`: a global-remote posting lists ~250
+  countries under `applicantLocationRequirements`, and the generic extractor
+  would report whichever sorts first ("Aruba").
+- **levels.fyi** — job ids are base36 (`?jobId=0onkt9m5fluck`) since 2026-09-21,
+  long digit strings before that. The digits-only rule that predated the switch
+  dropped every link the board served, and `jobIdKey` in `core/src/url.ts` held
+  the same assumption. The id is opaque, so only a length floor rejects nav junk.
+- **lever** — no `parseLocation`: `.posting-categories .location` renders the
+  board's "All" filter label, not the job's city. The JSON-LD can fall past the
+  extraction size cap on long pages, so title and description fall back to
+  Lever's stable DOM classes and company to the URL's first path segment.
+- **nodesk** — job and category pages share the `/remote-jobs/` namespace, so
+  links come off the job cards (an `<li>` holding both the title link and a
+  `/remote-companies/` profile link) rather than a path match.
+- **nofluffjobs** — the posting splits across `#posting-description`,
+  `-requirements`, `-tasks` and `-specs`, and the JSON-LD description carries only
+  the first. Localized variants (`/pl/job/…`) are one posting in another UI
+  language and normalize to `/job/<slug>`.
+- **remotefrontendjobs** — its own `/<cuid>-<slug>` pages are stubs under 900
+  characters with no description. The feed at `/api/jobs` still carries the source
+  URL per job in a `link` field; the rendered markup does not, because those URLs
+  live only in the App Router flight payload and `pageExtractor` strips every
+  `<script>` before a handler sees the HTML.
+- **techtree** — the generic JSON-LD parser sees nothing once scripts are
+  stripped, so location comes off the first chip carrying the rendered label class.
+- **weworkremotely** — `/remote-jobs/` is also the nav's namespace
+  (`find-your-plan`, `post-a-remote-job`), so the readiness selector excludes
+  both; matching them reported a ready listing on a category holding no jobs.
+  The front-end category is one such: WWR still links it but has not populated
+  it since at least 2026-08-24 (0 jobs in the HTML and its RSS, against 43 in
+  full-stack), which is why `sites.jsonc` watches full-stack instead.
+- **workable** — one posting is served on two hosts with unrelated markup
+  (`apply.workable.com` careers page, `jobs.workable.com` board) and a Google
+  sweep surfaces both. Every field reads JSON-LD first because it is the only
+  source the two render identically, so the simhash deduper sees one job. Both
+  hosts split the body across sibling sections: taking only the first yielded 41%
+  of the body on the board and nothing on the careers page, which is what let
+  duplicates through. `company-description-parsed-html` is deliberately excluded —
+  that blurb repeats verbatim across every posting.
+- **workatastartup** — company comes off the `/companies/<slug>` anchor in the
+  `h1`. `companyFromTitle` cannot get it (the title joins with `" at "`, not
+  `" | "`) and the cross-listing dedup needs it. The posting is three `.prose`
+  blocks — company blurb, role, stack — and the first alone is the blurb: three
+  non-engineering roles passed the classifier on it (2026-09-22), so the
+  description takes every block, with the header chips in front because
+  `US citizen/visa only` renders there and nowhere in the prose.
+- **ycombinator** — the chip row after `h1.ycdc-section-title` is spans separated
+  by `mx-2` spans; the last non-separator span is the location.
+
+## The Google sweep
+
+One query per ATS domain (`site:lever.co "Frontend" after:<date>`), scraping the
+organic result links — direct ATS detail-page URLs their own handlers parse.
+Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAUDE.md).
+
+- **Results are wrapped in `/goto?url=<blob>` since 2026-09**, and the blob is
+  encrypted server-side — the target is readable only from the 302's `Location`.
+  The page cannot read it (a cross-origin fetch gives an opaque redirect), so the
+  resolve happens in Node, cookieless, one request per unique wrapper. Successes
+  are cached for the run; a failure is not, so the next sweep retries it.
+- **No `humanInput`.** Real wheel and click input trips `/sorry` less often, but
+  it only reaches a *selected* tab, and selecting one throws the browser window
+  in front of whatever the user is doing, every run. `HUMAN_INPUT=1` trades the
+  interruption back for the lower wall rate.
+- **A `/sorry` wall is not fatal.** The search browser is headful, so the sweep
+  waits out the manual timeout for a human to clear it. Later boards re-hit
+  `/sorry`, which is why handlers notify through `ctx.alertChallenge` rather than
+  the initial-navigation path.
+- **`ctx.solveChallenge()` gets first refusal, and `BLOCKED_JS` still decides.**
+  Google's wall phrases are in the weak tier of `isBotPage`, so a `/sorry` page
+  carrying only one of them reads as clear to the shared verdict while the wall
+  is still up. The handler's own check is what confirms a solved wall; the
+  solver's return value only says a widget was clicked. After a click it polls
+  for the 15 s the first-load path allows before waking anyone: a single look at
+  2 s woke the user 7 times for walls that lifted 6-11 s later (2026-09-21/22).
+- **`GOOGLE_SEARCH_URL`** points the sweep at the e2e suite's search page and
+  `/sorry` wall. Nothing else sets it.
+
+## LinkedIn
+
+The largest handler, and the only one with three entry points: the authenticated
+search, the public guest search, and a detail-only handler used when another
+board's result resolves to a LinkedIn URL.
+
+- **Only the canonical URL — country subdomain AND slug, as the cards link it —
+  serves a JobPosting JSON-LD.** Checked 2026-09-04 across three jobs:
+  `uk.linkedin.com/jobs/view/frontend-developer-at-noir-4463377776` carries one,
+  while `www.linkedin.com/jobs/view/<id>`, `www` + slug, and `uk`/`ie`/`ca`/`in`
+  + bare id all return zero. Rebuilding a bare-id URL therefore throws away the
+  exact `datePosted`, `validThrough` and clean company name.
+- **`<title>` has three shapes**, all ending in a LinkedIn trailer:
+  `"Title | Company | LinkedIn"` (browser), `"Company hiring Title in Location |
+  LinkedIn"` (static HTTP), `"Title at Company — Location | LinkedIn Jobs"`
+  (guest HTTP). Pinned by [linkedin.test.ts](../../tests/handlers/linkedin.test.ts).
+- **Work type is read off badges, never `parseWorkTypeGeneric`.** SDUI pages have
+  hashed classes and no `<h1>`, so no stable selector reaches the badge — it is
+  found by scanning leaf spans whose whole text is the work type. The generic
+  text scan is wrong here: it matches "remote" out of titles and descriptions.
+  JSON-LD is different, because it reads a structured field and only ever
+  confirms remote.
+- **The guest search loads in batches on a real scroll event.** Jumping to
+  `document.body.scrollHeight` does not fire the XHR — parked at the bottom
+  nothing scrolls again and the list stalls at ~60 — so the sweep steps down in
+  chunks and clicks "See more jobs" each pass, which grows the list past 160.
+- **No `parseListPageLinks` on the public search handler, deliberately.** The
+  scraper runs `handler.parseListPageLinks?.(html) ?? (handler.interactiveExtract
+  ? links : [])`, so one returning `[]` would NOT fall through to the
+  `interactiveExtract` results already in `links`.
+- **Sidebar cards share the selected job's markup**, so anything read from a
+  detail page must be scoped to the card whose href carries the current job id.
+
+## Detail metadata: JSON-LD → OG tags → DOM
+
+`parseDetailPage` should source title/company/date in this order:
+
+1. **JSON-LD** — `parseDetailPageGeneric(html)` ([detail-page.ts](./detail-page.ts))
+   reads the `JobPosting` structured data most boards embed. Cleanest when present.
+2. **OpenGraph / `<title>`** — when a site ships no JSON-LD (workatastartup),
+   recover the title from `<meta property="og:title">`, falling back to
+   `<title>`. The browser's `htmlExtractor` deliberately prepends `<title>`,
+   `og:title` and head JSON-LD to the body HTML ([browser.ts](../browser.ts)) so
+   these are available even though only body HTML is otherwise passed. og:title
+   is almost always `"<Title> | <Site Name>"` (LinkedIn: `"Title | Company |
+   LinkedIn"`), so **split on `" | "`** and take the relevant part — the shared
+   mechanism in [generic.ts](./generic.ts), [linkedin.ts](./linkedin.ts) and
+   [workatastartup.ts](./workatastartup.ts). cheerio decodes entities and ignores
+   attribute order, so `&#39;` and `content`-before-`property` both parse fine.
+3. **Scoped DOM selectors** — site-specific anchors or spans for anything OG
+   does not carry (workatastartup reads company from the
+   `h1 a[href^="/companies/"]` anchor).
+
+**A description is markdown.** Take it through `extractDescription`,
+`extractDescriptionSections`, `extractProseBlock`, `descriptionMarkdown` or
+`markdownOf`; `.text()` flattens its paragraphs and lists into one line.
+
+**`og:description` is usually truncated (~160 chars)** — prefer a full in-page
+selector (`.prose`, `main`) via `extractDescription`, and use og:description
+only as a last resort. If `parseDetailPage` returns no `company`, the scraper
+falls back to `companyFromTitle` (`@jobbot/core/utils`), which splits on `" | "`
+and not on `" at "` — so a `"Role at Company"` title (workatastartup) yields no
+company and silently skips the `(company, title)` cross-listing dedup unless the
+handler parses company itself.
+
+## `ExtractContext`
+
+Passed to `applyFilters` and `interactiveExtract`: `evaluate(expr)`,
+`sleep(ms)`, `waitMs`, plus three helpers built on `evaluate` —
+`type(selector, text)`, `click(selector)`, `waitFor(selector, timeoutMs=10000)`.
+Prefer the helpers over hand-rolled `evaluate` strings; handlers stay readable.
+
+For a challenge hit mid-sweep there are two more: `alertChallenge(message)`
+fronts the tab and notifies, and `solveChallenge()` clicks the widget through
+SeleniumBase under `BOT_BYPASS_MODE=auto`, false in every other mode. A `true`
+return means it clicked, not that the wall lifted, so the handler's own check
+decides — see [google.ts](./google.ts) `waitForWallCleared` and the solver notes
+in [../CLAUDE.md](../CLAUDE.md).
+
+## Sources that need no page at all
+
+A handler may declare `fetchListLinks` instead of being navigated to, and
+`fetchDetailContent` instead of having its detail pages fetched.
+[../ats/](../ats/) is the one user: it reads employer boards straight from the
+ATS vendor's public JSON (Greenhouse, Lever, Ashby, SmartRecruiters, Workable,
+Recruitee), discovering the boards from the ATS job URLs every other site
+already yields. See [../ats/CLAUDE.md](../ats/CLAUDE.md) for the vendor limits,
+the age window that is not `MAX_AGE_DAYS`, the retire rule, and why the content
+owner parses its own payload.
+
+## Adding a site
+
+1. Check whether URL-encoded filters work — paste the URL with filters into
+   `sites.jsonc` and use `genericHandler`. Easiest path.
+2. Cookie or localStorage filters? The scraper runs in a real browser profile
+   (`CHROME_USER_DATA_DIR`), so manual setup persists. No code change.
+3. DOM-driven filters? Write a handler with `applyFilters`. See
+   [euremotejobs.ts](./euremotejobs.ts) for the canonical example.
+4. Register in [index.ts](./index.ts) and add the bare URL to `sites.jsonc`.
+5. Save an HTML fixture under `../../tests/fixtures/`. `pnpm fetch-fixtures`
+   saves it scrubbed; a page saved by hand goes through `pnpm scrub-fixtures`
+   before its first commit, because a raw page names the signed-in account and
+   every employer on it ([scripts/CLAUDE.md](../../../../scripts/CLAUDE.md)).
+   Then add a `parseListPageLinks` test against its mock names and job ids.

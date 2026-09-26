@@ -1,0 +1,207 @@
+/**
+ * Bot-challenge dispatcher on `BOT_BYPASS_MODE`: `off` leaves it alone and the
+ * caller marks the page blocked (default), `auto` lets SeleniumBase click the
+ * widget before falling back, `manual` fronts the tab and waits for a human.
+ */
+
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type CDP from 'chrome-remote-interface';
+import { config } from '@jobbot/core/config';
+import { log } from '@jobbot/core/debug';
+import { notifyDesktop } from '@jobbot/core/notifier';
+import { isBotPage, pageTextForBotCheck, evaluateIsolated } from './bot-bypass.js';
+import { solveCaptcha } from '../sidecar.js';
+
+const run = promisify(execFile);
+
+// A widget click is confirmed in seconds; anything slower is a challenge the
+// click did not satisfy, and the manual fallback is what handles those.
+export const AUTO_CLEAR_TIMEOUT_MS = 15_000;
+
+/** Which browser and tab the challenge is in, so the solver can find it. */
+export interface ChallengeTab {
+  profile: 'main' | 'search';
+  targetId: string;
+}
+
+/** Two paths because Wayland forbids a client raising its own window — ../CLAUDE.md. */
+export async function raiseBrowserWindow(port: number | undefined): Promise<void> {
+  if (!process.env.HYPRLAND_INSTANCE_SIGNATURE) {
+    try {
+      spawn('wmctrl', ['-a', 'Chrome'], { stdio: 'ignore' }).on('error', () => {});
+    } catch {
+      // wmctrl not installed — skip silently
+    }
+    return;
+  }
+  if (!port) return;
+  try {
+    // Lowest pid is the browser's main process, the one owning the window.
+    const { stdout } = await run('pgrep', ['-f', '--', `--remote-debugging-port=${port}`]);
+    const pid = stdout.split('\n')[0]?.trim();
+    if (!pid) return;
+    await run('hyprctl', ['dispatch', `hl.dsp.focus({ window = "pid:${pid}" })`]);
+  } catch (err) {
+    log(`[bot-bypass] window raise failed: ${err instanceof Error ? err.message : err}`, 'warn');
+  }
+}
+
+/** Fronts the tab via CDP, then the window at the OS level. */
+async function focusBrowserTab(client: CDP.Client): Promise<void> {
+  if (!config.botBypass.focusTab) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c = client as any;
+    if (c.Target?.activateTarget && c.target?.targetId) {
+      await c.Target.activateTarget({ targetId: c.target.targetId });
+    } else if (c.Page?.bringToFront) {
+      await c.Page.bringToFront();
+    }
+  } catch (err) {
+    log(`[bot-bypass] tab focus failed: ${err instanceof Error ? err.message : err}`, 'warn');
+  }
+  await raiseBrowserWindow((client as unknown as { port?: number }).port);
+}
+
+/** Manual mode only: this takes the foreground from whatever the user is doing. */
+export async function revealChallengeTab(client: CDP.Client): Promise<void> {
+  if (config.botBypass.mode !== 'manual') return;
+  await focusBrowserTab(client);
+}
+
+/**
+ * Shared by the manual flow and by handlers hitting challenges mid-sweep,
+ * outside handleBotChallenge — the Google sweep re-hits /sorry on later boards.
+ */
+export async function alertUserToChallenge(
+  client: CDP.Client,
+  message: string,
+  timeoutMs = config.botBypass.manualTimeoutMs,
+): Promise<void> {
+  await focusBrowserTab(client);
+  if (!process.env.SKIP_DESKTOP_NOTIFICATIONS) {
+    notifyDesktop('JobBot — captcha challenge', message, timeoutMs);
+  }
+}
+
+/** Polls until the challenge text is gone, then lets the page settle. */
+async function pollUntilCleared(client: CDP.Client, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (isBotPage(await pageTextForBotCheck(client))) continue;
+    await waitForRealContent(client);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Auto mode only. True means SeleniumBase clicked a widget, NOT that the page
+ * cleared — reCAPTCHA answers a click with an image grid. Verify, then decide.
+ */
+export async function solveChallengeWidget(tab: ChallengeTab): Promise<boolean> {
+  if (config.botBypass.mode !== 'auto') return false;
+  return solveCaptcha(tab.profile, tab.targetId).catch((err) => {
+    log(`[bot-bypass] auto solve failed: ${err instanceof Error ? err.message : err}`, 'warn');
+    return false;
+  });
+}
+
+/** Clicks the widget through SeleniumBase; the page still has to clear itself. */
+async function autoResolve(client: CDP.Client, tab: ChallengeTab): Promise<boolean> {
+  if (!(await solveChallengeWidget(tab))) return false;
+  log('[bot-bypass] solver clicked the widget — waiting for the page to clear');
+  return pollUntilCleared(client, AUTO_CLEAR_TIMEOUT_MS);
+}
+
+/** Focus, notify, then poll until it clears or BOT_MANUAL_TIMEOUT_MS runs out. */
+async function manualResolve(client: CDP.Client): Promise<boolean> {
+  const timeoutMs = config.botBypass.manualTimeoutMs;
+  log(`[bot-bypass] manual mode: focusing tab, waiting up to ${timeoutMs}ms for human`);
+  await alertUserToChallenge(
+    client,
+    `Solve the bot challenge in the browser within ${Math.round(timeoutMs / 1000)}s`,
+    timeoutMs,
+  );
+
+  if (await pollUntilCleared(client, timeoutMs)) {
+    log('[bot-bypass] challenge cleared by user');
+    return true;
+  }
+  log('[bot-bypass] manual timeout — challenge still present, proceeding anyway', 'warn');
+  return false;
+}
+
+/**
+ * Without this the next pageExtractor captures the transitional DOM and the
+ * caller sees zero job links. Indeed re-flashes the captcha for a second pass,
+ * so body text alone is not proof the challenge is gone.
+ */
+async function waitForRealContent(
+  client: CDP.Client,
+  hardTimeoutMs = config.botBypass.settleTimeoutMs,
+): Promise<void> {
+  const deadline = Date.now() + hardTimeoutMs;
+  let lastUrl = '';
+  let lastLen = 0;
+  let stableTicks = 0;
+  let sawChallengeAgain = false;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+    const text = await pageTextForBotCheck(client);
+    const snap = await evaluateIsolated<{ url: string }>(client, `({ url: location.href })`);
+    if (!snap) continue;
+
+    // Indeed re-flashes the captcha after the first solve.
+    if (isBotPage(text)) {
+      sawChallengeAgain = true;
+      stableTicks = 0;
+      lastUrl = snap.url;
+      lastLen = text.length;
+      continue;
+    }
+
+    // Three consecutive ticks, or a transitional state between two challenge
+    // passes (blank reload, partial render) would pass as settled.
+    if (snap.url === lastUrl && Math.abs(text.length - lastLen) < 200) {
+      stableTicks++;
+      if (stableTicks >= 3) {
+        const note = sawChallengeAgain ? ' (after a second captcha pass)' : '';
+        log(
+          `[bot-bypass] post-challenge page settled${note} (${text.length} chars at ${snap.url})`,
+        );
+        return;
+      }
+    } else {
+      stableTicks = 0;
+    }
+    lastUrl = snap.url;
+    lastLen = text.length;
+  }
+  log(`[bot-bypass] post-challenge settle timed out at ${hardTimeoutMs}ms — proceeding`, 'warn');
+}
+
+/**
+ * Called by the scraper after every navigation. True when no challenge is
+ * present or it was resolved; the caller extracts page content either way.
+ */
+export async function handleBotChallenge(client: CDP.Client, tab?: ChallengeTab): Promise<boolean> {
+  if (config.botBypass.mode === 'off') return true;
+
+  if (!isBotPage(await pageTextForBotCheck(client))) return true;
+
+  // Opt-in: clicking a site's captcha is a decision, not a rendering detail.
+  // The solve itself never fronts; only the fallback below interrupts.
+  if (config.botBypass.mode === 'auto' && tab) {
+    if (await autoResolve(client, tab)) {
+      log('[bot-bypass] challenge cleared by the solver');
+      return true;
+    }
+    log('[bot-bypass] solver did not clear it — falling back to a manual solve');
+  }
+
+  log('[bot-bypass] challenge detected, waiting for a manual solve');
+  return manualResolve(client);
+}
