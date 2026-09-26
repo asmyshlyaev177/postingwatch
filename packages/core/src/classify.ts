@@ -10,7 +10,6 @@ import {
 import { resolveLocationCountries } from './location/country-resolve.js';
 import { hasOutsideExclusion } from './location/outside-exclusion.js';
 import * as fmt from './log-formats.js';
-import { markdownToText } from './markdown.js';
 import {
   classifyIsRemote,
   classifyJobEligibility,
@@ -22,7 +21,13 @@ import {
   withJobFacts,
 } from './ollama.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/parse-quality.js';
-import { addUrl, computeSimhash, findSimhashDuplicate, rememberSimhash } from './urls.js';
+import {
+  addUrl,
+  computeDescriptionSimhash,
+  computeSimhash,
+  findSimhashDuplicate,
+  rememberSimhash,
+} from './urls.js';
 import type { SimhashMatch } from './urls.js';
 import { companyFromTitle, matchesBlacklistedCompany, matchesStopWord } from './utils.js';
 import { workTypeMismatch } from './work-type.js';
@@ -145,11 +150,9 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   // page has only chrome + title, where title+pageText still catches reposts.
   const description = facts.description ?? '';
   const hasParsedDescription = description.length >= MIN_PARSED_DESCRIPTION_CHARS;
-  // The description is markdown; fingerprinted as it is, a numbered list's numbers
-  // would read as words, and one board's numbering would split it from another's bullets.
-  const simhash = computeSimhash(
-    hasParsedDescription ? `${title}\n${markdownToText(description)}` : `${title}\n${facts.text}`,
-  );
+  const simhash = hasParsedDescription
+    ? computeDescriptionSimhash(title, description)
+    : computeSimhash(`${title}\n${facts.text}`);
   const simhashDup = findSimhashDuplicate(simhash, job.id);
   // Matching on page text is fine; STORING it is not — it carries per-board
   // chrome that would poison dedup for every later copy of the job.

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { workableHandler } from '#src/handlers/workable.js';
 import { extractDescriptionSections } from '#src/handlers/detail-page.js';
+import { config } from '@jobbot/core/config';
 import { computeSimhash, hammingDistance } from '@jobbot/core/simhash';
 
 const fixture = (name: string) =>
@@ -184,7 +185,7 @@ describe('workable cross-host simhash dedup', () => {
       fingerprint(withoutJsonLd(fixture(APPLY))),
       fingerprint(withoutJsonLd(fixture(JOBS))),
     );
-    expect(distance).toBeLessThanOrEqual(10); // SIMHASH_THRESHOLD default
+    expect(distance).toBeLessThanOrEqual(config.simhashTreshold);
   });
 });
 

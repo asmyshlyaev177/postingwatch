@@ -354,9 +354,9 @@ function buildConfig() {
       .map((s) => s.trim().toLowerCase())
       .filter((s): s is WorkType => VALID_WORK_TYPES.has(s)),
 
-    // 0 (exact match only) – 128 (everything matches). ≤6 catches cross-board
-    // reposts of up to ~9 changed words; ≥15 starts producing false positives.
-    simhashTreshold: Number.parseInt(String(process.env.SIMHASH_THRESHOLD || 10)),
+    // One vote per distinct word (simhash.ts). On the 2026-09-27 store, 99% of near-identical
+    // copies sat within 16 bits and the closest two unrelated postings 25 bits apart.
+    simhashTreshold: Number.parseInt(String(process.env.SIMHASH_THRESHOLD || 16)),
 
     // Consecutive zero-link runs before the dashboard flags a handler broken. No
     // healthy site reached 2 in the logs; raise it for a legitimately quiet board.

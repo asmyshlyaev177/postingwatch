@@ -74,7 +74,7 @@ describe('moving the registry into the store', () => {
       { provider: 'bogus' },
     ]);
     openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(6);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
     expect(listBoards()).toEqual([
       { ...beta, ...unread },
       { ...acme, lastPolledAt: 5, misses: 1, etag: 'W/"v1"' },

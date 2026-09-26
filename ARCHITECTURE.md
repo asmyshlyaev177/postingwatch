@@ -130,7 +130,7 @@ closure within three days of posting joins the verdict, as does the extension
 reading a closed posting on record. `GHOST_AS_DROPPED` reads a passed or geo
 ghost as dropped at query time, and nothing stored changes.
 
-## Store: `data/jobbot.db` (better-sqlite3, WAL, `user_version` 5)
+## Store: `data/jobbot.db` (better-sqlite3, WAL, `user_version` 7)
 
 - `jobs(id, status, reason, site, url, title, company, posted, locations JSON,
   facts JSON, created_at, classified_at, notified_at, ghost, ghost_signals
@@ -168,13 +168,15 @@ ghost as dropped at query time, and nothing stored changes.
   first, then swaps, keeping the old file and its WAL as `*.replaced-<stamp>`.
   CLIs: `pnpm backup [--keep N]`, `pnpm restore <archive>` (refuses while the
   API answers).
-- Migration (`user_version` 4): a version-0 file (the run-based layout) has
+- Migration (`user_version` 7): a version-0 file (the run-based layout) has
   its `seen` table copied into `urls`; `runs`, the per-run `jobs` and
   `match_hooks` are dropped. A version-1 file loses `urls.job_key`, the guessed
   id. A version-2 file gains `ats_boards`, filled once from the
   `ats-boards.json` beside it. A version-3 file gains the ghost columns, and its
   `site = 'extension'` rows become `www.linkedin.com` (`facts` keeps what was
-  sent).
+  sent). A version-4 file gains `rechecked_at`, a version-5 file a sibling's
+  listings as data. A version-6 file has each job's own fingerprint taken again
+  from its description, and every other fingerprint dropped.
 
 ## Invariants (do not break)
 
@@ -193,7 +195,8 @@ ghost as dropped at query time, and nothing stored changes.
 - `findSimhashDuplicate` skips the job's own URLs, so a requeued job never
   matches itself. `rememberSimhash` stores only a parsed description (200+
   chars), fingerprinted from its plain text, on the URL row. No fingerprint
-  cache: the scan is a query.
+  cache: the scan is a query. Each distinct word gets one vote, so the words
+  every posting uses cannot outvote a posting's own (core notes).
 - A merge moves URLs first, then deletes the job; the dashboard gets `remove`
   then the surviving job's `upsert`.
 - Crash safety: `recoverProcessing` requeues `processing` rows at API start;
@@ -272,6 +275,11 @@ signals per site, read off the stored facts; the bands are in
   markdown and `text` a line per block. Rows stored before keep flat text. New
   fingerprints differ a little from old ones, so a repost of a job seen before
   may not merge and notifies again; Alex accepted that for the transition.
+- 2026-09-27: fingerprints give each distinct word one md5 vote and merge within
+  16 bits, where every occurrence voted through FNV-1a lanes and merged within
+  10. On a copy of the store, merges of unrelated postings went from 390 to 0,
+  and near-identical copies merged went from 428 to 427. v7 takes the stored
+  fingerprints again; details and the measurement are in the core notes.
 - Open: the notification model is "per batch with a
   debounce, improve later"; `matchesStopWord` is whole-word only although the
   comment in `config.ts` claims `AngularJS` is rejected; `.env` still carries

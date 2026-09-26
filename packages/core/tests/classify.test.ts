@@ -297,17 +297,26 @@ describe('simhash storage is gated on parsed prose', () => {
   });
 
   // Descriptions are markdown, and boards write the same list either way. Read raw, the
-  // numbers are words: these two sit 14 bits apart, past SIMHASH_THRESHOLD's default 10.
+  // numbers are words: these two sit 24 bits apart, past SIMHASH_THRESHOLD's default 16.
   it('merges a copy that numbers its list into one that bullets it', async () => {
     const intro =
       'We are hiring a frontend engineer to build our merchant portal with React and TypeScript.';
-    const duties = [
-      'Own the checkout flow end to end',
-      'Pair with design on the component library',
-      'Keep the test suite fast and green',
+    const skills = [
+      'React',
+      'TypeScript',
+      'Node.js',
+      'GraphQL',
+      'Playwright',
+      'Storybook',
+      'CSS modules',
+      'Web vitals',
+      'Accessibility',
+      'Design tokens',
+      'Code review',
+      'On-call rotation',
     ];
     const listed = (marker: (i: number) => string) =>
-      [intro, '', ...duties.map((d, i) => `${marker(i)}${d}`)].join('\n');
+      [intro, '', ...skills.map((d, i) => `${marker(i)}${d}`)].join('\n');
     const first = await classify({ description: listed(() => '-   ') });
     const dup = await classify(
       { url: 'https://other.test/jobs/10', description: listed((i) => `${i + 1}.  `) },
@@ -325,6 +334,32 @@ describe('simhash storage is gated on parsed prose', () => {
     expect(out.status).toBe('dropped');
     expect(out.reason).toMatch(/simhash/);
     expect(findUrl(imported)?.jobId).toBe(out.row.id);
+  });
+
+  // Counted per occurrence, the words every posting uses outvoted each posting's own: on the
+  // 2026-09-27 store, unrelated long postings sat 5-10 bits apart and merged.
+  it('keeps apart two postings that share only common words', async () => {
+    const common = 'the and to of a in you we our for with on is are be as will your this that';
+    const posting = (own: string) =>
+      own
+        .split(' ')
+        .map((word) => `${word} ${common}`)
+        .join('\n');
+    await classify({
+      description: posting(
+        'dashboards checkout storybook playwright accessibility merchant portal components',
+      ),
+    });
+    const other = await classify(
+      {
+        url: 'https://other.test/jobs/11',
+        description: posting(
+          'airflow pipelines warehouse snowflake kafka streaming ingestion lakehouse',
+        ),
+      },
+      'other',
+    );
+    expect(other.status).toBe('passed');
   });
 
   it('never matches a requeued job against its own fingerprint', async () => {

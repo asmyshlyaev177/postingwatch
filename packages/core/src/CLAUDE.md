@@ -327,12 +327,13 @@ drop reason it shows is the `reason` the classifier stored, not a parsed line.
 ## Storage / dedup (subtle — read before touching)
 
 One SQLite file, `data/jobbot.db` ([db.ts](./db.ts), better-sqlite3, WAL,
-`PRAGMA user_version` 5). A version-0 file (the run-based layout) has its
+`PRAGMA user_version` 7). A version-0 file (the run-based layout) has its
 `seen` table carried over and the rest dropped; a version-1 file loses
 `urls.job_key`, the id guessed from the path; a version-2 file gains
 `ats_boards`, filled once from the `ats-boards.json` beside it; a version-3 file
 gains the ghost columns below; a version-4 file gains `rechecked_at` and has
-every verdict read again. Three tables:
+every verdict read again; a version-5 file gains a sibling's listings as data;
+a version-6 file has its fingerprints taken again (below). Three tables:
 
 - **`jobs`** — one row per posting: status `pending → processing → passed |
   dropped | geo | failed`, the verdict, and the submitted `JobFacts` as JSON,
@@ -375,8 +376,19 @@ detail fetch before simhash merges it. The rules:
   row. A hit on an imported URL (no job) is a drop, and the URL joins the job.
   Only a parsed description (200+ chars) is stored as a fingerprint, on the URL.
   The fingerprint is taken from the description's plain text (`markdownToText`),
-  never the markdown: a board that numbers a list and one that bullets it would
-  otherwise sit 14 bits apart on a short posting, past the threshold of 10.
+  never the markdown: a board that numbers a 12-item list and one that bullets it
+  would otherwise sit 24 bits apart on a short posting, past the threshold of 16.
+- A fingerprint gives each distinct word one md5 vote and matches within 16
+  bits. On a copy of the store (2026-09-27, 4,519 postings, pairs labelled by
+  shared 3-word runs), a vote per occurrence let common words set most bits:
+  unrelated postings sat 36 bits apart, long ones 27, the closest 5, and 390 of
+  949 merges joined unrelated postings. Now they sit 55 apart, the closest 25,
+  and 99% of near-identical copies stay within 16.
+- v7 took each job's own fingerprint again from its description and dropped the
+  rest, which have no text on record (merged copies, imports): on the live store
+  2,228 of 6,109 stayed, in 1.6 s. A pile of merges just under 16 means unrelated
+  postings merge again:
+  `grep -h '"scraperMergeSimhashDup"' data/api-*.log | grep -o '"distance":[0-9]*' | sort | uniq -c`
 - Housekeeping, in `packages/api/src/index.ts` at start and every 24 h:
   `pruneUrls` deletes URLs past `SEEN_TTL_DAYS`, then jobs left with no URL
   (re-listing bumps `last_seen_at`); `reclaimFreePages` hands the freed pages

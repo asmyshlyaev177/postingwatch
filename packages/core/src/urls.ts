@@ -1,9 +1,9 @@
 import { config } from './config.js';
 import { getDb } from './db.js';
-import { computeSimhash, hammingDistance } from './simhash.js';
+import { computeDescriptionSimhash, computeSimhash, hammingDistance } from './simhash.js';
 import { canonicalUrl } from './url.js';
 
-export { computeSimhash };
+export { computeDescriptionSimhash, computeSimhash };
 
 /** A URL on record and the job it is an address of; no job for a row from before the jobs table. */
 export interface KnownUrl {

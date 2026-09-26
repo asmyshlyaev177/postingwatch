@@ -86,6 +86,21 @@ describe('computeSimhash', () => {
   it('does not throw on empty input', () => {
     expect(() => computeSimhash('')).not.toThrow();
   });
+
+  // Four salted FNV-1a lanes shared their low bits: bit 0 was one bit counted four times.
+  it('gives every bit of a print a value of its own', () => {
+    const prints = Array.from({ length: 400 }, (_, i) => BigInt(`0x${computeSimhash(`word${i}`)}`));
+    const bits = prints.map((p) =>
+      Array.from({ length: 128 }, (_, i) => Number((p >> BigInt(i)) & 1n)),
+    );
+    const tied: string[] = [];
+    for (let a = 0; a < 128; a++)
+      for (let b = a + 1; b < 128; b++) {
+        const agree = bits.filter((print) => print[a] === print[b]).length / bits.length;
+        if (agree < 0.1 || agree > 0.9) tied.push(`${a}/${b}`);
+      }
+    expect(tied).toEqual([]);
+  });
 });
 
 describe('hammingDistance', () => {
@@ -105,8 +120,8 @@ describe('hammingDistance', () => {
   });
 });
 
-describe('near-duplicate detection (SIMHASH_THRESHOLD = 6)', () => {
-  it('synthetic repost: same body, different header/footer -> distance <= 4', () => {
+describe('near-duplicate detection', () => {
+  it('synthetic repost: same body, different header/footer -> a duplicate', () => {
     const dist = hammingDistance(computeSimhash(JOB_REPOST_A), computeSimhash(JOB_REPOST_B));
     expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
   });
@@ -168,7 +183,7 @@ describe('real LinkedIn jobs - measured distances', () => {
     expect(hammingDistance(h, h)).toBe(0);
   });
 
-  it('same game-dev role, Germany vs France (1 word differs) -> caught as duplicate (<= 4)', () => {
+  it('same game-dev role, Germany vs France (1 word differs) -> a duplicate', () => {
     const dist = hammingDistance(
       computeSimhash(`${TITLE_GAME_DEV}\n${DESC_GAME_DEV_DE}`),
       computeSimhash(`${TITLE_GAME_DEV}\n${DESC_GAME_DEV_FR}`),
@@ -176,7 +191,7 @@ describe('real LinkedIn jobs - measured distances', () => {
     expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
   });
 
-  it('game-dev role vs Turing AI evaluator (completely different) -> distance > 4', () => {
+  it('game-dev role vs Turing AI evaluator (completely different) -> not a duplicate', () => {
     const dist = hammingDistance(
       computeSimhash(`${TITLE_GAME_DEV}\n${DESC_GAME_DEV_DE}`),
       computeSimhash(`${TITLE_TURING}\n${DESC_TURING}`),
@@ -185,9 +200,8 @@ describe('real LinkedIn jobs - measured distances', () => {
   });
 });
 
-// Threshold sensitivity: how many changed words push distance above SIMHASH_THRESHOLD=4.
-// Base text is ~230 words (TITLE_GAME_DEV + DESC_GAME_DEV_DE).
-// Measured: 2 words -> 0, 5 words -> 4, 6 words -> 4, 10 words -> 12, 12 words -> 16.
+// How many replaced words push a print past the threshold. The base is 401 words, 237 of them
+// distinct. Measured: 5 words -> 4 bits, 10 -> 7, 24 -> 14, 30 -> 19, 40 -> 24.
 describe('threshold sensitivity - words changed vs Hamming distance', () => {
   const base = `${TITLE_GAME_DEV}\n${DESC_GAME_DEV_DE}`;
 
@@ -226,16 +240,16 @@ describe('threshold sensitivity - words changed vs Hamming distance', () => {
     expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
   });
 
-  it('15 words changed -> no longer a duplicate', () => {
-    const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 24)));
-    console.log({ dist15: dist });
-
-    expect(dist).toBeGreaterThan(config.simhashTreshold);
-  });
-
-  it('24 words changed -> clearly different', () => {
+  it('24 words changed -> still a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 24)));
     console.log({ dist24: dist });
+
+    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+  });
+
+  it('30 words changed -> no longer a duplicate', () => {
+    const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 30)));
+    console.log({ dist30: dist });
 
     expect(dist).toBeGreaterThan(config.simhashTreshold);
   });

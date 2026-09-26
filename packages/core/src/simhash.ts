@@ -1,24 +1,8 @@
+import { hash } from 'node:crypto';
 import { hammingDistance as _hammingDistance } from '@nlptools/distance';
+import { markdownToText } from './markdown.js';
 
-// Salted FNV-1a, for independent 32-bit hashes of one token. The library's
-// SimHasher({ bits: 128 }) emits four copies of a 32-bit hash: JS `<<` wraps.
-function fnv1aSalted(str: string, salt: number): number {
-  let hash = (2166136261 ^ salt) >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    hash ^= str.charCodeAt(i);
-    hash = Math.imul(hash, 16777619) >>> 0;
-  }
-  return hash;
-}
-
-// Produces a 128-bit hash by combining 4 independent salted FNV-1a hashes.
-function hash128(token: string): bigint {
-  const h0 = BigInt(fnv1aSalted(token, 0x00000000));
-  const h1 = BigInt(fnv1aSalted(token, 0x9e3779b9));
-  const h2 = BigInt(fnv1aSalted(token, 0x6c62272e));
-  const h3 = BigInt(fnv1aSalted(token, 0x811c9dc5));
-  return h0 | (h1 << 32n) | (h2 << 64n) | (h3 << 96n);
-}
+const BITS = 128;
 
 // Raw tokens make a board's re-typesetting (curly quotes, CAPS headings, inlined
 // hrefs) read as new words — one posting scored 12/128 against its own copy.
@@ -32,28 +16,27 @@ function tokenize(text: string): string[] {
 }
 
 /**
- * A 128-bit SimHash as 32 hex chars. Word-level tokens keep a reposted job with
- * minor wording changes within Hamming distance 6 of 128.
+ * A 128-bit SimHash as 32 hex chars, one vote per distinct word. Counted per occurrence, the
+ * words every posting uses set most bits, and unrelated long postings sat 5-10 bits apart.
  */
 export function computeSimhash(text: string): string {
-  const tokens = tokenize(text);
-  if (tokens.length === 0) return '0'.repeat(32);
-
-  const v = new Float64Array(128);
-  for (const token of tokens) {
-    const h = hash128(token);
-    for (let i = 0; i < 128; i++) {
-      if (h & (1n << BigInt(i))) v[i] += 1;
-      else v[i] -= 1;
-    }
+  const votes = new Int32Array(BITS);
+  for (const word of new Set(tokenize(text))) {
+    // Four salted FNV-1a lanes shared their low bits; md5's 128 bits are independent.
+    const digest = hash('md5', word, 'buffer');
+    for (let i = 0; i < BITS; i++) votes[i] += (digest[i >> 3] >> (i & 7)) & 1 ? 1 : -1;
   }
-
-  let fingerprint = 0n;
-  for (let i = 0; i < 128; i++) {
-    if (v[i] > 0) fingerprint |= 1n << BigInt(i);
-  }
-  return fingerprint.toString(16).padStart(32, '0');
+  const print = Buffer.alloc(BITS / 8);
+  for (let i = 0; i < BITS; i++) if (votes[i] > 0) print[i >> 3] |= 1 << (i & 7);
+  return print.toString('hex');
 }
+
+/**
+ * The print the classifier stores for a parsed description: its title, then its plain text.
+ * Read as markdown, a numbered list's numbers would be words another board's bullets lack.
+ */
+export const computeDescriptionSimhash = (title: string, markdown: string): string =>
+  computeSimhash(`${title}\n${markdownToText(markdown)}`);
 
 /** Count differing bits between two 32-char hex SimHash strings (0–128). */
 export function hammingDistance(a: string, b: string): number {

@@ -14,6 +14,7 @@ vi.mock('#src/debug.js', () => ({
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb, reclaimFreePages } from '#src/db.js';
 import { submitJob } from '#src/jobs.js';
+import { computeDescriptionSimhash } from '#src/simhash.js';
 import {
   addUrl,
   findSimhashDuplicate,
@@ -228,13 +229,14 @@ describe('the database file', () => {
 
     openDb(file);
     expect(findUrl(A)).toEqual({ url: A, jobId: null });
-    expect(findSimhashDuplicate(HASH)).toEqual({ url: A, jobId: null, distance: 0 });
+    // Its print has no text on record to be taken again from (v7).
+    expect(findSimhashDuplicate(HASH)).toBeNull();
     const tables = getDb()
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as Array<{ name: string }>;
     expect(tables.map((t) => t.name)).toEqual(['ats_boards', 'jobs', 'sqlite_sequence', 'urls']);
     expect(columnsOf('urls')).toEqual(['url', 'simhash', 'last_seen_at', 'job_id']);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(6);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
     expect(queued(B)).toBeGreaterThan(0);
   });
 
@@ -257,9 +259,9 @@ describe('the database file', () => {
     openDb(file);
     expect(columnsOf('urls')).toEqual(['url', 'simhash', 'last_seen_at', 'job_id']);
     expect(indexesOf('urls')).not.toContain('urls_job_key');
-    expect(getDb().pragma('user_version', { simple: true })).toBe(6);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
     expect(findUrl(A)).toEqual({ url: A, jobId: 7 });
-    expect(findSimhashDuplicate(HASH)).toEqual({ url: A, jobId: 7, distance: 0 });
+    expect(findSimhashDuplicate(HASH)).toBeNull();
     expect(queued(B)).toBeGreaterThan(7);
   });
 
@@ -282,7 +284,7 @@ describe('the database file', () => {
     old.close();
 
     openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(6);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
     expect(columnsOf('jobs').slice(-3)).toEqual(['ghost', 'ghost_signals', 'rechecked_at']);
     expect(getDb().prepare('SELECT id, site, facts, ghost FROM jobs ORDER BY id').all()).toEqual([
       { id: 7, site: 'www.linkedin.com', facts: '{"site":"extension"}', ghost: null },
@@ -308,7 +310,7 @@ describe('the database file', () => {
     old.close();
 
     openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(6);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
     expect(columnsOf('jobs').slice(-3)).toEqual(['ghost', 'ghost_signals', 'rechecked_at']);
     expect(
       getDb().prepare('SELECT id, ghost, ghost_signals, rechecked_at FROM jobs').all(),
@@ -348,7 +350,7 @@ describe('the database file', () => {
     old.close();
 
     openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(6);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
     const rows = getDb()
       .prepare('SELECT id, ghost, ghost_signals FROM jobs ORDER BY id')
       .all() as Array<{
@@ -375,6 +377,63 @@ describe('the database file', () => {
       },
       { id: 8, ghost: 'clear', ghost_signals: [ambiguous] },
       { id: 9, ghost: 'clear', ghost_signals: [{ id: 'template' }] },
+    ]);
+  });
+
+  // v6 counted every word, so its prints and v7's measure different things. A print is taken
+  // again from its job's description; one with no text on record goes.
+  it("takes a version-6 file's prints again from each job's description", () => {
+    const file = path.join(dir, 'jobbot.db');
+    const [LANDED, MERGED, IMPORTED, UNTITLED, UNPRINTED] = [1003, 1004, 1005, 1006, 1007].map(
+      (n) => `https://example.com/jobs/${n}`,
+    );
+    const description = `Build the merchant portal in **React** and TypeScript.\n\n${'- Own checkout end to end\n'.repeat(8)}`;
+    const facts = (fields: object) => JSON.stringify({ site: 'example', text: 'x', ...fields });
+    const old = new Database(file);
+    old.exec(`
+      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, reason TEXT,
+        site TEXT NOT NULL, url TEXT NOT NULL, title TEXT, company TEXT, posted TEXT, locations TEXT,
+        facts TEXT NOT NULL, created_at INTEGER NOT NULL, classified_at INTEGER, notified_at INTEGER,
+        ghost TEXT, ghost_signals TEXT, rechecked_at INTEGER);
+      CREATE TABLE urls (url TEXT PRIMARY KEY, simhash TEXT, last_seen_at INTEGER NOT NULL,
+        job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE);
+      PRAGMA user_version = 6;
+    `);
+    const insertJob = old.prepare(
+      `INSERT INTO jobs (id, status, site, url, facts, created_at) VALUES (?, 'passed', 'example', ?, ?, 1)`,
+    );
+    insertJob.run(
+      7,
+      LANDED,
+      facts({
+        url: A,
+        resolvedUrl: `${LANDED}?utm_source=feed`,
+        title: 'Frontend Engineer',
+        description,
+      }),
+    );
+    insertJob.run(8, UNTITLED, facts({ url: UNTITLED, description }));
+    insertJob.run(9, UNPRINTED, facts({ url: UNPRINTED, title: 'Frontend Engineer', description }));
+    const insertUrl = old.prepare(
+      'INSERT INTO urls (url, simhash, last_seen_at, job_id) VALUES (?, ?, 1, ?)',
+    );
+    insertUrl.run(A, null, 7);
+    insertUrl.run(LANDED, HASH, 7);
+    insertUrl.run(MERGED, HASH, 7);
+    insertUrl.run(IMPORTED, HASH, null);
+    insertUrl.run(UNTITLED, HASH, 8);
+    insertUrl.run(UNPRINTED, null, 9);
+    old.close();
+
+    openDb(file);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
+    expect(getDb().prepare('SELECT url, simhash FROM urls ORDER BY url').all()).toEqual([
+      { url: A, simhash: null },
+      { url: LANDED, simhash: computeDescriptionSimhash('Frontend Engineer', description) },
+      { url: MERGED, simhash: null },
+      { url: IMPORTED, simhash: null },
+      { url: UNTITLED, simhash: computeDescriptionSimhash(UNTITLED, description) },
+      { url: UNPRINTED, simhash: null },
     ]);
   });
 
