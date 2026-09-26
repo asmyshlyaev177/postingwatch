@@ -41,6 +41,7 @@ vi.mock('@jobbot/core/classify', () => ({
 
 import { config } from '@jobbot/core/config';
 import { closeDb, getDb, openDb } from '@jobbot/core/db';
+import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import { sendEntryTelegram } from '@jobbot/core/notifier';
 import { startWorker } from '@jobbot/core/queue';
 import type { Worker } from '@jobbot/core/queue';
@@ -446,7 +447,7 @@ describe('site health', () => {
     const report = (await call('GET', '/api/site-health?days=0')).json as SiteReport[];
     expect(report.find((r) => r.site === 'quiet.test')).toMatchObject({
       total: 0,
-      problems: ['no-job-links'],
+      problems: [SITE_PROBLEMS.noJobLinks],
       listing: { zeroRuns: 5, lastLinks: 40 },
     });
     expect(report.find((r) => r.site === 'parsed.test')).toMatchObject({

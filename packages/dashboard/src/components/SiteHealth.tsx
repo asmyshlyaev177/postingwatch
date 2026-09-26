@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import type {
   JobSignals,
   SampleKind,
@@ -22,6 +23,7 @@ import type {
 import { DAYS_OF_RANGE, useDashboardState } from '../hooks/useDashboardState';
 import type { Range } from '../hooks/useDashboardState';
 import { useSiteHealth } from '../hooks/useJobs';
+import { percentOf, useSiteHealthRead } from '../hooks/useSiteHealthRead';
 import { cn } from '../lib/utils';
 import { RangeSelect } from './RangeSelect';
 import { Badge } from './ui/badge';
@@ -31,24 +33,24 @@ dayjs.extend(relativeTime);
 
 /** The API decides what fails; this only names each verdict. */
 const PROBLEM_LABEL: Record<SiteProblem, string> = {
-  'no-job-links': 'no job links',
-  'listing-stale': 'listing stale',
-  'pages-unloaded': 'pages not loading',
-  'description-unparsed': 'description not parsed',
-  'title-missing': 'title missing from description',
+  [SITE_PROBLEMS.noJobLinks]: 'no job links',
+  [SITE_PROBLEMS.listingStale]: 'listing stale',
+  [SITE_PROBLEMS.pagesUnloaded]: 'pages not loading',
+  [SITE_PROBLEMS.descriptionUnparsed]: 'description not parsed',
+  [SITE_PROBLEMS.titleMissing]: 'title missing from description',
 };
 
 const PROBLEM_HINT: Record<SiteProblem, string> = {
-  'no-job-links':
+  [SITE_PROBLEMS.noJobLinks]:
     'The listing page loads, but the handler parsed no job links from it for consecutive fetches: the listing markup likely changed.',
-  'listing-stale':
+  [SITE_PROBLEMS.listingStale]:
     'No job links from this listing for days while other sites kept working: the fetch is walled or erroring, or the board is gone.',
-  'pages-unloaded':
-    'Most posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
-  'description-unparsed':
-    "Most loaded pages had no description parsed: the handler's description selector no longer matches the markup.",
-  'title-missing':
-    'Most parsed descriptions hold no word of the title: the handler likely returns the company blurb instead of the posting.',
+  [SITE_PROBLEMS.pagesUnloaded]:
+    'Many posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
+  [SITE_PROBLEMS.descriptionUnparsed]:
+    "Many loaded pages had no description parsed: the handler's description selector no longer matches the markup.",
+  [SITE_PROBLEMS.titleMissing]:
+    'Many parsed descriptions hold no word of the title: the handler likely returns the company blurb instead of the posting.',
 };
 
 const SAMPLE_KINDS: SampleKind[] = ['unloaded', 'unparsed', 'titleMissing'];
@@ -64,6 +66,12 @@ const MAX_BADGE_COUNT = 9;
 const badgeOf = (n: number): string => (n > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : String(n));
 
 const plural = (n: number, word: string): string => (n === 1 ? word : `${word}es`);
+
+/** A parse problem shows its share: the number Mark read compares. */
+const problemLabel = (site: SiteReport, problem: SiteProblem): string =>
+  site.shares[problem] === undefined
+    ? PROBLEM_LABEL[problem]
+    : `${PROBLEM_LABEL[problem]} ${percentOf(site, problem)}%`;
 
 function listingLine(listing: Listing | null): string {
   if (!listing) return 'Listing: not fetched by the scraper; its postings arrive submitted.';
@@ -97,8 +105,8 @@ function Metric({ icon: Icon, value, hint, alert }: MetricProps) {
   );
 }
 
-function Metrics({ site }: { site: SiteReport }) {
-  const has = (problem: SiteProblem): boolean => site.problems.includes(problem);
+function Metrics({ site, unread }: { site: SiteReport; unread: SiteProblem[] }) {
+  const isUnread = (problem: SiteProblem): boolean => unread.includes(problem);
   const fetched = site.total - site.statusOnly;
   if (site.total > 0 && fetched === 0) {
     return (
@@ -122,19 +130,19 @@ function Metrics({ site }: { site: SiteReport }) {
         icon={FileX}
         value={String(site.unloaded)}
         hint={`${site.unloaded} pages never loaded: bot walls, login shells, not-found pages`}
-        alert={has('pages-unloaded')}
+        alert={isUnread(SITE_PROBLEMS.pagesUnloaded)}
       />
       <Metric
         icon={FileQuestion}
         value={String(site.unparsed)}
         hint={`${site.unparsed} loaded pages had no description parsed: the handler's selector missed`}
-        alert={has('description-unparsed')}
+        alert={isUnread(SITE_PROBLEMS.descriptionUnparsed)}
       />
       <Metric
         icon={TextSearch}
         value={`${site.titleMissing}/${site.judged}`}
         hint={`${site.titleMissing} of ${site.judged} judged descriptions hold no word of the title: likely the company blurb`}
-        alert={has('title-missing')}
+        alert={isUnread(SITE_PROBLEMS.titleMissing)}
       />
     </>
   );
@@ -165,15 +173,25 @@ function Samples({ kind, rows }: { kind: SampleKind; rows: JobSignals[] }) {
   );
 }
 
-function SiteRow({ site }: { site: SiteReport }) {
-  const has = (problem: SiteProblem): boolean => site.problems.includes(problem);
-  const failed = site.problems.length > 0;
+/** A marked share's percent then, so a warning says how far it has risen. */
+const readNote = (site: SiteReport, problem: SiteProblem, at: number | undefined): string =>
+  at === undefined || site.shares[problem] === undefined ? '' : ` Marked read at ${at}%.`;
+
+interface SiteRowProps {
+  site: SiteReport;
+  /** The problems still warning: new, or past the percent they were marked read at. */
+  unread: SiteProblem[];
+  readAt: (problem: SiteProblem) => number | undefined;
+}
+
+function SiteRow({ site, unread, readAt }: SiteRowProps) {
+  const isUnread = (problem: SiteProblem): boolean => unread.includes(problem);
   return (
     <details className="group border-b border-border last:border-0">
       <summary
         className={cn(
           'flex cursor-pointer list-none items-baseline gap-3 px-4 py-2 text-xs hover:bg-muted/40',
-          failed && 'bg-destructive/5',
+          unread.length > 0 && 'bg-destructive/5',
         )}
       >
         {/* Inline, so the chevron centres on the name's letters however many lines follow. */}
@@ -185,20 +203,20 @@ function SiteRow({ site }: { site: SiteReport }) {
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="w-56 max-w-full truncate font-mono">{site.site}</span>
           <span className="flex flex-wrap items-center gap-3">
-            <Metrics site={site} />
+            <Metrics site={site} unread={unread} />
             {site.listing && (
               <Metric
                 icon={Unplug}
                 value={String(site.listing.zeroRuns)}
                 hint={`${site.listing.zeroRuns} consecutive fetches parsed no job links from the listing`}
-                alert={has('no-job-links') || has('listing-stale')}
+                alert={isUnread(SITE_PROBLEMS.noJobLinks) || isUnread(SITE_PROBLEMS.listingStale)}
               />
             )}
           </span>
           <span className="ml-auto flex flex-wrap justify-end gap-1">
             {site.problems.map((p) => (
-              <Badge key={p} variant="destructive">
-                {PROBLEM_LABEL[p]}
+              <Badge key={p} variant={isUnread(p) ? 'destructive' : 'secondary'}>
+                {problemLabel(site, p)}
               </Badge>
             ))}
           </span>
@@ -207,7 +225,11 @@ function SiteRow({ site }: { site: SiteReport }) {
       <div className="space-y-2 pb-3 pl-11 pr-4 text-xs text-muted-foreground">
         {site.problems.map((p) => (
           <p key={p}>
-            <strong className="text-destructive">{PROBLEM_LABEL[p]}.</strong> {PROBLEM_HINT[p]}
+            <strong className={isUnread(p) ? 'text-destructive' : 'text-foreground'}>
+              {PROBLEM_LABEL[p]}.
+            </strong>{' '}
+            {PROBLEM_HINT[p]}
+            {readNote(site, p, readAt(p))}
           </p>
         ))}
         <p>{listingLine(site.listing)}</p>
@@ -225,10 +247,17 @@ function SiteRow({ site }: { site: SiteReport }) {
   );
 }
 
-function summaryOf(sites: SiteReport[] | undefined, failed: number, error: Error | null): string {
+function summaryOf(
+  sites: SiteReport[] | undefined,
+  failed: number,
+  unread: number,
+  error: Error | null,
+): string {
   if (error) return error.message;
   if (!sites) return 'Loading…';
-  return `${failed} of ${sites.length} handlers with problems`;
+  const summary = `${failed} of ${sites.length} handlers with problems`;
+  if (unread === failed) return summary;
+  return unread === 0 ? `${summary}, all read` : `${summary}, ${unread} unread`;
 }
 
 /** The site-health button and its dialog: one row per handler, the API's verdict on each. */
@@ -239,8 +268,10 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
   const [picked, setPicked] = useState<Range | null>(null);
   const range = picked ?? state.range;
   const { data: sites, error } = useSiteHealth(DAYS_OF_RANGE[range]);
+  const { readAt, unreadOf, markRead } = useSiteHealthRead(range, sites);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const failed = sites?.filter((s) => s.problems.length > 0).length ?? 0;
+  const unread = sites?.filter((s) => unreadOf(s).length > 0).length ?? 0;
 
   // `showModal` puts the dialog in the top layer, above the list's sticky header.
   useEffect(() => {
@@ -252,7 +283,7 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
     <>
       <Button
         size="sm"
-        variant={failed > 0 ? 'destructive' : 'ghost'}
+        variant={unread > 0 ? 'destructive' : 'ghost'}
         onClick={() => setOpen(true)}
         className="gap-1.5"
         title={error ? error.message : 'How each site handler is doing'}
@@ -264,10 +295,10 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
         <span
           className={cn(
             'w-6 rounded-full text-center text-[10px] font-semibold',
-            failed > 0 && 'bg-background/25',
+            unread > 0 && 'bg-background/25',
           )}
         >
-          {failed > 0 && badgeOf(failed)}
+          {unread > 0 && badgeOf(unread)}
         </span>
       </Button>
 
@@ -294,8 +325,14 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
                 label="Site health window"
               />
               <span className="text-xs text-muted-foreground">
-                {summaryOf(sites, failed, error)}
+                {summaryOf(sites, failed, unread, error)}
               </span>
+              {/* Disabled with nothing unread: marking again would only lower the percents. */}
+              {failed > 0 && (
+                <Button size="sm" variant="outline" onClick={markRead} disabled={unread === 0}>
+                  Mark read
+                </Button>
+              )}
             </div>
             <Button
               size="sm"
@@ -315,7 +352,12 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
               </p>
             )}
             {sites?.map((site) => (
-              <SiteRow key={site.site} site={site} />
+              <SiteRow
+                key={site.site}
+                site={site}
+                unread={unreadOf(site)}
+                readAt={(problem) => readAt(site, problem)}
+              />
             ))}
           </div>
         </dialog>

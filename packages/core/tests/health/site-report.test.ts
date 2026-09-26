@@ -5,6 +5,7 @@ import { submitJob } from '#src/jobs.js';
 import { siteReport } from '#src/health/site-report.js';
 import type { HealthState } from '#src/health/site-health.js';
 import type { JobFacts } from '#src/types.js';
+import { SITE_PROBLEMS } from '#src/health/site-problems.js';
 
 const ROLE = 'Frontend work: build customer-facing dashboards in React and TypeScript. '.repeat(5);
 const BLURB = 'Enterprises have millions of interactions a year and monitor few of them. '.repeat(
@@ -66,11 +67,11 @@ describe('siteReport', () => {
 
     const report = siteReport(0, HEALTH);
     expect(Object.fromEntries(report.map((r) => [r.site, r.problems]))).toEqual({
-      'shell.test': ['pages-unloaded'],
-      'blurb.test': ['title-missing'],
-      'noselector.test': ['description-unparsed'],
-      'quiet.test': ['no-job-links'],
-      'stale.test': ['listing-stale'],
+      'shell.test': [SITE_PROBLEMS.pagesUnloaded],
+      'blurb.test': [SITE_PROBLEMS.titleMissing],
+      'noselector.test': [SITE_PROBLEMS.descriptionUnparsed],
+      'quiet.test': [SITE_PROBLEMS.noJobLinks],
+      'stale.test': [SITE_PROBLEMS.listingStale],
       'good.test': [],
       'fresh.test': [],
       'tiny.test': [],
@@ -99,6 +100,40 @@ describe('siteReport', () => {
     expect(report.find((r) => r.site === 'quiet.test')).toMatchObject({
       total: 0,
       listing: HEALTH['quiet.test'],
+    });
+  });
+
+  it('flags pages unloaded and titles missing past 30%, and not at 30%', () => {
+    seed('unloaded-at.test', 10, mixed(3, shell));
+    seed('unloaded-past.test', 10, mixed(4, shell));
+    seed('blurb-at.test', 10, mixed(3, blurb));
+    seed('blurb-past.test', 10, mixed(4, blurb));
+
+    const report = siteReport(0, {});
+    expect(Object.fromEntries(report.map((r) => [r.site, r.problems]))).toEqual({
+      'unloaded-at.test': [],
+      'unloaded-past.test': [SITE_PROBLEMS.pagesUnloaded],
+      'blurb-at.test': [],
+      'blurb-past.test': [SITE_PROBLEMS.titleMissing],
+    });
+  });
+
+  // The dashboard's Mark read compares these, so a share is what the threshold was read on.
+  it('carries the share behind each parse problem, and none behind a listing problem', () => {
+    seed('shell.test', 6, mixed(4, shell));
+    seed('blurb.test', 6, mixed(4, blurb));
+    seed('noselector.test', 6, mixed(3, unparsed));
+    seed('good.test', 6, role);
+
+    const shares = Object.fromEntries(siteReport(0, HEALTH).map((r) => [r.site, r.shares]));
+    expect(shares).toEqual({
+      'shell.test': { [SITE_PROBLEMS.pagesUnloaded]: 4 / 6 },
+      'blurb.test': { [SITE_PROBLEMS.titleMissing]: 4 / 6 },
+      'noselector.test': { [SITE_PROBLEMS.descriptionUnparsed]: 3 / 6 },
+      'quiet.test': {},
+      'stale.test': {},
+      'good.test': {},
+      'fresh.test': {},
     });
   });
 

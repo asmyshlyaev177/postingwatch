@@ -7,23 +7,16 @@ import { groupBySite, siteQuality, windowSignals } from './parse-quality.js';
 import type { JobSignals, SiteParseQuality } from './parse-quality.js';
 import { loadHealth } from './site-health.js';
 import type { HealthState, SiteHealth } from './site-health.js';
-
-export const SITE_PROBLEMS = [
-  'no-job-links',
-  'listing-stale',
-  'pages-unloaded',
-  'description-unparsed',
-  'title-missing',
-] as const;
-export type SiteProblem = (typeof SITE_PROBLEMS)[number];
+import { SITE_PROBLEMS } from './site-problems.js';
+import type { SiteProblem } from './site-problems.js';
 
 /** One bad page in two is noise; a share is read only past this many pages. */
 const MIN_SAMPLE = 5;
-// Bands measured 2026-09-23 (./CLAUDE.md): healthy sites sat at 0–4% unparsed
-// and 0–15% title-missing, the broken handlers at 67% and 71%.
-const MAX_UNLOADED_SHARE = 0.5;
+// Healthy sites measured 0–4% unparsed, 0–12% unloaded and 0–15% title-missing (2026-09-23,
+// ./CLAUDE.md), broken ones 67–74%; at 30% a handler failing a third of its pages warns too.
+const MAX_UNLOADED_SHARE = 0.3;
 const MAX_UNPARSED_SHARE = 0.25;
-const MAX_TITLE_MISSING_SHARE = 0.5;
+const MAX_TITLE_MISSING_SHARE = 0.3;
 // A blocked or erroring run never counts toward the zero streak; a listing this
 // far behind the newest working one is read as walled instead.
 const LISTING_STALE_MS = 3 * 86_400_000;
@@ -35,30 +28,36 @@ export interface SiteReport extends SiteParseQuality {
   /** The listing streak; null for a site the scraper never fetched, the extension's say. */
   listing: SiteHealth | null;
   problems: SiteProblem[];
+  /** The share of bad pages each parse problem was read on; a listing problem has none. */
+  shares: Partial<Record<SiteProblem, number>>;
   /** The first few postings behind each count, for the reader to open. */
   samples: Record<SampleKind, JobSignals[]>;
 }
 
-const past = (part: number, whole: number, max: number): boolean =>
-  whole >= MIN_SAMPLE && part / whole > max;
+function shareOver(part: number, whole: number, max: number): number | null {
+  if (whole < MIN_SAMPLE) return null;
+  const share = part / whole;
+  return share > max ? share : null;
+}
 
 function listingProblems(listing: SiteHealth | null, newestLinksAt: number): SiteProblem[] {
   if (!listing) return [];
-  if (listing.zeroRuns >= config.siteHealthZeroRuns) return ['no-job-links'];
+  if (listing.zeroRuns >= config.siteHealthZeroRuns) return [SITE_PROBLEMS.noJobLinks];
   const lastAt = Date.parse(listing.lastJobLinksAt ?? '');
   if (Number.isFinite(lastAt) && newestLinksAt - lastAt > LISTING_STALE_MS)
-    return ['listing-stale'];
+    return [SITE_PROBLEMS.listingStale];
   return [];
 }
 
-function parseProblems(q: SiteParseQuality): SiteProblem[] {
-  const problems: SiteProblem[] = [];
+function parseProblems(q: SiteParseQuality): Array<[SiteProblem, number]> {
   const fetched = q.total - q.statusOnly;
   const loaded = q.unparsed + q.parsed;
-  if (past(q.unloaded, fetched, MAX_UNLOADED_SHARE)) problems.push('pages-unloaded');
-  if (past(q.unparsed, loaded, MAX_UNPARSED_SHARE)) problems.push('description-unparsed');
-  if (past(q.titleMissing, q.judged, MAX_TITLE_MISSING_SHARE)) problems.push('title-missing');
-  return problems;
+  const checks: Array<[SiteProblem, number | null]> = [
+    [SITE_PROBLEMS.pagesUnloaded, shareOver(q.unloaded, fetched, MAX_UNLOADED_SHARE)],
+    [SITE_PROBLEMS.descriptionUnparsed, shareOver(q.unparsed, loaded, MAX_UNPARSED_SHARE)],
+    [SITE_PROBLEMS.titleMissing, shareOver(q.titleMissing, q.judged, MAX_TITLE_MISSING_SHARE)],
+  ];
+  return checks.filter((check): check is [SiteProblem, number] => check[1] !== null);
 }
 
 const samplesOf = (rows: JobSignals[]): Record<SampleKind, JobSignals[]> => ({
@@ -91,10 +90,12 @@ export function siteReport(since: number, health: HealthState = loadHealth()): S
       const rows = bySite.get(site) ?? [];
       const quality = siteQuality(site, rows);
       const listing = health[site] ?? null;
+      const parsing = parseProblems(quality);
       return {
         ...quality,
         listing,
-        problems: [...listingProblems(listing, newest), ...parseProblems(quality)],
+        problems: [...listingProblems(listing, newest), ...parsing.map(([problem]) => problem)],
+        shares: Object.fromEntries(parsing),
         samples: samplesOf(rows),
       };
     })

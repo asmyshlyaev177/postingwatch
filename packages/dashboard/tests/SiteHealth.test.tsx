@@ -1,15 +1,20 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import React from 'react';
 import type { JobSignals, SiteReport } from '@jobbot/api/contract';
+import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 
 const api = vi.hoisted(() => ({ fetchSiteHealth: vi.fn() }));
 vi.mock('#src/api.js', () => ({ fetchSiteHealth: api.fetchSiteHealth }));
 
 import { SiteHealth } from '#src/components/SiteHealth.js';
+
+// A refetch reaches the component a tick later by default, so a check that the button
+// stayed quiet would read the report before it and pass whatever the code did.
+notifyManager.setScheduler((notify) => notify());
 
 const site = (over: Partial<SiteReport> = {}): SiteReport => ({
   site: 'good.test',
@@ -25,6 +30,7 @@ const site = (over: Partial<SiteReport> = {}): SiteReport => ({
   medianDescriptionRatio: 0.6,
   listing: { zeroRuns: 0, lastJobLinksAt: '2026-09-23T07:00:00.000Z' },
   problems: [],
+  shares: {},
   samples: { unloaded: [], unparsed: [], titleMissing: [] },
   ...over,
 });
@@ -48,7 +54,8 @@ const REPORT: SiteReport[] = [
     unparsed: 7,
     parsed: 3,
     judged: 3,
-    problems: ['description-unparsed'],
+    problems: [SITE_PROBLEMS.descriptionUnparsed],
+    shares: { [SITE_PROBLEMS.descriptionUnparsed]: 0.7 },
     samples: { unloaded: [], unparsed: [sample], titleMissing: [] },
   }),
   site({
@@ -57,25 +64,27 @@ const REPORT: SiteReport[] = [
     parsed: 0,
     judged: 0,
     listing: { zeroRuns: 3, lastLinks: 40 },
-    problems: ['no-job-links'],
+    problems: [SITE_PROBLEMS.noJobLinks],
   }),
   site(),
 ];
 
 function mount(path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <SiteHealth maxAgeDays={3} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
 describe('the site health button', () => {
@@ -94,7 +103,8 @@ describe('the site health button', () => {
     const dialog = screen.getByRole('dialog', { name: 'Site health' });
     expect(screen.getByText('2 of 3 handlers with problems')).toBeTruthy();
     expect(dialog.textContent).toContain('indeed.test');
-    expect(screen.getByText('description not parsed')).toBeTruthy();
+    // A parse problem names its share, the number Mark read compares; a listing problem has none.
+    expect(screen.getByText('description not parsed 70%')).toBeTruthy();
     expect(screen.getByText('no job links')).toBeTruthy();
     expect(screen.getByTitle(/3 of 10 fetched postings had a description parsed/)).toBeTruthy();
     // The postings behind a count are there to open.
@@ -109,7 +119,7 @@ describe('the site health button', () => {
   it('counts failing handlers up to 9, and shows 9+ past that', async () => {
     const failing = (n: number) =>
       Array.from({ length: n }, (_, i) =>
-        site({ site: `broken-${i}.test`, problems: ['description-unparsed'] }),
+        site({ site: `broken-${i}.test`, problems: [SITE_PROBLEMS.descriptionUnparsed] }),
       );
 
     api.fetchSiteHealth.mockResolvedValue(failing(9));
@@ -139,5 +149,148 @@ describe('the site health button', () => {
     fireEvent.change(screen.getByLabelText('Site health window'), { target: { value: 'week' } });
     await waitFor(() => expect(api.fetchSiteHealth).toHaveBeenCalledWith(7));
     expect(await screen.findByText('No postings in this window.')).toBeTruthy();
+  });
+});
+
+describe('marking site health read', () => {
+  /** indeed.test with `unparsed` of its `loaded` pages lacking a description, as core flags it. */
+  const indeed = (unparsed: number, loaded: number): SiteReport =>
+    site({
+      site: 'indeed.test',
+      total: loaded,
+      unparsed,
+      parsed: loaded - unparsed,
+      problems: [SITE_PROBLEMS.descriptionUnparsed],
+      shares: { [SITE_PROBLEMS.descriptionUnparsed]: unparsed / loaded },
+    });
+  const quiet = (zeroRuns: number): SiteReport =>
+    site({
+      site: 'quiet.test',
+      total: 0,
+      parsed: 0,
+      judged: 0,
+      listing: { zeroRuns, lastLinks: 40 },
+      problems: [SITE_PROBLEMS.noJobLinks],
+    });
+
+  const healthButton = () => screen.getByRole('button', { name: /^Site health/ });
+  /** The header's count of handlers with something unread; empty while it is quiet. */
+  const unreadCount = () => healthButton().textContent?.replace('Site health', '').trim();
+
+  async function markRead() {
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*\d/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close site health' }));
+  }
+
+  /** The API's next report, refetched the way the job stream's invalidation does it. */
+  async function answer(client: QueryClient, report: SiteReport[]) {
+    api.fetchSiteHealth.mockResolvedValue(report);
+    await act(() => client.invalidateQueries({ queryKey: ['site-health'] }));
+  }
+
+  it('quiets the button, keeps each problem listed as read, and holds across a reload', async () => {
+    api.fetchSiteHealth.mockResolvedValue([indeed(7, 10), quiet(3), site()]);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*2$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
+
+    expect(screen.getByText('2 of 3 handlers with problems, all read')).toBeTruthy();
+    expect(screen.getByText('description not parsed 70%').className).not.toContain(
+      'bg-destructive',
+    );
+    // Marking again with nothing unread would only move the percents it compares against.
+    expect(screen.getByRole('button', { name: 'Mark read' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Close site health' }));
+    expect(unreadCount()).toBe('');
+    expect(healthButton().className).not.toContain('bg-destructive');
+
+    cleanup();
+    mount();
+    fireEvent.click(healthButton());
+    expect(await screen.findByText('2 of 3 handlers with problems, all read')).toBeTruthy();
+  });
+
+  it('warns again once a share rises past its read percent, not when counts grow', async () => {
+    api.fetchSiteHealth.mockResolvedValue([indeed(7, 10)]);
+    const client = mount();
+    await markRead();
+
+    await answer(client, [indeed(14, 20)]);
+    expect(unreadCount()).toBe('');
+    // 70.4% is the 70% the badge shows.
+    await answer(client, [indeed(704, 1000)]);
+    expect(unreadCount()).toBe('');
+    // Better is not a new baseline: the percent marked read still stands.
+    await answer(client, [indeed(6, 10)]);
+    expect(unreadCount()).toBe('');
+
+    await answer(client, [indeed(71, 100)]);
+    expect(unreadCount()).toBe('1');
+    fireEvent.click(healthButton());
+    expect(screen.getByText('description not parsed 71%').className).toContain('bg-destructive');
+    expect(screen.getByText(/Marked read at 70%\./)).toBeTruthy();
+    expect(screen.getByText('1 of 1 handlers with problems')).toBeTruthy();
+  });
+
+  // The zero streak grows by one every fetch on its own; read as worse, it would warn every run.
+  it('keeps a listing problem read while its streak grows', async () => {
+    api.fetchSiteHealth.mockResolvedValue([quiet(3)]);
+    const client = mount();
+    await markRead();
+    await answer(client, [quiet(9)]);
+    expect(unreadCount()).toBe('');
+  });
+
+  it('warns about a new problem on a read site, and about a new site', async () => {
+    api.fetchSiteHealth.mockResolvedValue([indeed(7, 10)]);
+    const client = mount();
+    await markRead();
+
+    const blurbToo: SiteReport = {
+      ...indeed(7, 10),
+      problems: [SITE_PROBLEMS.descriptionUnparsed, SITE_PROBLEMS.titleMissing],
+      shares: { [SITE_PROBLEMS.descriptionUnparsed]: 0.7, [SITE_PROBLEMS.titleMissing]: 0.6 },
+    };
+    await answer(client, [blurbToo]);
+    expect(unreadCount()).toBe('1');
+
+    await answer(client, [indeed(7, 10), quiet(2)]);
+    expect(unreadCount()).toBe('1');
+  });
+
+  it('forgets a problem once it clears, so its return warns even at a lower share', async () => {
+    api.fetchSiteHealth.mockResolvedValue([indeed(7, 10)]);
+    const client = mount();
+    await markRead();
+
+    await answer(client, [site({ site: 'indeed.test' })]);
+    expect(unreadCount()).toBe('');
+    await answer(client, [indeed(4, 10)]);
+    expect(unreadCount()).toBe('1');
+  });
+
+  // A breakage a few days old clears the threshold over three days and not over a month;
+  // with one set of marks, a look at the month would forget the three days' mark.
+  it("keeps each window's marks to itself", async () => {
+    api.fetchSiteHealth.mockImplementation(async (days?: number) =>
+      days === 30 ? [site({ site: 'indeed.test' })] : [indeed(7, 10)],
+    );
+    mount();
+    await markRead();
+
+    fireEvent.click(healthButton());
+    const window = screen.getByLabelText('Site health window');
+    fireEvent.change(window, { target: { value: 'month' } });
+    expect(await screen.findByText('0 of 1 handlers with problems')).toBeTruthy();
+    fireEvent.change(window, { target: { value: 'recent' } });
+    expect(await screen.findByText('1 of 1 handlers with problems, all read')).toBeTruthy();
+  });
+
+  it.each(['not json', 'null'])('reads a stored %s as nothing marked read', async (stored) => {
+    localStorage.setItem('jobbot:site-health-read', stored);
+    api.fetchSiteHealth.mockResolvedValue([indeed(7, 10)]);
+    mount();
+    expect(await screen.findByRole('button', { name: /^Site health\s*1$/ })).toBeTruthy();
   });
 });

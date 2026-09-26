@@ -14,6 +14,7 @@ list's own view state still lives in the query string.
 | the controls above the list | [ListControls.tsx](./components/ListControls.tsx) |
 | the broken-handler warning, dismissal included | [DegradedBanner.tsx](./components/DegradedBanner.tsx) |
 | the site-health button and dialog | [SiteHealth.tsx](./components/SiteHealth.tsx) |
+| which site-health problems were marked read | [useSiteHealthRead.ts](./hooks/useSiteHealthRead.ts) |
 | the range select the list and that dialog share | [RangeSelect.tsx](./components/RangeSelect.tsx) |
 | starting and stopping a fetch, and its streamed output | [FetchRun.tsx](./components/FetchRun.tsx), [useFetchRun.ts](./hooks/useFetchRun.ts) |
 | the table and its rows | [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
@@ -282,6 +283,14 @@ count. Three decisions:
 
 The report is one query per window (`['site-health', days]`), 30 s stale, and
 the job stream invalidates it with the counts so the chip follows a running fetch.
+
+**Mark read** quiets the button until something is new or worse. What it keeps, and why:
+
+- Each flagged problem's whole percent (core's `shares`, as the badge shows it), in this browser's localStorage, like the rows' read state; the phone keeps its own.
+- Worse is the share rising past that percent, never a count: the window slides, so a count moves with how often the fetcher runs.
+- The listing problems have no share and stay read while they last: the zero streak grows every fetch on its own.
+- A mark goes once a report stops flagging its problem, so a problem that clears and comes back warns at any share.
+- One set of marks per window: a breakage flagged over three days can be diluted under the threshold over a month, and one shared set would forget its mark on a look at the month.
 
 ## The Ghost tab is not a status
 

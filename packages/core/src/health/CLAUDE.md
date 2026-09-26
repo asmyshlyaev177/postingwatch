@@ -8,6 +8,7 @@ fetcher's own `site-health.ts` writes the streak file this folder reads.
 | the zero-link streak per listing (`data/site-health.json`), `degradedSites` for the banner | [site-health.ts](./site-health.ts) |
 | per-posting detail-parse signals and their per-site counts, off `jobs.facts` | [parse-quality.ts](./parse-quality.ts) |
 | the per-site verdict: both of the above, the thresholds, the sample postings | [site-report.ts](./site-report.ts) |
+| the problem names, `SITE_PROBLEMS`; imports nothing, since the dashboard bundles it | [site-problems.ts](./site-problems.ts) |
 
 `GET /api/site-health?days=` serves the report to the dashboard's Site health
 dialog. `pnpm handler-quality [--days N] [--site <name>]` prints it: N defaults
@@ -53,9 +54,9 @@ content word, so read title-missing against `judged`.
 | --- | --- |
 | `no-job-links` | zero-link streak at or past `SITE_HEALTH_ZERO_RUNS` (2), the banner's own rule |
 | `listing-stale` | last job links over 3 days behind the newest working listing |
-| `pages-unloaded` | unloaded over 50% of fetched postings (status-only left out) |
+| `pages-unloaded` | unloaded over 30% of fetched postings (status-only left out) |
 | `description-unparsed` | unparsed over 25% of loaded pages |
-| `title-missing` | title-missing over 50% of judged descriptions |
+| `title-missing` | title-missing over 30% of judged descriptions |
 
 `listing-stale` is what a walled listing shows as: a blocked or erroring run
 never counts toward the streak, so the streak alone stays at zero forever. It
@@ -64,3 +65,7 @@ a fetch flags nothing.
 
 Sites with a problem sort first, then by postings. The first five postings
 behind each count travel with the report, so the dialog can open them.
+
+Each parse problem carries its share in `shares`, the number its threshold was
+read on. The dashboard's Mark read compares it rather than a count, and taking
+it from here keeps the formulas in one place.

@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import { createTestServer } from './server.js';
 import type { TestServer } from './server.js';
 import {
@@ -134,7 +135,7 @@ describe('a board that lists nothing', () => {
     expect(healthOf(once, QUIET_BOARD_HOST).problems).toEqual([]);
 
     const twice = await runFetch(api, [quiet]);
-    expect(healthOf(twice, QUIET_BOARD_HOST).problems).toContain('no-job-links');
+    expect(healthOf(twice, QUIET_BOARD_HOST).problems).toContain(SITE_PROBLEMS.noJobLinks);
   });
 });
 

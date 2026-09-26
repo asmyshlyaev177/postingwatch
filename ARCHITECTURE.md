@@ -53,7 +53,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   the extension write every description with `@jobbot/api/markdown`. The
   extension also bundles `@jobbot/core/utils`, so a card is covered by the rules
   that drop the posting: `isWorkTypeMismatch`, `isLocationNotAllowed`,
-  `matchesBlacklistedCompany`. In-package tests
+  `matchesBlacklistedCompany`. The dashboard bundles
+  `@jobbot/core/health/site-problems`, the names of the site-health problems.
+  In-package tests
   use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
 
 ## Flow
@@ -86,8 +88,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    ghosts among them, which `?ghost=1` lists whatever their status. `GET /api/events` pushes
    `{type:'upsert', job}` on submit and on every verdict, `{type:'remove', id}`
    on a merge; the client patches its rows and refetches the counts. Read
-   state is a set of ids in the browser's localStorage; the server never sees
-   it. A title opens the job's page, `GET /api/jobs/:id`: the row plus its
+   state is a set of ids in the browser's localStorage, and so are the
+   site-health problems marked read; the server never sees either. A title
+   opens the job's page, `GET /api/jobs/:id`: the row plus its
    `facts`, the text body the list leaves out.
 7. Extension: `POST /api/jobs` with the `JobFacts` read off the posting
    open in LinkedIn's right pane, once per selection; from there it is
@@ -177,8 +180,10 @@ ghost as dropped at query time, and nothing stored changes.
 
 - core never imports fetcher. A new fact goes into `JobFacts` and the zod
   schema, a new rule into `classify.ts`, never into a handler.
-- `packages/core/src/utils.ts` has type imports only: the extension bundles it,
-  and a runtime import of `config` would pull Node modules into the page.
+- `packages/core/src/utils.ts` has type imports only, and
+  `packages/core/src/health/site-problems.ts` none: the extension bundles the
+  first and the dashboard the second, and a runtime import of `config` would
+  pull Node modules into the page.
 - Link claims are in memory (`jobs.ts`), keyed by canonical URL, per database:
   coordination for one fetch, not a record. `submitJob` releases one; the fetch
   reporting finished releases the rest, so a link over its cap or whose page
