@@ -39,40 +39,66 @@ describe('workatastartupHandler.parseListPageLinks', () => {
   });
 });
 
+// An Inertia root the way the server renders it: the page object JSON-encoded
+// into the data-page attribute.
+const inertiaPage = (props: Record<string, unknown>) =>
+  `<div data-page="${JSON.stringify({ component: 'jobs/public/pages/JobDetailV2Page', props })
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')}"></div>`;
+
 describe('workatastartupHandler.parseDetailPage', () => {
-  it('reads title from og:title, company from the h1 anchor, description from every .prose', () => {
+  it('reads company and description from the Inertia props, not the markup', () => {
     const { title, company, description } = workatastartupHandler.parseDetailPage!(
       fixture('workatastartup-detail.html'),
     );
-    expect(title).toBe('Frontend Engineer (Poland, Romania, Ukraine) at Onyx Anchor');
-    expect(company).toBe('Onyx Anchor');
-    // Chips first, then the company blurb, the role and the stack — the first
-    // .prose alone was the blurb, and three real postings passed on it.
-    expect(description).toMatch(/^PL \/ UA \/ RO \/ Remote \(PL; UA; RO\)/);
-    expect(description).toContain('Onyx Anchor provides tooling');
-    expect(description).toContain('As a Frontend Engineer');
-    expect(description).toContain('React/NextJS');
+    expect(title).toBe('Software Engineer at Copper Walrus');
+    expect(company).toBe('Copper Walrus');
+    expect(description).toMatch(
+      /^San Francisco, CA, US · Full-time · US citizen\/visa only · Any \(new grads ok\)\n\n/,
+    );
+    // Blurb, role and stack together: the blurb alone let three non-engineering
+    // postings pass (2026-09-22).
+    expect(description).toContain('We are the backend for the med-legal industry');
+    expect(description).toContain("We're hiring a full-stack generalist");
+    expect(description).toMatch(/^- +Strong full-stack experience \(Python, Node, etc\.\)$/m);
+    // The page no longer renders the stack; its data still carries it.
+    expect(description).toContain('Infra: GCP, Firebase, Azure');
+    // Other companies' openings sit on the page and must stay out of the posting.
+    expect(description).not.toContain('Similar roles');
+    expect(description).not.toContain('Umber Tundra');
+  });
+
+  it('leaves company and description unset on a page without Inertia data', () => {
+    const html =
+      '<title>Role at Acme | Y Combinator\'s Work at a Startup</title><div data-page="{not json"><h1>Role</h1></div>';
+    expect(workatastartupHandler.parseDetailPage!(html)).toEqual({
+      title: 'Role at Acme',
+      company: undefined,
+      date: undefined,
+      description: undefined,
+    });
   });
 });
 
 describe('workatastartupHandler.parseLocation / parseWorkType', () => {
-  it('reads the first header chip as location', () => {
+  it('reads the posting location, never a skill chip', () => {
+    // The skill chips sit where the location chip used to, so this read "Google Cloud".
     expect(workatastartupHandler.parseLocation!(fixture('workatastartup-detail.html'))).toBe(
-      'PL / UA / RO / Remote (PL; UA; RO)',
+      'San Francisco, CA, US',
     );
-  });
-
-  it('detects remote from the location chip', () => {
     expect(workatastartupHandler.parseWorkType!(fixture('workatastartup-detail.html'))).toBe(
-      'remote',
+      'on-site',
     );
   });
 
-  it('classifies chip keywords', () => {
-    // parseWorkType reads the first span.inline-flex chip under the h1's parent.
-    const wrap = (txt: string) => `<div><h1>x</h1><span class="inline-flex">${txt}</span></div>`;
-    expect(workatastartupHandler.parseWorkType!(wrap('Berlin / Hybrid'))).toBe('hybrid');
-    expect(workatastartupHandler.parseWorkType!(wrap('New York, NY'))).toBe('on-site');
+  it('classifies location keywords', () => {
+    const workType = (location: unknown) =>
+      workatastartupHandler.parseWorkType!(inertiaPage({ job: { location } }));
+    expect(workType('San Francisco / Remote (US)')).toBe('remote');
+    expect(workType('Berlin / Hybrid')).toBe('hybrid');
+    expect(workType('New York, NY')).toBe('on-site');
+    expect(workType(null)).toBeNull();
+    expect(workType('  ')).toBeNull();
     expect(workatastartupHandler.parseWorkType!('<div></div>')).toBeNull();
   });
 });

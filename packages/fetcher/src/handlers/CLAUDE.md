@@ -135,13 +135,23 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   of the body on the board and nothing on the careers page, which is what let
   duplicates through. `company-description-parsed-html` is deliberately excluded —
   that blurb repeats verbatim across every posting.
-- **workatastartup** — company comes off the `/companies/<slug>` anchor in the
-  `h1`. `companyFromTitle` cannot get it (the title joins with `" at "`, not
-  `" | "`) and the cross-listing dedup needs it. The posting is three `.prose`
-  blocks — company blurb, role, stack — and the first alone is the blurb: three
-  non-engineering roles passed the classifier on it (2026-09-22), so the
-  description takes every block, with the header chips in front because
-  `US citizen/visa only` renders there and nowhere in the prose.
+- **workatastartup** — every field but the title comes from the Inertia page
+  object in the root's `data-page` attribute, not the markup. The 2026-09-25
+  redesign (`JobDetailV2Page`) kept those props and replaced every element the
+  old selectors read: no `.prose`, no company anchor in the `h1`, and the only
+  `span.inline-flex` chips left were skills, so "Google Cloud" became the
+  location. Every posting fetched on 2026-09-25 and 26 was dropped for work type
+  with no description. `companyFromTitle` cannot get the company (the title
+  joins with `" at "`, not `" | "`) and the cross-listing dedup needs it. The
+  description is the company blurb, the role and the stack, with location,
+  commitment, visa and experience in front: the blurb alone let three
+  non-engineering roles pass (2026-09-22), and `US citizen/visa only` is stated
+  nowhere in the prose. The `/companies` directory needs the jobbot browser's
+  workatastartup login. A lapsed one redirects it to `/`, whose featured jobs
+  read as a healthy list, so from about 2026-09-23 the fetcher read those
+  instead of the filtered search. `isAuthRedirect` reports that redirect as a
+  login wall since 2026-09-27. The public `/jobs` page is no substitute: it
+  ignores the directory's remote, role-type and visa filters.
 - **ycombinator** — the chip row after `h1.ycdc-section-title` is spans separated
   by `mx-2` spans; the last non-separator span is the location.
 
@@ -224,8 +234,9 @@ board's result resolves to a LinkedIn URL.
    [workatastartup.ts](./workatastartup.ts). cheerio decodes entities and ignores
    attribute order, so `&#39;` and `content`-before-`property` both parse fine.
 3. **Scoped DOM selectors** — site-specific anchors or spans for anything OG
-   does not carry (workatastartup reads company from the
-   `h1 a[href^="/companies/"]` anchor).
+   does not carry. A board's own page data ranks above them where it exists:
+   workatastartup's Inertia `data-page` props outlived a redesign that broke
+   every selector its handler had.
 
 **A description is markdown.** Take it through `extractDescription`,
 `extractDescriptionSections`, `extractProseBlock`, `descriptionMarkdown` or

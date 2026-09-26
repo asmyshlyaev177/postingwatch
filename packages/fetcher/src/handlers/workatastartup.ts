@@ -1,6 +1,5 @@
 import * as cheerio from 'cheerio';
-import { parseDetailPageGeneric, extractDescriptionSections } from './detail-page.js';
-import { stripNoise } from './html-utils.js';
+import { parseDetailPageGeneric, descriptionMarkdown } from './detail-page.js';
 import type { ExtractContext, SiteHandler } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
 
@@ -23,6 +22,16 @@ async function applyFilters(ctx: ExtractContext): Promise<void> {
     prev = count;
     await ctx.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)');
     await ctx.sleep(Math.max(ctx.waitMs, 1200));
+  }
+}
+
+// A lapsed login sends the directory home, whose featured jobs read as a healthy
+// list page; nothing noticed for days (see CLAUDE.md).
+function isAuthRedirect(currentUrl: string, requestedUrl: string): boolean {
+  try {
+    return new URL(currentUrl).pathname !== new URL(requestedUrl).pathname;
+  } catch {
+    return false;
   }
 }
 
@@ -52,17 +61,61 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
-// Header chips sit in a flex-wrap row after the <h1>: location/remote first,
-// then commitment, visa, experience.
-function headerChips($: cheerio.CheerioAPI): string[] {
-  const h1 = $('h1').first();
-  if (h1.length === 0) return [];
-  return h1
-    .parent()
-    .find('span.inline-flex')
-    .map((_, el) => $(el).text().replace(/\s+/g, ' ').trim())
-    .get()
-    .filter((t) => t.length > 0);
+type JsonObject = Record<string, unknown>;
+
+const asObject = (value: unknown): JsonObject | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : undefined;
+
+const textAt = (obj: JsonObject | undefined, key: string): string | undefined => {
+  const value = obj?.[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+};
+
+const isText = (value: string | undefined): value is string => value !== undefined;
+
+interface Posting {
+  company?: string;
+  location?: string;
+  // Location, commitment, visa, experience. "US citizen/visa only" is stated
+  // here and nowhere in the prose.
+  header: string[];
+  // Company blurb, role, stack. The blurb alone let three non-engineering roles
+  // pass (2026-09-22); the page no longer renders the stack, the props still do.
+  sectionsHtml: string[];
+}
+
+// Props, not markup: the 2026-09-25 redesign kept the Inertia props in the
+// root's data-page and broke every selector the handler had (see CLAUDE.md).
+function readPosting(html: string): Posting | null {
+  const raw = html ? cheerio.load(html)('[data-page]').first().attr('data-page') : undefined;
+  if (!raw) return null;
+  let page: unknown;
+  try {
+    page = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const props = asObject(asObject(page)?.props);
+  const job = asObject(props?.job);
+  const company = asObject(props?.company);
+  return {
+    company: textAt(company, 'name'),
+    location: textAt(job, 'location'),
+    header: ['location', 'jobType', 'sponsorsVisa', 'minExperience']
+      .map((key) => textAt(job, key))
+      .filter(isText),
+    sectionsHtml: [
+      textAt(company, 'hiringDescriptionHtml'),
+      textAt(job, 'descriptionHtml'),
+      textAt(company, 'techDescriptionHtml'),
+    ].filter(isText),
+  };
+}
+
+function describePosting(posting: Posting): string | undefined {
+  const body = posting.sectionsHtml.map(descriptionMarkdown).filter(Boolean).join('\n\n');
+  if (!body) return undefined;
+  return [posting.header.join(' · '), body].filter(Boolean).join('\n\n');
 }
 
 function parseDetailPage(html: string): {
@@ -80,49 +133,36 @@ function parseDetailPage(html: string): {
     $('title').first().text().trim() ||
     '';
   const title = ogTitle.split(' | ')[0]?.trim() || undefined;
-  // companyFromTitle can't get this (the title joins with " at ", not " | ")
-  // and the cross-listing dedup needs it. See CLAUDE.md.
-  const company =
-    $('h1 a[href^="/companies/"]').first().text().replace(/\s+/g, ' ').trim() || undefined;
-  // The first .prose alone is the company blurb; the chips go in front because
-  // "US citizen/visa only" renders there and nowhere in the prose (see CLAUDE.md).
-  const body = extractDescriptionSections(html, ['.prose']);
-  const description = body
-    ? [headerChips($).join(' · '), body].filter(Boolean).join('\n\n')
-    : undefined;
+  const posting = readPosting(html);
   return {
     title: title || generic.title,
-    company,
+    // companyFromTitle can't get this (the title joins with " at ", not " | ")
+    // and the cross-listing dedup needs it. See CLAUDE.md.
+    company: posting?.company,
     date: generic.date,
-    description,
+    description: posting ? describePosting(posting) : undefined,
   };
 }
 
 function parseLocation(html: string): string | null {
-  if (!html) return null;
-  const $ = cheerio.load(html);
-  stripNoise($);
-  const loc = headerChips($)[0];
-  return loc ? loc.slice(0, 200) : null;
+  return readPosting(html)?.location?.slice(0, 200) ?? null;
 }
 
 function parseWorkType(html: string): WorkType | null {
-  if (!html) return null;
-  const $ = cheerio.load(html);
-  stripNoise($);
-  const loc = headerChips($)[0];
-  if (!loc) return null;
-  if (/remote/i.test(loc)) return 'remote';
-  if (/hybrid/i.test(loc)) return 'hybrid';
+  const location = readPosting(html)?.location;
+  if (!location) return null;
+  if (/remote/i.test(location)) return 'remote';
+  if (/hybrid/i.test(location)) return 'hybrid';
   return 'on-site';
 }
 
 export const workatastartupHandler: SiteHandler = {
   applyFilters,
+  isAuthRedirect,
   parseListPageLinks,
   parseDetailPage,
   parseLocation,
   parseWorkType,
-  // The location chip always renders; a missing one means the page didn't load.
+  // Every posting states a location; a missing one means the page didn't load.
   workTypeSkipUnknown: true,
 };

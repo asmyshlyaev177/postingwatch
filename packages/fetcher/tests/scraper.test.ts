@@ -347,6 +347,34 @@ describe('scrapeSite', () => {
   });
 });
 
+describe('workatastartup when its login has lapsed', () => {
+  const DIRECTORY =
+    'https://www.workatastartup.com/companies?remote=only&role=eng&sortBy=created_desc';
+  const JOB = 'https://www.workatastartup.com/jobs/54769774';
+  const site = () => makeSite({ url: DIRECTORY, name: 'www.workatastartup.com' });
+  const listPage = (currentUrl: string) => ({
+    text: 'Startup jobs at YC companies',
+    html: `<html><body><a href="${JOB}">Featured role</a></body></html>`,
+    currentUrl,
+    links: [],
+  });
+
+  it('reports the redirect home as a login wall instead of reading its featured jobs', async () => {
+    extractPageContent.mockResolvedValue(listPage('https://www.workatastartup.com/'));
+    const result = await scrapeSite(site());
+    expect(result.authRequired).toBe(true);
+    expect(result.submitted).toBe(0);
+    expect(filterLinks).not.toHaveBeenCalled();
+  });
+
+  it('reads the directory while the login holds', async () => {
+    extractPageContent.mockResolvedValue(listPage(DIRECTORY));
+    const result = await scrapeSite(site());
+    expect(result.authRequired).toBeFalsy();
+    expect(filterLinks).toHaveBeenCalledWith([JOB]);
+  });
+});
+
 describe('a status-only site', () => {
   it('vouches for each unseen link instead of fetching it', async () => {
     const links = ['https://www.welcometothejungle.com/en/companies/acme/jobs/dev_1'];
