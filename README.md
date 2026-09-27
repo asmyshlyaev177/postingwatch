@@ -252,8 +252,9 @@ file shrinks without a manual `VACUUM`.
 ## Auth walls and broken handlers
 
 A site that redirects to a login page is detected, skipped, and reported by the
-fetcher in its own message when the fetch ends, with a link to sign in. Log in
-once through `pnpm start-browser` and the next fetch works.
+fetcher in its own message when the fetch ends, with a link to sign in. The
+dashboard's Site health dialog lists it under Walled listings until a fetch gets
+past the wall. Log in once through `pnpm start-browser` and the next fetch works.
 
 A board that changes its markup breaks more quietly: the page loads, the fetch
 succeeds, and the handler parses zero links every time. Two consecutive

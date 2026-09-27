@@ -144,6 +144,23 @@ describe('siteReport', () => {
     expect(site.samples.unloaded.map((s) => s.id)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  // A walled run never touches the streak, so a listing walled for days used to
+  // read as stale, and one walled after a zero streak as a broken parser.
+  it('names a walled listing by its wall, over the staleness or streak it would read as', () => {
+    const since = daysBefore(1);
+    const walled: HealthState = {
+      ...HEALTH,
+      'stale.test': { ...HEALTH['stale.test'], wall: { kind: 'auth', since } },
+      'quiet.test': { ...HEALTH['quiet.test'], wall: { kind: 'bot', since } },
+    };
+    const report = siteReport(0, walled);
+    const byName = Object.fromEntries(report.map((r) => [r.site, r]));
+    expect(byName['stale.test'].problems).toEqual([SITE_PROBLEMS.authWall]);
+    expect(byName['quiet.test'].problems).toEqual([SITE_PROBLEMS.botWall]);
+    expect(byName['stale.test'].shares).toEqual({});
+    expect(byName['stale.test'].listing?.wall).toEqual({ kind: 'auth', since });
+  });
+
   it('reads staleness against the newest working listing, never the clock', () => {
     // Nothing fetched for over a week: every listing is old, none is behind the others.
     const idle: HealthState = {

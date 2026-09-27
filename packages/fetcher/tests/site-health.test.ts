@@ -83,6 +83,69 @@ describe('recordRun', () => {
     expect(loadHealth().a.zeroRuns).toBe(1);
   });
 
+  it('records the wall a run hit, when it began and where it landed, beside the streak', () => {
+    recordRun([zero('a')], new Date('2026-07-01T00:00:00Z'));
+    recordRun(
+      [result('a', { authRequired: true, landedUrl: 'https://a/login' })],
+      new Date('2026-07-02T00:00:00Z'),
+    );
+    expect(loadHealth().a).toEqual({
+      zeroRuns: 1,
+      zeroSince: '2026-07-01T00:00:00.000Z',
+      lastLinks: 17,
+      wall: { kind: 'auth', since: '2026-07-02T00:00:00.000Z', landedUrl: 'https://a/login' },
+    });
+  });
+
+  it('names a bot challenge apart from a login wall, on a site with no record yet', () => {
+    recordRun([result('a', { botBlocked: true })], new Date('2026-07-01T00:00:00Z'));
+    expect(loadHealth().a).toEqual({
+      zeroRuns: 0,
+      wall: { kind: 'bot', since: '2026-07-01T00:00:00.000Z' },
+    });
+  });
+
+  it('keeps the wall pinned to its first run while every run is walled', () => {
+    recordRun([result('a', { authRequired: true })], new Date('2026-07-01T00:00:00Z'));
+    recordRun(
+      [result('a', { authRequired: true, landedUrl: 'https://a/sso' })],
+      new Date('2026-07-02T00:00:00Z'),
+    );
+    expect(loadHealth().a.wall).toEqual({
+      kind: 'auth',
+      since: '2026-07-01T00:00:00.000Z',
+      landedUrl: 'https://a/sso',
+    });
+  });
+
+  it.each([
+    ['job links', ok('a')],
+    ['zero links', zero('a')],
+    ['a status-only answer', result('a')],
+  ])('clears the wall once a run gets past it with %s', (_label, through) => {
+    recordRun([result('a', { authRequired: true })]);
+    recordRun([through]);
+    expect(loadHealth().a.wall).toBeUndefined();
+  });
+
+  // An error page or a crashed tab says nothing about whether the login came back.
+  it('keeps the wall through a run that errored', () => {
+    recordRun([result('a', { authRequired: true })]);
+    recordRun([result('a', { error: 'boom' })]);
+    expect(loadHealth().a.wall?.kind).toBe('auth');
+  });
+
+  // Indeed's four searches share one hostname; a walled one loses its postings
+  // even while another search still gets through.
+  it.each([
+    ['after', [ok('a'), result('a', { authRequired: true })]],
+    ['before', [result('a', { authRequired: true }), ok('a')]],
+  ])('reads a site as walled when any of its listings is, one walled %s one through', (_l, run) => {
+    recordRun(run);
+    expect(loadHealth().a.wall?.kind).toBe('auth');
+    expect(loadHealth().a.lastJobLinksAt).toBeTruthy();
+  });
+
   it('ignores status-only sites that never report linkStats', () => {
     recordRun([result('status')]);
     expect(loadHealth().status).toBeUndefined();

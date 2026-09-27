@@ -39,7 +39,6 @@ export function useJobList(query: JobQuery) {
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => lastPage.next ?? undefined,
     staleTime: STALE_MS,
-    refetchOnWindowFocus: false,
   });
 
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = jobs;

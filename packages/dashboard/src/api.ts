@@ -31,6 +31,7 @@ export type {
 } from '@jobbot/api/contract';
 export type {
   JobSignals,
+  ListingWall,
   SampleKind,
   SiteHealth,
   SiteProblem,

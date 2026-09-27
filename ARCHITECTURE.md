@@ -70,8 +70,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    Links over the cap are neither recorded nor retried:
    boards list newest first, so the next fetch takes the newest again.
 3. The fetch ends: the fetcher records site health and sends the login walls
-   and bot challenges it hit as its own message. The API never hears about a
-   fetch as a whole.
+   and bot challenges it hit as its own message. `site-health.json` keeps each
+   walled listing until a fetch gets past it, and the Site health dialog lists
+   them. The API never hears about a fetch as a whole.
 4. Worker (`CLASSIFY_WORKERS`, default 3): `claimNextJob` (one
    `UPDATE … RETURNING`) → `classifyJob` → `completeJob`, or `mergeJob` when
    the page fingerprints like a job on record. No LLM endpoint reachable → the

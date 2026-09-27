@@ -10,6 +10,7 @@ list's own view state still lives in the query string.
 | the routes, and the shell both pages sit in | [App.tsx](./App.tsx), paths in [routes.ts](./routes.ts) |
 | view state (filter, search, range, highlight window) | [useDashboardState.ts](./hooks/useDashboardState.ts) |
 | server state (list, counts, health, one job, the event stream) | [useJobs.ts](./hooks/useJobs.ts) |
+| the query client, and what counts as coming back to the tab | [query-client.ts](./query-client.ts) |
 | pure list logic (filters, counts, patching pages) | [list.ts](./list.ts) |
 | the controls above the list | [ListControls.tsx](./components/ListControls.tsx) |
 | the broken-handler warning, dismissal included | [DegradedBanner.tsx](./components/DegradedBanner.tsx) |
@@ -266,7 +267,7 @@ them apart.
 `SiteHealth` renders `/api/site-health` as one `<details>` row per site: the
 counts as an icon row with tooltips, the problems as badges, and behind the
 summary the reasons, the listing streak and the first postings behind each
-count. Three decisions:
+count. Four decisions:
 
 - **The dashboard never computes a verdict.** `problems` comes from core
   ([health/CLAUDE.md](../../core/src/health/CLAUDE.md)), so the CLI, the API
@@ -277,12 +278,17 @@ count. Three decisions:
   the URL until the reader changes it in the dialog; changing it there never
   moves the list. `week` is left out of the select when `MAX_AGE_DAYS` is 7, or
   two options would read the same.
+- **Walls get a section above the rows.** A person clears a login wall or a
+  CAPTCHA in the jobbot browser, while every other problem needs a handler fix.
+  The section takes the verdict from `problems`, and since-when and the landed
+  page from `listing.wall`.
 - **Native `<details>`, native `<dialog>`.** The accordion needs no state, and
   the dialog is `showModal()` for the same top-layer reason as the run log.
   Nothing interactive sits inside a `<summary>`; the sample links are in the body.
 
 The report is one query per window (`['site-health', days]`), 30 s stale, and
 the job stream invalidates it with the counts so the chip follows a running fetch.
+Coming back to the tab refetches it too (below).
 
 **Mark read** quiets the button until something is new or worse. What it keeps, and why:
 
@@ -291,6 +297,22 @@ the job stream invalidates it with the counts so the chip follows a running fetc
 - The listing problems have no share and stay read while they last: the zero streak grows every fetch on its own.
 - A mark goes once a report stops flagging its problem, so a problem that clears and comes back warns at any share.
 - One set of marks per window: a breakage flagged over three days can be diluted under the threshold over a month, and one shared set would forget its mark on a look at the month.
+
+## Coming back to the tab refetches everything on screen
+
+The client's default is `refetchOnWindowFocus: 'always'`, so a regained focus
+refetches every query on screen, fresh or not. The list used to opt out and lean
+on the job stream, but a fetch run changes site health and the degraded banner
+without a job event, and on 2026-09-27 a wall showed only after a reload.
+
+- **Focus is the window holding the input focus** (`trackWindowFocus`), not only
+  a visible tab. TanStack Query 5 listens to `visibilitychange` alone, and a tab
+  on screen beside a terminal on a tiling WM never turns hidden.
+- **Only a focus lost and regained counts.** The state is seeded at start, and a
+  browser reports one return as both a focus and a visibility change; either way
+  it is one refetch.
+- **The settings form keeps its opt-out.** Its draft is seeded once, so a refetch
+  under it would only cost a request.
 
 ## The Ghost tab is not a status
 

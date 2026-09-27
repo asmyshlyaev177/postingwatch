@@ -5,7 +5,7 @@ fetcher's own `site-health.ts` writes the streak file this folder reads.
 
 | Concern | Where |
 | --- | --- |
-| the zero-link streak per listing (`data/site-health.json`), `degradedSites` for the banner | [site-health.ts](./site-health.ts) |
+| the zero-link streak and the wall per listing (`data/site-health.json`), `degradedSites` for the banner | [site-health.ts](./site-health.ts) |
 | per-posting detail-parse signals and their per-site counts, off `jobs.facts` | [parse-quality.ts](./parse-quality.ts) |
 | the per-site verdict: both of the above, the thresholds, the sample postings | [site-report.ts](./site-report.ts) |
 | the problem names, `SITE_PROBLEMS`; imports nothing, since the dashboard bundles it | [site-problems.ts](./site-problems.ts) |
@@ -52,16 +52,23 @@ content word, so read title-missing against `judged`.
 
 | problem | rule |
 | --- | --- |
+| `auth-wall`, `bot-wall` | the last fetch of the listing landed on a login page, or a CAPTCHA the solver could not clear; wins over the two below |
 | `no-job-links` | zero-link streak at or past `SITE_HEALTH_ZERO_RUNS` (2), the banner's own rule |
 | `listing-stale` | last job links over 3 days behind the newest working listing |
 | `pages-unloaded` | unloaded over 30% of fetched postings (status-only left out) |
 | `description-unparsed` | unparsed over 25% of loaded pages |
 | `title-missing` | title-missing over 30% of judged descriptions |
 
-`listing-stale` is what a walled listing shows as: a blocked or erroring run
-never counts toward the streak, so the streak alone stays at zero forever. It
-is read against the newest working listing, never the clock, so a week without
-a fetch flags nothing.
+A wall is recorded because the streak cannot see one: a walled run never counts
+toward it. On 2026-09-27 every Indeed search landed on `secure.indeed.com/auth`
+while the report read Indeed as fine; `listing-stale` would have taken three
+days. The wall stays through an erroring run and clears on the first run that
+gets past it. It is kept per hostname, so one walled search out of Indeed's four
+walls the site: that search's postings are lost either way.
+
+`listing-stale` is what an erroring listing shows as, or a wall the fetcher
+does not detect. It is read against the newest working listing, never the clock,
+so a week without a fetch flags nothing.
 
 Sites with a problem sort first, then by postings. The first five postings
 behind each count travel with the report, so the dialog can open them.

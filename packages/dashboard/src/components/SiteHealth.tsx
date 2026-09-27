@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import {
@@ -15,6 +15,7 @@ import type { LucideIcon } from 'lucide-react';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import type {
   JobSignals,
+  ListingWall,
   SampleKind,
   SiteHealth as Listing,
   SiteProblem,
@@ -35,6 +36,8 @@ dayjs.extend(relativeTime);
 const PROBLEM_LABEL: Record<SiteProblem, string> = {
   [SITE_PROBLEMS.noJobLinks]: 'no job links',
   [SITE_PROBLEMS.listingStale]: 'listing stale',
+  [SITE_PROBLEMS.authWall]: 'auth wall',
+  [SITE_PROBLEMS.botWall]: 'bot wall',
   [SITE_PROBLEMS.pagesUnloaded]: 'pages not loading',
   [SITE_PROBLEMS.descriptionUnparsed]: 'description not parsed',
   [SITE_PROBLEMS.titleMissing]: 'title missing from description',
@@ -45,6 +48,10 @@ const PROBLEM_HINT: Record<SiteProblem, string> = {
     'The listing page loads, but the handler parsed no job links from it for consecutive fetches: the listing markup likely changed.',
   [SITE_PROBLEMS.listingStale]:
     'No job links from this listing for days while other sites kept working: the fetch is walled or erroring, or the board is gone.',
+  [SITE_PROBLEMS.authWall]:
+    'The listing redirected to a login page, so the fetch read nothing from it. Log in to the site in the jobbot browser (pnpm start-browser); the next fetch that gets past clears this.',
+  [SITE_PROBLEMS.botWall]:
+    'The listing stayed behind a CAPTCHA the solver could not clear, so the fetch read nothing from it. Clear it by hand in the jobbot browser (pnpm start-browser), or wait for the next fetch.',
   [SITE_PROBLEMS.pagesUnloaded]:
     'Many posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
   [SITE_PROBLEMS.descriptionUnparsed]:
@@ -247,6 +254,81 @@ function SiteRow({ site, unread, readAt }: SiteRowProps) {
   );
 }
 
+const WALL_PROBLEMS = new Set<SiteProblem>([SITE_PROBLEMS.authWall, SITE_PROBLEMS.botWall]);
+
+/** Host and path say what the page is; the query carries a session and the way back. */
+function pageOf(url: string): string {
+  try {
+    const { host, pathname } = new URL(url);
+    return host + pathname;
+  } catch {
+    return url;
+  }
+}
+
+interface WallLineProps {
+  site: string;
+  wall: ListingWall;
+  problem: SiteProblem;
+  unread: boolean;
+}
+
+function WallLine({ site, wall, problem, unread }: WallLineProps) {
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span className="font-mono text-foreground">{site}</span>
+      <Badge variant={unread ? 'destructive' : 'secondary'}>{PROBLEM_LABEL[problem]}</Badge>
+      <span>since {dayjs(wall.since).fromNow()}</span>
+      {wall.landedUrl && (
+        <span className="min-w-0 max-w-full truncate" title={wall.landedUrl}>
+          {`landed on ${pageOf(wall.landedUrl)}`}
+        </span>
+      )}
+    </li>
+  );
+}
+
+interface WallsProps {
+  sites: SiteReport[];
+  unreadOf: (site: SiteReport) => SiteProblem[];
+}
+
+/** Apart from the rows because a person clears a wall, where the rest need a handler fix. */
+function Walls({ sites, unreadOf }: WallsProps) {
+  const headingId = useId();
+  const walled = sites.flatMap((site) => {
+    const wall = site.listing?.wall;
+    const problem = site.problems.find((p) => WALL_PROBLEMS.has(p));
+    return wall && problem ? [{ site, wall, problem }] : [];
+  });
+  if (walled.length === 0) return null;
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground"
+    >
+      <h3 id={headingId} className="font-medium text-foreground">
+        Walled listings
+      </h3>
+      <ul className="mt-1 space-y-1">
+        {walled.map(({ site, wall, problem }) => (
+          <WallLine
+            key={site.site}
+            site={site.site}
+            wall={wall}
+            problem={problem}
+            unread={unreadOf(site).includes(problem)}
+          />
+        ))}
+      </ul>
+      <p className="mt-1.5">
+        A fetch reads nothing from these until it gets past the wall. Log in, or clear the check, in
+        the jobbot browser: <code className="whitespace-nowrap">pnpm start-browser</code>.
+      </p>
+    </section>
+  );
+}
+
 function summaryOf(
   sites: SiteReport[] | undefined,
   failed: number,
@@ -346,6 +428,7 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
           </div>
 
           <div className="max-h-[70vh] overflow-auto">
+            {sites && <Walls sites={sites} unreadOf={unreadOf} />}
             {sites?.length === 0 && (
               <p className="px-4 py-6 text-center text-xs text-muted-foreground">
                 No postings in this window.

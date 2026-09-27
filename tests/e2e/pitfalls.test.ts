@@ -166,6 +166,26 @@ describe('walls a run hits', () => {
       await telegram.close();
     }
   });
+
+  // Walls reached only the digest (2026-09-27): site health read Indeed as fine
+  // while every one of its searches landed on a login page.
+  it('are named in site health until a fetch gets past them', async () => {
+    const port = new URL(server.url).port;
+    const walled = await runFetch(api, [
+      `http://login-wall.localhost:${port}/scenarios/auth-wall`,
+      `http://captcha.localhost:${port}/scenarios/bot-challenge`,
+    ]);
+    expect(healthOf(walled, 'login-wall.localhost').problems).toEqual([SITE_PROBLEMS.authWall]);
+    expect(healthOf(walled, 'login-wall.localhost').listing?.wall?.kind).toBe('auth');
+    expect(healthOf(walled, 'captcha.localhost').problems).toEqual([SITE_PROBLEMS.botWall]);
+
+    const through = await runFetch(api, [`http://login-wall.localhost:${port}/generic/jobs`]);
+    // The precondition: this time the board on that host was read.
+    expect(through.jobs.some((j) => j.site === 'login-wall.localhost')).toBe(true);
+    const cleared = healthOf(through, 'login-wall.localhost');
+    expect(cleared.listing?.wall).toBeUndefined();
+    expect(cleared.problems).not.toContain(SITE_PROBLEMS.authWall);
+  });
 });
 
 describe('tabs after a run', () => {

@@ -283,6 +283,6 @@ export type Health = z.infer<typeof health>;
 
 /** What `/api/site-health` answers, typed off core so the dashboard keeps one import. */
 export type { JobSignals, PageKind } from '@jobbot/core/health/parse-quality';
-export type { SiteHealth } from '@jobbot/core/health/site-health';
+export type { ListingWall, SiteHealth } from '@jobbot/core/health/site-health';
 export type { SampleKind, SiteReport } from '@jobbot/core/health/site-report';
 export type { SiteProblem } from '@jobbot/core/health/site-problems';

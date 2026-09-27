@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { groupBySite, siteQuality, windowSignals } from './parse-quality.js';
 import type { JobSignals, SiteParseQuality } from './parse-quality.js';
 import { loadHealth } from './site-health.js';
-import type { HealthState, SiteHealth } from './site-health.js';
+import type { HealthState, SiteHealth, WallKind } from './site-health.js';
 import { SITE_PROBLEMS } from './site-problems.js';
 import type { SiteProblem } from './site-problems.js';
 
@@ -21,6 +21,11 @@ const MAX_TITLE_MISSING_SHARE = 0.3;
 // far behind the newest working one is read as walled instead.
 const LISTING_STALE_MS = 3 * 86_400_000;
 const SAMPLES_PER_COUNT = 5;
+
+const WALL_PROBLEM: Record<WallKind, SiteProblem> = {
+  auth: SITE_PROBLEMS.authWall,
+  bot: SITE_PROBLEMS.botWall,
+};
 
 export type SampleKind = 'unloaded' | 'unparsed' | 'titleMissing';
 
@@ -42,6 +47,8 @@ function shareOver(part: number, whole: number, max: number): number | null {
 
 function listingProblems(listing: SiteHealth | null, newestLinksAt: number): SiteProblem[] {
   if (!listing) return [];
+  // The wall is the listing's state now; the streak and staleness it froze are older news.
+  if (listing.wall) return [WALL_PROBLEM[listing.wall.kind]];
   if (listing.zeroRuns >= config.siteHealthZeroRuns) return [SITE_PROBLEMS.noJobLinks];
   const lastAt = Date.parse(listing.lastJobLinksAt ?? '');
   if (Number.isFinite(lastAt) && newestLinksAt - lastAt > LISTING_STALE_MS)

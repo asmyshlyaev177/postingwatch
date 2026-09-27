@@ -152,6 +152,50 @@ describe('the site health button', () => {
   });
 });
 
+describe('walled listings', () => {
+  const LANDED = 'https://secure.indeed.com/auth?hl=en_US&continue=https%3A%2F%2Fwww.indeed.com%2F';
+  const walled = (): SiteReport =>
+    site({
+      site: 'www.indeed.com',
+      total: 0,
+      parsed: 0,
+      judged: 0,
+      listing: {
+        zeroRuns: 0,
+        lastJobLinksAt: '2026-09-26T18:48:56.556Z',
+        wall: {
+          kind: 'auth',
+          since: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+          landedUrl: LANDED,
+        },
+      },
+      problems: [SITE_PROBLEMS.authWall],
+    });
+
+  it('get a section of their own: the wall, since when, and where the fetch landed', async () => {
+    api.fetchSiteHealth.mockResolvedValue([...REPORT, walled()]);
+    mount();
+    // A wall counts toward the button like any problem: REPORT alone reads 2.
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*3$/ }));
+
+    const section = screen.getByRole('region', { name: 'Walled listings' });
+    const lines = within(section).getAllByRole('listitem');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toContain('www.indeed.com');
+    expect(within(lines[0]).getByText('auth wall')).toBeTruthy();
+    expect(lines[0].textContent).toContain('since 2 hours ago');
+    // The query holds the session and the way back; the host and path say it is a login page.
+    expect(within(lines[0]).getByText('landed on secure.indeed.com/auth').title).toBe(LANDED);
+  });
+
+  it('leave no section behind while nothing is walled', async () => {
+    api.fetchSiteHealth.mockResolvedValue(REPORT);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*2$/ }));
+    expect(screen.queryByRole('region', { name: 'Walled listings' })).toBeNull();
+  });
+});
+
 describe('marking site health read', () => {
   /** indeed.test with `unparsed` of its `loaded` pages lacking a description, as core flags it. */
   const indeed = (unparsed: number, loaded: number): SiteReport =>

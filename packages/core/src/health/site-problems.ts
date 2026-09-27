@@ -4,6 +4,8 @@
 export const SITE_PROBLEMS = {
   noJobLinks: 'no-job-links',
   listingStale: 'listing-stale',
+  authWall: 'auth-wall',
+  botWall: 'bot-wall',
   pagesUnloaded: 'pages-unloaded',
   descriptionUnparsed: 'description-unparsed',
   titleMissing: 'title-missing',

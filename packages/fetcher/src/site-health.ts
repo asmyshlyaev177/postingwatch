@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { config } from '@jobbot/core/config';
 import { healthPath, loadHealth } from '@jobbot/core/health/site-health';
-import type { HealthState } from '@jobbot/core/health/site-health';
+import type { HealthState, ListingWall, SiteHealth } from '@jobbot/core/health/site-health';
 import { loadSiteConfigs } from './sites.js';
 import type { FetchResult } from './types.js';
 
@@ -10,18 +10,57 @@ function saveHealth(state: HealthState): void {
   fs.writeFileSync(healthPath(), JSON.stringify(state, null, 2));
 }
 
+const isWalled = (r: FetchResult): boolean => !!(r.authRequired || r.botBlocked);
+
 /**
- * Record each site's zero-link streak. What counts toward it, and what leaves it
- * untouched, is pinned by site-health.test.ts.
+ * Per site, a listing it walled this run, else null once one got past: a wall wins, since
+ * that listing's postings were lost. A site whose every listing errored is left out.
+ */
+function wallsThisRun(results: FetchResult[]): Map<string, FetchResult | null> {
+  const walls = new Map<string, FetchResult | null>();
+  for (const r of results) {
+    if (isWalled(r)) walls.set(r.site.name, r);
+    else if (!r.error && !walls.get(r.site.name)) walls.set(r.site.name, null);
+  }
+  return walls;
+}
+
+/** `loaded` is the state before this run, which a standing wall's start is read from. */
+function recordWalls(
+  state: HealthState,
+  loaded: HealthState,
+  results: FetchResult[],
+  now: Date,
+): void {
+  for (const [name, walled] of wallsThisRun(results)) {
+    const current: SiteHealth = state[name] ?? { zeroRuns: 0 };
+    const { wall: _previous, ...listing } = current;
+    if (walled) {
+      const wall: ListingWall = {
+        kind: walled.authRequired ? 'auth' : 'bot',
+        since: loaded[name]?.wall?.since ?? now.toISOString(),
+        landedUrl: walled.landedUrl,
+      };
+      state[name] = { ...listing, wall };
+    } else if (current.wall) {
+      state[name] = listing;
+    }
+  }
+}
+
+/**
+ * Record each site's zero-link streak and wall. What counts toward each, and what
+ * leaves it untouched, is pinned by site-health.test.ts.
  */
 export function recordRun(results: FetchResult[], now = new Date()): HealthState {
   const active = new Set(loadSiteConfigs().map((s) => s.name));
+  const loaded = loadHealth();
   const state: HealthState = Object.fromEntries(
-    Object.entries(loadHealth()).filter(([site]) => active.has(site)),
+    Object.entries(loaded).filter(([site]) => active.has(site)),
   );
 
   for (const r of results) {
-    if (r.error || r.authRequired || r.botBlocked || !r.linkStats) continue;
+    if (r.error || isWalled(r) || !r.linkStats) continue;
     const name = r.site.name;
     const prev = state[name] ?? { zeroRuns: 0 };
 
@@ -36,6 +75,7 @@ export function recordRun(results: FetchResult[], now = new Date()): HealthState
       };
     }
   }
+  recordWalls(state, loaded, results, now);
 
   saveHealth(state);
   return state;

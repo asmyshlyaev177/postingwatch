@@ -18,6 +18,19 @@ export interface SiteHealth {
   zeroSince?: string;
   /** Total anchors on the listing page in the most recent zero-link run. */
   lastLinks?: number;
+  /** Set while the listing answers with a wall, until a run gets past it. */
+  wall?: ListingWall;
+}
+
+/** 'auth' a login wall, 'bot' a CAPTCHA the solver could not clear. */
+export type WallKind = 'auth' | 'bot';
+
+export interface ListingWall {
+  kind: WallKind;
+  /** ISO time of the first run in the current walled streak. */
+  since: string;
+  /** Where the latest walled run landed. */
+  landedUrl?: string;
 }
 
 export type HealthState = Record<string, SiteHealth>;
