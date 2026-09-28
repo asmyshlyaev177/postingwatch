@@ -236,7 +236,11 @@ function JobRow({
             target="_blank"
             rel="noreferrer"
             onClick={() => onOpen(job.id)}
-            className={cn('hover:underline truncate min-w-0', OVER_ROW_LINK, read && VISITED)}
+            className={cn(
+              'hover:underline truncate min-w-0 text-sm',
+              OVER_ROW_LINK,
+              read && VISITED,
+            )}
             title={job.url}
           >
             {shortUrl(job.url)}
