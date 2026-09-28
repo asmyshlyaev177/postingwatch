@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { apiKey } from '@jobbot/core/settings-schema';
 
 /**
  * The API's surface, once: the server validates requests against these
@@ -206,10 +207,12 @@ export const jobCounts = z.object({
   ghost: count,
 });
 
-/** What `/api/events` streams: a job's current row, or that a job merged into another. */
+/** What `/api/events` streams: a job's current row, that a job merged into another,
+ *  or that the model went down or came back, which `/api/health` reports. */
 export const jobEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('upsert'), job }),
   z.object({ type: z.literal('remove'), id: z.number().int() }),
+  z.object({ type: z.literal('model') }),
 ]);
 
 /** The editable settings, re-exported so the dashboard keeps one import. From
@@ -243,12 +246,33 @@ export const degradedSite = z.object({
   lastLinks: z.number().int().optional(),
 });
 
+/** Jobs in a row got no answer from the model: the fetch run was stopped and the
+ *  queue holds until the next run. Mirrors `ModelOutage` in core's model-health. */
+export const modelOutage = z.object({
+  since: z.number(),
+  jobs: z.number().int(),
+  lastError: z.string().nullable(),
+});
+
+/** The Settings button: one tiny request to a model, with a key typed in the form or the stored one. */
+export const modelTestRequest = z.object({
+  model: z.string().trim().min(1).max(200),
+  apiKey: apiKey.optional(),
+});
+
+export const modelTestResult = z.object({
+  ok: z.boolean(),
+  ms: z.number(),
+  error: z.string().optional(),
+});
+
 export const health = z.object({
   ok: z.literal(true),
   degraded: z.array(degradedSite),
   threshold: z.number().int(),
   /** The job list's default window, in days; 0 means no window. */
   maxAgeDays: z.number().int().nonnegative(),
+  modelOutage: modelOutage.nullable(),
 });
 
 export type JobStatus = z.infer<typeof jobStatus>;
@@ -280,6 +304,9 @@ export type JobCounts = z.infer<typeof jobCounts>;
 export type JobEvent = z.infer<typeof jobEvent>;
 export type DegradedSite = z.infer<typeof degradedSite>;
 export type Health = z.infer<typeof health>;
+export type ModelOutage = z.infer<typeof modelOutage>;
+export type ModelTestRequest = z.infer<typeof modelTestRequest>;
+export type ModelTestResult = z.infer<typeof modelTestResult>;
 
 /** What `/api/site-health` answers, typed off core so the dashboard keeps one import. */
 export type { JobSignals, PageKind } from '@jobbot/core/health/parse-quality';

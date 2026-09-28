@@ -7,6 +7,7 @@ import { supportedLanguages } from './language.js';
 import { gazetteerNames } from './location/country-resolve.js';
 import { resetLlmConn } from './ollama.js';
 import { MULTILINE_KEYS, settingsUpdate } from './settings-schema.js';
+import { PAID_MODEL_NOTE } from './tested-models.js';
 import type {
   SecretKey,
   SettingKey,
@@ -21,6 +22,7 @@ const ENV_KEYS: Record<SettingKey, string> = {
   maxAgeDays: 'MAX_AGE_DAYS',
   workTypes: 'WORK_TYPES',
   keywords: 'KEYWORDS',
+  minKeywords: 'MIN_KEYWORDS',
   googleSearchKeywords: 'GOOGLE_SEARCH_KEYWORDS',
   stopWords: 'STOP_WORDS',
   blacklistedCompanies: 'BLACKLISTED_COMPANIES',
@@ -33,6 +35,7 @@ const ENV_KEYS: Record<SettingKey, string> = {
   mergedPrompt: 'MERGED_PROMPT',
   humanInput: 'HUMAN_INPUT',
   openrouterApiKey: 'OPENROUTER_API_KEY',
+  openrouterPaidModel: 'OPENROUTER_PAID_MODEL',
   telegramEnabled: 'TELEGRAM_ENABLED',
   telegramBotToken: 'TELEGRAM_BOT_TOKEN',
   telegramChatId: 'TELEGRAM_CHAT_ID',
@@ -66,6 +69,7 @@ export function readSettings(): SettingsView {
     maxAgeDays: config.maxAgeDays,
     workTypes: config.workTypes,
     keywords: config.keywords,
+    minKeywords: config.minKeywords,
     googleSearchKeywords: config.googleSearchKeywords,
     stopWords: config.stopWords,
     blacklistedCompanies: config.blacklistedCompanies,
@@ -78,6 +82,7 @@ export function readSettings(): SettingsView {
     mergedPrompt: config.mergedPrompt,
     humanInput: config.humanInput,
     openrouterApiKey: '',
+    openrouterPaidModel: config.openrouter.paidModel,
 
     telegramEnabled: config.telegram.enabled,
     telegramBotToken: '',
@@ -121,7 +126,9 @@ const HEADER = `// JobBot settings, edited here or from the dashboard.
 const NOTES: Record<string, string> = {
   MAX_AGE_DAYS: 'Ignore postings older than this many days. 0 = no limit.',
   WORK_TYPES: 'remote, hybrid, on-site. Empty accepts any.',
-  KEYWORDS: 'A posting must match at least one.',
+  KEYWORDS: 'A posting must hold MIN_KEYWORDS of these.',
+  MIN_KEYWORDS:
+    'Distinct keywords the title and page must hold together. Spellings of one count once (React, react.js); past the list, all of them. 0 lets any posting through.',
   GOOGLE_SEARCH_KEYWORDS: 'For the Google ATS sweep; several are quoted and ORed together.',
   STOP_WORDS: 'Rejects a title holding one, at start-of-word.',
   BLACKLISTED_COMPANIES: 'Dropped before dedup. Word-boundary, case-insensitive.',
@@ -135,6 +142,7 @@ const NOTES: Record<string, string> = {
   MERGED_PROMPT: 'One prompt per job answering every gate. Blank = the local per-gate route.',
   HUMAN_INPUT: 'Bezier mouse moves and real key events. Costs 1-3s per page.',
   OPENROUTER_API_KEY: 'Blank disables the paid route.',
+  OPENROUTER_PAID_MODEL: PAID_MODEL_NOTE,
   TELEGRAM_ENABLED: 'Unset follows the credentials below.',
   TELEGRAM_BOT_TOKEN: '',
   TELEGRAM_CHAT_ID: '',

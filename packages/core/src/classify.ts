@@ -21,6 +21,7 @@ import {
   withJobFacts,
 } from './ollama.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/parse-quality.js';
+import { getLastModelError, type ModelFailure } from './model-health.js';
 import {
   addUrl,
   computeDescriptionSimhash,
@@ -29,7 +30,13 @@ import {
   rememberSimhash,
 } from './urls.js';
 import type { SimhashMatch } from './urls.js';
-import { companyFromTitle, matchesBlacklistedCompany, matchesStopWord } from './utils.js';
+import {
+  companyFromTitle,
+  countDistinctKeywords,
+  findKeywords,
+  matchesBlacklistedCompany,
+  matchesStopWord,
+} from './utils.js';
 import { workTypeMismatch } from './work-type.js';
 import type { ClassifyOutcome, JobFacts } from './types.js';
 
@@ -39,10 +46,19 @@ export interface JobRef {
   site: string;
 }
 
-function matchesKeywords(text: string): boolean {
-  if (config.keywords.length === 0) return true;
-  const lc = text.toLowerCase();
-  return config.keywords.some((k) => lc.includes(k.toLowerCase()));
+/** What a job the model never answered is stored with. */
+export const NO_MODEL_ANSWER = 'no answer from the model';
+
+/** The model gave no answer, so the job has no verdict yet; the worker tries it again. */
+export class NoModelAnswerError extends Error {
+  /** What the model layer reported for the call that failed, when it reported anything. */
+  readonly failure: ModelFailure | null;
+
+  constructor(failure: ModelFailure | null) {
+    super(NO_MODEL_ANSWER);
+    this.name = 'NoModelAnswerError';
+    this.failure = failure;
+  }
 }
 
 interface Meta {
@@ -90,8 +106,11 @@ async function screen(job: JobRef, facts: JobFacts): Promise<ClassifyOutcome | n
   const title = facts.title ?? '';
   if (facts.botBlocked) return drop(fmt.scraperDropBotChallenge, { url });
   if (!facts.text) return drop(fmt.scraperDropEmptyPage, { url });
-  if (!matchesKeywords(facts.text) && !matchesKeywords(title)) {
-    return drop(fmt.scraperDropNoKeywords, { url, title: title.slice(0, 60) });
+  const found = findKeywords(`${title}\n${facts.text}`, config.keywords);
+  // A minimum past what the list can count would drop every posting.
+  const min = Math.min(config.minKeywords, countDistinctKeywords(config.keywords));
+  if (found.length < min) {
+    return drop(fmt.scraperDropNoKeywords, { url, title: title.slice(0, 60), found, min });
   }
   const workType = facts.workType ?? null;
   if (workTypeMismatch(workType, facts.workTypeSkipUnknown ?? false)) {
@@ -185,7 +204,10 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   }
 
   const classification = await classifyJobPage(url, llmText);
-  if (!classification?.isJob) return drop(fmt.scraperDropIsJobFalse, { url }, meta);
+  // Null is a call that failed, not a "no". On the merged route it is every gate's
+  // answer at once, so keeping the job would pass it unread; the worker retries it.
+  if (!classification) throw new NoModelAnswerError(getLastModelError());
+  if (!classification.isJob) return drop(fmt.scraperDropIsJobFalse, { url }, meta);
 
   // An unparsed date keeps the entry.
   const days = daysSincePosted(date);

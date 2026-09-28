@@ -4,8 +4,10 @@ import { config } from './config.js';
 import { log } from './debug.js';
 import { notifyDesktop } from './notifier.js';
 import { buildMergedPrompt, hasMergedFacts, mergedPromptConfigured } from './merged-prompt.js';
+import { MAX_ERROR_CHARS, noteModelAnswered, noteModelError } from './model-health.js';
 import { scoreRelevance } from './relevance-score.js';
 import { scoreRemote, type RemoteVerdict } from './remote-scope.js';
+import { API_KEY_PATTERN } from './settings-schema.js';
 
 // Every model call is an OpenAI-compatible POST /v1/chat/completions: the local
 // llm-queue by default, OpenRouter as fallback, hard-fail with neither (./CLAUDE.md).
@@ -206,7 +208,13 @@ function modelsUrl(serviceUrl: string): string {
 
 function buildHeaders(conn: LlmConn): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (conn.apiKey) headers.Authorization = `Bearer ${conn.apiKey}`;
+  if (!conn.apiKey) return headers;
+  // Node's fetch quotes a header value it refuses, whole key included, in an error
+  // that the logs, the run's Log and the dashboard all show.
+  if (!API_KEY_PATTERN.test(conn.apiKey)) {
+    throw new Error('The OpenRouter API key holds a space or a line break; enter it again.');
+  }
+  headers.Authorization = `Bearer ${conn.apiKey}`;
   return headers;
 }
 
@@ -403,6 +411,76 @@ function buildChatBody(
   };
 }
 
+/** What the Settings button learns from one tiny request. */
+export interface ModelTestResult {
+  ok: boolean;
+  ms: number;
+  error?: string;
+}
+
+// Room for a short JSON answer and nothing more, so a press costs a fraction of a cent.
+const TEST_MAX_TOKENS = 16;
+// Past a typical answer (15 s at p50 on 2026-09-28), well short of the classifier's 120 s.
+const TEST_TIMEOUT_MS = 30_000;
+
+/** An error the provider sent in a body, as a string or as `{message}`. */
+type ProviderError = { message?: string } | string;
+
+const readProviderError = (error: ProviderError): string =>
+  typeof error === 'string' ? error : (error.message ?? 'unknown error');
+
+/** One tiny request to `model`, shaped as the classifier's are; the classifier's own state is left alone. */
+export async function testModelConnection(
+  model: string,
+  apiKey = config.openrouter.apiKey,
+): Promise<ModelTestResult> {
+  if (!apiKey) return { ok: false, ms: 0, error: 'No OpenRouter API key is set.' };
+  const started = Date.now();
+  const error = await askTestQuestion(model, apiKey);
+  const ms = Date.now() - started;
+  if (error === null) return { ok: true, ms };
+  return { ok: false, ms, error: error.slice(0, MAX_ERROR_CHARS) };
+}
+
+/** What went wrong with the test request, or null when the model answered. */
+async function askTestQuestion(model: string, apiKey: string): Promise<string | null> {
+  const conn: LlmConn = {
+    serviceUrl: config.openrouter.url,
+    apiKey,
+    model,
+    isLocal: false,
+    merged: true,
+  };
+  const signal = AbortSignal.timeout(TEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(chatCompletionsUrl(conn.serviceUrl), {
+      method: 'POST',
+      headers: buildHeaders(conn),
+      body: JSON.stringify({
+        ...buildChatBody(conn, model, 'Answer in JSON.', 'Reply with {"ok": true}.', false),
+        max_tokens: TEST_MAX_TOKENS,
+      }),
+      signal,
+    });
+    if (!res.ok) return `${res.status}: ${await res.text()}`;
+    // OpenRouter reports some failures, running out of credit among them, as a 200.
+    const data = (await res.json()) as { error?: ProviderError };
+    return data.error ? readProviderError(data.error) : null;
+  } catch (err) {
+    if (signal.aborted) return `no answer in ${TEST_TIMEOUT_MS / 1000} s`;
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/** The provider turned the model or the key down: asking again gets the same answer. */
+class ModelRefusedError extends Error {}
+
+// An unknown model, a rejected key, a model nothing serves; any other 400 can be one posting's
+// length. The free rotation moves past a model it cannot use, so only a named one is refused.
+const isRefusal = (conn: LlmConn, status: number, body: string): boolean =>
+  !usesFreeRotation(conn) &&
+  (status === 401 || status === 404 || (status === 400 && /not a valid model/i.test(body)));
+
 // One round-trip to the active connection, returning the raw model output.
 // Throws on transport/HTTP/model error; callers map that to null unless fatal.
 async function serviceChat(
@@ -476,7 +554,10 @@ async function serviceChat(
         const body = await res.text();
         // Out of credit: demote and retry locally rather than fail open.
         if (isCreditStatus(res.status) && (await demoteFromPaid(`HTTP ${res.status}`))) continue;
-        throw new Error(`${label} ${res.status}: ${body}`);
+        const failure = `${label} ${res.status}: ${body}`;
+        throw isRefusal(conn, res.status, body)
+          ? new ModelRefusedError(failure)
+          : new Error(failure);
       }
       data = (await res.json()) as typeof data;
     } catch (err) {
@@ -484,8 +565,7 @@ async function serviceChat(
       throw timeoutError(err, signal, label, model);
     }
     if (data.error) {
-      const msg =
-        typeof data.error === 'string' ? data.error : (data.error.message ?? 'unknown error');
+      const msg = readProviderError(data.error);
       if (isCreditMessage(msg) && (await demoteFromPaid(msg))) continue;
       noteModelResult(conn, false);
       throw new Error(`${label}: ${msg}`);
@@ -572,11 +652,15 @@ async function classify<T extends Record<string, unknown>>(
   try {
     const raw = await serviceChat(systemPrompt, userContent);
     log(`=== ${name} OUTPUT ===\n${raw}`, 'debug');
-    return build(JSON.parse(jsonrepair(raw)) as Record<string, unknown>);
+    const answer = build(JSON.parse(jsonrepair(raw)) as Record<string, unknown>);
+    // Whichever gate asked: a posting the language gate drops was still answered.
+    if (answer) noteModelAnswered();
+    return answer;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (FATAL_MODEL_RE.test(msg)) throw new Error(`[OLLAMA] Fatal: ${msg}`, { cause: err });
     log(`[OLLAMA] ${name} failed (${msg})`, 'error');
+    noteModelError(msg, err instanceof ModelRefusedError);
     return null;
   }
 }
@@ -592,22 +676,21 @@ export function withJobFacts<T>(fn: () => Promise<T>): Promise<T> {
   return jobFactsStore.run({}, fn);
 }
 
-/** Null on failure, which fails every gate open. */
+/** Null on failure; the isJob gate turns that into a retry of the whole job. */
 function mergedFacts(url: string, pageText: string): Promise<Record<string, unknown> | null> {
-  const ask = async (): Promise<Record<string, unknown> | null> => {
-    const facts = await classify('classifyMerged', buildMergedPrompt(), url, pageText, (p) => p);
-    if (facts && !hasMergedFacts(facts)) {
-      log(`[OLLAMA] classifyMerged ${url} → answered no facts — failing open`, 'error');
+  const ask = () =>
+    classify('classifyMerged', buildMergedPrompt(), url, pageText, (facts) => {
+      if (hasMergedFacts(facts)) return facts;
+      log(`[OLLAMA] classifyMerged ${url} → answered no facts`, 'error');
+      noteModelError('the model answered with none of the facts asked for');
       return null;
-    }
-    return facts;
-  };
+    });
   const store = jobFactsStore.getStore();
   if (!store) return ask();
   return (store.facts ??= ask());
 }
 
-/** `map` never sees null; a failed merged call fails the gate open. */
+/** `map` never sees null: a failed merged call is null to every gate. */
 async function fromMergedFacts<T>(
   url: string,
   pageText: string,

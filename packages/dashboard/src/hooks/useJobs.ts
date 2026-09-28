@@ -8,7 +8,7 @@ import {
 import { useInView } from 'react-intersection-observer';
 import { fetchCounts, fetchHealth, fetchJob, fetchJobs, fetchSiteHealth, subscribe } from '../api';
 import type { Job, JobEvent } from '../api';
-import { applyEvent, eventJobId, FILTER_SPEC, type JobPages } from '../list';
+import { applyEvent, eventJobId, FILTER_SPEC, type JobChange, type JobPages } from '../list';
 import type { Filter } from './useDashboardState';
 
 /** A burst of pushed events settles before the tab labels are asked for again. */
@@ -26,6 +26,8 @@ export interface JobQuery {
 const jobsKey = ({ filter, q, days }: JobQuery) => ['jobs', filter, q, days] as const;
 const countsKey = (q: string, days?: number) => ['counts', q, days] as const;
 const jobKey = (id: number) => ['job', id] as const;
+/** Every query an event on the stream refreshes; the settings form is not among them. */
+const STREAMED_KEYS = [['jobs'], ['job'], ['counts'], ['site-health'], ['health']];
 
 /**
  * The job list, paged on the id of its oldest row. Returns a `sentinelRef` to
@@ -90,7 +92,7 @@ export function useSiteHealth(days?: number) {
 }
 
 /** Every cached list the event belongs in, patched where it sits. */
-function patchLists(client: QueryClient, event: JobEvent, q: string): void {
+function patchLists(client: QueryClient, event: JobChange, q: string): void {
   const lists = client.getQueryCache().findAll({ queryKey: ['jobs'] });
   for (const { queryKey } of lists) {
     const [, filter] = queryKey as ReturnType<typeof jobsKey>;
@@ -110,7 +112,12 @@ export function useJobStream(q: string): void {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const close = subscribe((event) => {
+    const onEvent = (event: JobEvent) => {
+      // Not a row: the model went down or came back, which the health query reports.
+      if (event.type === 'model') {
+        void client.invalidateQueries({ queryKey: ['health'] });
+        return;
+      }
       patchLists(client, event, search.current);
       // An event carries the row, not the facts beside it, so an open job's page fetches itself again.
       void client.invalidateQueries({ queryKey: jobKey(eventJobId(event)) });
@@ -119,7 +126,15 @@ export function useJobStream(q: string): void {
         void client.invalidateQueries({ queryKey: ['counts'] });
         void client.invalidateQueries({ queryKey: ['site-health'] });
       }, COUNTS_DEBOUNCE_MS);
-    });
+    };
+    // Health is read on every opening: the model may have gone down while nothing listened,
+    // on the settings page. A reopening missed whatever was pushed while the API was away.
+    const onOpen = (isReopen: boolean) => {
+      for (const queryKey of isReopen ? STREAMED_KEYS : [['health']]) {
+        void client.invalidateQueries({ queryKey });
+      }
+    };
+    const close = subscribe(onEvent, onOpen);
     return () => {
       clearTimeout(timer);
       close();

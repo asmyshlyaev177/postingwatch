@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   // 429-then-200 sequences); otherwise chatStatus is used.
   chatStatusQueue: [] as number[],
   chatContent: '{"isJob": true}',
+  // What an error status answers with.
+  chatErrorBody: 'chat error',
   rateLimitResetMs: 0, // value returned in the X-RateLimit-Reset header on a 429
   rateLimitWaitMs: 70_000,
   timeoutMs: 90_000, // config.ollama.timeoutMs — the per-request response deadline
@@ -103,6 +105,7 @@ beforeEach(() => {
   state.chatStatus = 200;
   state.chatStatusQueue = [];
   state.chatContent = '{"isJob": true}';
+  state.chatErrorBody = 'chat error';
   state.rateLimitResetMs = 0;
   state.rateLimitWaitMs = 70_000;
   state.timeoutMs = 30_000;
@@ -155,7 +158,7 @@ beforeEach(() => {
                   ? String(state.rateLimitResetMs)
                   : null,
             },
-            text: async (): Promise<string> => 'chat error',
+            text: async (): Promise<string> => state.chatErrorBody,
             json: async () =>
               state.chatStall === 'body'
                 ? untilAborted()
@@ -166,6 +169,128 @@ beforeEach(() => {
       },
     ),
   );
+});
+
+// A model name OpenRouter does not know answered 400 to every call on 2026-09-28, and the
+// worker waited for a second job that never reached the model.
+describe('an answer the provider will give every time', () => {
+  it.each([
+    [400, '{"error":{"message":"z-ai/glm-5.3-flash1 is not a valid model ID","code":400}}', true],
+    [401, '{"error":{"message":"No auth credentials found","code":401}}', true],
+    [404, '{"error":{"message":"No endpoints found for z-ai/glm-5.3-flash.","code":404}}', true],
+    [400, '{"error":{"message":"maximum context length is 8192 tokens","code":400}}', false],
+    [500, '{"error":{"message":"Internal Server Error","code":500}}', false],
+  ])('reads HTTP %i %s as a refusal: %s', async (status, body, isRefused) => {
+    state.localUp = false;
+    state.orModel = 'free/a';
+    state.chatStatus = status;
+    state.chatErrorBody = body;
+    const { resolveLlmConn, classifyJobPage } = await import('#src/ollama.js');
+    const { getLastModelError } = await import('#src/model-health.js');
+    await resolveLlmConn();
+
+    expect(await classifyJobPage('https://example.com/1', 'text')).toBeNull();
+    expect(getLastModelError()).toEqual({ message: expect.stringContaining(body), isRefused });
+  });
+});
+
+describe('the streak of jobs the model left unanswered', () => {
+  // A posting the language gate dropped on the model's answer left the streak running, and
+  // the unanswered job after it marked the model down.
+  it('ends at a usable answer from any gate, not only the isJob gate', async () => {
+    state.isRemotePrompt = 'Is it remote?';
+    state.chatContent = '{"isRemote": true, "hiringScope": "worldwide", "locations": []}';
+    const { resolveLlmConn, classifyIsRemote } = await import('#src/ollama.js');
+    const { noteUnansweredJob } = await import('#src/model-health.js');
+    await resolveLlmConn();
+
+    expect(noteUnansweredJob(1)).toBeNull();
+    expect(await classifyIsRemote('https://example.com/2', 'text')).not.toBeNull();
+    expect(noteUnansweredJob(3)).toBeNull();
+  });
+
+  it('runs on through an answer holding none of the facts asked for', async () => {
+    state.isRemotePrompt = 'Is it remote?';
+    state.orPaidModel = 'vendor/paid';
+    state.chatContent = '{}';
+    const { resolveLlmConn, classifyIsRemote } = await import('#src/ollama.js');
+    const { getLastModelError, noteUnansweredJob } = await import('#src/model-health.js');
+    await resolveLlmConn();
+
+    expect(noteUnansweredJob(1)).toBeNull();
+    expect(await classifyIsRemote('https://example.com/2', 'text')).toBeNull();
+    expect(noteUnansweredJob(3)).toMatchObject({ held: [1, 3] });
+    expect(getLastModelError()).toEqual({
+      message: 'the model answered with none of the facts asked for',
+      isRefused: false,
+    });
+  });
+});
+
+describe('testModelConnection, the Settings button', () => {
+  it('asks the model once, as the classifier asks it, for a few tokens', async () => {
+    state.orApiKey = 'sk-stored';
+    const { testModelConnection } = await import('#src/ollama.js');
+
+    expect(await testModelConnection('z-ai/glm-5.3-flash')).toEqual({
+      ok: true,
+      ms: expect.any(Number),
+    });
+    expect(state.lastChat!.url).toBe(`${OR_URL}/v1/chat/completions`);
+    expect(state.lastChat!.headers.Authorization).toBe('Bearer sk-stored');
+    expect(state.lastChat!.body).toMatchObject({
+      model: 'z-ai/glm-5.3-flash',
+      response_format: { type: 'json_object' },
+      max_tokens: 16,
+    });
+  });
+
+  it('uses a key typed into the form over the stored one', async () => {
+    state.orApiKey = 'sk-stored';
+    const { testModelConnection } = await import('#src/ollama.js');
+    await testModelConnection('z-ai/glm-5.3-flash', 'sk-typed');
+    expect(state.lastChat!.headers.Authorization).toBe('Bearer sk-typed');
+  });
+
+  it('says what the provider answered, and leaves the classifier as it was', async () => {
+    state.chatStatus = 400;
+    state.chatErrorBody =
+      '{"error":{"message":"z-ai/glm-5.3-flash1 is not a valid model ID","code":400}}';
+    const { testModelConnection } = await import('#src/ollama.js');
+    const { getLastModelError } = await import('#src/model-health.js');
+
+    expect(await testModelConnection('z-ai/glm-5.3-flash1')).toEqual({
+      ok: false,
+      ms: expect.any(Number),
+      error: `400: ${state.chatErrorBody}`,
+    });
+    expect(getLastModelError()).toBeNull();
+  });
+
+  // Node's fetch refuses such a header with an error quoting it, key and all, and that
+  // error went back in the answer to anyone who could reach the API.
+  it('sends no key holding a line break, and says so without quoting it', async () => {
+    const { testModelConnection } = await import('#src/ollama.js');
+    const result = await testModelConnection('z-ai/glm-5.3-flash', 'sk-or-secret\npasted');
+
+    expect(result).toEqual({
+      ok: false,
+      ms: expect.any(Number),
+      error: 'The OpenRouter API key holds a space or a line break; enter it again.',
+    });
+    expect(state.lastChat).toBeNull();
+  });
+
+  it('asks nothing without a key', async () => {
+    state.orApiKey = '';
+    const { testModelConnection } = await import('#src/ollama.js');
+    expect(await testModelConnection('z-ai/glm-5.3-flash')).toEqual({
+      ok: false,
+      ms: 0,
+      error: 'No OpenRouter API key is set.',
+    });
+    expect(state.lastChat).toBeNull();
+  });
 });
 
 const freeModel = (id: string) => ({
@@ -327,6 +452,19 @@ describe('free-model rotation', () => {
     state.chatStatus = 200;
     await classifyJobPage('https://example.com/3', 'text');
     expect(state.lastChat!.body.model).toBe('free/b');
+  });
+
+  it('reads no refusal from a free model, which the rotation moves past', async () => {
+    state.localUp = false;
+    state.orModelsData = [freeModel('free/a'), freeModel('free/b')];
+    state.chatStatus = 404;
+    state.chatErrorBody = '{"error":{"message":"No endpoints found for free/a.","code":404}}';
+    const { resolveLlmConn, classifyJobPage } = await import('#src/ollama.js');
+    const { getLastModelError } = await import('#src/model-health.js');
+    await resolveLlmConn();
+
+    expect(await classifyJobPage('https://example.com/1', 'text')).toBeNull();
+    expect(getLastModelError()).toMatchObject({ isRefused: false });
   });
 
   it('does NOT rotate the free model on a 429 (account-wide rate limit)', async () => {

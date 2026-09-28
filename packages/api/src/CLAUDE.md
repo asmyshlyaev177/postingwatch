@@ -41,11 +41,11 @@ running process without one.
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
-| GET | `/api/health` | fetcher, serve.sh, dashboard | `{ok, degraded, threshold, maxAgeDays}`. The fetcher's reachability check; the dashboard labels its default range with `maxAgeDays`. |
+| GET | `/api/health` | fetcher, serve.sh, dashboard | `{ok, degraded, threshold, maxAgeDays, modelOutage}`. The fetcher's reachability check; the dashboard labels its default range with `maxAgeDays`. `modelOutage` is `{since, jobs, lastError}` while the model is down, else null. |
 | POST | `/api/links` | fetcher | `{urls}` → `{unseen}`: neither on record nor claimed by a running fetch. Claims them, in memory, until the fetch reports finished (6 h at most). |
 | POST | `/api/jobs` | fetcher, extension | `JobFacts` → `{status: 'queued', id, ghost}` (202), or `{status: 'known', id, ghost}` when the URL or its landing page is on record. `ghost` is the stored likely-ghost verdict `{verdict, signals}`, null for a known URL with no job; the extension marks the posting with it. A known URL sent with `skipReason: 'closed'` (the extension reading a closed posting) is recorded as a second look. |
-| POST | `/api/fetch/state` | fetcher | `{active, walls}` (204). A run declared active holds the digest; ending one releases it, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
-| GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts `pnpm fetcher` (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. |
+| POST | `/api/fetch/state` | fetcher | `{active, walls}` (204). A run declared active holds the digest and clears a model outage, which resumes the queue; ending one releases the digest, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
+| GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts `pnpm fetcher` (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. However the run ends, the API reports it ended as `/api/fetch/state` would: a stopped run is killed before it can say so itself. |
 | GET | `/api/fetch/log` | dashboard | SSE: the run's output, one `FetchRunState` frame per batch. Opens with the backlog from `?runId=&since=`. |
 | GET | `/api/jobs` | dashboard | `?status=&ghost=1&q=&days=&before=&limit=` → `{items, next}`, newest first, keyset paged on the id. `days` windows `created_at`: omitted = `MAX_AGE_DAYS`, 0 = all time. `ghost=1` keeps likely ghosts only; any other value is a 400, since `z.coerce.boolean` would read `false` as true. `status` is the status a job reads as, which `GHOST_AS_DROPPED` changes for a ghost. |
 | GET | `/api/jobs/:id` | dashboard | One job for its page: the row `/api/jobs` lists, plus `facts`, the submission as received (description and page text included), which the list leaves out for size. 404 once it merged into another job or was pruned, 400 for an id that is not a positive integer. Registered after `/api/jobs/counts`, which it would otherwise read as an id. |
@@ -55,8 +55,9 @@ running process without one.
 | GET | `/api/rechecks` | fetcher | `?site=` → `[{id, url}]`: the site's passed and geo jobs due a second look for a closure, 2 h to 3 days after posting, once a day, until one is found closed. |
 | POST | `/api/jobs/:id/recheck` | fetcher | `{closed}` (204; 404 for no such job). Dates the look; a closure within 3 days of posting joins the ghost verdict, and the row is pushed to the dashboards. |
 | GET, POST, PUT | `/api/ats/boards` | fetcher | The ATS board registry. GET lists every board with its last read; POST `{boards: [{provider, token}]}` registers new ones → `{added}`, known ones left as they are; PUT `{boards: [AtsBoard]}` records how a sweep's reads went (204). |
-| GET | `/api/events` | dashboard | SSE: `{type:'upsert', job}` on submit and every verdict, `{type:'remove', id}` on a merge. |
+| GET | `/api/events` | dashboard | SSE: `{type:'upsert', job}` on submit and every verdict, `{type:'remove', id}` on a merge, `{type:'model'}` when the model goes down or a run clears it. |
 | GET | `/api/options` | dashboard | `{languages, locations, companies}`: what the settings form suggests. Languages are what the detectors can name, locations are the places on record ahead of the gazetteer, companies are every one seen. ~96 KB, so the form caches it for the session. |
+| POST | `/api/settings/test-model` | dashboard | `{model, apiKey?}` → `{ok, ms, error?}`: the Settings button. One request shaped like the classifier's, JSON mode, capped at 16 tokens, with the key typed in the form or else the stored one; nothing is saved and the classifier's route and failure count are left alone. JSON body only, like `POST /api/fetch/run`: it spends money. |
 | GET, PATCH | `/api/settings` | dashboard, extension | The editable settings. GET blanks the three secrets and reports `secretsSet` instead. PATCH writes only the keys it carries, so what it leaves out keeps its stored value — which is how a form that never receives a secret cannot clear one. 400 names a bad value; 500 means the file, not the request. The extension reads `workTypes`, `allowedLocations` and `blacklistedCompanies` off GET every minute to cover the LinkedIn cards they would drop. |
 
 The API test starts `createApp()` on a random port with a real worker and a
@@ -126,17 +127,30 @@ contested (state-in-url's Next.js 15 demo wants it too).
 | --- | --- | --- |
 | `pnpm start` | API + worker, serving the built dashboard, behind portless | `http://jobbot.localhost:1355` |
 | `pnpm api` | the same, on the bare port | `http://localhost:3001` |
-| `pnpm dashboard` | builds the bundle, then the same as `pnpm start` (stands down if one is up) | `http://jobbot.localhost:1355` |
-| a phone on the LAN | the `pnpm start` API directly, on its fixed port, once `.env` sets `API_HOST=0.0.0.0` | `http://<laptop-ip>:1356` |
+| `pnpm dashboard` | builds the bundle and serves it alone (`vite preview`), `/api` sent to `pnpm api` on 3001 | `http://jobbot.localhost:1355` |
+| a phone on the LAN | whichever of the two serves the dashboard, on its fixed port, once `.env` sets `API_HOST=0.0.0.0` | `http://<laptop-ip>:1356` |
 
-`pnpm dashboard` builds the bundle and then runs `scripts/serve.sh`;
-`pnpm start` is that script alone, so it serves whatever was built last and
+`pnpm start` runs `scripts/serve.sh`, so it serves whatever was built last and
 answers 503 until a bundle exists. A running API picks a rebuilt bundle up on
 the next reload. The script probes `/api/health` first and stands down if an
 API already answers — it holds the queue and every open dashboard, so
 restarting it is never done by accident. The probe is an HTTP request rather
 than a route lookup on purpose: a crashed server leaves its route behind, and
 that one *should* be replaced.
+
+`pnpm dashboard` builds the bundle and runs `scripts/serve-dashboard.sh`: `vite
+preview` on the same route and port, with `/api` proxied to `pnpm api`, so the
+API's log has a terminal of its own. A second API on the store would run a
+second worker: on 2026-09-28 two of them split the model's failures, and neither
+counted enough to stop the run. One now refuses to start: `claimStore` in core
+takes an OS file lock on the store before anything touches it. The `preview` block of
+`packages/dashboard/vite.config.ts` holds four load-bearing settings, read from
+the repo's `.env`: `cors: false`, or Vite answers the extension's preflight
+itself with no allow header; the host follows `API_HOST`, for the phone; the
+proxy targets `127.0.0.1`, since `localhost` may resolve to `::1`; and the
+`X-Jobbot-Preview` header, by which the script tells a dashboard it replaces
+(`portless run --force`, at Alex's request) from a `pnpm start` API on the same
+route, which it leaves running.
 
 For HMR, run `pnpm api` in one shell (port 3001) and
 `pnpm --filter @jobbot/dashboard dev` in another (port 5173, proxying `/api`

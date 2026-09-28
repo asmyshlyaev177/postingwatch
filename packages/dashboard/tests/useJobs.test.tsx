@@ -10,20 +10,23 @@ import {
 import React from 'react';
 
 const fetchJobs = vi.fn();
+const fetchHealth = vi.fn();
 const subscribers: Array<(event: JobEvent) => void> = [];
+const openings: Array<(isReopen: boolean) => void> = [];
 vi.mock('#src/api.js', () => ({
   fetchJobs: (...args: unknown[]) => fetchJobs(...args) as unknown,
   fetchCounts: vi.fn().mockResolvedValue({}),
-  fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 3, maxAgeDays: 7 }),
-  subscribe: (onEvent: (event: JobEvent) => void) => {
+  fetchHealth: () => fetchHealth() as unknown,
+  subscribe: (onEvent: (event: JobEvent) => void, onOpen: (isReopen: boolean) => void) => {
     subscribers.push(onEvent);
+    openings.push(onOpen);
     return () => subscribers.splice(subscribers.indexOf(onEvent), 1);
   },
 }));
 
 import type { Job, JobEvent } from '#src/api.js';
 import type { Filter } from '#src/hooks/useDashboardState.js';
-import { useJobList, useJobStream } from '#src/hooks/useJobs.js';
+import { useHealth, useJobList, useJobStream } from '#src/hooks/useJobs.js';
 
 const PAGE = 5;
 
@@ -83,7 +86,11 @@ const push = (event: JobEvent) => subscribers.forEach((fn) => fn(event));
 beforeEach(() => {
   setupIntersectionMocking(vi.fn);
   fetchJobs.mockReset();
+  fetchHealth
+    .mockReset()
+    .mockResolvedValue({ ok: true, degraded: [], threshold: 3, maxAgeDays: 7 });
   subscribers.length = 0;
+  openings.length = 0;
 });
 
 // Both are explicit for the same reason: without vitest globals neither
@@ -147,6 +154,32 @@ describe('the job list', () => {
 
     await waitFor(() => expect(list().items).toHaveLength(1));
     expect(fetchJobs).toHaveBeenCalledWith(expect.objectContaining({ status: [], ghost: true }));
+  });
+
+  // An API restart ends the stream, and what the API pushed until it came back is lost.
+  it('reads the list again when the stream opens again, for what it missed', async () => {
+    fetchJobs.mockImplementation(serve(descending(3, 3)));
+    const list = renderList({ stream: true });
+    await waitFor(() => expect(list().items).toHaveLength(3));
+
+    fetchJobs.mockImplementation(serve(descending(4, 4)));
+    openings.forEach((open) => open(true));
+    await waitFor(() => expect(list().items.map((j) => j.id)).toEqual([4, 3, 2, 1]));
+  });
+
+  // The stream lives with the list: on the settings page nothing hears the model go down.
+  it('reads health again whenever the stream opens', async () => {
+    function Shell() {
+      useHealth();
+      useJobStream('');
+      return null;
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(React.createElement(QueryClientProvider, { client }, React.createElement(Shell)));
+    await waitFor(() => expect(fetchHealth).toHaveBeenCalledTimes(1));
+
+    openings.forEach((open) => open(false));
+    await waitFor(() => expect(fetchHealth).toHaveBeenCalledTimes(2));
   });
 
   it('reports the error instead of an empty list when the API is down', async () => {

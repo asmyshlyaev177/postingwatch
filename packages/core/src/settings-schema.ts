@@ -17,10 +17,15 @@ const list = z.preprocess(
 const line = z.string().trim().max(500);
 const count = z.number().int().min(0);
 
+/** One word of plain characters: a key goes into an Authorization header as it is. */
+export const API_KEY_PATTERN = /^[\x21-\x7e]*$/;
+export const apiKey = line.regex(API_KEY_PATTERN, 'a key is one word, with no space or line break');
+
 export const settings = z.object({
   maxAgeDays: count.max(3650),
   workTypes: z.array(z.enum(WORK_TYPES)).max(WORK_TYPES.length),
   keywords: list,
+  minKeywords: count.max(20),
   googleSearchKeywords: list,
   stopWords: list,
   blacklistedCompanies: list,
@@ -32,7 +37,8 @@ export const settings = z.object({
   ghostAsDropped: z.boolean(),
   mergedPrompt: z.string().max(100_000),
   humanInput: z.boolean(),
-  openrouterApiKey: line,
+  openrouterApiKey: apiKey,
+  openrouterPaidModel: line,
 
   telegramEnabled: z.boolean(),
   telegramBotToken: line,

@@ -6,6 +6,8 @@ import type {
   JobEvent,
   JobStatus,
   JobsPage,
+  ModelTestRequest,
+  ModelTestResult,
   SettingsOptions,
   SettingsUpdate,
   SettingsView,
@@ -14,13 +16,17 @@ import type {
 
 export type {
   DegradedSite,
+  ModelOutage,
   FetchRunState,
   GhostAssessment,
+  Health,
   Job,
   JobCounts,
   JobDetail,
   JobEvent,
   JobStatus,
+  ModelTestRequest,
+  ModelTestResult,
 } from '@jobbot/api/contract';
 export type {
   SecretKey,
@@ -42,6 +48,21 @@ async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as T;
+}
+
+/**
+ * A write, answered with JSON or with `{error}`. The content-type is not decoration: a
+ * cross-site page cannot send it without a preflight, and the API refuses the preflight.
+ */
+async function sendJson<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const answer = (await res.json()) as T & { error?: string };
+  if (!res.ok) throw new Error(answer.error ?? `HTTP ${res.status}`);
+  return answer;
 }
 
 interface JobsParams {
@@ -103,15 +124,13 @@ export function fetchOptions(): Promise<SettingsOptions> {
 
 /** A patch: what it leaves out keeps its stored value. The API answers with the
  *  settings as they now stand, so the form never guesses what it saved. */
-export async function saveSettings(update: SettingsUpdate): Promise<SettingsView> {
-  const res = await fetch('/api/settings', {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(update),
-  });
-  const body = (await res.json()) as SettingsView & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
+export function saveSettings(update: SettingsUpdate): Promise<SettingsView> {
+  return sendJson('PATCH', '/api/settings', update);
+}
+
+/** One tiny request to a model, nothing saved: the key typed in the form, else the stored one. */
+export function testModel(request: ModelTestRequest): Promise<ModelTestResult> {
+  return sendJson('POST', '/api/settings/test-model', request);
 }
 
 /** How far a caller has read, and of which run — a cursor means nothing without it. */
@@ -126,24 +145,12 @@ function runParams({ runId, since }: RunCursor): URLSearchParams {
   return params;
 }
 
-/**
- * The fetch run: its state and the log lines from the cursor on. All three
- * verbs answer the same shape, so the button never has to guess what it did.
- */
-async function callRun(method: string, at: RunCursor): Promise<FetchRunState> {
-  const res = await fetch(`/api/fetch/run?${runParams(at)}`, {
-    method,
-    // Not decoration: a cross-site POST cannot set this header without a
-    // preflight, and the API refuses one. See the route.
-    headers: method === 'POST' ? { 'content-type': 'application/json' } : undefined,
-  });
-  const body = (await res.json()) as FetchRunState & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
-}
-
-export const startFetchRun = (at: RunCursor): Promise<FetchRunState> => callRun('POST', at);
-export const stopFetchRun = (at: RunCursor): Promise<FetchRunState> => callRun('DELETE', at);
+// Every verb on the fetch run answers its state and the log from the cursor on, so the
+// button never has to guess what it did.
+export const startFetchRun = (at: RunCursor): Promise<FetchRunState> =>
+  sendJson('POST', `/api/fetch/run?${runParams(at)}`);
+export const stopFetchRun = (at: RunCursor): Promise<FetchRunState> =>
+  sendJson('DELETE', `/api/fetch/run?${runParams(at)}`);
 
 /** The run's output as it arrives; the returned function closes the stream. */
 export function subscribeRun(at: RunCursor, onState: (state: FetchRunState) => void): () => void {
@@ -152,9 +159,38 @@ export function subscribeRun(at: RunCursor, onState: (state: FetchRunState) => v
   return () => source.close();
 }
 
-/** Job events as the API pushes them; the returned function closes the stream. */
-export function subscribe(onEvent: (event: JobEvent) => void): () => void {
-  const source = new EventSource('/api/events');
-  source.onmessage = (message) => onEvent(JSON.parse(message.data as string) as JobEvent);
-  return () => source.close();
+/** How long a stream the API ended is left closed before it is opened again. */
+const REOPEN_MS = 3_000;
+
+/**
+ * Job events as the API pushes them, reopened here after an API restart: behind the proxy that
+ * is a 5xx, final to EventSource. `onOpen` hears each opening, and whether one came before it.
+ */
+export function subscribe(
+  onEvent: (event: JobEvent) => void,
+  onOpen: (isReopen: boolean) => void,
+): () => void {
+  let hasOpened = false;
+  let reopen: ReturnType<typeof setTimeout> | undefined;
+  const connect = (): EventSource => {
+    const next = new EventSource('/api/events');
+    next.onmessage = (message) => onEvent(JSON.parse(message.data as string) as JobEvent);
+    next.onopen = () => {
+      onOpen(hasOpened);
+      hasOpened = true;
+    };
+    // A dropped connection the browser retries by itself; a closed one is left for good.
+    next.onerror = () => {
+      if (next.readyState !== EventSource.CLOSED) return;
+      reopen = setTimeout(() => {
+        source = connect();
+      }, REOPEN_MS);
+    };
+    return next;
+  };
+  let source = connect();
+  return () => {
+    clearTimeout(reopen);
+    source.close();
+  };
 }

@@ -12,6 +12,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import CDP from 'chrome-remote-interface';
 import type { Job, JobsPage, SiteReport } from '@jobbot/api/contract';
 
 const execFileAsync = promisify(execFile);
@@ -191,6 +192,8 @@ export async function startApi(
       PORT: String(port),
       DASHBOARD_PORT: String(port),
       API_HOST: '127.0.0.1',
+      // A run the dashboard starts inherits this; its default is `localhost`, which may be ::1.
+      JOBBOT_API_URL: url,
     },
     stdio: 'ignore',
   });
@@ -342,6 +345,145 @@ export const telegramEnv = (telegram: FakeTelegram): Record<string, string> => (
   TELEGRAM_STREAM_ENTRIES: 'false',
   TELEGRAM_API_BASE: telegram.url,
 });
+
+export interface FakeModel {
+  url: string;
+  /** When each chat call arrived. */
+  calls: number[];
+  /** Hold the next `n` chat calls open, as a stalled provider does, then answer again. */
+  stallNext(n: number): void;
+  /** Hold every chat call open until set back: the model is down. */
+  setDown(down: boolean): void;
+  /** Answer every chat call 400, as OpenRouter answers a model name it does not know. */
+  setUnknown(unknown: boolean): void;
+  close(): Promise<void>;
+}
+
+/**
+ * OpenRouter as the paid route calls it: the model list it probes, and chat, answered
+ * with an `isJob` fact or never answered, so the classifier's own timeout gives up.
+ */
+export async function startFakeModel(): Promise<FakeModel> {
+  const calls: number[] = [];
+  let stalls = 0;
+  let down = false;
+  let unknown = false;
+  const server = http.createServer((req, res) => {
+    req.resume();
+    if (req.url?.endsWith('/models')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [] }));
+      return;
+    }
+    calls.push(Date.now());
+    if (down) return;
+    if (unknown) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end('{"error":{"message":"stand-in/model is not a valid model ID","code":400}}');
+      return;
+    }
+    if (stalls > 0) {
+      stalls -= 1;
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: '{"isJob": true}' } }] }));
+  });
+  const port = await freePort();
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${port}`,
+    calls,
+    stallNext: (n) => {
+      stalls = n;
+    },
+    setDown: (value) => {
+      down = value;
+    },
+    setUnknown: (value) => {
+      unknown = value;
+    },
+    close: () =>
+      new Promise<void>((resolve) => {
+        // The held calls would keep the server open.
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+/** The paid route pointed at the stand-in, with a timeout short enough to wait out in a test. */
+export const modelEnv = (model: FakeModel): Record<string, string> => ({
+  OPENROUTER_URL: model.url,
+  OPENROUTER_API_KEY: 'sk-stand-in',
+  OPENROUTER_PAID_MODEL: 'stand-in/model',
+  MERGED_PROMPT: 'Answer with the facts as one JSON object.',
+  // The worker resolves a route only when a per-gate prompt is set; the merged call answers it.
+  JOB_PROMPT: 'Is this a job posting?',
+  OLLAMA_TIMEOUT_MS: '1500',
+  // A job's three tries in seconds rather than a minute.
+  LLM_RETRY_MS: '2000',
+  // Should the stand-in's model list fail, the next routes are the user's own services.
+  LLMQ_URL: 'http://127.0.0.1:1',
+  OLLAMA_URL: 'http://127.0.0.1:1',
+});
+
+export interface Dashboard {
+  url: string;
+  close(): Promise<void>;
+}
+
+/** The dashboard from source, `/api` proxied to `apiUrl`, so `dist` stays what the live API serves. */
+export async function startDashboard(apiUrl: string): Promise<Dashboard> {
+  const { createServer } = await import('vite');
+  const root = path.join(ROOT, 'packages', 'dashboard');
+  const port = await freePort();
+  // Its own config, so its plugins resolve from its package; the proxy set here wins over 3001.
+  const vite = await createServer({
+    root,
+    configFile: path.join(root, 'vite.config.ts'),
+    logLevel: 'error',
+    // Left to itself, Vite may listen on ::1 only.
+    server: { host: '127.0.0.1', port, strictPort: true, proxy: { '/api': apiUrl } },
+  });
+  await vite.listen();
+  return { url: `http://127.0.0.1:${port}`, close: () => vite.close() };
+}
+
+export interface Page {
+  evaluate<T>(expression: string): Promise<T>;
+  close(): Promise<void>;
+}
+
+/** A tab in a profile's browser, opened in the background so it takes no focus. */
+export async function openPage(profileDir: string, url: string): Promise<Page> {
+  const record = fs.readFileSync(path.join(profileDir, '.jobbot-cdp'), 'utf8').trim();
+  const at = record.lastIndexOf(':');
+  const endpoint = { host: record.slice(0, at), port: Number(record.slice(at + 1)) };
+  const browser = await CDP(endpoint);
+  const { targetId } = await browser.Target.createTarget({ url, background: true }).finally(() =>
+    browser.close(),
+  );
+  const page = await waitFor(
+    () => CDP({ ...endpoint, target: targetId }),
+    () => true,
+    10_000,
+  );
+  return {
+    async evaluate<T>(expression: string): Promise<T> {
+      const { result, exceptionDetails } = await page.Runtime.evaluate({
+        expression,
+        returnByValue: true,
+      });
+      if (exceptionDetails) throw new Error(`${expression}: ${exceptionDetails.text}`);
+      return result.value as T;
+    },
+    async close() {
+      await page.close().catch(() => {});
+      await CDP.Close({ ...endpoint, id: targetId }).catch(() => {});
+    },
+  };
+}
 
 /** The health row for one site name, which is the hostname of its URL. */
 export function healthOf(outcome: FetchOutcome, site: string): SiteReport {

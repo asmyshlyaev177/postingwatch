@@ -76,7 +76,14 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 4. Worker (`CLASSIFY_WORKERS`, default 3): `claimNextJob` (one
    `UPDATE … RETURNING`) → `classifyJob` → `completeJob`, or `mergeJob` when
    the page fingerprints like a job on record. No LLM endpoint reachable → the
-   job goes back to pending and the loop waits 30 s.
+   job goes back to pending and the loop waits 30 s. No answer for the job (a
+   timed-out or factless merged call) → the job stays claimed and is tried again
+   `LLM_RETRY_MS` (30 s) later, up to three tries, then `failed`. Two jobs in a row with no answer, or one refused outright (an
+   unknown model, a rejected key) → the model is down
+   (`model-health.ts`): those jobs go back to pending, the queue holds, the
+   API stops the dashboard's fetch run and pushes `{type:'model'}`, and
+   `/api/health` carries the outage. The next run to declare itself active
+   clears it.
 5. Digest: every settled job restarts a quiet window (`NOTIFY_DEBOUNCE_MS`,
    90 s). Window elapsed with an empty queue → the record is aged, then one
    `sendNotification` of all passed-and-unnotified jobs. `notified_at` is set
@@ -88,7 +95,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    labelled with, under the same window and search, plus `ghost`: the likely
    ghosts among them, which `?ghost=1` lists whatever their status. `GET /api/events` pushes
    `{type:'upsert', job}` on submit and on every verdict, `{type:'remove', id}`
-   on a merge; the client patches its rows and refetches the counts. Read
+   on a merge; the client patches its rows and refetches the counts. A
+   `{type:'model'}` event refetches `/api/health`, and while it reports the
+   model down the shell shows an alert with a link to the AI model setting. Read
    state is a set of ids in the browser's localStorage, and so are the
    site-health problems marked read; the server never sees either. A title
    opens the job's page, `GET /api/jobs/:id`: the row plus its
@@ -118,7 +127,7 @@ them as stored except simhash, which fingerprints the description's plain text
 (`markdownToText` in core): a numbered list's numbers are words to its tokenizer.
 
 Sources never decide. `classify.ts` applies, in this order: bot-blocked, empty
-page, keywords, work type, location (+ LLM country fallback), handler skip
+page, keywords (`MIN_KEYWORDS` distinct), work type, location (+ LLM country fallback), handler skip
 reason, blacklist, simhash (a hit is a merge, or a drop when the match is an
 imported URL with no job), stop-word, language, language requirement, isJob,
 age, isRemote, relevance, outside-exclusion, eligibility, salary, geo hold-back
@@ -226,7 +235,7 @@ ghost as dropped at query time, and nothing stored changes.
 ## Commands
 
 `pnpm start` (API + worker behind portless, serving the built dashboard) ·
-`pnpm dashboard` (build the bundle, then `pnpm start`) · `pnpm extension`
+`pnpm dashboard` (build the bundle and serve it alone, `/api` to `pnpm api`) · `pnpm extension`
 (build the extension into `packages/extension/dist/chrome`) · `pnpm api` (bare
 port 3001) · `pnpm fetcher` · `pnpm backup [--keep N]` · `pnpm restore
 <archive>` · `pnpm handler-quality [--days N] [--site <name>]` (detail-parse

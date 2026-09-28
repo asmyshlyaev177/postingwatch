@@ -9,10 +9,12 @@ import { backfillGhosts } from '@jobbot/core/ghost';
 import { getJob } from '@jobbot/core/jobs';
 import type { JobRow } from '@jobbot/core/jobs';
 import * as fmt from '@jobbot/core/log-formats';
+import { clearModelOutage } from '@jobbot/core/model-health';
 import { recoverProcessing, startWorker } from '@jobbot/core/queue';
+import { claimStore } from '@jobbot/core/store-lock';
 import { pruneUrls } from '@jobbot/core/urls';
 import type { ClassifyOutcome, SiteResult } from '@jobbot/core/types';
-import { stopFetchRun } from './fetch-run.js';
+import { logToRun, stopFetchRun } from './fetch-run.js';
 import { createApp } from './server.js';
 import type { JobEvent, SiteWall } from './contract.js';
 
@@ -25,8 +27,31 @@ const toSiteResult = (wall: SiteWall): SiteResult => ({
   landedUrl: wall.landedUrl,
 });
 
-fmt.setLogEvent(logEvent);
+// The model's failures happen here, not in the fetcher: copied into the run's log, the
+// dashboard's Log shows them beside the postings they failed on.
+const RUN_LOG_EVENTS: ReadonlySet<string> = new Set([
+  fmt.queueNoModelAnswer.event,
+  fmt.queueJobFailed.event,
+  fmt.queueModelDown.event,
+  fmt.queueLlmUnavailable.event,
+]);
+fmt.setLogEvent((event, fields, msg, level) => {
+  logEvent(event, fields, msg, level);
+  if (RUN_LOG_EVENTS.has(event)) logToRun(msg);
+});
 startRun(undefined, 'api');
+
+// Before the store is touched: recoverProcessing() would take another API's jobs in flight.
+const claim = claimStore(config.dataDir);
+if (!claim.ok) {
+  const holder = claim.holderPid ? ` (pid ${claim.holderPid})` : '';
+  log(
+    `[api] Another API${holder} is already running on ${config.dataDir}. Stop it first: ` +
+      `each API runs a worker, and two would classify the same jobs.`,
+    'error',
+  );
+  process.exit(1);
+}
 
 getDb();
 const recovered = recoverProcessing();
@@ -94,7 +119,20 @@ const worker = startWorker({
     for (const event of settledEvents(job, outcome)) app.broadcast(event);
     scheduleDigest();
   },
+  // Every posting a run fetches now would only wait in the queue.
+  onModelDown: (_outage, held) => {
+    stopFetchRun('the AI model is not answering');
+    for (const id of held) for (const event of upsert(id)) app.broadcast(event);
+    app.broadcast({ type: 'model' });
+  },
 });
+
+/** A new fetch run is the go-ahead to try the model again. */
+function resumeAfterModelDown(): void {
+  if (!clearModelOutage()) return;
+  worker.kick();
+  app.broadcast({ type: 'model' });
+}
 
 const app = createApp({
   onQueued: (id) => {
@@ -106,8 +144,12 @@ const app = createApp({
     for (const event of upsert(id)) app.broadcast(event);
   },
   onFetchState: ({ active, walls }) => {
-    if (active) markFetchActive();
-    else markFetchIdle(walls.map(toSiteResult));
+    if (!active) {
+      markFetchIdle(walls.map(toSiteResult));
+      return;
+    }
+    markFetchActive();
+    resumeAfterModelDown();
   },
 });
 

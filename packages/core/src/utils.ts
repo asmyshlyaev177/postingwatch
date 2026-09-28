@@ -7,6 +7,48 @@ export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** A keyword as counted: case, punctuation and a trailing "js" dropped, so React.js is React. */
+function toKeywordKey(keyword: string): string {
+  // + and # stay, or C++ and C# would both be "c".
+  const bare = keyword.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, '');
+  // Only a suffix: containment would fold Java into JavaScript, and "js" alone would vanish.
+  return bare.length > 2 && bare.endsWith('js') ? bare.slice(0, -2) : bare;
+}
+
+/** The most keywords a posting can hold: a list's spellings of one technology count once. */
+export function countDistinctKeywords(keywords: string[]): number {
+  return new Set(keywords.map(toKeywordKey)).size;
+}
+
+type Span = readonly [start: number, end: number];
+
+function findSpans(text: string, needle: string): Span[] {
+  const spans: Span[] = [];
+  if (!needle) return spans;
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
+    spans.push([at, at + needle.length]);
+  }
+  return spans;
+}
+
+/**
+ * The keywords `text` holds, as a substring in any case; spellings of one count once. A match
+ * inside a longer keyword's match is that keyword: Java in JavaScript, JS in Node.js.
+ */
+export function findKeywords(text: string, keywords: string[]): string[] {
+  const lc = text.toLowerCase();
+  const spans = keywords.map((keyword) => findSpans(lc, keyword.toLowerCase()));
+  const all = spans.flat();
+  const standsAlone = ([start, end]: Span) =>
+    !all.some(([s, e]) => s <= start && end <= e && e - s > end - start);
+  const found = new Map<string, string>();
+  keywords.forEach((keyword, i) => {
+    const key = toKeywordKey(keyword);
+    if (!found.has(key) && spans[i].some(standsAlone)) found.set(key, keyword);
+  });
+  return [...found.values()];
+}
+
 /** Returns the first stop-word found in title (case-insensitive, whole-word), or null. */
 export function matchesStopWord(title: string, stopWords: string[]): string | null {
   if (!title || stopWords.length === 0) return null;

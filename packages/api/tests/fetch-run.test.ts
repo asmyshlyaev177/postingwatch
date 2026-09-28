@@ -51,6 +51,7 @@ import type { FetchRunState } from '#src/contract.js';
 let app: App;
 let server: Server;
 let base: string;
+const onFetchState = vi.fn();
 
 const call = async (method: string, path: string, headers: Record<string, string> = {}) => {
   const res = await fetch(`${base}${path}`, { method, headers });
@@ -91,7 +92,7 @@ async function read(): Promise<FetchRunState> {
 
 beforeAll(async () => {
   openDb(':memory:');
-  app = createApp();
+  app = createApp({ onFetchState });
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => resolve());
   });
@@ -306,6 +307,32 @@ describe('the run control', () => {
     // The code stays what the process reported; `outcome` is what says how to read it.
     expect(stopped.exitCode).toBe(1);
     expect(stopped.lines.at(-1)).toBe('[run] stopped (exit 1)');
+  });
+
+  // A run the API stops dies before it can report its end, so the links it listed stayed
+  // claimed six hours, and the Run pressed after a model outage skipped every one of them.
+  it('frees the links a run claimed once it ends unreported, as its own end would', async () => {
+    vi.spyOn(process, 'kill').mockReturnValue(true);
+    const url = 'https://example.com/jobs/77';
+    const claim = async () => {
+      const res = await fetch(`${base}/api/links`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ urls: [url] }),
+      });
+      return ((await res.json()) as { unseen: string[] }).unseen;
+    };
+    await json('POST', '/api/fetch/run');
+    expect(await claim()).toEqual([url]);
+    expect(await claim()).toEqual([]);
+    onFetchState.mockClear();
+
+    await json('DELETE', '/api/fetch/run');
+    latest().emit('close', null, 'SIGTERM');
+    await settle();
+
+    expect(await claim()).toEqual([url]);
+    expect(onFetchState).toHaveBeenCalledWith({ active: false, walls: [] });
   });
 
   it('still reports a run that failed on its own', async () => {

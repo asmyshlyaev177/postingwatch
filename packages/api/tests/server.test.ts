@@ -24,6 +24,11 @@ vi.mock('@jobbot/core/ollama', () => ({
   llmInUse: () => false,
   resolveLlmConn: vi.fn(),
   resetLlmConn: vi.fn(),
+  testModelConnection: vi.fn(async (model: string) =>
+    model === 'bad/model'
+      ? { ok: false, ms: 4, error: '400: bad/model is not a valid model ID' }
+      : { ok: true, ms: 4 },
+  ),
 }));
 vi.mock('@jobbot/core/health/site-health', () => ({
   degradedSites: () => [],
@@ -37,17 +42,22 @@ vi.mock('@jobbot/core/classify', () => ({
       ? { status: 'dropped', reason: `filter=${facts.skipReason}` }
       : { status: 'passed', title: facts.title },
   ),
+  // The worker tells a missing answer from a verdict by it, whatever the stub answers.
+  NoModelAnswerError: class NoModelAnswerError extends Error {},
+  NO_MODEL_ANSWER: 'no answer from the model',
 }));
 
 import { config } from '@jobbot/core/config';
 import { closeDb, getDb, openDb } from '@jobbot/core/db';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import { sendEntryTelegram } from '@jobbot/core/notifier';
+import { testModelConnection } from '@jobbot/core/ollama';
+import { clearModelOutage, noteModelError, noteUnansweredJob } from '@jobbot/core/model-health';
 import { startWorker } from '@jobbot/core/queue';
 import type { Worker } from '@jobbot/core/queue';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
-import type { Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
+import type { Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
 
 let app: App;
 let server: Server;
@@ -429,7 +439,23 @@ describe('health', () => {
       degraded: [],
       threshold: expect.any(Number),
       maxAgeDays: expect.any(Number),
+      modelOutage: null,
     });
+  });
+
+  it('reports the model as down once jobs in a row went unanswered, with why', async () => {
+    noteModelError('OpenRouter timed out after 120s (model z-ai/glm-5.3-flash) — no response');
+    [901, 902].forEach((id) => noteUnansweredJob(id, { now: 1_700_000_000_000 }));
+    try {
+      expect(((await call('GET', '/api/health')).json as Health).modelOutage).toEqual({
+        since: 1_700_000_000_000,
+        jobs: 2,
+        lastError: 'OpenRouter timed out after 120s (model z-ai/glm-5.3-flash) — no response',
+      });
+    } finally {
+      clearModelOutage();
+    }
+    expect(((await call('GET', '/api/health')).json as Health).modelOutage).toBeNull();
   });
 });
 
@@ -539,6 +565,54 @@ describe('settings', () => {
     );
     expect(config.openrouter.apiKey).toBe('sk-kept');
     expect(JSON.stringify(json)).not.toContain('sk-kept');
+  });
+
+  // Node's fetch refuses such a key in a header with an error quoting it whole.
+  it('stores no API key holding a space or a line break', async () => {
+    for (const openrouterApiKey of ['sk-or-a\nb', 'sk-or-a b']) {
+      const { status, json } = await call('PATCH', '/api/settings', { openrouterApiKey });
+      expect(status).toBe(400);
+      expect((json as { error: string }).error).toContain('openrouterApiKey');
+    }
+    expect(config.openrouter.apiKey).toBe('sk-kept');
+  });
+});
+
+describe('the Settings connection test', () => {
+  const post = (body: unknown, contentType = 'application/json') =>
+    fetch(`${base}/api/settings/test-model`, {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body: JSON.stringify(body),
+    });
+
+  it("asks the form's model with the key typed there, or the stored one", async () => {
+    const res = await post({ model: 'z-ai/glm-5.3-flash', apiKey: 'sk-typed' });
+    expect(await res.json()).toEqual({ ok: true, ms: 4 });
+    expect(testModelConnection).toHaveBeenLastCalledWith('z-ai/glm-5.3-flash', 'sk-typed');
+
+    await post({ model: 'z-ai/glm-5.3-flash' });
+    expect(testModelConnection).toHaveBeenLastCalledWith('z-ai/glm-5.3-flash', undefined);
+  });
+
+  it('passes on what the provider answered', async () => {
+    expect(await (await post({ model: 'bad/model' })).json()).toEqual({
+      ok: false,
+      ms: 4,
+      error: '400: bad/model is not a valid model ID',
+    });
+  });
+
+  // It spends a fraction of a cent: a page on another site must not be able to call it.
+  it('wants a JSON body and a model', async () => {
+    expect((await post({ model: 'z-ai/glm-5.3-flash' }, 'text/plain')).status).toBe(415);
+    expect((await post({})).status).toBe(400);
+  });
+
+  it('asks nothing with a typed key that holds a line break', async () => {
+    vi.mocked(testModelConnection).mockClear();
+    expect((await post({ model: 'z-ai/glm-5.3-flash', apiKey: 'sk-or-a\nb' })).status).toBe(400);
+    expect(testModelConnection).not.toHaveBeenCalled();
   });
 });
 

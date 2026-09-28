@@ -16,6 +16,8 @@ import {
   submitJob,
 } from '@jobbot/core/jobs';
 import { degradedSites } from '@jobbot/core/health/site-health';
+import { getModelOutage } from '@jobbot/core/model-health';
+import { testModelConnection } from '@jobbot/core/ollama';
 import { siteReport } from '@jobbot/core/health/site-report';
 import { readOptions, readSettings, settingsUpdate, writeSettings } from '@jobbot/core/settings';
 import { knownUrls } from '@jobbot/core/urls';
@@ -27,6 +29,7 @@ import {
   jobIdParams,
   jobsQuery,
   linksRequest,
+  modelTestRequest,
   recheckQuery,
   recheckResult,
   recordPollsRequest,
@@ -44,6 +47,7 @@ import type {
   JobEvent,
   JobsPage,
   LinksResponse,
+  ModelTestResult,
   RecheckCandidate,
   RegisterBoardsResponse,
   SettingsOptions,
@@ -85,6 +89,16 @@ function parse<T>(schema: ZodType<T>, value: unknown, res: Response): T | null {
   return null;
 }
 
+/**
+ * A cross-site page can POST without a preflight, but not with this content-type,
+ * and the CORS block answers no preflight it sends.
+ */
+function requireJson(req: Request, res: Response): boolean {
+  if (req.headers['content-type']?.toLowerCase().startsWith('application/json')) return true;
+  res.status(415).json({ error: 'expected content-type: application/json' });
+  return false;
+}
+
 export type App = express.Express & { broadcast(event: JobEvent): void };
 
 export function createApp(hooks: ServerHooks = {}): App {
@@ -112,6 +126,7 @@ export function createApp(hooks: ServerHooks = {}): App {
       degraded: degradedSites(),
       threshold: config.siteHealthZeroRuns,
       maxAgeDays: config.maxAgeDays,
+      modelOutage: getModelOutage(),
     };
     res.json(body);
   });
@@ -134,13 +149,17 @@ export function createApp(hooks: ServerHooks = {}): App {
     res.status(202).json(result);
   });
 
+  const reportFetchState = (state: FetchStateRequest): void => {
+    // Held six hours, a link over one run's cap was skipped by every run after it
+    // for as long (e2e, 2026-09-23), where the next fetch should take it.
+    if (!state.active) releaseLinkClaims();
+    hooks.onFetchState?.(state);
+  };
+
   app.post('/api/fetch/state', (req, res) => {
     const body = parse(fetchStateRequest, req.body, res);
     if (!body) return;
-    // Held six hours, a link over one run's cap was skipped by every run after it
-    // for as long (e2e, 2026-09-23), where the next fetch should take it.
-    if (!body.active) releaseLinkClaims();
-    hooks.onFetchState?.(body);
+    reportFetchState(body);
     res.status(204).end();
   });
 
@@ -196,15 +215,11 @@ export function createApp(hooks: ServerHooks = {}): App {
   });
 
   app.post('/api/fetch/run', (req, res) => {
-    // A cross-site page can POST here without a preflight, but not with this
-    // content-type — and the CORS block above answers no preflight it sends.
-    if (!req.headers['content-type']?.toLowerCase().startsWith('application/json')) {
-      res.status(415).json({ error: 'expected content-type: application/json' });
-      return;
-    }
+    if (!requireJson(req, res)) return;
     const query = parse(fetchRunQuery, req.query, res);
     if (!query) return;
-    const result = startFetchRun();
+    // A stopped run is killed before it can report its end, which would hold its links six hours.
+    const result = startFetchRun(() => reportFetchState({ active: false, walls: [] }));
     if (!result.ok) {
       res.status(409).json({ error: result.error });
       return;
@@ -293,6 +308,15 @@ export function createApp(hooks: ServerHooks = {}): App {
   app.get('/api/options', (_req, res) => {
     const body: SettingsOptions = readOptions();
     res.json(body);
+  });
+
+  // A press spends a fraction of a cent, so another site's page must not be able to make one.
+  app.post('/api/settings/test-model', async (req, res) => {
+    if (!requireJson(req, res)) return;
+    const body = parse(modelTestRequest, req.body, res);
+    if (!body) return;
+    const result: ModelTestResult = await testModelConnection(body.model, body.apiKey || undefined);
+    res.json(result);
   });
 
   app.get('/api/settings', (_req, res) => {

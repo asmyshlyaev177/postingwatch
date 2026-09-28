@@ -10,11 +10,13 @@ vi.mock('#src/api.js', () => ({
   fetchJobs: vi.fn().mockResolvedValue({ items: [], next: null }),
   fetchCounts: vi.fn().mockResolvedValue({}),
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
+  fetchJob: vi.fn().mockResolvedValue(null),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
   fetchSettings: vi.fn().mockResolvedValue({
     maxAgeDays: 7,
     workTypes: ['remote'],
     keywords: [],
+    minKeywords: 1,
     googleSearchKeywords: [],
     stopWords: [],
     blacklistedCompanies: [],
@@ -27,6 +29,7 @@ vi.mock('#src/api.js', () => ({
     mergedPrompt: '',
     humanInput: false,
     openrouterApiKey: '',
+    openrouterPaidModel: '',
     telegramEnabled: false,
     telegramBotToken: '',
     telegramChatId: '',
@@ -48,6 +51,7 @@ vi.mock('#src/api.js', () => ({
   stopFetchRun: vi.fn(),
 }));
 
+import * as api from '#src/api.js';
 import App from '#src/App.js';
 
 setupIntersectionMocking(vi.fn);
@@ -82,5 +86,20 @@ describe('the routes', () => {
   it('falls back to the list on a path it does not know', async () => {
     at('/nope');
     await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy());
+  });
+
+  // The list is inert under a job's page, and a dialog inside it could not be clicked.
+  it('shows the model-down alert over a job page, outside the inert list', async () => {
+    vi.mocked(api.fetchHealth).mockResolvedValueOnce({
+      ok: true,
+      degraded: [],
+      threshold: 2,
+      maxAgeDays: 7,
+      modelOutage: { since: Date.now(), jobs: 2, lastError: null },
+    });
+    at('/jobs/1');
+    const dialog = await screen.findByRole('dialog', { name: 'The AI model is not answering' });
+    expect(document.querySelector('[inert]')).not.toBeNull();
+    expect(dialog.closest('[inert]')).toBeNull();
   });
 });

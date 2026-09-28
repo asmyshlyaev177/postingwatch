@@ -9,6 +9,7 @@ const VIEW = vi.hoisted(() => ({
   maxAgeDays: 7,
   workTypes: ['remote'],
   keywords: ['react', 'typescript'],
+  minKeywords: 1,
   googleSearchKeywords: ['Frontend'],
   stopWords: ['Angular'],
   blacklistedCompanies: [],
@@ -21,6 +22,7 @@ const VIEW = vi.hoisted(() => ({
   mergedPrompt: 'prompt',
   humanInput: false,
   openrouterApiKey: '',
+  openrouterPaidModel: 'z-ai/glm-5.3-flash',
   telegramEnabled: true,
   telegramBotToken: '',
   telegramChatId: '42',
@@ -42,15 +44,18 @@ const OPTIONS = vi.hoisted(() => ({
 }));
 
 const saveSettings = vi.fn();
+const testModel = vi.fn();
 vi.mock('#src/api.js', () => ({
   fetchSettings: () => Promise.resolve(VIEW),
   fetchOptions: () => Promise.resolve(OPTIONS),
   saveSettings: (...args: unknown[]) => saveSettings(...args) as unknown,
+  testModel: (...args: unknown[]) => testModel(...args) as unknown,
 }));
 
 import { SettingsPage } from '#src/pages/SettingsPage.js';
 
 beforeEach(() => {
+  testModel.mockReset();
   saveSettings.mockReset();
   // The API answers with the settings as they now stand, so the form re-seeds.
   saveSettings.mockResolvedValue(VIEW);
@@ -108,6 +113,58 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().openrouterApiKey).toBe('sk-new');
+  });
+
+  it('sends how many keywords a posting must hold', async () => {
+    open();
+    const min = await screen.findByLabelText(/Keywords a posting must hold/);
+    expect((min as HTMLInputElement).value).toBe('1');
+    fireEvent.change(min, { target: { value: '2' } });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().minKeywords).toBe(2);
+  });
+
+  it('sends a model typed into the AI model field, any name OpenRouter knows', async () => {
+    open();
+    const model = await screen.findByLabelText(/AI model/);
+    expect((model as HTMLInputElement).value).toBe('z-ai/glm-5.3-flash');
+    fireEvent.change(model, { target: { value: 'moonshotai/kimi-k3' } });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().openrouterPaidModel).toBe('moonshotai/kimi-k3');
+  });
+
+  it('tests the model in the field with a key typed but not saved, and nothing is saved', async () => {
+    testModel.mockResolvedValue({ ok: true, ms: 840 });
+    open();
+    fireEvent.change(await screen.findByLabelText(/AI model/), {
+      target: { value: 'moonshotai/kimi-k3' },
+    });
+    fireEvent.change(screen.getByLabelText(/OpenRouter API key/), { target: { value: 'sk-new' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+
+    expect(await screen.findByText('Answered in 0.8 s.')).toBeTruthy();
+    expect(testModel).toHaveBeenCalledWith({ model: 'moonshotai/kimi-k3', apiKey: 'sk-new' });
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('leaves the key to the stored one when none is typed, and shows a refusal', async () => {
+    testModel.mockResolvedValue({
+      ok: false,
+      ms: 120,
+      error: '400: z-ai/glm-5.3-flash1 is not a valid model ID',
+    });
+    open();
+    await screen.findByLabelText(/AI model/);
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+
+    expect(
+      await screen.findByText('400: z-ai/glm-5.3-flash1 is not a valid model ID'),
+    ).toBeTruthy();
+    expect(testModel).toHaveBeenCalledWith({ model: 'z-ai/glm-5.3-flash', apiKey: undefined });
   });
 
   it('converts a yearly salary to the monthly floor that is stored', async () => {

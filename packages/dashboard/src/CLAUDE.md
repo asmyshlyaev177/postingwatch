@@ -14,6 +14,7 @@ list's own view state still lives in the query string.
 | pure list logic (filters, counts, patching pages) | [list.ts](./list.ts) |
 | the controls above the list | [ListControls.tsx](./components/ListControls.tsx) |
 | the broken-handler warning, dismissal included | [DegradedBanner.tsx](./components/DegradedBanner.tsx) |
+| the alert when the AI model is down, closed per outage | [ModelDownDialog.tsx](./components/ModelDownDialog.tsx) |
 | the site-health button and dialog | [SiteHealth.tsx](./components/SiteHealth.tsx) |
 | which site-health problems were marked read | [useSiteHealthRead.ts](./hooks/useSiteHealthRead.ts) |
 | the range select the list and that dialog share | [RangeSelect.tsx](./components/RangeSelect.tsx) |
@@ -24,7 +25,7 @@ list's own view state still lives in the query string.
 | a job's page, and the way back to the list | [pages/JobPage.tsx](./pages/JobPage.tsx) |
 | a job's status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | the columns: each heading and its grid track | `COLUMNS` in [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
-| the settings form | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
+| the settings form, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
 | every list field: chips plus autocomplete | [ChipInput.tsx](./components/ChipInput.tsx) |
 
 `components/ui` is shadcn-style primitives; anything above it is this app's own.
@@ -253,7 +254,8 @@ are load-bearing:
   2026-09-25 in headless Chromium, each outcome faked on `/api/fetch/log`: Run
   at one x in every state at 1440, 390 and 360px; 320px still cuts "canceled".
 
-**The log is a native `<dialog>` opened with `showModal()`**, not a positioned
+**The log is a native `<dialog>` opened with `showModal()`**, as are the site
+health dialog and the model alert, all through [ui/modal.tsx](./components/ui/modal.tsx), not a positioned
 panel. It was an `absolute` dropdown under the header first, and the list's
 sticky table header rendered straight over it — a positioned element only
 outranks what shares its stacking context. `showModal()` puts the dialog in the
@@ -261,6 +263,16 @@ browser's **top layer**, which no `z-index` on the page can reach, and it brings
 the backdrop, the focus trap and Escape-to-close with it. Backdrop clicks target
 the dialog element itself, never a child, which is how the click handler tells
 them apart.
+
+## The model-down alert sits in the shell
+
+When `/api/health` carries a `modelOutage`, [ModelDownDialog.tsx](./components/ModelDownDialog.tsx) opens a modal `<dialog>`: jobs in a row got no answer, the last error, and a link to Settings to change the model. Three decisions:
+
+- **Rendered in [App.tsx](./App.tsx), not in the list.** The list is `inert` under a job's page, and a dialog inside it cannot be clicked. `tests/App.test.tsx` fails if it moves in.
+- **No resume button.** The API holds the queue until the next fetch run declares itself, so Run is the way on; the dialog says so.
+- **Closed per outage, in localStorage** (`since` of the one closed). Following the Settings link closes it too, so coming back with a new model finds the list and its Run button, not the dialog. The next outage opens it again.
+
+A `{type:'model'}` event on `/api/events` invalidates `['health']`, so an open dashboard shows it as it happens. The stream lives with the list, so every opening of it reads `['health']` again (a return from Settings, where nothing listened), and a reopening after the API went away reads every streamed query again. Behind the dashboard's proxy an API restart answers 5xx, which EventSource takes as final, so `subscribe` opens the stream again itself.
 
 ## Site health is the API's verdict
 

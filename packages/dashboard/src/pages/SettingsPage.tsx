@@ -2,8 +2,16 @@ import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router';
-import { fetchOptions, fetchSettings, saveSettings } from '../api';
-import type { SecretKey, Settings, SettingsUpdate, SettingsView } from '../api';
+import { fetchOptions, fetchSettings, saveSettings, testModel } from '../api';
+import type {
+  ModelTestRequest,
+  ModelTestResult,
+  SecretKey,
+  Settings,
+  SettingsUpdate,
+  SettingsView,
+} from '../api';
+import { PAID_MODEL_NOTE, TESTED_MODELS } from '@jobbot/core/tested-models';
 import { JOBS_PATH } from '../routes';
 import { ChipInput, type ChipInputProps } from '../components/ChipInput';
 import { Button } from '../components/ui/button';
@@ -45,6 +53,26 @@ function Field({
       {children}
       {hint && <span className="block text-[11px] leading-snug text-muted-foreground">{hint}</span>}
     </label>
+  );
+}
+
+/** What the last press of Test connection learned, until the model or the key changes. */
+function ModelTestOutcome({
+  result,
+  error,
+}: {
+  result: ModelTestResult | undefined;
+  error: Error | null;
+}) {
+  const failure = error?.message ?? (result && !result.ok ? (result.error ?? 'failed') : null);
+  if (failure) {
+    return <span className="break-all text-[11px] text-destructive">{failure}</span>;
+  }
+  if (!result) return null;
+  return (
+    <span className="text-[11px] text-muted-foreground">
+      Answered in {(result.ms / 1000).toFixed(1)} s.
+    </span>
   );
 }
 
@@ -113,6 +141,11 @@ export function SettingsPage() {
     refetchOnWindowFocus: false,
   }).data;
   const view = settings.data;
+
+  // Nothing saved: the model in the field, and the key typed beside it or else the stored one.
+  const modelTest = useMutation({
+    mutationFn: (request: ModelTestRequest) => testModel(request),
+  });
 
   const save = useMutation({
     mutationFn: (update: SettingsUpdate) => saveSettings(update),
@@ -263,11 +296,23 @@ export function SettingsPage() {
             <Section title="Keywords and locations">
               <ChipField
                 label="Keywords"
-                hint="An entry must match at least one."
+                hint="A posting must hold as many of these as the field below asks."
                 value={draft.keywords}
                 onChange={(next) => set('keywords', next)}
                 placeholder="react, typescript…"
               />
+              <Field
+                label="Keywords a posting must hold"
+                hint="Distinct ones, in the title and page together. Spellings of one count once (React, react.js). 0 lets any posting through."
+              >
+                <Input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={draft.minKeywords}
+                  onChange={(e) => set('minKeywords', Number(e.target.value))}
+                />
+              </Field>
               <ChipField
                 label="Google search keywords"
                 hint="Quoted and ORed together for the ATS sweep."
@@ -321,9 +366,43 @@ export function SettingsPage() {
                   autoComplete="off"
                   placeholder={secretPlaceholder('openrouterApiKey')}
                   value={draft.openrouterApiKey}
-                  onChange={(e) => setSecret('openrouterApiKey', e.target.value)}
+                  onChange={(e) => {
+                    modelTest.reset();
+                    setSecret('openrouterApiKey', e.target.value);
+                  }}
                 />
               </Field>
+              <Field label="AI model" hint={PAID_MODEL_NOTE}>
+                <Input
+                  spellCheck={false}
+                  placeholder={TESTED_MODELS[0]}
+                  value={draft.openrouterPaidModel}
+                  onChange={(e) => {
+                    modelTest.reset();
+                    set('openrouterPaidModel', e.target.value);
+                  }}
+                />
+              </Field>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* type="button": inside the form, a plain button would submit it and save. */}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!draft.openrouterPaidModel.trim() || modelTest.isPending}
+                  onClick={() =>
+                    modelTest.mutate({
+                      model: draft.openrouterPaidModel.trim(),
+                      apiKey: dirtySecrets.has('openrouterApiKey')
+                        ? draft.openrouterApiKey || undefined
+                        : undefined,
+                    })
+                  }
+                >
+                  {modelTest.isPending ? 'Testing…' : 'Test connection'}
+                </Button>
+                <ModelTestOutcome result={modelTest.data} error={modelTest.error} />
+              </div>
               <Field
                 label="Merged prompt"
                 hint="One prompt per job answering every gate. A backtick cannot be saved here — .env cannot quote it."

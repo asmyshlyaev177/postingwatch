@@ -9,7 +9,11 @@ vi.mock('#src/debug.js', () => {
     newRunId: () => `run-${++n}`,
   };
 });
-vi.mock('#src/notifier.js', () => ({ notifyDesktop: vi.fn(), sendEntryTelegram: vi.fn() }));
+vi.mock('#src/notifier.js', () => ({
+  notifyDesktop: vi.fn(),
+  // The worker chains .catch() on it when TELEGRAM_STREAM_ENTRIES is on in .env.
+  sendEntryTelegram: vi.fn(async () => undefined),
+}));
 // Deterministic verdicts, no model. Every gate opens unless a test closes it.
 vi.mock('#src/ollama.js', () => ({
   classifyJobPage: vi.fn(),
@@ -20,6 +24,9 @@ vi.mock('#src/ollama.js', () => ({
   classifyJobLanguageReq: vi.fn(),
   classifyLocationCountry: vi.fn(),
   withJobFacts: <T>(fn: () => Promise<T>) => fn(),
+  // The worker's endpoint probe: nothing to resolve with the gates mocked.
+  llmInUse: () => false,
+  resolveLlmConn: vi.fn(),
 }));
 
 import { classifyJob } from '#src/classify.js';
@@ -28,7 +35,15 @@ import { closeDb, getDb, openDb } from '#src/db.js';
 import { filterLinks, getJob, submitJob } from '#src/jobs.js';
 import type { JobRow } from '#src/jobs.js';
 import * as ollama from '#src/ollama.js';
-import { claimNextJob, completeJob, mergeJob } from '#src/queue.js';
+import * as fmt from '#src/log-formats.js';
+import {
+  clearModelOutage,
+  getModelOutage,
+  noteModelAnswered,
+  noteModelError,
+} from '#src/model-health.js';
+import { claimNextJob, completeJob, mergeJob, startWorker } from '#src/queue.js';
+import type { WorkerOptions } from '#src/queue.js';
 import { computeSimhash, findUrl } from '#src/urls.js';
 import type { ClassifyOutcome, JobFacts } from '#src/types.js';
 
@@ -39,6 +54,7 @@ const BODY =
 
 const snapshot = {
   keywords: config.keywords,
+  minKeywords: config.minKeywords,
   stopWords: config.stopWords,
   workTypes: config.workTypes,
   excludedLocations: config.excludedLocations,
@@ -52,6 +68,7 @@ const snapshot = {
 
 beforeEach(() => {
   openDb(':memory:');
+  clearModelOutage();
   vi.clearAllMocks();
   vi.mocked(ollama.classifyJobPage).mockResolvedValue({ isJob: true });
   vi.mocked(ollama.classifyJobRelevance).mockResolvedValue({ isRelevant: true });
@@ -68,6 +85,7 @@ beforeEach(() => {
   vi.mocked(ollama.classifyLocationCountry).mockResolvedValue(null);
   Object.assign(config, {
     keywords: ['react', 'typescript'],
+    minKeywords: 1,
     stopWords: ['Angular'],
     workTypes: ['remote'],
     excludedLocations: [],
@@ -136,8 +154,44 @@ describe('the gates, in order', () => {
 
   it('drops a page with no keyword in text or title', async () => {
     const out = await classify({ text: 'Plumber wanted in Denver', title: 'Plumber' });
-    expect(out.status).toBe('dropped');
+    expect(out).toMatchObject({ status: 'dropped', reason: 'no-keywords' });
     expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+  });
+
+  it('asks for MIN_KEYWORDS distinct keywords, the title and the page counted together', async () => {
+    Object.assign(config, {
+      minKeywords: 2,
+      keywords: ['react.js', 'react', 'frontend', 'front-end', 'typescript'],
+    });
+    // Two spellings of one technology are one keyword.
+    const reactOnly = (
+      'We are hiring an engineer to build customer-facing dashboards in React.js with a small ' +
+      'remote team, and you will review React code with us every week. '
+    ).repeat(15);
+    expect(await classify({ text: reactOnly, title: 'Senior Engineer' })).toMatchObject({
+      status: 'dropped',
+      reason: 'keywords=1/2',
+    });
+    expect(
+      await classify({
+        url: 'https://example.com/jobs/2',
+        text: reactOnly,
+        title: 'Frontend Engineer',
+      }),
+    ).toMatchObject({ status: 'passed' });
+  });
+
+  it('asks for every distinct keyword when MIN_KEYWORDS is set past them', async () => {
+    // Two distinct keywords, so a minimum of three would drop every posting.
+    Object.assign(config, { minKeywords: 3, keywords: ['react', 'react.js', 'typescript'] });
+    expect(await classify()).toMatchObject({ status: 'passed' });
+    expect(
+      await classify({
+        url: 'https://example.com/jobs/2',
+        title: 'Senior Engineer',
+        text: 'A React role with no other stack named.',
+      }),
+    ).toMatchObject({ status: 'dropped', reason: 'keywords=1/2' });
   });
 
   it('applies the work-type policy to what the source parsed', async () => {
@@ -261,6 +315,226 @@ describe('the gates, in order', () => {
   it('keeps a job when the remote gate answers nothing (fail-open)', async () => {
     vi.mocked(ollama.classifyIsRemote).mockResolvedValue(null);
     expect((await classify()).status).toBe('passed');
+  });
+
+  describe('a job the model gives no answer for', () => {
+    /** Queue a posting the way the API does. */
+    function queue(url: string, extra: Partial<JobFacts> = {}): number {
+      filterLinks([url]);
+      const submitted = submitJob({
+        url,
+        site: 'example',
+        title: 'Senior React Developer',
+        posted: '2 days ago',
+        text: BODY,
+        ...extra,
+      });
+      if (submitted.status !== 'queued') throw new Error(`${url} was not queued`);
+      return submitted.id;
+    }
+
+    /** The real worker loop, recording what it settles and what it holds for the model. */
+    function runWorker(options: Pick<WorkerOptions, 'concurrency' | 'llmRetryMs'> = {}) {
+      const settled: Array<{ id: number; status: string | null }> = [];
+      const held: number[][] = [];
+      const checks = new Set<() => void>();
+      const recheck = () => [...checks].forEach((check) => check());
+      const worker = startWorker({
+        concurrency: 1,
+        idlePollMs: 5,
+        llmRetryMs: 5,
+        ...options,
+        onSettled: (job, outcome) => {
+          settled.push({ id: job.id, status: outcome?.status ?? null });
+          recheck();
+        },
+        onModelDown: (_outage, ids) => {
+          held.push(ids);
+          recheck();
+        },
+      });
+      /** Resolves once `ok` holds, checked after every settle and hold. */
+      const until = (ok: () => boolean) =>
+        new Promise<void>((resolve) => {
+          const check = () => {
+            if (!ok()) return;
+            checks.delete(check);
+            resolve();
+          };
+          checks.add(check);
+          check();
+        });
+      return { settled, held, worker, until };
+    }
+
+    // The stored row, not the view: GHOST_AS_DROPPED in .env would rename the status.
+    const stored = (id: number) =>
+      getDb().prepare('SELECT status, reason FROM jobs WHERE id = ?').get(id) as Pick<
+        JobRow,
+        'status' | 'reason'
+      >;
+
+    // 2026-09-28: a merged call that timed out after 120 s dropped a real
+    // LinkedIn posting as isJob=false; 18 of 54 such drops in two days were timeouts.
+    it('tries it again rather than dropping it as isJob=false, saying why', async () => {
+      // As the model layer does: it reports the failure, then answers null.
+      vi.mocked(ollama.classifyJobPage).mockImplementationOnce(async () => {
+        noteModelError('OpenRouter timed out after 120s (model z-ai/glm-5.3-flash) — no response');
+        return null;
+      });
+      const events: Array<{ event: string; fields: Record<string, unknown> }> = [];
+      fmt.setLogEvent((event, fields) => events.push({ event, fields }));
+      const id = queue(URL_A);
+      const run = runWorker();
+      await run.until(() => run.settled.length === 1);
+      await run.worker.stop();
+      fmt.setLogEvent(() => {});
+
+      expect(stored(id).status).toBe('passed');
+      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(2);
+      // The cause travels with the retry, so the run's log can say why.
+      expect(events.find((e) => e.event === 'queueNoModelAnswer')?.fields).toEqual({
+        url: URL_A,
+        tries: 1,
+        maxTries: 3,
+        waitS: 0,
+        error: 'OpenRouter timed out after 120s (model z-ai/glm-5.3-flash) — no response',
+      });
+    });
+
+    // A job requeued at the head of the queue went straight to another loop, and every new
+    // posting's kick ended the wait: three tries could come within 100 ms of each other.
+    it('waits the whole wait before the next try, whatever else wakes the queue', async () => {
+      const asked: Array<{ url: string; at: number }> = [];
+      vi.mocked(ollama.classifyJobPage).mockImplementation(async (url) => {
+        asked.push({ url, at: Date.now() });
+        if (url === URL_A && asked.length === 1) return null;
+        noteModelAnswered();
+        return { isJob: true };
+      });
+      const first = queue(URL_A);
+      const run = runWorker({ concurrency: 2, llmRetryMs: 300 });
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+      // A posting for the other loop, and the kicks new postings bring.
+      const second = queue('https://example.com/jobs/2');
+      for (let n = 0; n < 5; n++) run.worker.kick();
+      await run.until(() => run.settled.length === 2);
+      await run.worker.stop();
+
+      expect(run.settled.map((s) => s.id)).toEqual([second, first]);
+      const tries = asked.filter((a) => a.url === URL_A);
+      expect(tries).toHaveLength(2);
+      expect(tries[1].at - tries[0].at).toBeGreaterThanOrEqual(290);
+    });
+
+    it('marks the model down at the first job the provider refuses outright', async () => {
+      vi.mocked(ollama.classifyJobPage).mockImplementation(async () => {
+        noteModelError('OpenRouter 400: z-ai/glm-5.3-flash1 is not a valid model ID', true);
+        return null;
+      });
+      const ids = [1, 2].map((n) => queue(`https://example.com/jobs/${n}`));
+      const run = runWorker();
+      await run.until(() => run.held.length === 1);
+      await run.worker.stop();
+
+      // The same answer every time: no second try, and no second job to wait for.
+      expect(run.held).toEqual([[ids[0]]]);
+      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(1);
+      expect(getModelOutage()).toMatchObject({
+        jobs: 1,
+        lastError: 'OpenRouter 400: z-ai/glm-5.3-flash1 is not a valid model ID',
+      });
+    });
+
+    // Refusals from jobs other loops were already asking about re-declared the outage, and a
+    // new `since` opened the dashboard's alert again after it was closed.
+    it('marks the model down once, whatever the other loops were asking at the time', async () => {
+      vi.mocked(ollama.classifyJobPage).mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        noteModelError('OpenRouter 401: No auth credentials found', true);
+        return null;
+      });
+      const ids = [1, 2, 3].map((n) => queue(`https://example.com/jobs/${n}`));
+      const run = runWorker({ concurrency: 3 });
+      await run.until(() => run.held.length === 1);
+      await vi.waitFor(() =>
+        expect(ids.map((id) => stored(id).status)).toEqual(ids.map(() => 'pending')),
+      );
+      await run.worker.stop();
+
+      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(3);
+      expect(run.held).toEqual([[ids[0]]]);
+      expect(getModelOutage()).toMatchObject({ jobs: 1 });
+    });
+
+    it('marks one it never answers failed after three tries, saying why', async () => {
+      vi.mocked(ollama.classifyJobPage).mockResolvedValue(null);
+      const id = queue(URL_A);
+      const run = runWorker();
+      await run.until(() => run.settled.length === 1);
+      await run.worker.stop();
+      expect(stored(id)).toEqual({ status: 'failed', reason: 'no answer from the model' });
+      expect(run.settled).toEqual([{ id, status: null }]);
+      expect(run.held).toEqual([]);
+      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('holds the queue after two jobs in a row, until a fetch run clears it', async () => {
+      vi.mocked(ollama.classifyJobPage).mockResolvedValue(null);
+      const ids = [1, 2, 3].map((n) => queue(`https://example.com/jobs/${n}`));
+      const run = runWorker();
+      await run.until(() => run.held.length === 1);
+
+      expect(run.held).toEqual([ids.slice(0, 2)]);
+      expect(getModelOutage()).toMatchObject({ jobs: 2 });
+      // Queued again rather than failed: the model was down, not the postings.
+      expect(ids.map(stored)).toEqual(ids.map(() => ({ status: 'pending', reason: null })));
+      // Held: the third job never reaches the model.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(6);
+
+      vi.mocked(ollama.classifyJobPage).mockResolvedValue({ isJob: true });
+      clearModelOutage();
+      run.worker.kick();
+      await run.until(() => ids.every((id) => stored(id).status === 'passed'));
+      await run.worker.stop();
+    });
+
+    it('starts the count again after a job the model answers', async () => {
+      // As the model layer does: a usable answer ends the streak.
+      vi.mocked(ollama.classifyJobPage).mockImplementation(async (url) => {
+        if (url.includes('/down-')) return null;
+        noteModelAnswered();
+        return { isJob: true };
+      });
+      const slugs = ['down-1', 'up-1', 'down-2', 'up-2', 'down-3'];
+      const ids = slugs.map((slug) => queue(`https://example.com/jobs/${slug}`));
+      const run = runWorker();
+      await run.until(() => run.settled.length === ids.length);
+      await run.worker.stop();
+      expect(run.held).toEqual([]);
+      expect(ids.map((id) => stored(id).status)).toEqual([
+        'failed',
+        'passed',
+        'failed',
+        'passed',
+        'failed',
+      ]);
+    });
+
+    it('keeps the count across a job dropped before the model is asked', async () => {
+      vi.mocked(ollama.classifyJobPage).mockResolvedValue(null);
+      const ids = [
+        queue('https://example.com/jobs/1'),
+        queue('https://example.com/jobs/2', { title: 'Senior Angular Developer' }),
+        queue('https://example.com/jobs/3'),
+      ];
+      const run = runWorker();
+      await run.until(() => run.held.length === 1);
+      await run.worker.stop();
+      expect(stored(ids[1])).toEqual({ status: 'dropped', reason: 'stop-word=Angular' });
+      expect(run.held).toEqual([[ids[0], ids[2]]]);
+    });
   });
 
   it('passes a vouched-for entry without looking at it', async () => {

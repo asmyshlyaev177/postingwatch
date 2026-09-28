@@ -1,0 +1,12 @@
+// No imports: the dashboard bundles this file, and core's config would pull Node into the page.
+
+/** Paid models tried on the merged prompt, best first (Alex, 2026-09-28). */
+export const TESTED_MODELS = [
+  'z-ai/glm-5.3-flash',
+  'deepseek/deepseek-v4-flash',
+  'openai/gpt-5-mini',
+  'google/gemini-3.1-flash-lite',
+] as const;
+
+/** Beside the model setting, in settings.jsonc and on the Settings page alike. */
+export const PAID_MODEL_NOTE = `The paid route's model, as OpenRouter names it. Tested, best first: ${TESTED_MODELS.join(', ')} (weakest).`;

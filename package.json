@@ -8,7 +8,7 @@
   "scripts": {
     "start": "scripts/serve.sh",
     "api": "pnpm --filter @jobbot/api start",
-    "dashboard": "pnpm --filter @jobbot/dashboard build && scripts/serve.sh",
+    "dashboard": "pnpm --filter @jobbot/dashboard build && scripts/serve-dashboard.sh",
     "extension": "pnpm --filter @jobbot/extension build",
     "fetcher": "pnpm --filter @jobbot/fetcher start",
     "backup": "tsx scripts/backup.ts",

@@ -5,6 +5,9 @@ import type { Filter } from './hooks/useDashboardState';
 
 export type JobPages = InfiniteData<JobsPage, number | undefined>;
 
+/** A stream event about a row, which is every one but the model's. */
+export type JobChange = Exclude<JobEvent, { type: 'model' }>;
+
 /** What a tab asks the API for: its statuses, none meaning every one, and whether only likely ghosts. */
 export interface FilterSpec {
   status: JobStatus[];
@@ -59,7 +62,7 @@ const mapPages = (data: JobPages, items: (page: JobsPage) => Job[]): JobPages =>
   pages: data.pages.map((page) => ({ ...page, items: items(page) })),
 });
 
-export const eventJobId = (event: JobEvent): number =>
+export const eventJobId = (event: JobChange): number =>
   event.type === 'remove' ? event.id : event.job.id;
 
 /**
@@ -68,7 +71,7 @@ export const eventJobId = (event: JobEvent): number =>
  */
 export function applyEvent(
   data: JobPages,
-  event: JobEvent,
+  event: JobChange,
   filter: Filter,
   searching: boolean,
 ): JobPages {

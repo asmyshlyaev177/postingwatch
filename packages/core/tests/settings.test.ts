@@ -75,6 +75,17 @@ describe('writeSettings', () => {
     expect(config.mergedPrompt).toBe(prompt);
   });
 
+  // The model-down dialog sends the reader here to swap the model, then to Run.
+  it('switches the AI model without a restart', async () => {
+    const { resetLlmConn } = await import('#src/ollama.js');
+    const view = writeSettings({ openrouterPaidModel: 'deepseek/deepseek-v4-flash' });
+
+    expect(view.openrouterPaidModel).toBe('deepseek/deepseek-v4-flash');
+    expect(config.openrouter.paidModel).toBe('deepseek/deepseek-v4-flash');
+    expect(read().OPENROUTER_PAID_MODEL).toBe('deepseek/deepseek-v4-flash');
+    expect(resetLlmConn).toHaveBeenCalled();
+  });
+
   it('keeps a secret the update leaves out, and stores one it sends', () => {
     writeSettings({ openrouterApiKey: 'sk-first' });
     expect(config.openrouter.apiKey).toBe('sk-first');

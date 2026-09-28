@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import {
@@ -29,6 +29,7 @@ import { cn } from '../lib/utils';
 import { RangeSelect } from './RangeSelect';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Modal } from './ui/modal';
 
 dayjs.extend(relativeTime);
 
@@ -351,15 +352,8 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
   const range = picked ?? state.range;
   const { data: sites, error } = useSiteHealth(DAYS_OF_RANGE[range]);
   const { readAt, unreadOf, markRead } = useSiteHealthRead(range, sites);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const failed = sites?.filter((s) => s.problems.length > 0).length ?? 0;
   const unread = sites?.filter((s) => unreadOf(s).length > 0).length ?? 0;
-
-  // `showModal` puts the dialog in the top layer, above the list's sticky header.
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (open && el && !el.open) el.showModal();
-  }, [open]);
 
   return (
     <>
@@ -385,15 +379,10 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
       </Button>
 
       {open && (
-        <dialog
-          ref={dialogRef}
+        <Modal
           aria-label="Site health"
           onClose={() => setOpen(false)}
-          // A click on the backdrop targets the dialog itself, never a child.
-          onClick={(e) => {
-            if (e.target === dialogRef.current) setOpen(false);
-          }}
-          className="m-auto w-[min(64rem,92vw)] rounded-lg border border-border bg-background p-0 text-foreground shadow-lg backdrop:bg-foreground/40"
+          className="w-[min(64rem,92vw)]"
         >
           {/* The close button stays beside the group rather than in it, so however the
               group wraps, it keeps the top-right corner. */}
@@ -443,7 +432,7 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
               />
             ))}
           </div>
-        </dialog>
+        </Modal>
       )}
     </>
   );

@@ -1,4 +1,5 @@
 import { Route, Routes, useMatch } from 'react-router';
+import { ModelDownDialog } from './components/ModelDownDialog';
 import { JobPage } from './pages/JobPage';
 import { JobsPage } from './pages/JobsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -24,6 +25,8 @@ export default function App() {
       {/* A job's page covers the list rather than replacing it, so going back finds the
           list as it was left: scrolled, paged, and still patched by the stream. */}
       {jobId !== null && <JobPage key={jobId} id={jobId} />}
+      {/* Here and not in the list, which is inert under a job's page, dialog included. */}
+      <ModelDownDialog />
     </div>
   );
 }

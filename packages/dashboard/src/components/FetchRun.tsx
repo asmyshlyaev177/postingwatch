@@ -5,6 +5,7 @@ import { useFetchRun } from '../hooks/useFetchRun';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { Modal } from './ui/modal';
 
 /** Following the tail is only wanted while the reader is already at it. */
 const AT_BOTTOM_PX = 40;
@@ -26,16 +27,8 @@ export function FetchRun() {
   const { state, lines, error, running, start, stop } = useFetchRun();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-
-  // `showModal` is what puts the panel in the browser's top layer, above the
-  // list's sticky table header — which outranked it as a positioned element.
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (open && el && !el.open) el.showModal();
-  }, [open]);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -64,17 +57,12 @@ export function FetchRun() {
       />
 
       {open && (
-        <dialog
-          ref={dialogRef}
+        <Modal
           aria-label="Fetch run output"
           onClose={() => setOpen(false)}
-          // A click on the backdrop targets the dialog itself, never a child.
-          onClick={(e) => {
-            if (e.target === dialogRef.current) setOpen(false);
-          }}
           // Full height from the start, so the panel does not grow as a run streams in.
           // `open:flex`, because a display set on a closed dialog overrides its display:none.
-          className="m-auto h-[92dvh] w-[min(72rem,92vw)] flex-col rounded-lg border border-border bg-background p-0 text-foreground shadow-lg backdrop:bg-foreground/40 open:flex"
+          className="h-[92dvh] w-[min(72rem,92vw)] flex-col open:flex"
         >
           <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
             <h2 className="text-sm font-semibold">Fetch run output</h2>
@@ -121,7 +109,7 @@ export function FetchRun() {
               </pre>
             )}
           </div>
-        </dialog>
+        </Modal>
       )}
     </div>
   );

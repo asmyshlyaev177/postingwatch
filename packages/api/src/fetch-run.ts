@@ -39,6 +39,8 @@ let child: ChildProcess | null = null;
 let nextRunId = 1;
 /** pnpm traps SIGTERM and exits 1, so a stop someone asked for would read as a failure. */
 let stopping = false;
+/** Told once the run is over, however it ended: a stopped one never reports its own end. */
+let onEnded: (() => void) | null = null;
 
 function push(line: string): void {
   if (!run) return;
@@ -66,6 +68,9 @@ function settle(reason: string, outcome: RunOutcome, code: number | null): void 
   log(`[api] fetch run ${reason}`);
   child = null;
   stopping = false;
+  const ended = onEnded;
+  onEnded = null;
+  ended?.();
 }
 
 /** How a close reads. The exit code stays what the process reported; `outcome` says how to take it. */
@@ -84,10 +89,11 @@ function endOf(
 
 export type RunResult = { ok: true } | { ok: false; error: string };
 
-export function startFetchRun(): RunResult {
+export function startFetchRun(whenEnded?: () => void): RunResult {
   if (child) return { ok: false, error: 'A fetch run is already in flight.' };
 
   stopping = false;
+  onEnded = whenEnded ?? null;
   // A new record, not a cleared buffer: the previous run's output goes with it.
   run = {
     id: nextRunId++,
@@ -121,9 +127,16 @@ export function startFetchRun(): RunResult {
   return { ok: true };
 }
 
-export function stopFetchRun(): RunResult {
+/** A line from the API itself, beside the fetcher's output; none is kept before a first run. */
+export function logToRun(line: string): void {
+  push(line);
+}
+
+/** `reason` goes into the run's log, for a stop nobody asked for from the dashboard. */
+export function stopFetchRun(reason?: string): RunResult {
   const pid = child?.pid;
   if (!pid) return { ok: false, error: 'No fetch run is in flight.' };
+  if (reason) push(`[run] stopping: ${reason}`);
   stopping = true;
   try {
     // Negative pid is the whole group — the tsx run and the sidecar under it.

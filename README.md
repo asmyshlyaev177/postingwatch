@@ -106,7 +106,7 @@ cp .env.example .env     # every variable is documented inline
 pnpm start          # the API + classifier worker, serving the built dashboard (http://jobbot.localhost:1355)
 pnpm fetcher        # one fetch: walk every board, submit to the API, exit
 pnpm api            # the API without the portless proxy (port 3001)
-pnpm dashboard      # build the dashboard bundle, then serve it through the API at the same URL
+pnpm dashboard      # build the dashboard bundle and serve it alone at the same URL, /api sent to `pnpm api`
 pnpm start-browser  # launch the scraping browser to log into a board by hand
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
@@ -117,8 +117,12 @@ pnpm build          # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
 
-`pnpm dashboard` builds the bundle and starts the API if none is up; a running
-API picks the new bundle up on the next reload. `pnpm start` alone serves
+Run either `pnpm start`, or `pnpm api` and `pnpm dashboard` in two terminals,
+which keeps the API's log apart. Never both: each API runs a classifier worker, so a
+second API on the same store refuses to start and names the first one's pid. `pnpm dashboard` builds the bundle and serves it with `vite
+preview` at the same URL and port (1356 for a phone), sending `/api` to the API
+on 3001; a dashboard already serving there is killed and replaced, while an API from
+`pnpm start` is left running, since it serves the new build too. `pnpm start` alone serves
 whatever was built last, and answers 503 until a bundle exists. The API must be
 up before a fetch: `pnpm fetcher` opens a run on it first and exits with an
 error when nothing answers.
@@ -149,6 +153,7 @@ knowing about:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `KEYWORDS` | `react.js,react,next.js,frontend,typescript` | A page must contain one to reach the LLM |
+| `MIN_KEYWORDS` | `1` | How many distinct keywords a page must hold; spellings of one (React, react.js) count once, and a number past the list's own asks for all of them |
 | `STOP_WORDS` | `Angular` | Rejected in a job TITLE, at word boundaries |
 | `WORK_TYPES` | `remote` | `remote` / `hybrid` / `on-site`; empty accepts any |
 | `ALLOWED_LOCATIONS` | — | For hybrid and on-site roles; remote skips it |
@@ -159,7 +164,7 @@ knowing about:
 | `MAX_DETAIL_FETCHES` | `50` | Detail pages per site per fetch, newest listed first |
 | `NOTIFY_DEBOUNCE_MS` | `90000` | Quiet period before the digest goes out |
 | `LLMQ_URL` | `http://localhost:11500` | The local llm-queue service |
-| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `google/gemini-3.1-flash-lite` | The paid route, primary when both are set |
+| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `google/gemini-3.1-flash-lite` | The paid route, primary when both are set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
 | `MERGED_PROMPT` | — | The paid route's single prompt; required for it |
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
 | `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
@@ -262,6 +267,17 @@ A board that changes its markup breaks more quietly: the page loads, the fetch
 succeeds, and the handler parses zero links every time. Two consecutive
 zero-link fetches flag the site in the dashboard — measured against the run
 logs, no healthy site ever went two runs without a job link.
+
+## The AI model is not answering
+
+A job the model gives no answer for (a timeout, an error) is tried three times,
+30 s apart (`LLM_RETRY_MS`), then marked failed. When two jobs in a row get no answer, or OpenRouter refuses
+the model outright (a mistyped model name, a rejected key), the model counts as
+down: the fetch run started from the dashboard stops, those jobs go back to the
+queue, and the dashboard shows an alert with the last error. Pick another model
+in Settings, check it with Test connection (one request of a few tokens, nothing
+saved), save it, and press Run; the new run resumes classification. A fetch started
+from a terminal is not stopped, and its postings wait in the queue.
 
 ## Useful extensions
 

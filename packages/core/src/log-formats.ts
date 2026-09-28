@@ -158,6 +158,32 @@ export const queueJobFailed = entry(
   'error',
 );
 
+export const queueNoModelAnswer = entry(
+  'queueNoModelAnswer',
+  ({
+    url,
+    tries,
+    maxTries,
+    waitS,
+    error,
+  }: {
+    url: string;
+    tries: number;
+    maxTries: number;
+    waitS: number;
+    error: string;
+  }) =>
+    `[queue] no answer from the model for ${url} — trying again in ${waitS} s (try ${tries} of ${maxTries}): ${error}`,
+  'warn',
+);
+
+export const queueModelDown = entry(
+  'queueModelDown',
+  ({ jobs, error }: { jobs: number; error: string }) =>
+    `[queue] no answer from the model for the last ${jobs === 1 ? 'job' : `${jobs} jobs`} — holding the queue until the next fetch run (last error: ${error})`,
+  'error',
+);
+
 export const queueLlmUnavailable = entry(
   'queueLlmUnavailable',
   ({ error }: { error: string }) =>
@@ -438,8 +464,9 @@ export const scraperRetryApplyForm = entry(
 
 export const scraperDropNoKeywords = dropEntry(
   'scraperDropNoKeywords',
-  () => 'no-keywords',
-  ({ title }: { url: string; title: string }) => `title="${title}"`,
+  ({ found, min }: { url: string; title: string; found: string[]; min: number }) =>
+    found.length === 0 ? 'no-keywords' : `keywords=${found.length}/${min}`,
+  ({ title, found }) => `title="${title}"${found.length > 0 ? ` found=${found.join(',')}` : ''}`,
 );
 
 export const scraperDropWorkTypeMismatch = simpleDrop(

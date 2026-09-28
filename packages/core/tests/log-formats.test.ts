@@ -152,8 +152,20 @@ describe('drop events', () => {
 
 describe('format()', () => {
   it('renders the console message', () => {
-    fmt.scraperDropNoKeywords.log({ url: URL, title: 'Sales Manager' });
+    fmt.scraperDropNoKeywords.log({ url: URL, title: 'Sales Manager', found: [], min: 1 });
     expect(only().msg).toBe(`[scraper]   drop[no-keywords] ${URL} — title="Sales Manager"`);
+  });
+
+  it('names what it found when a page holds too few keywords', () => {
+    fmt.scraperDropNoKeywords.log({
+      url: URL,
+      title: 'Backend Engineer',
+      found: ['react'],
+      min: 2,
+    });
+    expect(only().msg).toBe(
+      `[scraper]   drop[keywords=1/2] ${URL} — title="Backend Engineer" found=react`,
+    );
   });
 
   it('omits the detail suffix when there is none', () => {

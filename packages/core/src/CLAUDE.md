@@ -175,8 +175,32 @@ well-formed but EMPTY `{}`. `JSON.parse` accepts it, every field reads `undefine
 and `isRemote: undefined` scores as "not remote" — which DROPPED the job instead of
 failing open. `hasMergedFacts()` rejects a response carrying none of `MERGED_FIELDS`,
 and `classifyIsRemote` rejects one with no `isRemote` on **either** route; both map to
-`null` → fail-open. `classify()`'s `build` callback may return `null` to say so. Roughly
+`null`. `classify()`'s `build` callback may return `null` to say so. Roughly
 7% of gpt-oss-120b calls came back factless in benching, so this is not a rare path.
+
+**No answer is not a verdict.** A merged call that fails is `null` to every gate at
+once, so the isJob gate throws `NoModelAnswerError` and the worker tries the job
+again, `LLM_RETRY_MS` apart, instead of dropping it or passing it unread. Read as
+`isJob=false`, those nulls were 18 of 54 `isJob=false` drops on 2026-09-27/28, all
+120 s timeouts of `z-ai/glm-5.3-flash`, real postings among them. Re-check with
+`grep -h 'classifyMerged failed' data/api-*.log | wc -l`.
+
+**The model is down after two jobs in a row, not two calls.** A refusal (an unknown
+model name, a rejected key) counts at the first job: on 2026-09-28 a mistyped model
+name failed every call, yet only one posting reached the model in a whole run, so a
+rule of two never fired. The next fetch run to declare itself active
+(`/api/fetch/state`) is the go-ahead, so there is no resume button (Alex's call). A
+run started from a terminal is not stopped, since the API does not own it; its
+postings wait in the queue.
+
+**One API per store.** The model's streak and the link claims live in the API's
+memory, and its start re-queues whatever a dead process left mid-classification, so a
+second API on the store would take the first one's jobs in flight and split its counts
+(on 2026-09-28 two did, and neither stopped the run). `claimStore`
+([store-lock.ts](./store-lock.ts)) takes `data/api.lock` before anything touches the
+store; a second API exits naming the first one's pid. The lock is SQLite's exclusive
+locking mode, an OS file lock, rather than a pid file: the OS lets go of it however the
+process ends, `kill -9` included, so nothing goes stale and no reused pid can hold it.
 
 **Rate limits (OpenRouter free tier).** The free tier caps **20 req/min across ALL
 free models account-wide** (`free-models-per-min`) + 50/day (1000/day at ≥$10 lifetime

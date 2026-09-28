@@ -235,12 +235,16 @@ function buildConfig() {
 
     /** Jobs the API classifies concurrently. */
     classifyWorkers: Math.max(1, Number(process.env.CLASSIFY_WORKERS ?? 3)),
+    /** The wait before a job the model gave no answer for is tried again. */
+    llmRetryMs: Number(process.env.LLM_RETRY_MS ?? 30_000),
 
-    /** Injected into every prompt; an entry must match at least one. */
+    /** Injected into every prompt; a posting must hold `minKeywords` of them. */
     keywords: (process.env.KEYWORDS ?? 'react.js,react,next.js,frontend,typescript')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+    /** Distinct keywords a posting's title and page must hold together; 0 lets any through. */
+    minKeywords: Number(process.env.MIN_KEYWORDS ?? 1),
 
     /**
      * Rejects a TITLE holding one, at start-of-word: "Angular" also rejects
