@@ -1,6 +1,6 @@
 # e2e suite
 
-`pnpm test:e2e` runs the real pipeline: a scratch API per test, `pnpm fetcher` against the fixture server in [server.ts](server.ts), and a real browser. No real LLM route, notifier or live file is involved. A run takes minutes, files run one at a time.
+`pnpm test:e2e` runs the real pipeline: a scratch API per test, `pnpm fetcher` against the fixture server in [server.ts](server.ts), and a real browser. No real LLM route, notifier or live file is involved. Files run side by side, seven at a time (`maxWorkers` in `vitest.e2e.config.ts`), so a run takes about as long as its longest file: 140 s on 2026-09-28, against 759 s one file at a time.
 
 ## The model, when a test needs one
 
@@ -13,7 +13,8 @@
 
 - **Neither live config file is read.** `.env` and `settings.jsonc` hold real Telegram and OpenRouter credentials, and an env key the harness does not name would come from them. `ENV_FILE` and `SETTINGS_FILE` point at files that do not exist.
 - **Each file holds its own browser on a scratch profile** (`startSuiteBrowser`). On 2026-09-23 a suite on the live profile launched and closed the browser a real fetch was attached to, and that fetch died mid-run. Runs attach through the profile's endpoint record.
-- **Files run one at a time** (`fileParallelism: false` in `vitest.e2e.config.ts`): two runs on one browser read each other's tabs.
+- **Nothing is shared between files, so they run side by side.** Each file has its own browser, fixture server and Vite cache (`privateViteCache`), and each test its own API. Tests within a file share its browser, and two runs on one browser read each other's tabs, so they go one at a time. A file that grows long is split, since the longest file sets the length of the run.
+- **Ports are taken where no file running alongside can take them first.** An in-process server listens on port 0 (`listenOnFreePort`). An API process gets a port picked ahead, so `spawnApi` waits for that process's own "listening" line and tries another port if it exits instead: asking `/api/health` could reach another file's API.
 - **Nothing takes the focus.** `BOT_FOCUS_TAB=false`, while `BOT_BYPASS_MODE=auto` is the live setting, so a challenge takes the path a real run takes. Fixture challenges lift by themselves or never.
 
 ## Scenarios

@@ -1,0 +1,31 @@
+/**
+ * The Google sweep's search browser meeting a /sorry wall that lifts, on its first page.
+ * Apart from boards.test.ts because it takes two minutes, and the longest file sets a run's length.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { runFetch, useSuite } from './harness.js';
+import {
+  GOOGLE_RESULTS,
+  googleSearchUrl,
+  googleSiteUrl,
+  googleStats,
+  resetGoogleScenario,
+} from './scenarios/google.js';
+
+const suite = useSuite(resetGoogleScenario);
+
+describe('the search browser meeting a /sorry wall on its first page', () => {
+  it('waits out a wall that lifts, then sweeps and fetches the results', async () => {
+    const outcome = await runFetch(suite.api, [googleSiteUrl(suite.server.url)], {
+      GOOGLE_SEARCH_URL: googleSearchUrl(suite.server.url, 'lifts'),
+    });
+
+    expect(googleStats.walls).toBe(1);
+    expect(outcome.events).toContain('schedulerDone');
+    expect(outcome.events).not.toContain('scraperSiteBotBlocked');
+    expect(outcome.jobs.map((j) => j.title)).toEqual(
+      expect.arrayContaining(GOOGLE_RESULTS.map((p) => p.title)),
+    );
+  });
+});

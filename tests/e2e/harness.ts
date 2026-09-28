@@ -4,6 +4,7 @@
  * what the run recorded.
  */
 
+import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { execFile, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -14,6 +15,8 @@ import os from 'node:os';
 import path from 'node:path';
 import CDP from 'chrome-remote-interface';
 import type { Job, JobsPage, SiteReport } from '@jobbot/api/contract';
+import { createTestServer, privateViteCache } from './server.js';
+import type { TestServer } from './server.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -61,6 +64,7 @@ export function quietEnv(dataDir: string): Record<string, string> {
   };
 }
 
+/** A port free now, for a process to take later: another file running alongside may take it first. */
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -70,6 +74,16 @@ export function freePort(): Promise<number> {
       s.close(() => resolve(port));
     });
   });
+}
+
+/** Listening on a port the OS picks at bind time, which no file running alongside can take. */
+export async function listenOnFreePort(server: http.Server): Promise<string> {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address() as net.AddressInfo;
+  return `http://127.0.0.1:${port}`;
 }
 
 export async function waitFor<T>(
@@ -171,38 +185,72 @@ export interface Api {
   stop(): void;
 }
 
+const MAX_PORT_TRIES = 3;
+
+/**
+ * An API process on `env`, once it says itself that it listens. Asking /api/health could reach
+ * another file's API on a port taken in between; a process that loses its port exits, and the
+ * next free one is tried.
+ */
+export async function spawnApi(
+  env: Record<string, string>,
+): Promise<{ url: string; child: ChildProcess }> {
+  for (let tries = 1; ; tries++) {
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    const child = spawn('pnpm', ['exec', 'tsx', 'packages/api/src/index.ts'], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        ...env,
+        PORT: String(port),
+        DASHBOARD_PORT: String(port),
+        API_HOST: '127.0.0.1',
+        // A run the dashboard starts inherits this; its default is `localhost`, which may be ::1.
+        JOBBOT_API_URL: url,
+      },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    if (await isListening(child)) return { url, child };
+    if (tries === MAX_PORT_TRIES) throw new Error(`no API listened on ${tries} free ports`);
+  }
+}
+
+/** True once the process prints that it listens, false if it exits first. */
+function isListening(child: ChildProcess): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the API never listened')), 60_000);
+    let head = '';
+    const onData = (chunk: Buffer) => {
+      head += chunk.toString();
+      if (!head.includes('[api] listening on')) return;
+      clearTimeout(timer);
+      child.stdout?.off('data', onData);
+      // Drained from here on: a full pipe would stall the API's next log line.
+      child.stdout?.resume();
+      resolve(true);
+    };
+    child.stdout?.on('data', onData);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+  });
+}
+
 /** A fresh API on a fresh DATA_DIR, so no record or link claim crosses tests. */
 export async function startApi(
   browser: SuiteBrowser,
   extraEnv: Record<string, string> = {},
 ): Promise<Api> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-'));
-  const port = await freePort();
-  const url = `http://127.0.0.1:${port}`;
   const env = {
     ...quietEnv(dataDir),
     CHROME_USER_DATA_DIR: browser.profileDir,
     ...extraEnv,
   };
-  const child: ChildProcess = spawn('pnpm', ['exec', 'tsx', 'packages/api/src/index.ts'], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      ...env,
-      PORT: String(port),
-      DASHBOARD_PORT: String(port),
-      API_HOST: '127.0.0.1',
-      // A run the dashboard starts inherits this; its default is `localhost`, which may be ::1.
-      JOBBOT_API_URL: url,
-    },
-    stdio: 'ignore',
-  });
+  const { url, child } = await spawnApi(env);
   const json = async <T>(p: string): Promise<T> => (await fetch(`${url}${p}`)).json() as Promise<T>;
-  await waitFor(
-    () => fetch(`${url}/api/health`),
-    (r) => r.ok,
-    30_000,
-  );
   return {
     url,
     dataDir,
@@ -213,6 +261,34 @@ export async function startApi(
       fs.rmSync(dataDir, { recursive: true, force: true });
     },
   };
+}
+
+/** What a file's tests share, and the API of the test running now. */
+export interface Suite {
+  server: TestServer;
+  browser: SuiteBrowser;
+  api: Api;
+}
+
+/**
+ * A file's fixture server and browser, and a fresh API per test on a scratch DATA_DIR, so
+ * neither the record nor a link claim carries across tests. `resetScenarios` runs before each.
+ */
+export function useSuite(resetScenarios: () => void = () => {}): Suite {
+  const suite = {} as Suite;
+  beforeAll(async () => {
+    [suite.server, suite.browser] = await Promise.all([createTestServer(), startSuiteBrowser()]);
+  }, 120_000);
+  afterAll(async () => {
+    await suite.browser?.stop();
+    await suite.server?.close();
+  });
+  beforeEach(async () => {
+    resetScenarios();
+    suite.api = await startApi(suite.browser);
+  }, 60_000);
+  afterEach(() => suite.api?.stop());
+  return suite;
 }
 
 interface LogLine {
@@ -329,10 +405,8 @@ export async function startFakeTelegram(): Promise<FakeTelegram> {
       res.end(JSON.stringify({ ok: true, result: { username: 'fake_bot' } }));
     });
   });
-  const port = await freePort();
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   return {
-    url: `http://127.0.0.1:${port}`,
+    url: await listenOnFreePort(server),
     calls,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
@@ -389,10 +463,8 @@ export async function startFakeModel(): Promise<FakeModel> {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: '{"isJob": true}' } }] }));
   });
-  const port = await freePort();
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   return {
-    url: `http://127.0.0.1:${port}`,
+    url: await listenOnFreePort(server),
     calls,
     stallNext: (n) => {
       stalls = n;
@@ -437,17 +509,25 @@ export interface Dashboard {
 export async function startDashboard(apiUrl: string): Promise<Dashboard> {
   const { createServer } = await import('vite');
   const root = path.join(ROOT, 'packages', 'dashboard');
-  const port = await freePort();
+  const cacheDir = privateViteCache();
   // Its own config, so its plugins resolve from its package; the proxy set here wins over 3001.
   const vite = await createServer({
     root,
     configFile: path.join(root, 'vite.config.ts'),
+    cacheDir,
     logLevel: 'error',
-    // Left to itself, Vite may listen on ::1 only.
-    server: { host: '127.0.0.1', port, strictPort: true, proxy: { '/api': apiUrl } },
+    // Left to itself, Vite may listen on ::1 only; port 0 is the OS's pick at bind time.
+    server: { host: '127.0.0.1', port: 0, proxy: { '/api': apiUrl } },
   });
   await vite.listen();
-  return { url: `http://127.0.0.1:${port}`, close: () => vite.close() };
+  const { port } = vite.httpServer?.address() as net.AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: async () => {
+      await vite.close();
+      fs.rmSync(cacheDir, { recursive: true, force: true });
+    },
+  };
 }
 
 export interface Page {

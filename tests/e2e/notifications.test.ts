@@ -7,13 +7,12 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { JobsPage } from '@jobbot/api/contract';
-import { ROOT, freePort, quietEnv, startFakeTelegram, telegramEnv } from './harness.js';
+import { quietEnv, spawnApi, startFakeTelegram, telegramEnv } from './harness.js';
 import type { FakeTelegram } from './harness.js';
 
 /** Short enough that a whole case runs in seconds, long enough to tell the
@@ -73,30 +72,17 @@ const jobsSettled = () =>
 
 async function startApi(env: Record<string, string>): Promise<void> {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-notify-'));
-  const port = await freePort();
-  apiUrl = `http://127.0.0.1:${port}`;
-  api = spawn('pnpm', ['exec', 'tsx', 'packages/api/src/index.ts'], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      // Every LLM gate off and no live config file read, so a plain posting
-      // passes on structure alone and the only Telegram is the stand-in.
-      ...quietEnv(dataDir),
-      MAX_AGE_DAYS: '0',
-      ...telegramEnv(telegram),
-      NOTIFY_DEBOUNCE_MS: String(DEBOUNCE_MS),
-      PORT: String(port),
-      DASHBOARD_PORT: String(port),
-      API_HOST: '127.0.0.1',
-      ...env,
-    },
-    stdio: 'ignore',
+  const started = await spawnApi({
+    // Every LLM gate off and no live config file read, so a plain posting
+    // passes on structure alone and the only Telegram is the stand-in.
+    ...quietEnv(dataDir),
+    MAX_AGE_DAYS: '0',
+    ...telegramEnv(telegram),
+    NOTIFY_DEBOUNCE_MS: String(DEBOUNCE_MS),
+    ...env,
   });
-  await waitFor(
-    () => fetch(`${apiUrl}/api/health`),
-    (r) => r.ok,
-    30_000,
-  );
+  apiUrl = started.url;
+  api = started.child;
 }
 
 beforeEach(async () => {

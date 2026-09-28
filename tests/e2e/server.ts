@@ -10,6 +10,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import express from 'express';
@@ -127,6 +128,10 @@ async function registerSsrHandler(app: Express, vite: ViteDevServer): Promise<vo
 
 // ── Factory ───────────────────────────────────────────────────────────────────
 
+/** Vite's dependency cache, one per server: files running alongside would rewrite a shared one. */
+export const privateViteCache = (): string =>
+  fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-vite-'));
+
 export interface TestServer {
   url: string;
   close(): Promise<void>;
@@ -136,8 +141,10 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   const app = express();
 
   // Create Vite dev server in middleware mode (no HTTP server — we embed it in Express)
+  const cacheDir = privateViteCache();
   const vite = await createViteServer({
     root: FIXTURE_APP_ROOT,
+    cacheDir,
     server: { middlewareMode: true },
     appType: 'custom', // we handle HTML serving ourselves (SSR)
     logLevel: 'warn',
@@ -170,6 +177,7 @@ export async function createTestServer(port = 0): Promise<TestServer> {
           // open connections — so drop them first.
           httpServer.closeAllConnections();
           await new Promise<void>((res) => httpServer.close(() => res()));
+          fs.rmSync(cacheDir, { recursive: true, force: true });
         },
       });
     });

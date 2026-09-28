@@ -10,7 +10,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { SiteHandler } from '@jobbot/fetcher/handlers/types';
-import { freePort, openTabs, quietEnv, removeProfileOnceClosed } from './harness.js';
+import { listenOnFreePort, openTabs, quietEnv, removeProfileOnceClosed } from './harness.js';
 
 // Chrome writes a navigation into the session file a few seconds after it
 // happens; a profile stopped sooner would have nothing to restore.
@@ -33,10 +33,9 @@ async function startProbe(): Promise<Probe> {
     loads.set(pathname, (loads.get(pathname) ?? 0) + 1);
     res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>${pathname}</title>`);
   });
-  const port = await freePort();
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+  const base = await listenOnFreePort(server);
   return {
-    url: (pathname) => `http://127.0.0.1:${port}${pathname}`,
+    url: (pathname) => `${base}${pathname}`,
     loads: (pathname) => loads.get(pathname) ?? 0,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
