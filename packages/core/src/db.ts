@@ -91,6 +91,26 @@ export function reclaimFreePages(): number {
   return before - (db.pragma('freelist_count', { simple: true }) as number);
 }
 
+export interface DiskBytes {
+  file: number;
+  wal: number;
+}
+
+const sizeOf = (file: string): number => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+
+/**
+ * Rebuild the file compact. In WAL mode VACUUM writes every page to the WAL, and while another
+ * process holds the file open no close empties it, so the WAL is truncated here.
+ */
+export function vacuumDb(): { before: DiskBytes; after: DiskBytes } {
+  const db = getDb();
+  const measure = (): DiskBytes => ({ file: sizeOf(db.name), wal: sizeOf(`${db.name}-wal`) });
+  const before = measure();
+  db.exec('VACUUM');
+  db.pragma('wal_checkpoint(TRUNCATE)');
+  return { before, after: measure() };
+}
+
 export function closeDb(): void {
   _db?.close();
   _db = null;

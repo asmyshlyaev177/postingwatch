@@ -157,7 +157,9 @@ ghost as dropped at query time, and nothing stored changes.
   (`jobIdKey` is a display id for logs and the digest): another spelling of a
   known posting costs one detail fetch, then simhash merges it. Re-listing
   bumps `last_seen_at`.
-- Housekeeping (`packages/api/src/index.ts`, at start and every 24 h):
+- Housekeeping (`packages/api/src/index.ts`): `vacuumDb` once at start, before
+  the worker and the server (`VACUUM`, then the WAL truncated to zero; a
+  failure is logged, not fatal). Then at start and every 24 h:
   `pruneUrls` (URLs past `SEEN_TTL_DAYS`, then jobs left with no URL),
   `reclaimFreePages` (`PRAGMA incremental_vacuum`; the file is opened with
   `auto_vacuum = INCREMENTAL`, a file without it is rebuilt once), then

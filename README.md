@@ -244,10 +244,12 @@ The archive is unpacked and verified before anything is touched, and the
 previous database is kept beside it as `jobbot.db.replaced-<stamp>`, WAL
 included.
 
-The store also looks after itself in the same daily pass. It forgets URLs not
-listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then
-hands the freed pages back through SQLite's incremental auto-vacuum, so the
-file shrinks without a manual `VACUUM`.
+The store also looks after itself. Every API start rebuilds the file with
+`VACUUM` and empties its WAL. The daily pass forgets URLs not listed for
+`SEEN_TTL_DAYS` and the jobs that leaves without an address, then hands the
+freed pages back through SQLite's incremental auto-vacuum. The file still
+grows with the jobs on record, each keeping its page text, until
+`SEEN_TTL_DAYS` (ten times `MAX_AGE_DAYS` unless set) starts pruning them.
 
 ## Auth walls and broken handlers
 

@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { backupIfDue } from '@jobbot/core/backup';
 import { config } from '@jobbot/core/config';
-import { dbPath, getDb, reclaimFreePages } from '@jobbot/core/db';
+import { dbPath, getDb, reclaimFreePages, vacuumDb } from '@jobbot/core/db';
+import type { DiskBytes } from '@jobbot/core/db';
 import { log, logEvent, startRun } from '@jobbot/core/debug';
 import { markFetchActive, markFetchIdle, scheduleDigest } from '@jobbot/core/digest';
 import { backfillGhosts } from '@jobbot/core/ghost';
@@ -35,6 +36,18 @@ if (recovered > 0)
 const backfill = backfillGhosts();
 if (backfill.assessed > 0) {
   log(`[ghost] assessed ${backfill.assessed} job(s) on record: ${backfill.ghosts} likely ghost(s)`);
+}
+
+const mb = (bytes: number): string => `${(bytes / 1_048_576).toFixed(1)} MB`;
+const describeDisk = ({ file, wal }: DiskBytes): string => `${mb(file)} + ${mb(wal)} WAL`;
+
+// Before the worker and the server start, since VACUUM blocks the event loop while it rewrites the
+// file. It is upkeep: a lock another process holds, or a full disk, must not stop the API starting.
+try {
+  const { before, after } = vacuumDb();
+  log(`[db] vacuumed: ${describeDisk(before)} → ${describeDisk(after)}`);
+} catch (err) {
+  log(`[db] vacuum failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
 }
 
 // The API is the one long-lived process, so it is the scheduler: the archive

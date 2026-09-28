@@ -12,7 +12,7 @@ vi.mock('#src/debug.js', () => ({
 }));
 
 import { config } from '#src/config.js';
-import { closeDb, getDb, openDb, reclaimFreePages } from '#src/db.js';
+import { closeDb, getDb, openDb, reclaimFreePages, vacuumDb } from '#src/db.js';
 import { submitJob } from '#src/jobs.js';
 import { computeDescriptionSimhash } from '#src/simhash.js';
 import {
@@ -209,6 +209,30 @@ describe('the database file', () => {
     expect(freed).toBeGreaterThan(0);
     expect(reclaimFreePages()).toBe(freed);
     expect(db.pragma('freelist_count', { simple: true })).toBe(0);
+  });
+
+  it('vacuums into a smaller file and leaves no WAL behind while another process holds it open', () => {
+    const file = path.join(dir, 'jobbot.db');
+    openDb(file);
+    const db = getDb();
+    const insert = db.prepare('INSERT INTO urls (url, last_seen_at) VALUES (?, 1)');
+    db.transaction(() => {
+      for (let i = 0; i < 2000; i++) insert.run(`https://bulk.test/jobs/${i}/${'x'.repeat(200)}`);
+    })();
+    // Every other row: half-empty pages, which no free-page count sees and only a rebuild packs.
+    db.prepare('DELETE FROM urls WHERE rowid % 2 = 0').run();
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    // The other API process: while it has the file open, no close empties the WAL.
+    const other = new Database(file);
+    try {
+      const { before, after } = vacuumDb();
+      expect(after.file).toBeLessThan(before.file);
+      expect(after).toEqual({ file: fs.statSync(file).size, wal: 0 });
+      expect(fs.statSync(`${file}-wal`).size).toBe(0);
+      expect(other.prepare('SELECT COUNT(*) AS n FROM urls').get()).toEqual({ n: 1000 });
+    } finally {
+      other.close();
+    }
   });
 
   it('carries the seen table of the run-based layout over as urls and drops the rest', () => {
