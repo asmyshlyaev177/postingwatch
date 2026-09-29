@@ -54,7 +54,13 @@ export const siteWall = z.object({
 export const fetchStateRequest = z.object({
   active: z.boolean(),
   walls: z.array(siteWall).max(500).default([]),
+  /** When the run was launched (epoch ms). A model outage that began later outlives its report;
+   *  a report without one reads as a run launched now. */
+  startedAt: z.number().int().positive().optional(),
 });
+
+/** Where the API hands the run it spawns its launch time, which the run's reports carry back. */
+export const RUN_STARTED_AT_ENV = 'JOBBOT_RUN_STARTED_AT';
 
 /** How a run ended, as the API settles it — not as an exit code is read. */
 export const RUN_OUTCOMES = ['running', 'finished', 'stopped', 'failed'] as const;

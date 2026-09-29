@@ -6,9 +6,9 @@
   "private": true,
   "packageManager": "pnpm@12.4.1",
   "scripts": {
-    "start": "scripts/serve.sh",
+    "start": "tsx scripts/start.ts",
     "api": "pnpm --filter @jobbot/api start",
-    "dashboard": "pnpm --filter @jobbot/dashboard build && scripts/serve-dashboard.sh",
+    "dashboard": "pnpm --filter @jobbot/dashboard build",
     "extension": "pnpm --filter @jobbot/extension build",
     "fetcher": "pnpm --filter @jobbot/fetcher start",
     "backup": "tsx scripts/backup.ts",
@@ -31,6 +31,13 @@
     "open-sites": "tsx scripts/open-sites.ts",
     "prepare": "husky",
     "find-dependents": "tsx scripts/find-dependents.ts"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24",
+      "onFail": "error"
+    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

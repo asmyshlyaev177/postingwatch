@@ -1,26 +1,18 @@
 import { config as dotenvLoad } from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parse as parseJsonc } from 'jsonc-parser';
+import { DEFAULT_API_PORT, getLocalApiUrl } from './api-address.js';
+import { envFile, repoRoot, resolveFromRoot, settingsFile } from './paths.js';
 import { MULTILINE_KEYS } from './settings-schema.js';
 import type { WorkType } from './types.js';
 
+// Imported from here, a path comes with .env loaded, which sites.ts reads SITES_FILE from.
+export { envFile, repoRoot, resolveFromRoot, settingsFile };
+
 const VALID_WORK_TYPES = new Set<string>(['remote', 'hybrid', 'on-site']);
 
-/** The repository root: .env, sites.jsonc and data/ live here, not in a package. */
-export const repoRoot = path.resolve(fileURLToPath(import.meta.url), '../../../..');
 const root = repoRoot;
-/** Overridable so a test or a scratch run edits a throwaway file rather than
- *  the real one, which holds the live secrets. */
-export const envFile = process.env.ENV_FILE
-  ? path.resolve(process.env.ENV_FILE)
-  : path.join(repoRoot, '.env');
-
-/** The settings the dashboard writes. .env still holds everything else. */
-export const settingsFile = process.env.SETTINGS_FILE
-  ? path.resolve(process.env.SETTINGS_FILE)
-  : path.join(repoRoot, 'settings.jsonc');
 
 // Taken before either file is read: an explicit VAR=x outranks both, which is
 // what every test and scratch run relies on.
@@ -56,11 +48,14 @@ export function parseBotBypassMode(raw: string | undefined): BotBypassMode {
 
 function buildConfig() {
   const _ollamaModel = process.env.OLLAMA_MODEL ?? 'gemma3-UNCENSORED:4b';
+  const _apiHost = process.env.API_HOST ?? '127.0.0.1';
+  const _apiPort = Number(process.env.DASHBOARD_PORT ?? DEFAULT_API_PORT);
 
   // SEARCH_PROFILE_COUNT>1 spreads Google query volume over a pool of aged
   // profiles so no single one looks like a metronome.
-  const _searchProfileBase =
-    process.env.SEARCH_USER_DATA_DIR ?? path.resolve(root, 'data', 'google-profile');
+  const _searchProfileBase = process.env.SEARCH_USER_DATA_DIR
+    ? resolveFromRoot(process.env.SEARCH_USER_DATA_DIR)
+    : path.resolve(root, 'data', 'google-profile');
   const _searchProfileCount = Math.max(1, Number(process.env.SEARCH_PROFILE_COUNT ?? 1));
   const _searchProfileDirs =
     _searchProfileCount <= 1
@@ -71,8 +66,12 @@ function buildConfig() {
     chromeCdpUrl: process.env.CHROME_CDP_URL ?? 'http://localhost:9223',
     /** A jobbot-owned profile, so it can always bind --remote-debugging-port.
      *  Point at your real Chrome profile to reuse its cookies (close it first). */
-    chromeUserDataDir:
-      process.env.CHROME_USER_DATA_DIR ?? path.resolve(root, 'data', 'browser-profile'),
+    chromeUserDataDir: process.env.CHROME_USER_DATA_DIR
+      ? resolveFromRoot(process.env.CHROME_USER_DATA_DIR)
+      : path.resolve(root, 'data', 'browser-profile'),
+    /** One window class for every browser jobbot launches, in place of jobbot-browser and
+     *  jobbot-search, so one compositor rule places them all; '' keeps each browser's own. */
+    windowClass: process.env.WINDOW_CLASS ?? '',
 
     /** Google queries only: an automated search can flag the ACCOUNT, not just
      *  the IP, so they never run on your login. Sign a throwaway account in once. */
@@ -211,18 +210,17 @@ function buildConfig() {
       from: process.env.NOTIFY_FROM ?? 'JobBot <noreply@localhost>',
     },
 
-    dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(root, 'data'),
+    dataDir: process.env.DATA_DIR
+      ? resolveFromRoot(process.env.DATA_DIR)
+      : path.resolve(root, 'data'),
 
     /** The classifier API. The fetcher and the browser extension submit to it;
      *  the dashboard reads from it. */
     api: {
-      host: process.env.API_HOST ?? '127.0.0.1',
-      // PORT is what portless assigns; DASHBOARD_PORT stays the manual override.
-      port: Number(process.env.PORT ?? process.env.DASHBOARD_PORT ?? 3001),
-      /** Where the fetcher submits. */
-      url:
-        process.env.JOBBOT_API_URL ??
-        `http://localhost:${Number(process.env.DASHBOARD_PORT ?? 3001)}`,
+      host: _apiHost,
+      port: _apiPort,
+      /** Where the fetcher submits: the API these same settings start, unless set apart. */
+      url: process.env.JOBBOT_API_URL ?? getLocalApiUrl(_apiHost, _apiPort),
     },
 
     /** Quiet period — no submission, no job settling, no fetch in flight — before

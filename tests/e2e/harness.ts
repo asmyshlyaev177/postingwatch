@@ -53,6 +53,9 @@ export function quietEnv(dataDir: string): Record<string, string> {
     // is at the keyboard to solve it, and the fixture walls lift by themselves.
     BOT_BYPASS_MODE: 'auto',
     BOT_FOCUS_TAB: 'false',
+    // Every browser the suite opens takes this class, which a compositor rule can keep off the
+    // monitor in use; without one, each window opens wherever the focus is.
+    WINDOW_CLASS: 'jobbot-e2e',
     BOT_MANUAL_TIMEOUT_MS: '12000',
     SEARCH_USER_DATA_DIR: path.join(dataDir, 'search-profile'),
     SEARCH_PROFILE_COUNT: '1',
@@ -203,11 +206,8 @@ export async function spawnApi(
       env: {
         ...process.env,
         ...env,
-        PORT: String(port),
         DASHBOARD_PORT: String(port),
         API_HOST: '127.0.0.1',
-        // A run the dashboard starts inherits this; its default is `localhost`, which may be ::1.
-        JOBBOT_API_URL: url,
       },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -422,8 +422,8 @@ export const telegramEnv = (telegram: FakeTelegram): Record<string, string> => (
 
 export interface FakeModel {
   url: string;
-  /** When each chat call arrived. */
-  calls: number[];
+  /** The posting each chat call asked about, in order, or null when the call names none. */
+  calls: Array<string | null>;
   /** Hold the next `n` chat calls open, as a stalled provider does, then answer again. */
   stallNext(n: number): void;
   /** Hold every chat call open until set back: the model is down. */
@@ -433,23 +433,25 @@ export interface FakeModel {
   close(): Promise<void>;
 }
 
+/** The posting a chat call asks about: the classifier opens its prompt with a `URL:` line. */
+function getPostingOf(body: string): string | null {
+  const { messages = [] } = JSON.parse(body) as {
+    messages?: Array<{ role: string; content: string }>;
+  };
+  const prompt = messages.find((m) => m.role === 'user')?.content ?? '';
+  return /^URL: (\S+)/.exec(prompt)?.[1] ?? null;
+}
+
 /**
  * OpenRouter as the paid route calls it: the model list it probes, and chat, answered
  * with an `isJob` fact or never answered, so the classifier's own timeout gives up.
  */
 export async function startFakeModel(): Promise<FakeModel> {
-  const calls: number[] = [];
+  const calls: Array<string | null> = [];
   let stalls = 0;
   let down = false;
   let unknown = false;
-  const server = http.createServer((req, res) => {
-    req.resume();
-    if (req.url?.endsWith('/models')) {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ data: [] }));
-      return;
-    }
-    calls.push(Date.now());
+  const answerChat = (res: http.ServerResponse): void => {
     if (down) return;
     if (unknown) {
       res.writeHead(400, { 'content-type': 'application/json' });
@@ -462,6 +464,20 @@ export async function startFakeModel(): Promise<FakeModel> {
     }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: '{"isJob": true}' } }] }));
+  };
+  const server = http.createServer((req, res) => {
+    if (req.url?.endsWith('/models')) {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [] }));
+      return;
+    }
+    let body = '';
+    req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+    req.on('end', () => {
+      calls.push(getPostingOf(body));
+      answerChat(res);
+    });
   });
   return {
     url: await listenOnFreePort(server),
@@ -510,7 +526,7 @@ export async function startDashboard(apiUrl: string): Promise<Dashboard> {
   const { createServer } = await import('vite');
   const root = path.join(ROOT, 'packages', 'dashboard');
   const cacheDir = privateViteCache();
-  // Its own config, so its plugins resolve from its package; the proxy set here wins over 3001.
+  // Its own config, so its plugins resolve from its package; the proxy set here wins over its default.
   const vite = await createServer({
     root,
     configFile: path.join(root, 'vite.config.ts'),

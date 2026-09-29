@@ -62,8 +62,14 @@ export function getModelOutage(): ModelOutage | null {
   return outage;
 }
 
-/** A new fetch run is the go-ahead to try the model again; false when it was not down. */
-export function clearModelOutage(): boolean {
+/**
+ * A fetch run launched after the outage began is the go-ahead to try the model again; false
+ * when nothing was cleared. Left out, the launch reads as now.
+ */
+export function clearModelOutage(runStartedAt?: number): boolean {
+  // The run the outage stopped reports itself active too, and in 1 e2e run of 4 on 2026-09-29
+  // its report came after the refusal: the posting was asked again, the run stopped twice.
+  if (outage && runStartedAt !== undefined && runStartedAt <= outage.since) return false;
   const wasDown = outage !== null;
   outage = null;
   streak = [];

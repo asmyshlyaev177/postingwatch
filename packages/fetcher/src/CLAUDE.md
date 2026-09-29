@@ -114,7 +114,7 @@ Raising the window is two paths, because Wayland forbids a client raising its ow
   o.window("^(jobbot-search)$", { workspace = "3 silent", no_initial_focus = true })
   ```
 
-  The main browser launches as `--class=jobbot-browser` (`BROWSER_WINDOW_CLASS`) so a session-restore tool can leave both jobbot browsers out by class; here that is `hl.env("OMARCHY_LAST_SESSION_EXCLUDE", "jobbot-search,jobbot-browser,omacal")` in `~/.config/hypr/hyprland.lua`. The obvious spellings were measured, and fail:
+  The main browser launches as `--class=jobbot-browser` (`BROWSER_WINDOW_CLASS`) so a session-restore tool can leave both jobbot browsers out by class; here that is `exclude` in `~/.config/omarchy/last-session.ini`. `WINDOW_CLASS` gives every browser one class in place of both: the e2e suite sets `jobbot-e2e`, which a second rule of the same form sends to workspace 3, and which that `exclude` lists too. The obvious spellings were measured, and fail:
 
   - **`monitor = "<name>"` places the window but still moves focus** to that monitor, `no_initial_focus` or not; with `no_focus` added, focus landed on whatever else lived there. Only the workspace form takes `silent`, the flag that means "place it, change nothing else". Workspace 3 is HDMI-A-1's here.
   - **Native Wayland, not XWayland.** `--class` is the app_id there too, so the rule still matches, while an XWayland window asked for activation seconds after mapping and took the foreground despite the rule. Blocking that with `focus_on_activate = false` also blocks the Google `/sorry` wall from raising its window, which manual mode wants.

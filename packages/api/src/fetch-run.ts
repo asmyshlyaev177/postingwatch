@@ -2,9 +2,15 @@ import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
-import { repoRoot } from '@jobbot/core/config';
+import { getLocalApiUrl } from '@jobbot/core/api-address';
+import { config, repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
-import type { FetchRunQuery, FetchRunState, RunOutcome } from './contract.js';
+import {
+  RUN_STARTED_AT_ENV,
+  type FetchRunQuery,
+  type FetchRunState,
+  type RunOutcome,
+} from './contract.js';
 
 /**
  * One `pnpm fetcher` run, started from the dashboard. The API is the long-lived
@@ -109,6 +115,14 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
   // stay in package.json; `detached` is what makes a stop reach past pnpm.
   const proc = spawn('pnpm', ['fetcher'], {
     cwd: repoRoot,
+    env: {
+      ...process.env,
+      // This API, whatever JOBBOT_API_URL says: the run it starts reports back to it.
+      JOBBOT_API_URL: getLocalApiUrl(config.api.host, config.api.port),
+      // The press, not the fetcher's process start after it: an outage in between stops this run,
+      // and its report must not clear that outage.
+      [RUN_STARTED_AT_ENV]: String(run.startedAt),
+    },
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

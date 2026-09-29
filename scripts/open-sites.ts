@@ -1,13 +1,13 @@
 // Opens the boards that answer with a login wall, in the scraper's own browser
 // and profile, so a session set up here is the one a run reuses.
 import 'dotenv/config';
-import { fileURLToPath } from 'node:url';
 import CDP from 'chrome-remote-interface';
 import { loadSiteConfigs } from '@jobbot/fetcher/sites';
 import { resolveCdpEndpoint } from '@jobbot/fetcher/browser';
 import { keepSidecarAlive } from '@jobbot/fetcher/sidecar';
 import { config } from '@jobbot/core/config';
 import type { SiteConfig } from '@jobbot/core/types';
+import { isMainModule } from './is-main-module.js';
 
 // sites.jsonc is a flat list of URLs with nowhere to mark one, so the hostnames
 // live here while the URLs stay in the config — edit one there and this follows.
@@ -54,4 +54,4 @@ async function main(): Promise<void> {
 }
 
 // Only when run: a test imports loginTabs, and the body launches the scraper's browser.
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isMainModule(import.meta.url)) await main();

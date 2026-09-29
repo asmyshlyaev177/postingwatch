@@ -142,8 +142,18 @@ describe('a model name OpenRouter does not know', () => {
       jobs: 1,
       lastError: expect.stringContaining('not a valid model ID'),
     });
-    // One call: a refusal is the same answer every time.
-    expect(model.calls).toHaveLength(1);
+    // The run this outage stops declares itself active as it starts. In 1 run of 4 on 2026-09-29
+    // that report reached the API after the refusal, which cleared the outage and asked posting 1
+    // again. Sent here after it every time: a run launched before the outage is not the go-ahead.
+    const { startedAt } = await api.json<FetchRunState>('/api/fetch/run');
+    await fetch(`${api.url}/api/fetch/state`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ active: true, startedAt }),
+    });
+    expect((await api.json<Health>('/api/health')).modelOutage).toEqual(modelOutage);
+    // One call: a refusal is the same answer every time, and the run it stops asks nothing more.
+    expect(model.calls).toEqual(['https://example.com/jobs/1']);
     const stopped = await runEnded();
     expect(stopped.outcome).toBe('stopped');
 

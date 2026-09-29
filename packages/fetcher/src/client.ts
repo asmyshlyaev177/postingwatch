@@ -3,6 +3,7 @@ import type { JobFacts } from '@jobbot/core/types';
 import type {
   AtsBoard,
   AtsBoardKey,
+  FetchStateRequest,
   LinksResponse,
   RecheckCandidate,
   RegisterBoardsResponse,
@@ -52,8 +53,16 @@ export function submitJob(facts: JobFacts): Promise<SubmitResult> {
 
 /** Declares whether a run is in flight, so the digest's quiet window waits on it
  *  rather than on submissions alone. The walls of a finished run ride along. */
-export function setFetchState(active: boolean, walls: SiteWall[] = []): Promise<void> {
-  return request('POST', '/api/fetch/state', { active, walls });
+export function setFetchState(
+  active: boolean,
+  startedAt: number,
+  walls: SiteWall[] = [],
+): Promise<void> {
+  return request('POST', '/api/fetch/state', {
+    active,
+    walls,
+    startedAt,
+  } satisfies FetchStateRequest);
 }
 
 /** Every URL on record; the ATS registry mines these for board tokens. */

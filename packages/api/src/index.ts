@@ -127,9 +127,9 @@ const worker = startWorker({
   },
 });
 
-/** A new fetch run is the go-ahead to try the model again. */
-function resumeAfterModelDown(): void {
-  if (!clearModelOutage()) return;
+/** A fetch run launched after the model went down is the go-ahead to try it again. */
+function resumeAfterModelDown(runStartedAt: number | undefined): void {
+  if (!clearModelOutage(runStartedAt)) return;
   worker.kick();
   app.broadcast({ type: 'model' });
 }
@@ -143,13 +143,13 @@ const app = createApp({
   onRechecked: (id) => {
     for (const event of upsert(id)) app.broadcast(event);
   },
-  onFetchState: ({ active, walls }) => {
+  onFetchState: ({ active, walls, startedAt }) => {
     if (!active) {
       markFetchIdle(walls.map(toSiteResult));
       return;
     }
     markFetchActive();
-    resumeAfterModelDown();
+    resumeAfterModelDown(startedAt);
   },
 });
 

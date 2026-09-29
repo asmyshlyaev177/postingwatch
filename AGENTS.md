@@ -12,7 +12,7 @@ Per-module notes, each holding the reasons its code cannot state:
 | File | Covers |
 | --- | --- |
 | [packages/core/src/CLAUDE.md](packages/core/src/CLAUDE.md) | gate order, the remote/geo split, LLM routing and rate limits, NDJSON logging, the store and dedup |
-| [packages/api/src/CLAUDE.md](packages/api/src/CLAUDE.md) | the routes table, the zod contract, portless and the dashboard URLs |
+| [packages/api/src/CLAUDE.md](packages/api/src/CLAUDE.md) | the routes table, the zod contract, the one API address and opt-in portless |
 | [packages/fetcher/src/CLAUDE.md](packages/fetcher/src/CLAUDE.md) | the run chain, SeleniumBase launch, stealth, tab throttling, window focus, live CDP inspection |
 | [packages/fetcher/src/handlers/CLAUDE.md](packages/fetcher/src/handlers/CLAUDE.md) | per-board quirks, the work-type ladder, the metadata ladder, adding a site |
 | [packages/fetcher/src/ats/CLAUDE.md](packages/fetcher/src/ats/CLAUDE.md) | the ATS vendor readers, poll budget, the age window |
@@ -43,9 +43,9 @@ packages/fetcher   @jobbot/fetcher — everything that touches a browser or a bo
 packages/browser-sidecar
                    sidecar.py — the only Python here. A child process of the run
                    that launches each browser through SeleniumBase CDP Mode and
-                   reports its remote-debugging endpoint; needs `uv` on PATH and
-                   pulls its own deps from the PEP 723 header. Not a pnpm
-                   workspace member.
+                   reports its remote-debugging endpoint; runs under `uv`, which
+                   `pnpm start` installs, and pulls its own deps from the PEP 723
+                   header. Not a pnpm workspace member.
 packages/api       @jobbot/api — contract.ts (zod schemas), server.ts (routes,
                    SSE, the dashboard bundle), index.ts (starts the worker).
 packages/dashboard @jobbot/dashboard — React + Vite; reads everything through the API.

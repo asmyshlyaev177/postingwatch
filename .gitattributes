@@ -1,0 +1,5 @@
+# LF on every OS: Git for Windows checks text out with CRLF by default, and a CRLF would end up
+# inside the multi-line prompts that .env.example hands to a new .env.
+* text=auto eol=lf
+# Saved pages keep their exact bytes, stray CRLFs included.
+**/fixtures/** -text

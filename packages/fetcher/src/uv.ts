@@ -1,0 +1,73 @@
+/**
+ * uv, the one tool the sidecar needs beyond Node: finding it, installing it and running the
+ * sidecar through it. `pnpm start` installs uv and the sidecar's packages ahead of the first fetch.
+ */
+
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { repoRoot } from '@jobbot/core/paths';
+
+export const SIDECAR_SCRIPT = path.join(repoRoot, 'packages', 'browser-sidecar', 'sidecar.py');
+
+const UV_EXE = process.platform === 'win32' ? 'uv.exe' : 'uv';
+const INSTALLER_URL = 'https://astral.sh/uv/install.sh';
+// Undici waits up to 300 s for a stalled server, and `pnpm start` would wait with it.
+const INSTALLER_FETCH_MS = 30_000;
+
+const isSet = (dir: string | undefined): dir is string => !!dir;
+
+/** Where Astral's installer puts uv, in its own order of preference, the same on every OS. */
+export function getUvInstallDirs(
+  env: NodeJS.ProcessEnv = process.env,
+  home = os.homedir(),
+): string[] {
+  const xdgDataBin = env.XDG_DATA_HOME ? path.join(env.XDG_DATA_HOME, '..', 'bin') : undefined;
+  const localBin = path.join(home, '.local', 'bin');
+  return [env.UV_INSTALL_DIR, env.XDG_BIN_HOME, xdgDataBin, localBin]
+    .filter(isSet)
+    .map((dir) => path.normalize(dir));
+}
+
+/** A version manager's shim with no uv selected is on PATH and still fails, so running is the test. */
+const isRunnable = (command: string): boolean =>
+  spawnSync(command, ['--version'], { stdio: 'ignore' }).status === 0;
+
+/** uv on PATH, else where the installer put it: a shell open since the install lacks the new PATH. */
+export function findUv(): string | null {
+  const installed = getUvInstallDirs().map((dir) => path.join(dir, UV_EXE));
+  return ['uv', ...installed].find(isRunnable) ?? null;
+}
+
+/** Null when there is no network, a proxy Node does not use, or a server that stalls. */
+async function fetchInstaller(): Promise<string | null> {
+  try {
+    const res = await fetch(INSTALLER_URL, { signal: AbortSignal.timeout(INSTALLER_FETCH_MS) });
+    return res.ok ? await res.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Astral's own installer, fetched here because Ubuntu ships without curl; it adds uv to PATH. */
+export async function installUv(): Promise<boolean> {
+  if (process.platform === 'win32') {
+    const irm = 'irm https://astral.sh/uv/install.ps1 | iex';
+    const args = ['-NoProfile', '-ExecutionPolicy', 'ByPass', '-Command', irm];
+    return spawnSync('powershell', args, { stdio: 'inherit' }).status === 0;
+  }
+  const script = await fetchInstaller();
+  if (script === null) return false;
+  const run = spawnSync('sh', ['-s'], { input: script, stdio: ['pipe', 'inherit', 'inherit'] });
+  return run.status === 0;
+}
+
+/** `uv run` resolves the PEP 723 header, so there is no venv to manage. */
+export function getSidecarArgs(args: string[]): string[] {
+  return ['run', '--script', SIDECAR_SCRIPT, ...args];
+}
+
+/** Installs the packages the sidecar's first launch would otherwise fetch under its timeout. */
+export function syncSidecar(uv: string): boolean {
+  return spawnSync(uv, ['sync', '--script', SIDECAR_SCRIPT], { stdio: 'inherit' }).status === 0;
+}

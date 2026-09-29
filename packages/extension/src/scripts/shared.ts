@@ -1,6 +1,7 @@
 import type { GhostAssessment, JobFacts, Settings, SubmitResult } from '@jobbot/api/contract';
+import { DEFAULT_API_PORT, getLocalApiUrl } from '@jobbot/core/api-address';
 
-export const DEFAULT_API_URL = 'http://jobbot.localhost:1355';
+export const DEFAULT_API_URL = getLocalApiUrl('127.0.0.1', DEFAULT_API_PORT);
 
 /** Content script → service worker: the posting open on the page. */
 export interface JobMessage {

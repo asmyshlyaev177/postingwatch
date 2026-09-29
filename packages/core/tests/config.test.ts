@@ -1,5 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { parseBotBypassMode } from '#src/config.js';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import os from 'node:os';
+import path from 'node:path';
+
+// Neither live file is read, so each case sees only the variables it sets.
+vi.hoisted(() => {
+  const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-config-${process.pid}`;
+  process.env.ENV_FILE = `${dir}/none.env`;
+  process.env.SETTINGS_FILE = `${dir}/none.jsonc`;
+});
+
+const { config, parseBotBypassMode, rebuildConfig, repoRoot } = await import('#src/config.js');
 
 describe('parseBotBypassMode', () => {
   it('defaults to manual when the variable is unset or blank', () => {
@@ -24,5 +34,73 @@ describe('parseBotBypassMode', () => {
   it('falls back to the default on a typo', () => {
     expect(parseBotBypassMode('manaul')).toBe('manual');
     expect(parseBotBypassMode('automatic')).toBe('manual');
+  });
+});
+
+/** Sets or clears each variable, rebuilds config, and puts them all back after the test. */
+const saved = new Map<string, string | undefined>();
+
+function setEnv(vars: Record<string, string | undefined>): void {
+  for (const [key, value] of Object.entries(vars)) {
+    if (!saved.has(key)) saved.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  rebuildConfig();
+}
+
+afterEach(() => {
+  for (const [key, value] of saved) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  saved.clear();
+  rebuildConfig();
+});
+
+describe('the API address', () => {
+  const UNSET = { API_HOST: undefined, DASHBOARD_PORT: undefined, JOBBOT_API_URL: undefined };
+
+  it('is 127.0.0.1:1356 for the API and the fetcher alike when nothing is set', () => {
+    setEnv(UNSET);
+    expect(config.api).toEqual({ host: '127.0.0.1', port: 1356, url: 'http://127.0.0.1:1356' });
+  });
+
+  it('sends the fetcher to loopback when the API binds every interface', () => {
+    setEnv({ ...UNSET, API_HOST: '0.0.0.0', DASHBOARD_PORT: '4100' });
+    expect(config.api).toEqual({ host: '0.0.0.0', port: 4100, url: 'http://127.0.0.1:4100' });
+  });
+
+  it('lets JOBBOT_API_URL send the fetcher to another API', () => {
+    setEnv({ ...UNSET, JOBBOT_API_URL: 'http://10.0.0.2:1356' });
+    expect(config.api.url).toBe('http://10.0.0.2:1356');
+    expect(config.api.port).toBe(1356);
+  });
+});
+
+describe('paths from the environment', () => {
+  // `pnpm start` runs from the repo root and `pnpm api` from packages/api: a path read from the
+  // working directory would name a different folder under each.
+  it('reads a relative path from the repo root, whatever the working directory', () => {
+    const cwd = process.cwd();
+    process.chdir(os.tmpdir());
+    try {
+      setEnv({
+        DATA_DIR: 'scratch/data',
+        CHROME_USER_DATA_DIR: 'scratch/profile',
+        SEARCH_USER_DATA_DIR: 'scratch/google',
+      });
+      expect(config.dataDir).toBe(path.join(repoRoot, 'scratch', 'data'));
+      expect(config.chromeUserDataDir).toBe(path.join(repoRoot, 'scratch', 'profile'));
+      expect(config.searchUserDataDir).toBe(path.join(repoRoot, 'scratch', 'google'));
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  it('keeps an absolute path as it is', () => {
+    const absolute = path.join(os.tmpdir(), 'jobbot-data');
+    setEnv({ DATA_DIR: absolute });
+    expect(config.dataDir).toBe(absolute);
   });
 });

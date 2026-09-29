@@ -6,7 +6,7 @@ import { loadSiteConfigs } from './sites.js';
 import { runAllSites } from './scraper.js';
 import { recordRun } from './site-health.js';
 import type { FetchResult } from './types.js';
-import type { SiteWall } from '@jobbot/api/contract';
+import { RUN_STARTED_AT_ENV, type SiteWall } from '@jobbot/api/contract';
 
 fmt.setLogEvent(logEvent);
 
@@ -25,9 +25,17 @@ const collectWalls = (results: FetchResult[]): SiteWall[] =>
       landedUrl: r.landedUrl,
     }));
 
+/** When this run was launched: the API that spawned it says, or else this process began it. */
+const getRunStartedAt = (): number =>
+  Number(process.env[RUN_STARTED_AT_ENV]) || Math.round(performance.timeOrigin);
+
 /** Never fatal: a run that finished still finished, digest or no digest. */
-async function declareFetchState(active: boolean, walls: SiteWall[] = []): Promise<void> {
-  await api.setFetchState(active, walls).catch((err: unknown) => {
+async function declareFetchState(
+  active: boolean,
+  startedAt: number,
+  walls: SiteWall[] = [],
+): Promise<void> {
+  await api.setFetchState(active, startedAt, walls).catch((err: unknown) => {
     log(
       `[fetch] could not report the run as ${active ? 'started' : 'finished'}: ${err instanceof Error ? err.message : String(err)}`,
       'error',
@@ -49,6 +57,7 @@ async function recheckOrLog(): Promise<void> {
  * API classifies in the background and sends the digest.
  */
 export async function runOnce(): Promise<FetchResult[]> {
+  const startedAt = getRunStartedAt();
   const sites = loadSiteConfigs();
   if (sites.length === 0) {
     fmt.schedulerNoSiteConfigs.log();
@@ -61,19 +70,19 @@ export async function runOnce(): Promise<FetchResult[]> {
   const started = Date.now();
   fmt.schedulerRunStarted.log({ runId, startTime: new Date(started).toISOString() });
 
-  await declareFetchState(true);
+  await declareFetchState(true, startedAt);
   let results: FetchResult[];
   try {
     results = await runAllSites(sites);
   } catch (err) {
     // The run is over either way; leaving it declared active would hold the
     // digest back until its TTL expires.
-    await declareFetchState(false);
+    await declareFetchState(false, startedAt);
     throw err;
   }
   recordRun(results);
   await recheckOrLog();
-  await declareFetchState(false, collectWalls(results));
+  await declareFetchState(false, startedAt, collectWalls(results));
 
   const durationSecs = Number(((Date.now() - started) / 1000).toFixed(1));
   const errors = results.filter((r) => r.error);

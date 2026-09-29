@@ -30,7 +30,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './is-main-module.js';
 
 const IN = path.join(import.meta.dirname, '../data/workday-tenants.json');
 const OUT = path.join(import.meta.dirname, '../data/workday-frontend.json');
@@ -49,7 +49,8 @@ const DENIED_AFTER = /\b(no|not|n\/?a|none|unavailable|ineligible)\b/i;
 // The clause the denial can live in: up to the next comma, so "is available,
 // but no sponsorship" does not read as a refusal of the thing that IS offered.
 const CLAUSE_AFTER = /^[^,;.]{0,40}/;
-const RELOCATION = /relocation\s+(assistance|package|support|benefits?|allowance)|will\s+relocate|relocation\s+is\s+(available|offered|provided)/i;
+const RELOCATION =
+  /relocation\s+(assistance|package|support|benefits?|allowance)|will\s+relocate|relocation\s+is\s+(available|offered|provided)/i;
 // A bare "work permit" is the inverse claim — "must own a valid work permit to
 // legally work in Portugal" is a closed door, and it was what kept Accenture.
 // Every branch here needs the employer to be the one doing something.
@@ -60,16 +61,19 @@ const REMOTE_PROSE = /fully\s+remote|remote[- ]first|100%\s+remote|entirely\s+re
 // Says the location is unbounded. "globally distributed teams" is deliberately
 // absent: it describes the colleagues, not where the job may be done, and it was
 // the only thing keeping a Bengaluru-and-Madrid tenant in the results.
-const WORLDWIDE = /work\s+from\s+anywhere|anywhere\s+in\s+the\s+world|from\s+any\s+(country|location)|globally\s+remote/i;
+const WORLDWIDE =
+  /work\s+from\s+anywhere|anywhere\s+in\s+the\s+world|from\s+any\s+(country|location)|globally\s+remote/i;
 // Almost every "work from anywhere" in the wild is a travel perk or a
 // within-country policy, not a hiring boundary: "anywhere within the EU for up
 // to 20 days", "work from anywhere for up to 8 weeks per year", "remotely from
 // any location within their country of employment". Four of the five worldwide
 // tenants in the first run were this.
-const BOUNDED = /\b(?:for\s+)?up\s+to\s+\d+\s*(?:days?|weeks?|months?)|per\s+(?:year|annum)|within\s+(?:the\s+)?(?:their|your|his|her|its)?\s*\w*\s*(?:country|EU|region|state|province)|workation|temporar\w+/i;
+const BOUNDED =
+  /\b(?:for\s+)?up\s+to\s+\d+\s*(?:days?|weeks?|months?)|per\s+(?:year|annum)|within\s+(?:the\s+)?(?:their|your|his|her|its)?\s*\w*\s*(?:country|EU|region|state|province)|workation|temporar\w+/i;
 // A clearance is a citizenship gate, so its relocation offer is not open to
 // everyone — the same structural dead end the 1099 searches were.
-const CLEARANCE = /security\s+clearance|top\s+secret|ts\/sci|public\s+trust|u\.?s\.?\s+citizen\w*\s+(is\s+)?(required|only)|must\s+be\s+a\s+u\.?s\.?\s+citizen|export\s+control/i;
+const CLEARANCE =
+  /security\s+clearance|top\s+secret|ts\/sci|public\s+trust|u\.?s\.?\s+citizen\w*\s+(is\s+)?(required|only)|must\s+be\s+a\s+u\.?s\.?\s+citizen|export\s+control/i;
 
 type Tenant = { host: string; site: string; total?: number };
 type Posting = { title?: string; externalPath?: string; locationsText?: string; postedOn?: string };
@@ -126,10 +130,7 @@ const stripTags = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export function classifyPosting(
-  info: Record<string, unknown>,
-  url: string,
-): PostingSignals {
+export function classifyPosting(info: Record<string, unknown>, url: string): PostingSignals {
   const locations = [info.location, ...((info.additionalLocations as string[]) ?? [])]
     .filter((v): v is string => typeof v === 'string')
     .map((v) => v.trim());
@@ -152,8 +153,8 @@ export function classifyPosting(
     relocation: relocation.hit,
     sponsorship: sponsorship.hit,
     clearance,
-    evidence: [worldwide.quote, relocation.quote, sponsorship.quote].filter(
-      (q): q is string => Boolean(q),
+    evidence: [worldwide.quote, relocation.quote, sponsorship.quote].filter((q): q is string =>
+      Boolean(q),
     ),
   };
 }
@@ -176,14 +177,14 @@ async function cxsDetail(t: Tenant, externalPath: string): Promise<PostingSignal
   const tenant = t.host.split('.')[0];
   const url = `https://${t.host}/wday/cxs/${tenant}/${t.site}${externalPath}`;
   try {
-    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(20_000),
+    });
     if (!res.ok) return null;
     const data = (await res.json()) as { jobPostingInfo?: Record<string, unknown> };
     if (!data.jobPostingInfo) return null;
-    return classifyPosting(
-      data.jobPostingInfo,
-      `https://${t.host}/en-US/${t.site}${externalPath}`,
-    );
+    return classifyPosting(data.jobPostingInfo, `https://${t.host}/en-US/${t.site}${externalPath}`);
   } catch {
     return null;
   }
@@ -303,4 +304,4 @@ async function main() {
 }
 
 // Guarded so the test can import classifyPosting without launching a 1,376-tenant scan.
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (isMainModule(import.meta.url)) await main();

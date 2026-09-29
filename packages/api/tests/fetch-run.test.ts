@@ -3,6 +3,8 @@ import type { Server } from 'node:http';
 
 vi.hoisted(() => {
   process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-run-${process.pid}.jsonc`;
+  // Not the live .env either: its keys would decide the address a test here checks.
+  process.env.ENV_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-run-${process.pid}.env`;
 });
 
 vi.mock('@jobbot/core/debug', () => ({
@@ -43,6 +45,8 @@ interface FakeChild {
   emit(event: string, ...args: unknown[]): boolean;
 }
 
+import { getLocalApiUrl } from '@jobbot/core/api-address';
+import { config, rebuildConfig } from '@jobbot/core/config';
 import { closeDb, openDb } from '@jobbot/core/db';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
@@ -175,6 +179,29 @@ describe('the run control', () => {
     expect(options.detached).toBe(true);
     // `pnpm --filter` reads the workspace from the root, not from packages/api.
     expect(options.cwd).not.toMatch(/packages\/api$/);
+
+    await endRun();
+  });
+
+  it('sends the run to this API, whatever JOBBOT_API_URL says', async () => {
+    const elsewhere = process.env.JOBBOT_API_URL;
+    process.env.JOBBOT_API_URL = 'http://elsewhere.invalid:9';
+    rebuildConfig();
+    try {
+      expect(config.api.url).toBe('http://elsewhere.invalid:9');
+      await json('POST', '/api/fetch/run');
+    } finally {
+      if (elsewhere === undefined) delete process.env.JOBBOT_API_URL;
+      else process.env.JOBBOT_API_URL = elsewhere;
+      rebuildConfig();
+    }
+
+    const [, , options] = spawned.args[spawned.args.length - 1] as [
+      string,
+      string[],
+      { env: NodeJS.ProcessEnv },
+    ];
+    expect(options.env.JOBBOT_API_URL).toBe(getLocalApiUrl(config.api.host, config.api.port));
 
     await endRun();
   });

@@ -16,6 +16,7 @@
 - **Nothing is shared between files, so they run side by side.** Each file has its own browser, fixture server and Vite cache (`privateViteCache`), and each test its own API. Tests within a file share its browser, and two runs on one browser read each other's tabs, so they go one at a time. A file that grows long is split, since the longest file sets the length of the run.
 - **Ports are taken where no file running alongside can take them first.** An in-process server listens on port 0 (`listenOnFreePort`). An API process gets a port picked ahead, so `spawnApi` waits for that process's own "listening" line and tries another port if it exits instead: asking `/api/health` could reach another file's API.
 - **Nothing takes the focus.** `BOT_FOCUS_TAB=false`, while `BOT_BYPASS_MODE=auto` is the live setting, so a challenge takes the path a real run takes. Fixture challenges lift by themselves or never.
+- **No window opens on the monitor in use.** Every browser the suite opens is `--class=jobbot-e2e` (`WINDOW_CLASS` in `quietEnv`), and a desktop rule places it. On the development machine it is `o.window("^(jobbot-e2e)$", { workspace = "3 silent", no_initial_focus = true })`, workspace 3 being the last monitor's: a full run on 2026-09-29 opened 18 windows there and moved the focus none. Without a rule, each opens wherever the focus is.
 
 ## Scenarios
 
@@ -26,3 +27,4 @@
 - Postings have to fingerprint apart, or the classifier merges them as reposts and a test reports one missing. `description()` draws each posting's own text, and `tests/e2e-fixtures.test.ts` checks every pair in `pnpm test`.
 - Assert first the precondition that makes a test mean something, as the Indeed test checks the two searches overlapped. Without it a fix and a regression look the same.
 - A new test is proved by reverting the fix it guards and watching it fail.
+- A race that shows only under the whole suite's load is forced in the test rather than waited for. The refusal test sends the stopped run's own report after the refusal, which the suite hit in 1 run of 4 on 2026-09-29.

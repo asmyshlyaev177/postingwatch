@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
-import { repoRoot } from '@jobbot/core/config';
+import { repoRoot, resolveFromRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import type { SiteConfig } from '@jobbot/core/types';
 
 const SITES_FILE = process.env.SITES_FILE
-  ? path.resolve(process.env.SITES_FILE)
+  ? resolveFromRoot(process.env.SITES_FILE)
   : path.resolve(repoRoot, 'sites.jsonc');
 
 function loadUrls(): string[] {

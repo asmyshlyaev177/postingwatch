@@ -550,9 +550,10 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
     args.push(`--disk-cache-size=${bytes}`, `--media-cache-size=${bytes}`);
   }
 
-  // The window's own identity, so a compositor rule can pin this browser and
-  // leave the user's alone. X11 reads it as WM_CLASS.
-  if (windowClass) args.push(`--class=${windowClass}`);
+  // The window's identity (X11: WM_CLASS), so a compositor rule can pin this browser and leave the
+  // user's alone. WINDOW_CLASS names every browser alike: the e2e suite needs one rule for all.
+  const launchedClass = config.windowClass || windowClass;
+  if (launchedClass) args.push(`--class=${launchedClass}`);
 
   // Populate data/extensions/<id>/ with: pnpm install-extensions
   const extRoot = path.join(config.dataDir, 'extensions');

@@ -2,8 +2,16 @@ packages:
   - packages/*
   - scripts/llm-bench
   - tests/e2e/fixture-app
+# Scripts run in pnpm's bash-like shell on every OS: cmd.exe, the Windows default, cannot run
+# `VAR=$(cmd) tsx ...` and passes '!llm' to vitest with its quotes on.
+shellEmulator: true
 allowBuilds:
-  better-sqlite3: true
+  # Its npm package carries a binary for every OS, so its node-gyp step only fails where no
+  # compiler is installed, as on a fresh Windows.
+  better-sqlite3: false
   esbuild: true
+overrides:
+  # evalite's own 11.x has no Node 24 binary, so it compiled on every install.
+  evalite>better-sqlite3: ^13.0.3
 minimumReleaseAgeExclude:
   - state-in-url@8.0.0

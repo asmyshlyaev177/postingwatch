@@ -1,19 +1,12 @@
 // Put a backup in place: `pnpm restore data/backups/jobbot-<stamp>.db.gz`.
-// Refuses while the API answers, since the file it holds open would not be
-// the one restored. What was there is kept beside it. See "Restore" in README.md.
+// Refuses while an API holds the store, since the file it holds open would not
+// be the one restored. What was there is kept beside it. See "Restore" in README.md.
 import fs from 'node:fs';
 import path from 'node:path';
 import { listArchives, restoreDb } from '@jobbot/core/backup';
 import { config } from '@jobbot/core/config';
 import { dbPath } from '@jobbot/core/db';
-
-async function apiAnswers(url: string): Promise<boolean> {
-  try {
-    return (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(2000) })).ok;
-  } catch {
-    return false;
-  }
-}
+import { claimStore } from '@jobbot/core/store-lock';
 
 const archive = process.argv[2];
 if (!archive || !fs.existsSync(archive)) {
@@ -22,10 +15,12 @@ if (!archive || !fs.existsSync(archive)) {
   for (const file of listArchives(path.join(config.dataDir, 'backups'))) console.error(`  ${file}`);
   process.exit(1);
 }
-if (await apiAnswers(config.api.url)) {
-  console.error(
-    `the API at ${config.api.url} is running and holds ${dbPath()} open — stop it first`,
-  );
+// The lock every API holds while it runs, wherever it listens. Holding it also keeps a new API
+// from opening the store mid-restore.
+const claim = claimStore(config.dataDir);
+if (!claim.ok) {
+  const holder = claim.holderPid ? ` (pid ${claim.holderPid})` : '';
+  console.error(`an API${holder} holds ${dbPath()} open — stop it first`);
   process.exit(1);
 }
 

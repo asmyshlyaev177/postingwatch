@@ -97,16 +97,18 @@ sudo apt install libnotify-bin wmctrl     # Debian/Ubuntu
 
 ```bash
 pnpm install
-cp .env.example .env     # every variable is documented inline
+pnpm start     # the first run creates .env from .env.example, where every variable is documented
 ```
+
+`pnpm start` also installs [uv](https://docs.astral.sh/uv/) when it is missing, and with it the Python packages and, where needed, the Python the browser sidecar runs on.
 
 ## Running
 
 ```bash
-pnpm start          # the API + classifier worker, serving the built dashboard (http://jobbot.localhost:1355)
+pnpm start          # the API + classifier worker, serving the dashboard (http://127.0.0.1:1356)
 pnpm fetcher        # one fetch: walk every board, submit to the API, exit
-pnpm api            # the API without the portless proxy (port 3001)
-pnpm dashboard      # build the dashboard bundle and serve it alone at the same URL, /api sent to `pnpm api`
+pnpm api            # the same API, without the setup steps `pnpm start` runs first
+pnpm dashboard      # rebuild the dashboard bundle; the running API serves it on the next reload
 pnpm start-browser  # launch the scraping browser to log into a board by hand
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
@@ -117,15 +119,7 @@ pnpm build          # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
 
-Run either `pnpm start`, or `pnpm api` and `pnpm dashboard` in two terminals,
-which keeps the API's log apart. Never both: each API runs a classifier worker, so a
-second API on the same store refuses to start and names the first one's pid. `pnpm dashboard` builds the bundle and serves it with `vite
-preview` at the same URL and port (1356 for a phone), sending `/api` to the API
-on 3001; a dashboard already serving there is killed and replaced, while an API from
-`pnpm start` is left running, since it serves the new build too. `pnpm start` alone serves
-whatever was built last, and answers 503 until a bundle exists. The API must be
-up before a fetch: `pnpm fetcher` opens a run on it first and exits with an
-error when nothing answers.
+`pnpm start` first does what a fresh clone lacks: `.env`, uv and the sidecar's packages, and a dashboard or extension build older than its sources. Then it runs the API in the same terminal. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With `PORTLESS=1` in `.env`, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
 
 ## Configuring sites
 
@@ -172,8 +166,9 @@ knowing about:
 | `BOT_BYPASS_MODE` | `manual` | `off` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
 | `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
-| `DASHBOARD_PORT` | `3001` | The API port |
-| `JOBBOT_API_URL` | `http://localhost:3001` | Where the fetcher submits |
+| `DASHBOARD_PORT` | `1356` | The API port |
+| `JOBBOT_API_URL` | `http://127.0.0.1:<DASHBOARD_PORT>` | Where the fetcher submits |
+| `PORTLESS` | — | `1` also serves the dashboard at `http://jobbot.localhost:1355` |
 
 ## Data files
 
@@ -201,7 +196,7 @@ type, posted, description, applicant count. The classifier treats it like
 any other submission, so the dashboard shows the verdict under its site,
 `www.linkedin.com`. A posting the API judges a likely ghost gets a marker
 above its description naming the signals, and the popup counts them. The toolbar badge counts the postings queued this session; the
-popup holds the API URL (`http://jobbot.localhost:1355` by default), the
+popup holds the API URL (`http://127.0.0.1:1356` by default), the
 last posting's verdict and the last error.
 
 In the search list, a card the classifier would drop is covered with the

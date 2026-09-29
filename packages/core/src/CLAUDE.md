@@ -193,6 +193,14 @@ rule of two never fired. The next fetch run to declare itself active
 run started from a terminal is not stopped, since the API does not own it; its
 postings wait in the queue.
 
+Only a run launched after the outage began is the go-ahead, and its report says when
+(`startedAt`). The run the outage stops declares itself active as it starts, and in
+1 e2e run of 4 on 2026-09-29 that report reached the API after the refusal, so the
+held posting was asked again. The Run button hands its child the press time in
+`JOBBOT_RUN_STARTED_AT`: the fetcher's own process starts 0.25 s later on an idle
+machine (2026-09-29), time enough for an outage that stops it. A run from a terminal
+reports its own process start.
+
 **One API per store.** The model's streak and the link claims live in the API's
 memory, and its start re-queues whatever a dead process left mid-classification, so a
 second API on the store would take the first one's jobs in flight and split its counts

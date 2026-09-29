@@ -41,10 +41,10 @@ running process without one.
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
-| GET | `/api/health` | fetcher, serve.sh, dashboard | `{ok, degraded, threshold, maxAgeDays, modelOutage}`. The fetcher's reachability check; the dashboard labels its default range with `maxAgeDays`. `modelOutage` is `{since, jobs, lastError}` while the model is down, else null. |
+| GET | `/api/health` | fetcher, `pnpm start`, `pnpm restore`, dashboard | `{ok, degraded, threshold, maxAgeDays, modelOutage}`. The fetcher's reachability check; the dashboard labels its default range with `maxAgeDays`. `modelOutage` is `{since, jobs, lastError}` while the model is down, else null. |
 | POST | `/api/links` | fetcher | `{urls}` → `{unseen}`: neither on record nor claimed by a running fetch. Claims them, in memory, until the fetch reports finished (6 h at most). |
 | POST | `/api/jobs` | fetcher, extension | `JobFacts` → `{status: 'queued', id, ghost}` (202), or `{status: 'known', id, ghost}` when the URL or its landing page is on record. `ghost` is the stored likely-ghost verdict `{verdict, signals}`, null for a known URL with no job; the extension marks the posting with it. A known URL sent with `skipReason: 'closed'` (the extension reading a closed posting) is recorded as a second look. |
-| POST | `/api/fetch/state` | fetcher | `{active, walls}` (204). A run declared active holds the digest and clears a model outage, which resumes the queue; ending one releases the digest, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
+| POST | `/api/fetch/state` | fetcher | `{active, walls, startedAt}` (204). A run declared active holds the digest and clears a model outage that began before `startedAt`, its launch, which resumes the queue; ending one releases the digest, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
 | GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts `pnpm fetcher` (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. However the run ends, the API reports it ended as `/api/fetch/state` would: a stopped run is killed before it can say so itself. |
 | GET | `/api/fetch/log` | dashboard | SSE: the run's output, one `FetchRunState` frame per batch. Opens with the backlog from `?runId=&since=`. |
 | GET | `/api/jobs` | dashboard | `?status=&ghost=1&q=&days=&before=&limit=` → `{items, next}`, newest first, keyset paged on the id. `days` windows `created_at`: omitted = `MAX_AGE_DAYS`, 0 = all time. `ghost=1` keeps likely ghosts only; any other value is a 400, since `z.coerce.boolean` would read `false` as true. `status` is the status a job reads as, which `GHOST_AS_DROPPED` changes for a ghost. |
@@ -118,65 +118,26 @@ Two consequences, and both are why `runId` is on the wire:
 
 ## Serving the dashboard, and the URLs
 
-The API serves the dashboard bundle (`packages/dashboard/dist`) and runs behind
-[portless](https://portless.sh), a local reverse proxy, so it answers on a
-hostname instead of a port anyone else might be holding — 3001 in particular is
-contested (state-in-url's Next.js 15 demo wants it too).
+The API serves the dashboard bundle (`packages/dashboard/dist`), answers 503 until one exists, and picks a rebuilt bundle up on the next reload. Everything meets on one address, `127.0.0.1:1356` (`DEFAULT_API_PORT` in core's `api-address.ts`): the fetcher, the dashboard's dev server and the extension default to it, and the Run button hands its child this API's own address in `JOBBOT_API_URL` and the press time in `JOBBOT_RUN_STARTED_AT`. Until 2026-09-29 the fetcher defaulted to 3001 while `pnpm start` listened on 1356, so a fetch from a `pnpm start` API reached nothing.
 
 | Command | Serves | URL |
 | --- | --- | --- |
-| `pnpm start` | API + worker, serving the built dashboard, behind portless | `http://jobbot.localhost:1355` |
-| `pnpm api` | the same, on the bare port | `http://localhost:3001` |
-| `pnpm dashboard` | builds the bundle and serves it alone (`vite preview`), `/api` sent to `pnpm api` on 3001 | `http://jobbot.localhost:1355` |
-| a phone on the LAN | whichever of the two serves the dashboard, on its fixed port, once `.env` sets `API_HOST=0.0.0.0` | `http://<laptop-ip>:1356` |
+| `pnpm start` | [scripts/start.ts](../../../scripts/start.ts): creates `.env`, installs uv and the sidecar's packages, rebuilds a stale bundle, then runs the API in its own process | `http://127.0.0.1:1356` |
+| `pnpm api` | the API alone, with none of that | the same |
+| `pnpm dashboard` | only builds the bundle, which the running API serves | the same |
+| `pnpm start` with `PORTLESS=1` in `.env` | the same API, with a portless alias | also `http://jobbot.localhost:1355` |
+| a phone on the LAN | the API itself, once `.env` sets `API_HOST=0.0.0.0` | `http://<laptop-ip>:1356` |
 
-`pnpm start` runs `scripts/serve.sh`, so it serves whatever was built last and
-answers 503 until a bundle exists. A running API picks a rebuilt bundle up on
-the next reload. The script probes `/api/health` first and stands down if an
-API already answers — it holds the queue and every open dashboard, so
-restarting it is never done by accident. The probe is an HTTP request rather
-than a route lookup on purpose: a crashed server leaves its route behind, and
-that one *should* be replaced.
+- `pnpm start` probes `/api/health` first and stands down when an API answers: that one holds the queue and every open dashboard, so it is never restarted by accident.
+- A second API on the store would run a second worker: on 2026-09-28 two of them split the model's failures, and neither counted enough to stop the run. One now refuses to start: `claimStore` in core takes an OS file lock on the store before anything touches it.
+- The default URL names `127.0.0.1`, never `localhost`, which may resolve to `::1` while the API holds 127.0.0.1. A wildcard `API_HOST` is dialled on loopback (`getLocalApiUrl`).
+- Node cannot resolve `*.localhost` names on Windows ([nodejs/node#50871](https://github.com/nodejs/node/issues/50871)), which is why portless is opt-in.
+- HMR: `pnpm api` in one shell and `pnpm --filter @jobbot/dashboard dev` in another (port 5173, `/api` proxied to the API). The dev server stays off portless: behind the proxy it has to reach the API as a second named app and rewrite `Host`, or the proxy loops back into vite.
 
-`pnpm dashboard` builds the bundle and runs `scripts/serve-dashboard.sh`: `vite
-preview` on the same route and port, with `/api` proxied to `pnpm api`, so the
-API's log has a terminal of its own. A second API on the store would run a
-second worker: on 2026-09-28 two of them split the model's failures, and neither
-counted enough to stop the run. One now refuses to start: `claimStore` in core
-takes an OS file lock on the store before anything touches it. The `preview` block of
-`packages/dashboard/vite.config.ts` holds four load-bearing settings, read from
-the repo's `.env`: `cors: false`, or Vite answers the extension's preflight
-itself with no allow header; the host follows `API_HOST`, for the phone; the
-proxy targets `127.0.0.1`, since `localhost` may resolve to `::1`; and the
-`X-Jobbot-Preview` header, by which the script tells a dashboard it replaces
-(`portless run --force`, at Alex's request) from a `pnpm start` API on the same
-route, which it leaves running.
+### portless
 
-For HMR, run `pnpm api` in one shell (port 3001) and
-`pnpm --filter @jobbot/dashboard dev` in another (port 5173, proxying `/api`
-to 3001). It stays off portless deliberately — a vite dev server behind the
-proxy has to reach the API as a second named app, and rewrite `Host` on the
-way or the proxy loops back into vite.
+`PORTLESS=1` makes `pnpm start` start a [portless](https://portless.sh) proxy and register `jobbot.localhost` as a static alias to the API's port (`portless alias --force`), so the name survives API restarts without portless owning the process.
 
-Other apps' ports are random (4000–4999); `portless list` prints the mapping.
-jobbot's is pinned to 1356 in `scripts/serve.sh`, because the phone needs an
-address that does not go through the proxy. Found 2026-09-23 on Android 10:
-
-- Portless reaches the LAN only in `--lan` mode, which serves `<name>.local`
-  over mDNS. Android resolves `.local` from 12 on, and 10 never will.
-- A bare IP gets "No app registered": portless matches routes by exact hostname
-  and always appends the TLD, so no route can be an address.
-- `--lan` also switches the whole proxy to `.local`, and every `.localhost` URL
-  on it, `developer.localhost` included, answers 404 until it is turned off.
-- No auth, so the firewall decides who gets in: ufw allows tcp 1356 from
-  `192.168.100.0/24` only.
-`scripts/portless.sh` is the only place the proxy port lives, and it pins port
-1355 with plain HTTP on purpose: anything under 1024 makes portless
-auto-elevate with `sudo` and [spawn the child as
-root](https://github.com/vercel-labs/portless/issues/287), and HTTPS would put a
-generated CA in the system trust store. Nothing outside `~/.portless` changes —
-`*.localhost` already resolves to 127.0.0.1 through glibc's `myhostname`.
-
-`PORTLESS=0 pnpm start` skips the proxy entirely; the API then lands on 3001,
-and `DASHBOARD_PORT` still overrides. The fetcher finds it through
-`JOBBOT_API_URL` (default `http://localhost:<DASHBOARD_PORT>`).
+- Plain HTTP on 1355, one proxy for every project's `.localhost` names: a port under 1024 makes portless auto-elevate with `sudo` and [spawn the child as root](https://github.com/vercel-labs/portless/issues/287), and HTTPS would put a generated CA in the system trust store. On Linux, `*.localhost` already resolves to 127.0.0.1 through glibc's `myhostname`.
+- A phone uses the bare port, found 2026-09-23 on Android 10. Portless reaches the LAN only in `--lan` mode, as `<name>.local` over mDNS, which Android resolves from 12 on. A bare IP gets "No app registered", because routes match the exact hostname. `--lan` also moves the whole proxy to `.local`, so every `.localhost` URL answers 404 until it is turned off.
+- No auth, so the firewall decides who gets in: ufw allows tcp 1356 from `192.168.100.0/24` only.

@@ -13,8 +13,8 @@ export const baseManifest = {
   action: { default_title: 'jobbot', default_popup: 'pages/main.html' },
   background: { service_worker: 'scripts/service-worker.ts', type: 'module' },
   content_scripts: [{ js: ['scripts/content.ts'], matches: LINKEDIN, run_at: 'document_idle' }],
-  // The API, wherever `pnpm start` (portless) or `pnpm api` (3001) put it: the
-  // service worker reaches it by host permission rather than CORS.
+  // The API on loopback, or on a .localhost name through portless: the service
+  // worker reaches it by host permission rather than CORS.
   host_permissions: ['http://localhost/*', 'http://127.0.0.1/*', 'http://*.localhost/*'],
   permissions: ['storage', 'alarms'],
 } satisfies Manifest;

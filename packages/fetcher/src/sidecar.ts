@@ -4,11 +4,9 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import path from 'node:path';
 import { repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
-
-const SIDECAR_SCRIPT = path.join(repoRoot, 'packages', 'browser-sidecar', 'sidecar.py');
+import { findUv, getSidecarArgs } from './uv.js';
 
 // The first `uv run` after a dependency change resolves the environment before
 // the browser even starts; later launches take seconds.
@@ -73,9 +71,8 @@ function consumeLine(line: string): void {
 }
 
 function startChild(): ChildProcess {
-  // `uv run --script` resolves the PEP 723 header, so there is no venv to manage.
   // The pid lets the child end itself when this process dies without closing stdin.
-  const proc = spawn('uv', ['run', '--script', SIDECAR_SCRIPT, String(process.pid)], {
+  const proc = spawn(findUv() ?? 'uv', getSidecarArgs([String(process.pid)]), {
     stdio: ['pipe', 'pipe', 'pipe'],
     cwd: repoRoot,
   });
@@ -92,7 +89,8 @@ function startChild(): ChildProcess {
   proc.stderr!.on('data', (chunk: string) => log(`[sidecar] ${chunk.trimEnd()}`, 'debug'));
 
   proc.on('error', (err) => {
-    const hint = (err as NodeJS.ErrnoException).code === 'ENOENT' ? ' — is uv installed?' : '';
+    const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
+    const hint = missing ? ' — uv is not installed, and `pnpm start` installs it' : '';
     failAllPending(`sidecar failed to start: ${err.message}${hint}`);
     child = null;
   });

@@ -234,10 +234,10 @@ ghost as dropped at query time, and nothing stored changes.
 
 ## Commands
 
-`pnpm start` (API + worker behind portless, serving the built dashboard) ·
-`pnpm dashboard` (build the bundle and serve it alone, `/api` to `pnpm api`) · `pnpm extension`
-(build the extension into `packages/extension/dist/chrome`) · `pnpm api` (bare
-port 3001) · `pnpm fetcher` · `pnpm backup [--keep N]` · `pnpm restore
+`pnpm start` (setup, then the API + worker serving the dashboard on 127.0.0.1:1356) ·
+`pnpm dashboard` (rebuild the bundle the API serves) · `pnpm extension`
+(build the extension into `packages/extension/dist/chrome`) · `pnpm api` (the
+API without the setup) · `pnpm fetcher` · `pnpm backup [--keep N]` · `pnpm restore
 <archive>` · `pnpm handler-quality [--days N] [--site <name>]` (detail-parse
 signals per site, read off the stored facts; the bands are in
 `packages/core/src/CLAUDE.md`) · `pnpm test` · `pnpm build` (tsc, root + dashboard) · `pnpm lint`

@@ -227,6 +227,21 @@ describe('the streak of jobs the model left unanswered', () => {
   });
 });
 
+describe('the go-ahead to try the model again', () => {
+  // The run a refusal stops declares itself active as it starts, and in 1 e2e run of 4 on
+  // 2026-09-29 that report reached the API after the refusal and resumed the held queue.
+  it('comes from a fetch run launched after the outage began, not from the run it stopped', async () => {
+    const { clearModelOutage, getModelOutage, noteUnansweredJob } =
+      await import('#src/model-health.js');
+    noteUnansweredJob(1, { isRefused: true, now: 5_000 });
+
+    expect(clearModelOutage(5_000)).toBe(false);
+    expect(getModelOutage()).toMatchObject({ since: 5_000, jobs: 1 });
+    expect(clearModelOutage(5_001)).toBe(true);
+    expect(getModelOutage()).toBeNull();
+  });
+});
+
 describe('testModelConnection, the Settings button', () => {
   it('asks the model once, as the classifier asks it, for a few tokens', async () => {
     state.orApiKey = 'sk-stored';
