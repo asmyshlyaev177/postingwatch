@@ -34,6 +34,11 @@ const only = (...workTypes: CoverSettings['workTypes']): CoverSettings => ({
   ...NO_COVER_SETTINGS,
   workTypes,
 });
+// Lowercase, as the API hands them over.
+const excluding = (...excludedLocations: string[]): CoverSettings => ({
+  ...NO_COVER_SETTINGS,
+  excludedLocations,
+});
 
 beforeEach(() => {
   document.body.innerHTML = CARDS;
@@ -95,6 +100,30 @@ describe('showBlocked', () => {
     // Remote cards and the card showing no work type never face the list.
     showBlocked(document, hybridIn('nowhere'));
     expect(labels()).toEqual(['Blocked · Hybrid in London']);
+  });
+
+  it('covers each card in an excluded place, naming it, whatever its work type', () => {
+    showBlocked(document, excluding('prague'));
+    expect(labels()).toEqual(['Blocked · Prague']);
+  });
+
+  it('excludes a place spelled another way, by the country both resolve to', () => {
+    showBlocked(document, excluding('uk'));
+    expect(labels()).toEqual(['Blocked · United Kingdom', 'Blocked · United Kingdom']);
+  });
+
+  // The classifier checks the excluded places after the work type, and before the
+  // allowed places and the blacklist.
+  it('names an excluded place after the work type, ahead of the allowed places and the company', () => {
+    showBlocked(document, { ...only('hybrid'), excludedLocations: ['united kingdom', 'london'] });
+    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote', 'Blocked · London']);
+
+    showBlocked(document, {
+      ...excluding('london'),
+      allowedLocations: ['tbilisi'],
+      blacklistedCompanies: ['Aspen Beacon'],
+    });
+    expect(labels()).toEqual(['Blocked · London']);
   });
 
   // The classifier checks the work type before the blacklist, so that is the drop
@@ -176,7 +205,11 @@ describe('showBlocked', () => {
     };
 
     it('when the page already shows every cover', async () => {
-      const settings = { ...only('remote'), blacklistedCompanies: ['Birch Raven'] };
+      const settings = {
+        ...only('remote'),
+        excludedLocations: ['uk'],
+        blacklistedCompanies: ['Birch Raven'],
+      };
       showBlocked(document, settings);
       expect(await writesOf(() => showBlocked(document, settings))).toHaveLength(0);
     });

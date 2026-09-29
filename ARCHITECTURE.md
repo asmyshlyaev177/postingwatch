@@ -38,9 +38,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   would parse, under the site name the fetcher gives LinkedIn
   (`www.linkedin.com`); a likely ghost gets a marker above its description,
   and the popup holds the API URL and the session's tally. In the search list,
-  a card the classifier would drop for its work type, its place (hybrid or
-  on-site outside `ALLOWED_LOCATIONS`) or its company is covered with the
-  reason, LinkedIn's dismiss button kept above the cover, and fades once
+  a card the classifier would drop for its work type, its place (on
+  `EXCLUDED_LOCATIONS`, or hybrid or on-site outside `ALLOWED_LOCATIONS`) or
+  its company is covered with the reason, LinkedIn's dismiss button kept above the cover, and fades once
   dismissed. The pane is found from its own `/jobs/view/<id>` link,
   so a pane still showing the previous posting is never sent under the new
   id. Own `tsconfig.json` (bundler resolution), excluded from the root one.
@@ -51,8 +51,10 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   Cross-package imports are `@jobbot/core/<module>`; the fetcher and the
   dashboard import only types from `@jobbot/api/contract`, and the fetcher and
   the extension write every description with `@jobbot/api/markdown`. The
-  extension also bundles `@jobbot/core/utils`, so a card is covered by the rules
-  that drop the posting: `isWorkTypeMismatch`, `isLocationNotAllowed`,
+  extension also bundles `@jobbot/core/utils` and
+  `@jobbot/core/location/excluded` (with the country gazetteer it reads), so a
+  card is covered by the rules that drop the posting: `isWorkTypeMismatch`,
+  `matchesExcludedLocation`, `isLocationNotAllowed`,
   `matchesBlacklistedCompany`. The dashboard bundles
   `@jobbot/core/health/site-problems`, the names of the site-health problems.
   In-package tests
@@ -107,10 +109,12 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    open in LinkedIn's right pane, once per selection; from there it is
    step 4. The answer's `ghost` verdict marks the posting in the pane. Nothing is harvested off the list: reading a posting needs a
    logged-in page, and the scraping browser is not one. The service worker
-   reads `workTypes`, `allowedLocations` and `blacklistedCompanies` from
-   `GET /api/settings` when it starts and every minute into
-   `chrome.storage.local`, and the content script covers the list's cards those
-   settings would drop; a failed read keeps the last ones.
+   reads `workTypes`, `excludedLocations`, `allowedLocations` and
+   `blacklistedCompanies` from `GET /api/settings` when it starts and every
+   minute into `chrome.storage.local`, and the content script covers the list's
+   cards those settings would drop; a failed read keeps the last ones. The
+   model's country fallback does not run there, so a place the gazetteer
+   cannot resolve ("Greater Karachi Area") stays uncovered.
 
 ## The contract: facts in, policy in core
 
@@ -198,7 +202,11 @@ ghost as dropped at query time, and nothing stored changes.
 - `packages/core/src/utils.ts` has type imports only, and
   `packages/core/src/health/site-problems.ts` none: the extension bundles the
   first and the dashboard the second, and a runtime import of `config` would
-  pull Node modules into the page.
+  pull Node modules into the page. The extension also bundles
+  `location/excluded.ts` and `location/country-resolve.ts`, so neither imports
+  config, the log or Node; the settings autocomplete's city list lives in
+  `location/gazetteer-names.ts`, since `city-timezones` would add 1.9 MB to
+  every LinkedIn page.
 - Link claims are in memory (`jobs.ts`), keyed by canonical URL, per database:
   coordination for one fetch, not a record. `submitJob` releases one; the fetch
   reporting finished releases the rest, so a link over its cap or whose page

@@ -1,4 +1,10 @@
-import type { GhostAssessment, JobFacts, Settings, SubmitResult } from '@jobbot/api/contract';
+import type {
+  GhostAssessment,
+  JobFacts,
+  Settings,
+  SettingsView,
+  SubmitResult,
+} from '@jobbot/api/contract';
 import { DEFAULT_API_PORT, getLocalApiUrl } from '@jobbot/core/api-address';
 
 export const DEFAULT_API_URL = getLocalApiUrl('127.0.0.1', DEFAULT_API_PORT);
@@ -65,14 +71,29 @@ export async function getApiUrl(): Promise<string> {
 /** The classifier's settings a job card is covered by. */
 export type CoverSettings = Pick<
   Settings,
-  'workTypes' | 'allowedLocations' | 'blacklistedCompanies'
+  'workTypes' | 'excludedLocations' | 'allowedLocations' | 'blacklistedCompanies'
 >;
 
 export const NO_COVER_SETTINGS: CoverSettings = {
   workTypes: [],
+  excludedLocations: [],
   allowedLocations: [],
   blacklistedCompanies: [],
 };
+
+/** The cover settings in the API's answer, or null when it lacks one. */
+export function pickCoverSettings(view: Partial<SettingsView>): CoverSettings | null {
+  const { workTypes, excludedLocations, allowedLocations, blacklistedCompanies } = view;
+  if (
+    !Array.isArray(workTypes) ||
+    !Array.isArray(excludedLocations) ||
+    !Array.isArray(allowedLocations) ||
+    !Array.isArray(blacklistedCompanies)
+  ) {
+    return null;
+  }
+  return { workTypes, excludedLocations, allowedLocations, blacklistedCompanies };
+}
 
 /** As the service worker last read them from the API. */
 export async function getCoverSettings(): Promise<CoverSettings> {

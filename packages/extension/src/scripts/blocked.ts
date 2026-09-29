@@ -1,3 +1,4 @@
+import { matchesExcludedLocation } from '@jobbot/core/location/excluded';
 import {
   isLocationNotAllowed,
   isWorkTypeMismatch,
@@ -42,11 +43,19 @@ export function placeOf(card: Element): string | undefined {
 
 function workTypeReason(card: Element, settings: CoverSettings): string | null {
   const shown = workTypeShownOn(card);
+  return shown && isWorkTypeMismatch(workTypeOfBadge(shown), settings.workTypes) ? shown : null;
+}
+
+function excludedPlaceReason(card: Element, settings: CoverSettings): string | null {
+  const place = placeOf(card);
+  return place && matchesExcludedLocation(place, settings.excludedLocations) ? place : null;
+}
+
+function notAllowedPlaceReason(card: Element, settings: CoverSettings): string | null {
+  const shown = workTypeShownOn(card);
   if (!shown) return null;
-  const workType = workTypeOfBadge(shown);
-  if (isWorkTypeMismatch(workType, settings.workTypes)) return shown;
   const place = placeOf(card) ?? null;
-  return isLocationNotAllowed(place, workType, settings.allowedLocations)
+  return isLocationNotAllowed(place, workTypeOfBadge(shown), settings.allowedLocations)
     ? `${shown} in ${place}`
     : null;
 }
@@ -60,7 +69,11 @@ function companyReason(card: Element, settings: CoverSettings): string | null {
 
 /** In the classifier's gate order, so the label names the drop reason the dashboard shows. */
 function coverTextOf(card: Element, settings: CoverSettings): string | null {
-  const reason = workTypeReason(card, settings) ?? companyReason(card, settings);
+  const reason =
+    workTypeReason(card, settings) ??
+    excludedPlaceReason(card, settings) ??
+    notAllowedPlaceReason(card, settings) ??
+    companyReason(card, settings);
   return reason ? `Blocked · ${reason}` : null;
 }
 

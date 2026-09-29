@@ -4,7 +4,7 @@ import { config, rebuildConfig, settingsFile } from './config.js';
 import { log } from './debug.js';
 import { knownCompanies, knownLocations } from './jobs.js';
 import { supportedLanguages } from './language.js';
-import { gazetteerNames } from './location/country-resolve.js';
+import { gazetteerNames } from './location/gazetteer-names.js';
 import { resetLlmConn } from './ollama.js';
 import { MULTILINE_KEYS, settingsUpdate } from './settings-schema.js';
 import { PAID_MODEL_NOTE } from './tested-models.js';

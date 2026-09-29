@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('#src/debug.js', () => ({ log: vi.fn(), logEvent: vi.fn() }));
 
 const { supportedLanguages } = await import('#src/language.js');
-const { gazetteerNames } = await import('#src/location/country-resolve.js');
+const { gazetteerNames } = await import('#src/location/gazetteer-names.js');
 
 describe('supportedLanguages', () => {
   it('names the languages the detectors here can actually report', () => {

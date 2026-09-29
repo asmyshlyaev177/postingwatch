@@ -67,8 +67,9 @@ Cross-package imports are `@jobbot/core/<module>` and `@jobbot/fetcher/<module>`
 build step). The fetcher, the dashboard and the extension import only types from
 `@jobbot/api/contract`, and the fetcher and the extension write every description
 with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`
-(type imports only) to cover LinkedIn's cards by the classifier's own work-type,
-location and blacklist rules, and the dashboard bundles
+(type imports only) and `@jobbot/core/location/excluded` (the country gazetteer,
+no config) to cover LinkedIn's cards by the classifier's own work-type, location
+and blacklist rules, and the dashboard bundles
 `@jobbot/core/health/site-problems` for the site-health problem names. Inside a
 package, tests import `#src/<module>.js`.
 `.env`, `settings.jsonc`, `sites.jsonc` and `data/` live at the repo root —

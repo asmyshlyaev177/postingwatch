@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { resolveLocationCountries, toCountryCode } from '#src/location/country-resolve.js';
+import { matchesExcludedLocation } from '#src/location/excluded.js';
 
 // ── Offline gazetteer resolver ───────────────────────────────────────────────
 
@@ -75,6 +76,29 @@ describe('toCountryCode', () => {
   });
 });
 
+// ── The exclusion rule, without config: the browser extension runs it too ─────
+
+describe('matchesExcludedLocation', () => {
+  it('names the entry a place names as a whole word, in any case', () => {
+    expect(matchesExcludedLocation('Bengaluru, Karnataka, India', ['nepal', 'india'])).toBe(
+      'india',
+    );
+    expect(matchesExcludedLocation('Greater Bengaluru Area', ['bengaluru'])).toBe('bengaluru');
+    expect(matchesExcludedLocation('Indianapolis, Indiana', ['india'])).toBeNull();
+  });
+
+  it('names the entry for a country the place resolves to', () => {
+    expect(matchesExcludedLocation('Pune, Maharashtra', ['india'])).toBe('india');
+    expect(matchesExcludedLocation('United Kingdom', ['uk'])).toBe('uk');
+  });
+
+  it('never excludes an unknown place, and nothing on an empty list', () => {
+    expect(matchesExcludedLocation(null, ['india'])).toBeNull();
+    expect(matchesExcludedLocation('', ['india'])).toBeNull();
+    expect(matchesExcludedLocation('India', [])).toBeNull();
+  });
+});
+
 // ── locationExcluded integration (country resolution + literal needles) ───────
 
 async function withExcluded(needles: string[]) {
@@ -129,9 +153,13 @@ describe('locationExcluded with country resolution', () => {
     expect(locationExcluded('Remote — Poland, Germany, IND')).toBe(true);
   });
 
-  it('exposes the resolved excluded country-code set', async () => {
-    const { excludedCountryCodes, countryExcluded } = await withExcluded(['india', 'usa']);
-    expect([...excludedCountryCodes()].sort()).toEqual(['IN', 'US']);
+  it('exposes the excluded countries, each with the entry naming it; a city names none', async () => {
+    const { excludedCountryCodes, countryExcluded } = await withExcluded([
+      'india',
+      'bengaluru',
+      'usa',
+    ]);
+    expect(Object.fromEntries(excludedCountryCodes())).toEqual({ IN: 'india', US: 'usa' });
     expect(countryExcluded('IN')).toBe(true);
     expect(countryExcluded('DE')).toBe(false);
     expect(countryExcluded(null)).toBe(false);

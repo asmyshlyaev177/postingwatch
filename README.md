@@ -200,13 +200,19 @@ popup holds the API URL (`http://127.0.0.1:1356` by default), the
 last posting's verdict and the last error.
 
 In the search list, a card the classifier would drop is covered with the
-reason: a work type not in `WORK_TYPES` (`Blocked · On-site`), a hybrid or
+reason: a work type not in `WORK_TYPES` (`Blocked · On-site`), a place on
+`EXCLUDED_LOCATIONS` (`Blocked · Bengaluru, Karnataka, India`), a hybrid or
 on-site place outside `ALLOWED_LOCATIONS` (`Blocked · Hybrid in London`),
 or a company on `BLACKLISTED_COMPANIES` (`Blocked · <company>`). LinkedIn's
 dismiss button stays on top, and a card you dismiss fades. The settings come
 from `GET /api/settings` when the service worker starts and every minute,
 so a change in the dashboard reaches an open page within a minute, no
-reload. `EXCLUDED_LOCATIONS` is not applied to cards.
+reload.
+
+An excluded place is matched as the classifier matches it before asking the
+model: by an entry it names, or by the country it resolves to. A place that
+resolves to no country, such as `Greater Karachi Area`, stays uncovered
+unless the list names the city.
 
 ```bash
 pnpm extension        # build packages/extension/dist/chrome

@@ -1,8 +1,8 @@
 {
   "name": "@jobbot/extension",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "Sends the LinkedIn job postings you open to the jobbot API and covers blacklisted companies in the job list",
+  "description": "Sends the LinkedIn job postings you open to the jobbot API and covers the job cards your settings drop, by work type, place or company",
   "type": "module",
   "imports": {
     "#src/*": "./src/*"

@@ -1,6 +1,6 @@
 import type { JobCounts, JobFacts, SettingsView, SubmitResult } from '@jobbot/api/contract';
-import { badgeOf, getApiUrl, getStats, tallySend } from './shared';
-import type { CoverSettings, JobMessage, JobReply, Stats } from './shared';
+import { badgeOf, getApiUrl, getStats, pickCoverSettings, tallySend } from './shared';
+import type { JobMessage, JobReply, Stats } from './shared';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const POLL_ALARM = 'poll';
@@ -55,17 +55,8 @@ async function refreshCoverSettings(): Promise<void> {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) return;
-    const { workTypes, allowedLocations, blacklistedCompanies } =
-      (await res.json()) as Partial<SettingsView>;
-    if (
-      !Array.isArray(workTypes) ||
-      !Array.isArray(allowedLocations) ||
-      !Array.isArray(blacklistedCompanies)
-    ) {
-      return;
-    }
-    const coverSettings: CoverSettings = { workTypes, allowedLocations, blacklistedCompanies };
-    await chrome.storage.local.set({ coverSettings });
+    const coverSettings = pickCoverSettings((await res.json()) as Partial<SettingsView>);
+    if (coverSettings) await chrome.storage.local.set({ coverSettings });
   } catch {
     // The API is down or restarting: the next poll tries again.
   }
