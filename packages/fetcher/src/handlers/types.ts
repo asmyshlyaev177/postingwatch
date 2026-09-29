@@ -188,12 +188,6 @@ export interface SiteHandler {
   httpFetchDetail?: boolean;
 
   /**
-   * URL to retry when a detail page comes back with no text, or null to accept
-   * it. Omitting it gets `jobUrlFromApplyForm` ([apply-form.ts](./apply-form.ts)).
-   */
-  jobUrlFromApplyForm?: (url: string) => string | null;
-
-  /**
    * Drop the network-idle and dom-stable waits, leaving `waitForDetailContent`
    * as the only readiness gate. For sites whose beacons never go quiet.
    */

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { runFetch, useSuite } from './harness.js';
 import {
+  GOOGLE_APPLY_FORM,
   GOOGLE_RESULTS,
   googleSearchUrl,
   googleSiteUrl,
@@ -27,5 +28,8 @@ describe('the search browser meeting a /sorry wall on its first page', () => {
     expect(outcome.jobs.map((j) => j.title)).toEqual(
       expect.arrayContaining(GOOGLE_RESULTS.map((p) => p.title)),
     );
+    // The results list the first posting's apply form beside it: read as the posting, never recorded.
+    expect(outcome.jobs.filter((j) => j.url.endsWith(GOOGLE_APPLY_FORM))).toEqual([]);
+    expect(outcome.events).toContain('scraperUnwrapApplyForm');
   });
 });

@@ -184,6 +184,19 @@ Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAU
 - **`GOOGLE_SEARCH_URL`** points the sweep at the e2e suite's search page and
   `/sorry` wall. Nothing else sets it.
 
+## Apply-form links are read as their posting
+
+`uniquePostingUrls` in [../scraper.ts](../scraper.ts) passes every listed link through `unwrapApplyForm` ([apply-form.ts](./apply-form.ts)) before the API claims it, so `…/position-123/apply` is claimed, fetched and submitted as `…/position-123`.
+
+- **Why before the claim.** A form page shows the form, and the keyword gate reads the page text. On 2026-09-29 the store held 155 apply-step URLs: 74 postings had been judged on their form alone (41 dropped for no keywords, 6 as not a job), and 19 postings listed beside their form had a second row.
+- **Where they come from.** 95 of the 96 rows that listed a form came from the Google sweep, one from remotefrontendjobs' feed. None landed on a form by redirect.
+- **The routes**, all read off the store and the fetch logs: `/apply` and `/application` (Workable, Lever, Ashby, Workday, Breezy), Workday's `/apply/applyManually`, `/apply/useMyLastApplication` and `/apply/autofillWithResume`, Recruitee's `/c/new`, and iCIMS's `/job/login`.
+- **Only a trailing step is cut, and two path segments must remain.** JazzHR serves its postings under `/apply/<id>/<slug>`, and `<co>.applytojob.com/apply/` is a board root. No posting among the 18k URLs in the store and the logs ends in one of these steps.
+- **The trailing slash stays as listed.** Ashby, Lever, Workday, Breezy, Recruitee and iCIMS postings never carry one and Workable's do, so the slash the old rule added to every posting kept a form from matching its own posting.
+- **It replaced a retry** that fetched the posting only when the form came back empty. Every retry in the logs (6 postings) was Workable's: Workday, Lever and Breezy render their forms, which were then classified as postings.
+- Each unwrap logs `scraperUnwrapApplyForm` at debug; the first live run after the change (2026-09-29 20:16) logged 13.
+- **The store holds no form rows.** On 2026-09-29 the 86 jobs judged on a form (84 dropped, 2 passed) and every other form URL row were deleted, so a relisted posting is judged fresh instead of simhash-merging into its form's verdict.
+
 ## LinkedIn
 
 The largest handler, and the only one with three entry points: the authenticated

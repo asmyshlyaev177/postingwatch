@@ -22,6 +22,9 @@ export const GOOGLE_RESULTS: Posting[] = [
   { id: '20002', title: 'Senior Fullstack Engineer, Maps', company: 'Fieldnote' },
 ];
 
+/** The first result's apply form, listed beside it as Google lists Workday's and Lever's. */
+export const GOOGLE_APPLY_FORM = `/google-results/jobs/${GOOGLE_RESULTS[0].id}/apply`;
+
 /** What the wall saw: one hit per browser launch, its pass being a session cookie. */
 export const googleStats = { walls: 0 };
 
@@ -46,7 +49,11 @@ function serp(req: Request): string {
         `<div class="g"><a href="${origin(req)}/google-results/jobs/${p.id}"><h3>${p.title} - ${p.company}</h3></a></div>`,
     )
     .join('');
-  const body = items || '<p>Your search did not match any documents.</p>';
+  const form =
+    hits.length > 0
+      ? `<div class="g"><a href="${origin(req)}${GOOGLE_APPLY_FORM}"><h3>Apply - ${hits[0].title}</h3></a></div>`
+      : '';
+  const body = items + form || '<p>Your search did not match any documents.</p>';
   return page(`${q} - Google Search`, `<div id="search"><div id="rso">${body}</div></div>`);
 }
 
@@ -82,6 +89,19 @@ export function registerGoogle(app: Express): void {
   app.get('/google/:mode/sorry/index', (req, res) => {
     const mode: WallMode = req.params.mode === 'holds' ? 'holds' : 'lifts';
     res.type('html').end(sorryPage(mode, String(req.query.continue ?? '/')));
+  });
+
+  // The form alone, none of the posting's text: what the keyword gate dropped such rows for.
+  app.get('/google-results/jobs/:id/apply', (_req, res) => {
+    res
+      .type('html')
+      .end(
+        page(
+          'Apply',
+          '<form><label>Name <input name="name"></label><label>CV <input type="file"></label>' +
+            '<button>Submit application</button></form>',
+        ),
+      );
   });
 
   app.get('/google-results/jobs/:id', (req, res) => {

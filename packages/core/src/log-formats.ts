@@ -458,10 +458,11 @@ export const scraperDropBotBlock = simpleDrop('scraperDropBotBlock', 'bot-block'
 
 export const scraperDropEmptyPage = simpleDrop('scraperDropEmptyPage', 'empty-page-text', 'warn');
 
-export const scraperRetryApplyForm = entry(
-  'scraperRetryApplyForm',
+export const scraperUnwrapApplyForm = entry(
+  'scraperUnwrapApplyForm',
   ({ url, posting }: { url: string; posting: string }) =>
-    `[scraper]   empty page is an apply form, retrying the posting: ${url} → ${posting}`,
+    `[scraper]   apply form read as its posting: ${url} → ${posting}`,
+  'debug',
 );
 
 export const scraperDropNoKeywords = dropEntry(

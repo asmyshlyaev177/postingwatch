@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the browser module — no real CDP in unit tests
 vi.mock('#src/browser.js', () => ({
@@ -189,6 +189,13 @@ describe('scrapeSite', () => {
     const result = await scrapeSite(makeSite());
     expect(forEachPageParallel).not.toHaveBeenCalled();
     expect(result.submitted).toBe(0);
+  });
+
+  it('submits an empty detail page as empty, so the classifier records the drop', async () => {
+    servePages({});
+    const result = await scrapeSite(makeSite());
+    expect(result.submitted).toBe(1);
+    expect(submitted()).toEqual([{ url: JOB_URL, site: 'example', text: '' }]);
   });
 
   it('caps detail fetches per site, leaving the rest reserved for the API to record', async () => {
@@ -524,94 +531,56 @@ describe('handler registry', () => {
   });
 });
 
-describe('an empty page that is an apply form retries the posting', () => {
-  const applyUrl = 'https://example.com/jobs/12345/apply/';
-  const postingUrl = 'https://example.com/jobs/12345/';
+describe('a listed apply form is read as the posting it belongs to', () => {
+  // Lever's shape: the form is the posting's path plus a step.
+  const listing = (hrefs: string[]) => ({
+    text: 'React jobs',
+    html: `<html><body>${hrefs.map((h) => `<a href="${h}">Job</a>`).join('')}</body></html>`,
+    currentUrl: 'https://example.com/jobs',
+    links: hrefs,
+    wall: null,
+  });
 
-  const serveEmptyForForm = () => {
-    extractPageContent.mockResolvedValue({
-      text: 'React jobs',
-      html: `<html><body><a href="${applyUrl}">Job</a></body></html>`,
-      currentUrl: 'https://example.com/jobs',
-      links: [applyUrl],
-      wall: null,
-    });
-    servePages({
-      [postingUrl]: {
-        text: BODY,
-        title: 'Senior React Developer',
-        html: `<html><body><div class="prose">${BODY}</div></body></html>`,
-      },
-    });
-  };
+  it('claims, fetches and submits the posting, never the form', async () => {
+    extractPageContent.mockResolvedValue(listing([`${JOB_URL}/apply`]));
 
-  it('fetches the posting after the form comes back empty, submitting under the listed URL', async () => {
-    serveEmptyForForm();
     const result = await scrapeSite(makeSite());
 
-    expect(fetchedBatches()).toEqual([[applyUrl], [postingUrl]]);
+    expect(filterLinks).toHaveBeenCalledWith([JOB_URL]);
+    expect(fetchedBatches()).toEqual([[JOB_URL]]);
     expect(result.submitted).toBe(1);
-    expect(submitted()[0]).toMatchObject({ url: applyUrl, resolvedUrl: postingUrl, text: BODY });
+    expect(submitted()[0]).toMatchObject({ url: JOB_URL, text: BODY });
   });
 
-  it('does not retry an empty page that is not an apply form', async () => {
-    const plainUrl = 'https://example.com/jobs/12345';
-    extractPageContent.mockResolvedValue({
-      text: 'React jobs',
-      html: `<html><body><a href="${plainUrl}">Job</a></body></html>`,
-      currentUrl: 'https://example.com/jobs',
-      links: [plainUrl],
-      wall: null,
-    });
-    servePages({});
+  it('lists a posting shown beside its own apply forms once', async () => {
+    extractPageContent.mockResolvedValue(
+      listing([`${JOB_URL}/apply/applyManually`, JOB_URL, `${JOB_URL}/apply`]),
+    );
 
     const result = await scrapeSite(makeSite());
-    expect(fetchedBatches()).toEqual([[plainUrl]]);
-    // Submitted empty, so the classifier records the drop.
-    expect(result.submitted).toBe(1);
-    expect(submitted()[0]).toEqual({ url: plainUrl, site: 'example', text: '' });
-  });
-});
 
-describe('the apply-form retry draws from the detail-fetch budget', () => {
-  const applyUrl = 'https://example.com/jobs/12345/apply/';
-  const postingUrl = 'https://example.com/jobs/12345/';
-
-  const originalBudget = config.maxDetailFetches;
-  afterEach(() => {
-    config.maxDetailFetches = originalBudget;
+    expect(filterLinks).toHaveBeenCalledWith([JOB_URL]);
+    expect(fetchedBatches()).toEqual([[JOB_URL]]);
+    expect(result.linkStats).toEqual({ links: 3, jobLinks: 1 });
   });
 
-  const runWithBudget = (budget: number) => {
-    config.maxDetailFetches = budget;
-    extractPageContent.mockResolvedValue({
-      text: 'React jobs',
-      html: `<html><body><a href="${applyUrl}">Job</a></body></html>`,
-      currentUrl: 'https://example.com/jobs',
-      links: [applyUrl],
-      wall: null,
+  it('collapses a form and its posting that a search streams in separate batches', async () => {
+    const site = makeSite({
+      url: 'https://www.google.com/search?q=jobbot',
+      name: 'www.google.com',
     });
-    servePages({
-      [postingUrl]: {
-        text: BODY,
-        title: 'Senior React Developer',
-        html: `<html><body><div class="prose">${BODY}</div></body></html>`,
-      },
+    // The shape of the Google sweep: one batch per board, pushed while it runs.
+    extractPageContent.mockImplementation(async (_url, _selector, _waitMs, _handler, onLinks) => {
+      onLinks?.([`${JOB_URL}/apply`]);
+      onLinks?.([JOB_URL]);
+      return { text: 'results', html: '', currentUrl: site.url, links: [], wall: null };
     });
-    return scrapeSite(makeSite());
-  };
 
-  it('refuses the retry once the budget is spent, submitting the empty form page', async () => {
-    const result = await runWithBudget(1);
-    expect(fetchedBatches()).toEqual([[applyUrl]]);
-    expect(result.submitted).toBe(1);
-    expect(submitted()[0]).toEqual({ url: applyUrl, site: 'example', text: '' });
-  });
+    const result = await scrapeSite(site);
 
-  it('retries while the budget still allows it', async () => {
-    const result = await runWithBudget(2);
-    expect(fetchedBatches()).toEqual([[applyUrl], [postingUrl]]);
+    expect(filterLinks.mock.calls.flat(2)).toEqual([JOB_URL]);
+    expect(fetchedBatches()).toEqual([[JOB_URL]]);
     expect(result.submitted).toBe(1);
-    expect(submitted()[0].text).toBe(BODY);
+    expect(submitted()[0]).toMatchObject({ url: JOB_URL, text: BODY });
   });
 });

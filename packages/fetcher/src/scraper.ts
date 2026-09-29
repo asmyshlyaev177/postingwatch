@@ -10,7 +10,7 @@ import {
 import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { waitForDetailContentDefault } from './handlers/wait-content.js';
-import { jobUrlFromApplyForm } from './handlers/apply-form.js';
+import { unwrapApplyForm } from './handlers/apply-form.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import * as api from './client.js';
 import { fetchPageHttp } from './http-page.js';
@@ -108,14 +108,23 @@ function detectBlockedPage(
 
 // ── URL deduplication ─────────────────────────────────────────────────────────
 
-/** The first URL per canonical form, the key the API records under; `seen` carries across batches. */
-function deduplicateJobUrls(urls: string[], seen = new Set<string>()): string[] {
-  return urls.filter((u) => {
-    const key = canonicalUrl(u);
-    if (seen.has(key)) return false;
+/**
+ * Each link as the posting it names, the first per canonical form (the key the
+ * API records under); `seen` carries across batches.
+ */
+function uniquePostingUrls(urls: string[], seen = new Set<string>()): string[] {
+  const postings: string[] = [];
+  for (const url of urls) {
+    // A form lacks its posting's text: 41 of the 74 postings read only as their
+    // form were dropped for no keywords (2026-09-29, handlers/CLAUDE.md).
+    const posting = unwrapApplyForm(url);
+    if (posting !== url) fmt.scraperUnwrapApplyForm.log({ url, posting });
+    const key = canonicalUrl(posting);
+    if (seen.has(key)) continue;
     seen.add(key);
-    return true;
-  });
+    postings.push(posting);
+  }
+  return postings;
 }
 
 // ── Async queue: streaming link batches ──────────────────────────────────────
@@ -445,7 +454,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       }
 
       // An interactiveExtract handler already has its job URLs in `links`.
-      const jobLinks = deduplicateJobUrls(
+      const jobLinks = uniquePostingUrls(
         handler.parseListPageLinks?.(html, currentUrl) ??
           (handler.interactiveExtract || handler.fetchListLinks ? links : []),
       );
@@ -472,28 +481,24 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       ? Math.min(handler.maxFetchWorkers, config.fetchWorkers)
       : config.fetchWorkers;
     const contentOwner = handler.fetchDetailContent ? handler : undefined;
-    // A retried apply form is fetched at the posting URL but reserved under the
-    // form URL; the submission has to carry the reserved one.
-    const listedUrlOf = new Map<string, string>();
     const detailCb: DetailCallback = async (url, pageText, meta) => {
-      const listedUrl = listedUrlOf.get(url) ?? url;
-      await submit(factsFromPage(site, listedUrl, pageText, meta, contentOwner));
+      await submit(factsFromPage(site, url, pageText, meta, contentOwner));
     };
 
     // By default every detail page uses the LIST handler's profile; an
     // aggregator uses each URL's own. See handlers/CLAUDE.md.
-    const fetchDetails = (dh: SiteHandler, urls: string[], cb: DetailCallback): Promise<void> => {
+    const fetchDetails = (dh: SiteHandler, urls: string[]): Promise<void> => {
       // The list handler owns this one: only it holds the payload the links
       // came from, whatever board each URL resolves to.
       if (handler.fetchDetailContent) {
-        return forEachDetailCached(handler.fetchDetailContent, urls, cb);
+        return forEachDetailCached(handler.fetchDetailContent, urls, detailCb);
       }
-      if (dh.httpFetchDetail) return forEachDetailHttp(urls, workers, cb);
+      if (dh.httpFetchDetail) return forEachDetailHttp(urls, workers, detailCb);
       return forEachPageParallel(
         urls,
         workers,
         site.waitMs ?? 2000,
-        cb,
+        detailCb,
         dh.networkIdleTimeoutMs,
         dh.waitForDetailContent ?? waitForDetailContentDefault,
         dh.humanInput,
@@ -503,7 +508,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       );
     };
 
-    // One allowance for every dispatch, retries included.
+    // One allowance for every dispatch, streamed batches included.
     let fetchBudget = config.maxDetailFetches;
     const takeBudget = (urls: string[]): string[] => {
       const allowed = urls.slice(0, Math.max(0, fetchBudget));
@@ -511,44 +516,12 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       return allowed;
     };
 
-    // An apply form renders empty without a session. Recovering here rather than
-    // rewriting links up front leaves genuine /apply postings untouched.
-    const runDetailFetch = async (dh: SiteHandler, urls: string[]): Promise<void> => {
-      if (urls.length === 0) return;
-      const forms: Array<{ url: string; posting: string }> = [];
-      const recoverEmpty: DetailCallback = async (url, pageText, meta) => {
-        if (!pageText) {
-          const posting = (dh.jobUrlFromApplyForm ?? jobUrlFromApplyForm)(url);
-          if (posting) {
-            forms.push({ url, posting });
-            return;
-          }
-        }
-        return detailCb(url, pageText, meta);
-      };
-
-      await fetchDetails(dh, urls, recoverEmpty);
-      if (forms.length === 0) return;
-
-      // Logged after the budget call, so no line claims a retry that never ran.
-      const postings = takeBudget(forms.map((f) => f.posting));
-      for (const { url, posting } of forms.slice(0, postings.length)) {
-        fmt.scraperRetryApplyForm.log({ url, posting });
-        listedUrlOf.set(posting, url);
-      }
-      // Over budget: submitted empty, so the classifier records the drop.
-      for (const { url } of forms.slice(postings.length)) {
-        await submit({ url, site: site.name, text: '' });
-      }
-      // detailCb, not recoverEmpty — one pass, so this cannot recurse.
-      if (postings.length > 0) await fetchDetails(dh, postings, detailCb);
-    };
-
     // perDomainDetailFetch groups by matching handler and runs the groups
     // sequentially, so `workers` still bounds total load.
     const dispatchDetailFetch = async (urls: string[]) => {
+      if (urls.length === 0) return;
       if (!handler.perDomainDetailFetch) {
-        await runDetailFetch(handler, urls);
+        await fetchDetails(handler, urls);
         return;
       }
       const fetchGroups = new Map<SiteHandler, string[]>();
@@ -556,7 +529,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
         const dh = getHandler(url);
         (fetchGroups.get(dh) ?? fetchGroups.set(dh, []).get(dh)!).push(url);
       }
-      for (const [dh, groupUrls] of fetchGroups) await runDetailFetch(dh, groupUrls);
+      for (const [dh, groupUrls] of fetchGroups) await fetchDetails(dh, groupUrls);
     };
 
     const streamSeen = new Set<string>();
@@ -567,7 +540,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       }
       for await (const batch of linkBatches!) {
         if (fetchBudget <= 0) continue; // keep draining the stream, dispatch nothing
-        const deduped = deduplicateJobUrls(batch, streamSeen);
+        const deduped = uniquePostingUrls(batch, streamSeen);
         const { unseen } = await api.filterLinks(deduped);
         const take = takeBudget(unseen);
         logLinks({
