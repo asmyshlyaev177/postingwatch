@@ -22,6 +22,7 @@ import { registerArc } from './scenarios/arc.js';
 import { registerGoogle } from './scenarios/google.js';
 import { registerIndeed } from './scenarios/indeed.js';
 import { registerPitfalls } from './scenarios/pitfalls.js';
+import { registerBotWalls } from './scenarios/bot-walls.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_APP_ROOT = path.resolve(__dirname, 'fixture-app');
@@ -158,6 +159,7 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   registerIndeed(app);
   registerGoogle(app);
   registerPitfalls(app);
+  registerBotWalls(app);
   app.use(vite.middlewares); // static assets (JS, CSS, HMR)
   await registerSsrHandler(app, vite);
 
@@ -193,7 +195,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(`  List page    ${server.url}/generic/jobs`);
   console.log(`  Job detail   ${server.url}/generic/jobs/10001`);
   console.log(`  Auth wall    ${server.url}/scenarios/auth-wall`);
-  console.log(`  Bot block    ${server.url}/scenarios/bot-challenge`);
+  console.log(`  Bot check    ${server.url}/scenarios/bot-challenge`);
+  console.log(`  Bot blocks   ${server.url}/bot-walls/blocks/jobs`);
+  console.log(`  /verify wall ${server.url}/bot-walls/verify/jobs`);
   console.log(`  Error page   ${server.url}/scenarios/error`);
   console.log(`  Never loads  ${server.url}/scenarios/hanging`);
   console.log(

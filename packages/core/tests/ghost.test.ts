@@ -433,7 +433,7 @@ describe('the verdict', () => {
       verdict: 'unknown',
       signals: [],
     });
-    expect(assess({ ...loud, botBlocked: true })).toEqual({ verdict: 'unknown', signals: [] });
+    expect(assess({ ...loud, botWall: 'block' })).toEqual({ verdict: 'unknown', signals: [] });
   });
 });
 

@@ -104,7 +104,8 @@ export function classifyJob(job: JobRef, facts: JobFacts): Promise<ClassifyOutco
 async function screen(job: JobRef, facts: JobFacts): Promise<ClassifyOutcome | null> {
   const url = facts.resolvedUrl || facts.url;
   const title = facts.title ?? '';
-  if (facts.botBlocked) return drop(fmt.scraperDropBotChallenge, { url });
+  if (facts.botWall === 'block') return drop(fmt.scraperDropBotBlock, { url });
+  if (facts.botWall) return drop(fmt.scraperDropBotChallenge, { url });
   if (!facts.text) return drop(fmt.scraperDropEmptyPage, { url });
   const found = findKeywords(`${title}\n${facts.text}`, config.keywords);
   // A minimum past what the list can count would drop every posting.

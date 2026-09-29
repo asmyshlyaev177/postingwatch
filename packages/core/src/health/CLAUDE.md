@@ -29,7 +29,7 @@ Each posting reads as one page kind:
 | kind | rule | whose matter |
 | --- | --- | --- |
 | `status` | `skipClassification`: the Welcome to the Jungle match digests | nobody's: vouched for, never parsed |
-| `unloaded` | `botBlocked`, or page text under `RELEVANCE_MIN_CHARS`, the classifier's unhydrated-page floor | the fetch: walls, login shells, not-found pages |
+| `unloaded` | `botWall`, or page text under `RELEVANCE_MIN_CHARS`, the classifier's unhydrated-page floor | the fetch: walls, login shells, not-found pages |
 | `unparsed` | loaded, description under `MIN_PARSED_DESCRIPTION_CHARS` (200), the classifier's own floor | the handler's description selector |
 | `parsed` | the rest; judged when the title has a content word to look for | which element the handler picked |
 

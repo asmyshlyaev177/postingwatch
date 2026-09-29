@@ -92,7 +92,7 @@ const SIGNAL_SELECT = `
          json_extract(facts, '$.description') AS description,
          length(json_extract(facts, '$.text')) AS textChars,
          json_extract(facts, '$.skipClassification') AS skipClassification,
-         json_extract(facts, '$.botBlocked') AS botBlocked
+         json_extract(facts, '$.botWall') IS NOT NULL AS botBlocked
   FROM jobs`;
 
 /** The title's own words: 4+ letters, not generic, not the company's name. */

@@ -6,17 +6,23 @@ const closed: string[] = [];
 const failPageEnableFor = new Set<string>();
 const failNavigateFor = new Set<string>();
 const navigateDelayMs = new Map<string, number>();
+/** What each URL serves, as the bot verdict's probe reads it; a posting by default. */
+const served = new Map<string, { text: string; title: string; status: number }>();
+const loads: string[] = [];
 let nextTargetId = 0;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function makePageClient(targetId: string) {
+  let current = '';
   return {
     Page: {
       enable: async () => {
         if (failPageEnableFor.has(targetId)) throw new Error(`Page.enable failed on ${targetId}`);
       },
-      navigate: async () => {
+      navigate: async ({ url }: { url: string }) => {
+        current = url;
+        loads.push(url);
         await sleep(navigateDelayMs.get(targetId) ?? 0);
         // What a tab whose renderer went away answers; the pool reads it as a
         // tab it cannot keep using.
@@ -33,6 +39,10 @@ function makePageClient(targetId: string) {
     Runtime: {
       evaluate: async ({ expression }: { expression: string }) => {
         if (expression.includes('headJsonLd')) return { result: { value: '<html/>' } };
+        if (expression.includes('collectPageSignals')) {
+          const page = served.get(current) ?? { text: 'job text', title: 'T', status: 200 };
+          return { result: { value: { ...page, url: current } } };
+        }
         if (expression.includes('resolvedUrl: window.location.href')) {
           return {
             result: { value: { title: 'T', date: '', resolvedUrl: 'https://example.com/landed' } },
@@ -73,9 +83,12 @@ vi.mock('#src/sidecar.js', () => ({
   closeBrowser: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('#src/stealth.js', () => ({ installStealth: vi.fn().mockResolvedValue(undefined) }));
+const { revealChallengeTab } = vi.hoisted(() => ({
+  revealChallengeTab: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('#src/anti-bot/challenge.js', () => ({
   handleBotChallenge: vi.fn().mockResolvedValue(true),
-  revealChallengeTab: vi.fn().mockResolvedValue(undefined),
+  revealChallengeTab,
   alertUserToChallenge: vi.fn().mockResolvedValue(undefined),
   solveChallengeWidget: vi.fn().mockResolvedValue(false),
 }));
@@ -94,6 +107,9 @@ beforeEach(() => {
   failPageEnableFor.clear();
   failNavigateFor.clear();
   navigateDelayMs.clear();
+  served.clear();
+  loads.length = 0;
+  revealChallengeTab.mockClear();
   nextTargetId = 0;
 });
 
@@ -138,5 +154,51 @@ describe('forEachPageParallel teardown', () => {
 
     expect(seen).toEqual(list);
     expect(closed.sort()).toEqual(['T1', 'T2']);
+  });
+});
+
+describe('forEachPageParallel on a bot wall', () => {
+  const BLOCKED = 'https://example.com/job/blocked';
+  const CHALLENGED = 'https://example.com/job/challenged';
+
+  it('retries a challenge, loads a block once, and fronts only the challenge', async () => {
+    // The shapes the jobbot browser was served on 2026-09-29.
+    served.set(BLOCKED, {
+      title: 'Attention Required! | Cloudflare',
+      status: 403,
+      text: 'Sorry, you have been blocked\nCloudflare Ray ID: a42b5e98 • Performance & security by Cloudflare',
+    });
+    served.set(CHALLENGED, {
+      title: 'Just a moment...',
+      status: 403,
+      text: 'Verify you are human by completing the action below.',
+    });
+    const walls = new Map<string, string | undefined>();
+
+    await forEachPageParallel(
+      [BLOCKED, CHALLENGED],
+      1,
+      10,
+      async (url, _text, meta) => {
+        walls.set(url, meta.botWall);
+      },
+      undefined,
+      undefined,
+      false,
+      true,
+      false,
+      2,
+    );
+
+    expect(walls).toEqual(
+      new Map([
+        [BLOCKED, 'block'],
+        [CHALLENGED, 'challenge'],
+      ]),
+    );
+    // A block answers a second load the same way; a challenge may lift by then.
+    expect(loads.filter((u) => u === BLOCKED)).toHaveLength(1);
+    expect(loads.filter((u) => u === CHALLENGED)).toHaveLength(3);
+    expect(revealChallengeTab).toHaveBeenCalledTimes(3);
   });
 });

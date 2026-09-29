@@ -159,8 +159,7 @@ const isReadable = (facts: JobFacts): boolean =>
   hasParsedDescription(facts) || facts.text.length >= config.relevanceMinChars;
 
 /** A vouched-for entry has no page to read, and a bot wall's page is the wall. */
-const hasNoPage = (facts: JobFacts): boolean =>
-  Boolean(facts.skipClassification || facts.botBlocked);
+const hasNoPage = (facts: JobFacts): boolean => Boolean(facts.skipClassification || facts.botWall);
 
 /** The posting was found closed at `at`, within days of its going up. */
 function closedFast(facts: JobFacts, createdAt: number, at: number): GhostSignal | null {

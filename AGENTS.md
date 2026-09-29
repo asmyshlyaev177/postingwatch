@@ -84,7 +84,7 @@ explicit `VAR=x` still wins over both. See
 source submits: `url` (the listed link, the dedup key), `site`, `text` (visible
 page text, a line per block), plus whatever the handler parsed — title, company,
 posted, description (markdown), location, work type, skip reason, resolved URL,
-bot-blocked.
+bot wall (a challenge or a block).
 
 **A source states facts; the classifier applies every policy.** The fetcher
 never decides that a work type mismatches or a location is excluded — it sends

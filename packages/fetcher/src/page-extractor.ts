@@ -52,24 +52,11 @@ export function pageExtractor(
       stack.push(...Array.from(node.childNodes).reverse());
     }
   }
-  const mainText = parts
+  const text = parts
     .join('')
     .replace(/ *\n\s*/g, '\n')
     .replace(/ {2,}/g, ' ')
     .trim();
-
-  // Hostnames only: isBotPage identifies a captcha frame by host, while a
-  // same-origin iframe would dump hundreds of KB of JSON over the job content.
-  const iframeHosts: string[] = [];
-  for (const iframe of Array.from(el.querySelectorAll('iframe[src]')) as HTMLIFrameElement[]) {
-    try {
-      const host = new URL(iframe.src).hostname;
-      if (host) iframeHosts.push(`[iframe ${host}]`);
-    } catch {
-      /* malformed iframe src */
-    }
-  }
-  const text = iframeHosts.length > 0 ? `${mainText}\n${iframeHosts.join('\n')}` : mainText;
 
   return {
     text: text.slice(0, maxChars),

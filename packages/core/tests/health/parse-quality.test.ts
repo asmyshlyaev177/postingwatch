@@ -108,7 +108,7 @@ describe('windowSignals + siteParseQuality', () => {
     submitJob({ ...facts(7, 'status.test', 'New matches', ''), skipClassification: true });
     // Never loaded: a login shell and a bot wall are site health, not the handler's.
     submitJob({ ...facts(8, 'good.test', 'Frontend Developer', ''), text: 'Log in to continue' });
-    submitJob({ ...facts(9, 'good.test', 'Frontend Developer', ROLE), botBlocked: true });
+    submitJob({ ...facts(9, 'good.test', 'Frontend Developer', ROLE), botWall: 'challenge' });
 
     const since = Date.now() - 7 * DAY;
     const quality = siteParseQuality(windowSignals(since));

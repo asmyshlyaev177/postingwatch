@@ -12,6 +12,7 @@ import { ARC_POSTINGS } from './e2e/scenarios/arc.js';
 import { INDEED_SEARCHES } from './e2e/scenarios/indeed.js';
 import { GOOGLE_RESULTS } from './e2e/scenarios/google.js';
 import * as pitfalls from './e2e/scenarios/pitfalls.js';
+import * as botWalls from './e2e/scenarios/bot-walls.js';
 
 const postings: Posting[] = [
   ...ARC_POSTINGS,
@@ -24,6 +25,9 @@ const postings: Posting[] = [
   pitfalls.REPOSTED_POSTING,
   ...pitfalls.CAPPED_POSTINGS,
   ...pitfalls.LATE_LIST_POSTINGS,
+  ...Object.values(botWalls.BLOCKED_POSTINGS),
+  ...Object.values(botWalls.VERIFY_POSTINGS),
+  botWalls.CAPTCHA_FORM_POSTING,
 ];
 
 // What the classifier fingerprints: the title, then the parsed description.

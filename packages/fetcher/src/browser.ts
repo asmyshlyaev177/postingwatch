@@ -12,8 +12,13 @@ import pRetry from 'p-retry';
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { withTimeout } from '@jobbot/core/utils';
-import { EVALUATE_TIMEOUT_MS } from './anti-bot/bot-bypass.js';
-import { isBotPage, evaluateIsolated } from './anti-bot/bot-bypass.js';
+import type { BotWallKind } from '@jobbot/core/types';
+import {
+  EVALUATE_TIMEOUT_MS,
+  evaluateIsolated,
+  readBotWall,
+  type BotWall,
+} from './anti-bot/bot-bypass.js';
 import { humanScroll, humanClickSelector, humanType } from './anti-bot/human-input.js';
 import { installStealth } from './stealth.js';
 import { pageExtractor } from './page-extractor.js';
@@ -60,6 +65,8 @@ interface PageContent {
   currentUrl: string;
   /** All unique absolute hrefs extracted from the scoped element. */
   links: string[];
+  /** The bot wall the page landed on, if it did. */
+  wall: BotWall | null;
 }
 
 // ── CDP endpoint resolution ──────────────────────────────────────────────────
@@ -897,16 +904,16 @@ export async function extractPageContent(
       !handler?.interactiveExtract && handler?.extractLinks
         ? handler.extractLinks.toString()
         : 'null';
-    const value = await evaluateIsolated<PageContent>(
+    const value = await evaluateIsolated<Omit<PageContent, 'wall'>>(
       activeClient,
       `(${pageExtractor.toString()})(${JSON.stringify(selector)}, ${extractLinksStr}, false, 40000)`,
     );
-    if (!value) return { text: '', html: '', currentUrl: url, links };
+    if (!value) return { text: '', html: '', currentUrl: url, links, wall: null };
     if (handler?.interactiveExtract) value.links = links;
-    if (value.text && isBotPage(value.text)) {
-      await revealChallengeTab(activeClient);
-    }
-    return value;
+    const wall = await readBotWall(activeClient).catch(() => null);
+    if (wall) log(`[browser] bot ${wall.kind} on ${value.currentUrl} (${wall.evidence})`, 'warn');
+    if (wall?.kind === 'challenge') await revealChallengeTab(activeClient);
+    return { ...value, wall };
   } finally {
     // The CURRENT connection, which a mid-sweep rotation may have replaced.
     await withTimeout(activeClient.close(), 5_000, 'client.close').catch(() => {});
@@ -1025,7 +1032,7 @@ export async function forEachPageParallel(
       title: string;
       date: string;
       resolvedUrl: string;
-      botBlocked: boolean;
+      botWall?: BotWallKind;
       html: string;
       networkIdleTimedOut?: boolean;
     },
@@ -1093,15 +1100,15 @@ export async function forEachPageParallel(
           title: string;
           date: string;
           resolvedUrl: string;
-          botBlocked: boolean;
+          botWall?: BotWallKind;
           html: string;
-        } = { title: '', date: '', resolvedUrl: '', botBlocked: false, html: '' };
+        } = { title: '', date: '', resolvedUrl: '', html: '' };
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           text = '';
           tabDead = false;
           networkIdleTimedOut = false;
-          meta = { title: '', date: '', resolvedUrl: '', botBlocked: false, html: '' };
+          meta = { title: '', date: '', resolvedUrl: '', html: '' };
           const loadPage = async (): Promise<void> => {
             if (clearSessionBeforeFetch) await clearSessionForUrl(client, url);
             // Before navigate, so load-time requests are captured. skipNetworkIdle
@@ -1190,10 +1197,13 @@ export async function forEachPageParallel(
           // Unretryable in this tab; the post-loop handler exits the worker.
           if (tabDead) break;
 
-          if (isBotPage(text)) {
-            log(`[browser]   Bot challenge detected on ${url} — skipping`, 'warn');
-            await revealChallengeTab(client);
-            meta = { title: '', date: '', resolvedUrl: url, botBlocked: true, html: '' };
+          const wall = await withTimeout(readBotWall(client), 5_000, 'read bot wall').catch(
+            () => null,
+          );
+          if (wall) {
+            log(`[browser]   Bot ${wall.kind} on ${url} (${wall.evidence}) — skipping`, 'warn');
+            if (wall.kind === 'challenge') await revealChallengeTab(client);
+            meta = { title: '', date: '', resolvedUrl: url, botWall: wall.kind, html: '' };
           } else {
             try {
               const extracted = await withTimeout(
@@ -1204,7 +1214,7 @@ export async function forEachPageParallel(
                 3_000,
                 'extract page meta',
               );
-              if (extracted) meta = { ...extracted, botBlocked: false, html: '' };
+              if (extracted) meta = { ...extracted, html: '' };
             } catch (err) {
               log(
                 `[browser] forEachPageParallel: meta extraction failed for ${url}: ${err instanceof Error ? err.message : String(err)}`,
@@ -1229,11 +1239,11 @@ export async function forEachPageParallel(
             }
           }
 
-          // Retry a blank or bot-blocked page; otherwise accept this result.
-          const failed = meta.botBlocked || text.trim().length === 0;
-          if (!failed || attempt === maxAttempts) break;
+          // A blank page or a challenge may clear on a second load; a block answers the same.
+          const retryable = meta.botWall ? meta.botWall === 'challenge' : text.trim().length === 0;
+          if (!retryable || attempt === maxAttempts) break;
           log(
-            `[browser]   forEachPageParallel: ${url} came back ${meta.botBlocked ? 'bot-blocked' : 'empty'} — retry ${attempt}/${maxAttempts - 1}`,
+            `[browser]   forEachPageParallel: ${url} came back ${meta.botWall ? `a bot ${meta.botWall}` : 'empty'} — retry ${attempt}/${maxAttempts - 1}`,
             'warn',
           );
           await sleep(500 + Math.floor(Math.random() * 500));
@@ -1245,7 +1255,6 @@ export async function forEachPageParallel(
             title: '',
             date: '',
             resolvedUrl: url,
-            botBlocked: false,
             html: '',
             networkIdleTimedOut,
           });

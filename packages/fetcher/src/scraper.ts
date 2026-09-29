@@ -11,14 +11,14 @@ import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { jobUrlFromApplyForm } from './handlers/apply-form.js';
-import { isBotPage } from './anti-bot/bot-bypass.js';
+import type { BotWall } from './anti-bot/bot-bypass.js';
 import * as api from './client.js';
 import { fetchPageHttp } from './http-page.js';
 import { config } from '@jobbot/core/config';
 import { log, logEvent, withSite } from '@jobbot/core/debug';
 import * as fmt from '@jobbot/core/log-formats';
 import { canonicalUrl } from '@jobbot/core/url';
-import type { JobFacts, SiteConfig } from '@jobbot/core/types';
+import type { BotWallKind, JobFacts, SiteConfig } from '@jobbot/core/types';
 import type { FetchResult } from './types.js';
 
 fmt.setLogEvent(logEvent);
@@ -75,12 +75,13 @@ const ERROR_TEXT_PHRASES = [
 
 /**
  * Null when the page looks healthy, else why it's blocked:
- * 'auth' login wall, 'bot' CAPTCHA, 'error' a 4xx/5xx page.
+ * 'auth' login wall, 'bot' a bot wall of either kind, 'error' a 4xx/5xx page.
  */
 function detectBlockedPage(
   currentUrl: string,
   expectedUrl: string,
   pageText: string,
+  wall: BotWall | null,
   textChecks = true,
 ): 'auth' | 'bot' | 'error' | null {
   try {
@@ -99,7 +100,7 @@ function detectBlockedPage(
   // Aggregators set textChecks=false: their snippets false-positive the phrase
   // heuristics. The cross-origin auth check and the bot check still apply.
   if (textChecks && AUTH_TEXT_PHRASES.filter((p) => lc.includes(p)).length >= 2) return 'auth';
-  if (isBotPage(pageText)) return 'bot';
+  if (wall) return 'bot';
   if (textChecks && ERROR_TEXT_PHRASES.some((p) => lc.includes(p))) return 'error';
 
   return null;
@@ -166,13 +167,7 @@ async function forEachDetailHttp(
       try {
         const { text, html, resolvedUrl } = await fetchPageHttp(url);
         log(`[scraper] httpFetch ${url} → ${text.length} chars`);
-        const cont = await callback(url, text, {
-          title: '',
-          date: '',
-          resolvedUrl,
-          botBlocked: false,
-          html,
-        });
+        const cont = await callback(url, text, { title: '', date: '', resolvedUrl, html });
         if (cont === false) abort = true;
       } catch (err) {
         log(
@@ -204,7 +199,6 @@ async function forEachDetailCached(
         title: '',
         date: '',
         resolvedUrl: url,
-        botBlocked: false,
         html: content.html,
       });
       if (cont === false) return;
@@ -224,7 +218,7 @@ type DetailMeta = {
   title: string;
   date: string;
   resolvedUrl: string;
-  botBlocked: boolean;
+  botWall?: BotWallKind;
   html: string;
   networkIdleTimedOut?: boolean;
 };
@@ -240,8 +234,7 @@ function blockedPageResult(
   site: SiteConfig,
   handler: SiteHandler,
   navUrl: string,
-  currentUrl: string,
-  text: string,
+  { currentUrl, text, wall }: { currentUrl: string; text: string; wall: BotWall | null },
   landedUrl: string,
   trustHandlerLinks: boolean,
 ): FetchResult | null {
@@ -251,7 +244,7 @@ function blockedPageResult(
     fmt.scraperAuthWall.log({ siteName: site.name, currentUrl, check: 'handler redirect check' });
     return { site, submitted: 0, authRequired: true, landedUrl };
   }
-  const blocked = detectBlockedPage(currentUrl, navUrl, text, !handler.skipTextBlockCheck);
+  const blocked = detectBlockedPage(currentUrl, navUrl, text, wall, !handler.skipTextBlockCheck);
   if (!blocked) return null;
   if (trustHandlerLinks) {
     log(
@@ -296,9 +289,9 @@ export function factsFromPage(
   const effectiveUrl = /^https?:\/\//.test(meta.resolvedUrl) ? meta.resolvedUrl : listedUrl;
   const facts: JobFacts = { url: listedUrl, site: site.name, text: pageText };
   if (effectiveUrl !== listedUrl) facts.resolvedUrl = effectiveUrl;
-  if (meta.botBlocked) facts.botBlocked = true;
+  if (meta.botWall) facts.botWall = meta.botWall;
   if (meta.networkIdleTimedOut) facts.networkIdleTimedOut = true;
-  if (meta.botBlocked || !pageText) return facts;
+  if (meta.botWall || !pageText) return facts;
 
   const handler = contentOwner ?? getHandler(effectiveUrl);
   const html = meta.html ?? '';
@@ -369,7 +362,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     const contentPromise = handler.fetchListLinks
       ? handler
           .fetchListLinks()
-          .then((links) => ({ text: 'api', html: '', currentUrl: navUrl, links }))
+          .then((links) => ({ text: 'api', html: '', currentUrl: navUrl, links, wall: null }))
       : extractPageContent(
           navUrl,
           site.selector,
@@ -404,7 +397,8 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     };
 
     if (!streaming) {
-      const { text, html, currentUrl, links } = await contentPromise;
+      const content = await contentPromise;
+      const { text, html, currentUrl, links } = content;
       landedUrl = currentUrl;
       fmt.scraperLanded.log({ currentUrl, chars: text.length, links: links.length });
 
@@ -414,8 +408,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
         site,
         handler,
         navUrl,
-        currentUrl,
-        text,
+        content,
         currentUrl,
         trustHandlerLinks,
       );
@@ -615,8 +608,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
           site,
           handler,
           navUrl,
-          content.currentUrl,
-          content.text,
+          content,
           landedUrl,
           content.links.length > 0,
         );

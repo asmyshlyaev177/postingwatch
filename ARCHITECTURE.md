@@ -117,7 +117,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 `packages/api/src/contract.ts`): `url` (the listed link, the dedup key), `site`,
 `text`, plus what the handler parsed — `title`, `company`, `posted`,
 `description`, `location`, `workType`, `workTypeSkipUnknown`, `skipReason`,
-`resolvedUrl`, `botBlocked`, `networkIdleTimedOut`; `skipClassification` for
+`resolvedUrl`, `botWall`, `networkIdleTimedOut`; `skipClassification` for
 status-only sites that vouch for their links.
 
 `description` is markdown, written by `@jobbot/api/markdown` (turndown; a link

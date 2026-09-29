@@ -1,7 +1,7 @@
 /**
- * Bot-challenge dispatcher on `BOT_BYPASS_MODE`: `off` leaves it alone and the
- * caller marks the page blocked (default), `auto` lets SeleniumBase click the
- * widget before falling back, `manual` fronts the tab and waits for a human.
+ * Bot-challenge dispatcher on `BOT_BYPASS_MODE`: `off` leaves it alone, `auto` lets SeleniumBase
+ * click the widget before falling back, `manual` fronts the tab and waits for a human. A block
+ * is never waited on: it has no widget, and no human can lift it.
  */
 
 import { spawn, execFile } from 'node:child_process';
@@ -10,7 +10,7 @@ import type CDP from 'chrome-remote-interface';
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { notifyDesktop } from '@jobbot/core/notifier';
-import { isBotPage, pageTextForBotCheck, evaluateIsolated } from './bot-bypass.js';
+import { detectBotWall, readBotWall, readPageSignals } from './bot-bypass.js';
 import { solveCaptcha } from '../sidecar.js';
 
 const run = promisify(execFile);
@@ -90,12 +90,14 @@ export async function alertUserToChallenge(
   }
 }
 
-/** Polls until the challenge text is gone, then lets the page settle. */
+/** Polls until the challenge is gone, then lets the page settle. Turning into a block ends it. */
 async function pollUntilCleared(client: CDP.Client, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1000));
-    if (isBotPage(await pageTextForBotCheck(client))) continue;
+    const wall = await readBotWall(client);
+    if (wall?.kind === 'block') return false;
+    if (wall) continue;
     await waitForRealContent(client);
     return true;
   }
@@ -155,35 +157,34 @@ async function waitForRealContent(
   let sawChallengeAgain = false;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 100));
-    const text = await pageTextForBotCheck(client);
-    const snap = await evaluateIsolated<{ url: string }>(client, `({ url: location.href })`);
-    if (!snap) continue;
+    const page = await readPageSignals(client);
+    if (!page.url) continue;
 
     // Indeed re-flashes the captcha after the first solve.
-    if (isBotPage(text)) {
+    if (detectBotWall(page)) {
       sawChallengeAgain = true;
       stableTicks = 0;
-      lastUrl = snap.url;
-      lastLen = text.length;
+      lastUrl = page.url;
+      lastLen = page.text.length;
       continue;
     }
 
     // Three consecutive ticks, or a transitional state between two challenge
     // passes (blank reload, partial render) would pass as settled.
-    if (snap.url === lastUrl && Math.abs(text.length - lastLen) < 200) {
+    if (page.url === lastUrl && Math.abs(page.text.length - lastLen) < 200) {
       stableTicks++;
       if (stableTicks >= 3) {
         const note = sawChallengeAgain ? ' (after a second captcha pass)' : '';
         log(
-          `[bot-bypass] post-challenge page settled${note} (${text.length} chars at ${snap.url})`,
+          `[bot-bypass] post-challenge page settled${note} (${page.text.length} chars at ${page.url})`,
         );
         return;
       }
     } else {
       stableTicks = 0;
     }
-    lastUrl = snap.url;
-    lastLen = text.length;
+    lastUrl = page.url;
+    lastLen = page.text.length;
   }
   log(`[bot-bypass] post-challenge settle timed out at ${hardTimeoutMs}ms — proceeding`, 'warn');
 }
@@ -195,7 +196,13 @@ async function waitForRealContent(
 export async function handleBotChallenge(client: CDP.Client, tab?: ChallengeTab): Promise<boolean> {
   if (config.botBypass.mode === 'off') return true;
 
-  if (!isBotPage(await pageTextForBotCheck(client))) return true;
+  const wall = await readBotWall(client);
+  if (!wall) return true;
+  if (wall.kind === 'block') {
+    log(`[bot-bypass] blocked (${wall.evidence}) — nothing to solve, not waiting`, 'warn');
+    return false;
+  }
+  log(`[bot-bypass] challenge detected (${wall.evidence})`);
 
   // Opt-in: clicking a site's captcha is a decision, not a rendering detail.
   // The solve itself never fronts; only the fallback below interrupts.
@@ -207,6 +214,5 @@ export async function handleBotChallenge(client: CDP.Client, tab?: ChallengeTab)
     log('[bot-bypass] solver did not clear it — falling back to a manual solve');
   }
 
-  log('[bot-bypass] challenge detected, waiting for a manual solve');
   return manualResolve(client);
 }

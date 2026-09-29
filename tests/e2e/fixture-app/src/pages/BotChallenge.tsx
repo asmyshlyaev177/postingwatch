@@ -1,7 +1,7 @@
 /**
- * Simulates a Cloudflare-style bot challenge page.
- * Contains phrases from BOT_PHRASES ("checking your browser" + "just a moment")
- * so isBotPage() returns true and the scraper sets botBlocked.
+ * Simulates a Cloudflare-style bot challenge page. Two challenge phrases
+ * ("checking your browser" + "just a moment"), so the bot verdict reads it as a
+ * challenge and the scraper reports the site bot-blocked.
  */
 export function BotChallenge() {
   return (

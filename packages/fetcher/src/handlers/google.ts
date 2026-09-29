@@ -217,8 +217,7 @@ const BLOCKED_JS = `(/\\/sorry\\//.test(location.href) || /unusual traffic|our s
 async function waitForWallCleared(ctx: ExtractContext): Promise<boolean> {
   if (config.botBypass.mode === 'off') return false;
 
-  // BLOCKED_JS is the verdict, not the click: a /sorry URL carrying only one of
-  // the shared bot phrases reads as clear to isBotPage but is still a wall.
+  // BLOCKED_JS is the verdict, not the click: the solver's true only says it clicked.
   if (await ctx.solveChallenge?.()) {
     // The first-load path's window: one solved wall took 12 s to lift, and a 2 s
     // look woke the user 7 times for walls that lifted 6-11 s later (logs, 09-21/22).

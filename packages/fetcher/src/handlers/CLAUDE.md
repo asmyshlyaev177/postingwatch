@@ -175,10 +175,10 @@ Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAU
   `/sorry`, which is why handlers notify through `ctx.alertChallenge` rather than
   the initial-navigation path.
 - **`ctx.solveChallenge()` gets first refusal, and `BLOCKED_JS` still decides.**
-  Google's wall phrases are in the weak tier of `isBotPage`, so a `/sorry` page
-  carrying only one of them reads as clear to the shared verdict while the wall
-  is still up. The handler's own check is what confirms a solved wall; the
-  solver's return value only says a widget was clicked. After a click it polls
+  The sweep reads its page through `ctx.evaluate`, with no tab client to hand
+  the shared `readPageSignals`, so the handler checks the wall itself. That
+  check is what confirms a solved wall; the solver's return value only says a
+  widget was clicked. After a click it polls
   for the 15 s the first-load path allows before waking anyone: a single look at
   2 s woke the user 7 times for walls that lifted 6-11 s later (2026-09-21/22).
 - **`GOOGLE_SEARCH_URL`** points the sweep at the e2e suite's search page and

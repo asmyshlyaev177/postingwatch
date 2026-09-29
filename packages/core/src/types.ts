@@ -67,9 +67,13 @@ export interface JobFacts {
   skipReason?: string;
   /** The source vouches for the entry as-is: no detail page, no gates. */
   skipClassification?: boolean;
-  botBlocked?: boolean;
+  /** The page was a bot wall, not the posting. */
+  botWall?: BotWallKind;
   networkIdleTimedOut?: boolean;
 }
+
+/** A check a person or the solver can clear, or a refusal nothing clears. */
+export type BotWallKind = 'challenge' | 'block';
 
 /** The skip reason LinkedIn's readers give a posting that stopped taking applications. */
 export const CLOSED_SKIP_REASON = 'closed';

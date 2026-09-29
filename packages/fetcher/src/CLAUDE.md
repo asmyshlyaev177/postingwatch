@@ -49,6 +49,8 @@ Profile rotation stays in [browser.ts](./browser.ts) rather than SeleniumBase: C
 - **`navigator.webdriver` needs no flag.** CDP Mode attaches no WebDriver at all, so there is nothing to hide: a launched Brave reports `webdriver: false` with no own-property on the `navigator` instance, measured 2026-09-20.
 - **One artifact is left to patch.** CDP and extension injection leak own-properties onto the `navigator` *instance*, where real Chrome exposes them via `Navigator.prototype` only. That is the whole shim.
 - **The script runs in every frame.** `addScriptToEvaluateOnNewDocument` fires in third-party challenge frames too, and patching globals inside a reCAPTCHA or Turnstile frame breaks it.
+- **`tests/e2e/bot-detection.test.ts` re-checks both browsers.** BotD 2.0 finds no bot, and FingerprintJS reads the two as different devices through farbled canvas and audio, which Chromium renders alike and so fails.
+- **WebGL is null in both browsers** (2026-09-29), and in Chromium launched the same way, so the launch or this machine's GPU setup removes it, not Brave. SeleniumBase 4.54's default flags do not disable the GPU, and the cause is open. BotD skips a missing WebGL context, so its pass says nothing about it. Its other two failed sources are normal: Brave removes `navigator.connection`, and `window.process` exists only in Electron.
 
 ## An unbounded CDP evaluate stalls the whole run
 
@@ -60,7 +62,7 @@ A renderer stuck in a loop answers no `Runtime.evaluate` at all, and every readi
 
 **Each phase's budget is a sum of what it wraps, not a round number**, and the attempt is bounded in three of them rather than one — load, challenge, extract — because one term is a human. `BOT_MANUAL_TIMEOUT_MS` is how long a manual captcha solve may take, and folding it into a single budget bought every ordinary posting a wait nobody was going to use: a wedged tab then took 165s to spot rather than the load phase's 65s. The challenge budget is spent only when a challenge is actually on the page.
 
-A timeout in **any** phase still closes the tab, the challenge one included. An unsolved captcha does not reach that: `manualResolve` returns false inside its own budget, the page text stays a challenge page, and `isBotPage` marks the posting bot-blocked the ordinary way. Blowing the challenge budget means something stopped answering, which is the same verdict as anywhere else.
+A timeout in **any** phase still closes the tab, the challenge one included. An unsolved captcha does not reach that: `manualResolve` returns false inside its own budget, the page stays a challenge page, and `detectBotWall` marks the posting walled the ordinary way. Blowing the challenge budget means something stopped answering, which is the same verdict as anywhere else.
 
 Two rules follow, both load-bearing:
 
@@ -96,11 +98,18 @@ With the Preferences SeleniumBase writes, Brave reopens the last session's tabs 
 
 Chrome throttles timers, RAF and paint in background tabs. Under parallel detail fetches an SPA then serves skeleton HTML: the description never hydrates and the scraper sees ~1300 chars of chrome, which fails the downstream length and language checks. `installStealth` therefore makes every tab report foreground, focused and visible (`Emulation.setFocusEmulationEnabled`, `Page.setWebLifecycleState`), so parallel tabs hydrate at full speed and none needs fronting. Both calls fail silently on older Chromium builds.
 
-## Blocked-page detection has two tiers and one owner
+## Bot walls: one verdict, read the same way everywhere
 
-`isBotPage` ([anti-bot/bot-bypass.ts](./anti-bot/bot-bypass.ts)) is the single verdict, called from both the list-page path and the detail-fetch path, so a page that looks blocked in one place looks blocked everywhere. One strong marker (a vendor host) flips it; weak phrases need two, because each appears in ordinary prose. Both tiers and their false-positive guards are pinned by [bot-bypass.test.ts](../tests/bot-bypass.test.ts).
+`detectBotWall` ([anti-bot/bot-bypass.ts](./anti-bot/bot-bypass.ts)) is the single verdict, and the list path, the detail path and the challenge dispatcher all feed it the same `readPageSignals` probe (text with frame lines, title, landed URL, HTTP status), so a page walled in one place is walled everywhere. The detail path used to judge the text it extracts, which has forms and labels stripped, while the dispatcher read the whole page.
 
-Aggregators set `skipTextBlockCheck`, which drops the *phrase* heuristics only — their SERP snippets carry "join to apply" and similar. The cross-origin auth check and the bot check still run.
+- **The kind decides what a run does.** A `challenge` gets the solver, the manual wait and the retries. A `block` has nothing to solve, so it gets none of them and drops as `bot-block`: before kinds, recognizing sqlink.com's Cloudflare block would have fronted the tab for a minute per posting, three postings a day.
+- **A status never makes a wall alone.** It only lets a single phrase count: Greenhouse's outage page answers 503 and is not a wall, and an empty page answering 429 stays an empty page.
+- **Measured 2026-09-29.** Of the store's 7,178 pages the verdict flags the 37 walls (33 sqlink.com Cloudflare blocks, Akamai, Wordfence, AmbitionBox, a host's reCAPTCHA page) and no posting; the old one flagged none. In the jobbot browser (`collectPageSignals` in background tabs of `pnpm start-browser`) it read the Cloudflare, Akamai, Wordfence, AmbitionBox, PerimeterX (walmart.com/blocked) and DataDome (idealista.com) walls by kind, and passed the reCAPTCHA, hCaptcha and Turnstile demo forms.
+- **Markers for vendors not met yet** (Imperva, Sucuri, Vercel, AWS WAF's 405, "pardon our interruption", "blocked by network security") come from Crawl4AI's `antibot_detector.py` tier 1 and from Vercel's and AWS's own docs.
+
+Check a new phrase against the store's page texts before adding it, because a posting it flags is dropped unread: bare `security check` matched 8 stored postings, so the AmbitionBox wall got `quick security check`. The check: `sqlite3 -readonly data/jobbot.db "select id, status, title from jobs where instr(lower(json_extract(facts, '$.text')), '<phrase>')"`.
+
+Aggregators set `skipTextBlockCheck`, which drops the auth and error *phrase* heuristics only — their SERP snippets carry "join to apply" and similar. The cross-origin auth check and the bot verdict still run.
 
 ## A run may not take the user's focus
 

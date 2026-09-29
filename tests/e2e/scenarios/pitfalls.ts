@@ -26,7 +26,7 @@ function listPage(title: string, links: Array<{ href: string; text: string }>): 
 
 // ── Challenges on detail pages ───────────────────────────────────────────────
 
-/** Two weak phrases, the way a Cloudflare interstitial reads to isBotPage. */
+/** Cloudflare's interstitial copy, which the bot verdict reads as a challenge. */
 const challengePage = (reloadAfterMs: number | null): string =>
   page(
     'Just a moment...',

@@ -33,7 +33,7 @@ export const jobFacts = z.object({
   workTypeSkipUnknown: z.boolean().optional(),
   skipReason: z.string().optional(),
   skipClassification: z.boolean().optional(),
-  botBlocked: z.boolean().optional(),
+  botWall: z.enum(['challenge', 'block']).optional(),
   networkIdleTimedOut: z.boolean().optional(),
 });
 

@@ -454,6 +454,8 @@ export const scraperDropBotChallenge = simpleDrop(
   'warn',
 );
 
+export const scraperDropBotBlock = simpleDrop('scraperDropBotBlock', 'bot-block', 'warn');
+
 export const scraperDropEmptyPage = simpleDrop('scraperDropEmptyPage', 'empty-page-text', 'warn');
 
 export const scraperRetryApplyForm = entry(
@@ -575,6 +577,7 @@ export const ghostAssessed = entry(
 export const DROP_EVENTS = new Set(
   [
     scraperDropBotChallenge,
+    scraperDropBotBlock,
     scraperDropEmptyPage,
     scraperDropNoKeywords,
     scraperDropWorkTypeMismatch,

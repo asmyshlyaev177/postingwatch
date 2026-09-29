@@ -80,7 +80,6 @@ function servePages(
         title: page.title ?? '',
         date: page.date ?? '',
         resolvedUrl: url,
-        botBlocked: false,
         html: page.html ?? '',
       });
     }
@@ -104,6 +103,7 @@ beforeEach(() => {
     html: '<html><body><a href="/jobs/12345">Job</a></body></html>',
     currentUrl: 'https://example.com/jobs',
     links: [JOB_URL],
+    wall: null,
   });
   servePages({
     [JOB_URL]: {
@@ -200,6 +200,7 @@ describe('scrapeSite', () => {
         html: `<html><body><a href="/jobs/1111">A</a><a href="/jobs/2222">B</a></body></html>`,
         currentUrl: 'https://example.com/jobs',
         links: [],
+        wall: null,
       });
       await scrapeSite(makeSite());
       expect(fetchedBatches()).toEqual([['https://example.com/jobs/1111']]);
@@ -214,52 +215,56 @@ describe('scrapeSite', () => {
       html: '',
       currentUrl: 'https://example.com/login',
       links: [],
+      wall: null,
     });
     const result = await scrapeSite(makeSite());
     expect(result.authRequired).toBe(true);
     expect(result.submitted).toBe(0);
   });
 
-  it('returns botBlocked when CAPTCHA phrases detected', async () => {
-    // BOT_PHRASES requires 2+ matches — use two known phrases from bot-bypass.ts
+  it.each(['challenge', 'block'] as const)('returns botBlocked on a bot %s', async (kind) => {
     extractPageContent.mockResolvedValue({
-      text: 'Checking your browser before proceeding. Just a moment please.',
+      text: 'Just a moment...',
       html: '',
       currentUrl: 'https://example.com/jobs',
       links: [],
+      wall: { kind, evidence: '"just a moment" + HTTP 403' },
     });
     const result = await scrapeSite(makeSite());
     expect(result.botBlocked).toBe(true);
     expect(result.submitted).toBe(0);
   });
 
-  it('returns botBlocked on a single DataDome iframe marker (wellfound case)', async () => {
-    // DataDome challenge: body.textContent is empty so the only signal is the
-    // iframe-host marker that textExtractor appends. A single occurrence must
-    // suffice — the 2+ threshold would miss it entirely.
+  it('reads a walled list page with an empty body as walled, not as empty', async () => {
+    // DataDome's page body is empty; its frame host is the only sign of it.
     extractPageContent.mockResolvedValue({
-      text: '\n[iframes: geo.captcha-delivery.com]',
+      text: '',
       html: '',
       currentUrl: 'https://example.com/jobs',
       links: [],
+      wall: { kind: 'challenge', evidence: '"captcha-delivery.com"' },
     });
     const result = await scrapeSite(makeSite());
     expect(result.botBlocked).toBe(true);
+    expect(result.error).toBeUndefined();
   });
 
-  it('submits a bot-blocked detail page as such, so the drop is recorded', async () => {
-    forEachPageParallel.mockImplementation(async (_urls, _workers, _waitMs, callback) => {
-      await callback(JOB_URL, '', {
-        title: '',
-        date: '',
-        resolvedUrl: JOB_URL,
-        botBlocked: true,
-        html: '',
+  it.each(['challenge', 'block'] as const)(
+    'submits a detail page behind a bot %s as such, so the drop is recorded',
+    async (botWall) => {
+      forEachPageParallel.mockImplementation(async (_urls, _workers, _waitMs, callback) => {
+        await callback(JOB_URL, '', {
+          title: '',
+          date: '',
+          resolvedUrl: JOB_URL,
+          botWall,
+          html: '',
+        });
       });
-    });
-    await scrapeSite(makeSite());
-    expect(submitted()).toEqual([{ url: JOB_URL, site: 'example', text: '', botBlocked: true }]);
-  });
+      await scrapeSite(makeSite());
+      expect(submitted()).toEqual([{ url: JOB_URL, site: 'example', text: '', botWall }]);
+    },
+  );
 
   it('returns an error result on unexpected exceptions', async () => {
     extractPageContent.mockRejectedValue(new Error('CDP disconnected'));
@@ -283,6 +288,7 @@ describe('scrapeSite', () => {
       </body></html>`,
       currentUrl: 'https://my.greenhouse.io/jobs',
       links: [],
+      wall: null,
     });
     servePages({
       'https://job-boards.greenhouse.io/acme/jobs/7925966': {
@@ -311,6 +317,7 @@ describe('scrapeSite', () => {
         'https://www.linkedin.com/jobs/view/1111111111/',
         'https://www.linkedin.com/jobs/view/2222222222/',
       ],
+      wall: null,
     });
     servePages({
       'https://www.linkedin.com/jobs/view/1111111111/': {
@@ -357,6 +364,7 @@ describe('workatastartup when its login has lapsed', () => {
     html: `<html><body><a href="${JOB}">Featured role</a></body></html>`,
     currentUrl,
     links: [],
+    wall: null,
   });
 
   it('reports the redirect home as a login wall instead of reading its featured jobs', async () => {
@@ -383,6 +391,7 @@ describe('a status-only site', () => {
       html: '<html><body>x</body></html>',
       currentUrl: 'https://www.welcometothejungle.com/en/jobs',
       links,
+      wall: null,
     });
     const result = await scrapeSite(
       makeSite({ url: 'https://www.welcometothejungle.com/en/jobs', name: 'wttj' }),
@@ -404,7 +413,6 @@ describe('factsFromPage', () => {
     title: 'Meta Title',
     date: 'meta date',
     resolvedUrl: JOB_URL,
-    botBlocked: false,
     html,
   });
 
@@ -477,12 +485,12 @@ describe('factsFromPage', () => {
   it('parses nothing on a bot-blocked or empty page', () => {
     const handler: SiteHandler = { parseDetailPage: () => ({ title: 'Should not run' }) };
     expect(
-      factsFromPage(site, JOB_URL, '', { ...meta('<html/>'), botBlocked: true }, handler),
+      factsFromPage(site, JOB_URL, '', { ...meta('<html/>'), botWall: 'challenge' }, handler),
     ).toEqual({
       url: JOB_URL,
       site: 'example',
       text: '',
-      botBlocked: true,
+      botWall: 'challenge',
     });
     expect(factsFromPage(site, JOB_URL, '', meta('<html/>'), handler)).toEqual({
       url: JOB_URL,
@@ -526,6 +534,7 @@ describe('an empty page that is an apply form retries the posting', () => {
       html: `<html><body><a href="${applyUrl}">Job</a></body></html>`,
       currentUrl: 'https://example.com/jobs',
       links: [applyUrl],
+      wall: null,
     });
     servePages({
       [postingUrl]: {
@@ -552,6 +561,7 @@ describe('an empty page that is an apply form retries the posting', () => {
       html: `<html><body><a href="${plainUrl}">Job</a></body></html>`,
       currentUrl: 'https://example.com/jobs',
       links: [plainUrl],
+      wall: null,
     });
     servePages({});
 
@@ -579,6 +589,7 @@ describe('the apply-form retry draws from the detail-fetch budget', () => {
       html: `<html><body><a href="${applyUrl}">Job</a></body></html>`,
       currentUrl: 'https://example.com/jobs',
       links: [applyUrl],
+      wall: null,
     });
     servePages({
       [postingUrl]: {

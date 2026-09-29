@@ -144,8 +144,13 @@ describe('the gates, in order', () => {
     });
   });
 
-  it('drops a bot-challenge page before anything else', async () => {
-    expect((await classify({ botBlocked: true, text: '' })).reason).toBe('bot-challenge');
+  it('drops a bot wall before anything else, naming which kind it was', async () => {
+    expect((await classify({ botWall: 'challenge', text: '' })).reason).toBe('bot-challenge');
+    // A block has nothing to solve; saying "challenge" would send someone to solve it.
+    const blocked = { url: 'https://example.com/jobs/67890', botWall: 'block' as const };
+    expect((await classify({ ...blocked, text: 'Sorry, you have been blocked' })).reason).toBe(
+      'bot-block',
+    );
   });
 
   it('drops an empty page', async () => {
