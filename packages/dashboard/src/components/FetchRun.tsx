@@ -22,7 +22,7 @@ function elapsedOf(startedAt: number, now: number): string {
   return `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
 }
 
-/** Starts and stops one `pnpm fetcher` run, and shows its output as it streams in. */
+/** Starts and stops one fetch run, and shows its output as it streams in. */
 export function FetchRun() {
   const { state, lines, error, running, start, stop } = useFetchRun();
   const [open, setOpen] = useState(false);

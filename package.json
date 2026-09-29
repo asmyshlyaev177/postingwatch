@@ -54,6 +54,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-no-comment-slop": "^0.3.0",
     "express": "^5.1.0",
+    "fflate": "^0.8.3",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
     "portless": "^0.15.5",

@@ -3,10 +3,11 @@
  * where launchVisibleBrowser finds them via --load-extension. Run once.
  */
 
-import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unzipSync } from 'fflate';
+import { isMainModule } from './is-main-module.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const EXT_DIR = path.join(root, 'data', 'extensions');
@@ -36,21 +37,40 @@ function extractZip(crx: Buffer): Buffer {
   return crx.subarray(12 + headerSize);
 }
 
-fs.mkdirSync(EXT_DIR, { recursive: true });
-
-for (const ext of EXTENSIONS) {
-  const outDir = path.join(EXT_DIR, ext.id);
-  if (fs.existsSync(path.join(outDir, 'manifest.json'))) {
-    console.log(`[skip] ${ext.name} — already installed at ${outDir}`);
-    continue;
+/** Writes the extension a CRX3 file carries into `outDir`, in Node: Windows has no `unzip`. */
+export function unpackCrx(crx: Buffer, outDir: string): void {
+  const entries = Object.entries(unzipSync(extractZip(crx))).map(([name, data]) => {
+    const target = path.resolve(outDir, name);
+    const inside = path.relative(path.resolve(outDir), target);
+    // An entry naming ../ or an absolute path writes outside the folder; unzip refused those too.
+    if (inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) {
+      throw new Error(`${name} would land outside ${outDir}`);
+    }
+    return { name, target, data };
+  });
+  // Checked before anything is written: a half-written folder with a manifest reads as installed.
+  for (const { name, target, data } of entries) {
+    if (name.endsWith('/')) {
+      fs.mkdirSync(target, { recursive: true });
+      continue;
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, data);
   }
-  console.log(`[install] ${ext.name} (${ext.id})`);
-  const crx = await downloadCrx(ext.id, ext.name);
-  const zip = extractZip(crx);
-  const tmpZip = path.join(EXT_DIR, `${ext.id}.zip`);
-  fs.writeFileSync(tmpZip, zip);
-  fs.mkdirSync(outDir, { recursive: true });
-  execSync(`unzip -o "${tmpZip}" -d "${outDir}"`, { stdio: 'inherit' });
-  fs.unlinkSync(tmpZip);
-  console.log(`[done] ${ext.name} → ${outDir}`);
 }
+
+async function main(): Promise<void> {
+  fs.mkdirSync(EXT_DIR, { recursive: true });
+  for (const ext of EXTENSIONS) {
+    const outDir = path.join(EXT_DIR, ext.id);
+    if (fs.existsSync(path.join(outDir, 'manifest.json'))) {
+      console.log(`[skip] ${ext.name} — already installed at ${outDir}`);
+      continue;
+    }
+    console.log(`[install] ${ext.name} (${ext.id})`);
+    unpackCrx(await downloadCrx(ext.id, ext.name), outDir);
+    console.log(`[done] ${ext.name} → ${outDir}`);
+  }
+}
+
+if (isMainModule(import.meta.url)) await main();

@@ -45,7 +45,7 @@ running process without one.
 | POST | `/api/links` | fetcher | `{urls}` → `{unseen}`: neither on record nor claimed by a running fetch. Claims them, in memory, until the fetch reports finished (6 h at most). |
 | POST | `/api/jobs` | fetcher, extension | `JobFacts` → `{status: 'queued', id, ghost}` (202), or `{status: 'known', id, ghost}` when the URL or its landing page is on record. `ghost` is the stored likely-ghost verdict `{verdict, signals}`, null for a known URL with no job; the extension marks the posting with it. A known URL sent with `skipReason: 'closed'` (the extension reading a closed posting) is recorded as a second look. |
 | POST | `/api/fetch/state` | fetcher | `{active, walls, startedAt}` (204). A run declared active holds the digest and clears a model outage that began before `startedAt`, its launch, which resumes the queue; ending one releases the digest, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
-| GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts `pnpm fetcher` (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. However the run ends, the API reports it ended as `/api/fetch/state` would: a stopped run is killed before it can say so itself. |
+| GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts a fetch run (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. However the run ends, the API reports it ended as `/api/fetch/state` would: a stopped run is killed before it can say so itself. |
 | GET | `/api/fetch/log` | dashboard | SSE: the run's output, one `FetchRunState` frame per batch. Opens with the backlog from `?runId=&since=`. |
 | GET | `/api/jobs` | dashboard | `?status=&ghost=1&q=&days=&before=&limit=` → `{items, next}`, newest first, keyset paged on the id. `days` windows `created_at`: omitted = `MAX_AGE_DAYS`, 0 = all time. `ghost=1` keeps likely ghosts only; any other value is a 400, since `z.coerce.boolean` would read `false` as true. `status` is the status a job reads as, which `GHOST_AS_DROPPED` changes for a ghost. |
 | GET | `/api/jobs/:id` | dashboard | One job for its page: the row `/api/jobs` lists, plus `facts`, the submission as received (description and page text included), which the list leaves out for size. 404 once it merged into another job or was pruned, 400 for an id that is not a positive integer. Registered after `/api/jobs/counts`, which it would otherwise read as an id. |
@@ -67,30 +67,44 @@ code under test imports.
 
 ## The run control
 
-[fetch-run.ts](./fetch-run.ts) spawns `pnpm fetcher` — the command a terminal
-would type, so the workspace filter and `UV_THREADPOOL_SIZE` stay in
-[package.json](../../../package.json) rather than being restated. The API is
-the long-lived process, so it owns the child; the run reports itself the
-ordinary way, through `/api/fetch/state` and the postings it submits.
+[fetch-run.ts](./fetch-run.ts) runs the fetcher's entry under tsx in the
+API's own node, from `packages/fetcher`, with `UV_THREADPOOL_SIZE` from the
+rule `pnpm fetcher` reads too (`getThreadPoolSize` in core). Until 2026-09-29 it
+spawned `pnpm fetcher`: on Windows pnpm can be a `.cmd`, which `spawn()` runs
+only through a shell, and each process pnpm added was one more for a stop to
+reach. The API is the long-lived process, so it owns the child; the run reports
+itself the ordinary way, through `/api/fetch/state` and the postings it submits.
 `fetch-run.test.ts` mocks `node:child_process` — a real run drives a browser,
-spends LLM credit and messages Telegram.
+spends LLM credit and messages Telegram. `fetch-run-stop.test.ts` stops a real
+run of a fake fetcher that has a child of its own.
 
-Five things about it are load-bearing, and four were found by running it:
+Six things about it are load-bearing, and four were found by running it:
 
-- **`detached: true`, and the stop signals `-pid`.** Measured 2026-09-22: one
-  run is four processes in the group — `pnpm fetcher`, `pnpm --filter`, the tsx
-  cli and the node it execs. SIGTERM to the leader alone strands three, and the
-  sidecar's browsers under them.
-- **A stop is not a failure.** pnpm traps SIGTERM and exits 1 of its own
-  accord, so what the API sees for a requested stop is an ordinary non-zero
-  exit. `stopping` is what tells them apart, and it settles the run's `outcome`.
+- **A stop ends the run's whole process tree** (`killProcessTree` in core). On
+  POSIX the run leads its own process group and the stop signals `-pid`; the
+  sidecar leads another, so the fetcher passes the signal on to it
+  (`forwardExitSignals`) before dying of it. Windows has no groups, so
+  `taskkill /T /F` follows parent pids. Measured 2026-09-22, with pnpm in
+  front: one run was four processes, and SIGTERM to the leader alone stranded
+  three, and the sidecar's browsers under them. On Windows the run is not
+  detached: a detached child has no console, and each console program under it
+  (uv, Python) then opens a window of its own.
+- **A second Stop is the same stop.** A press while the first is still ending
+  found the tree half gone, failed, and turned the stop into a failed run.
+- **A stop is not a failure.** A stopped run dies of SIGTERM on POSIX and exits
+  1 under taskkill on Windows (pnpm also trapped SIGTERM and exited 1), so
+  `stopping` is what tells a requested stop from a failure, and it settles the
+  run's `outcome`.
 - **The content-type guard reads the header, not `req.is()`.** `req.is()` is
   false when a request carries no body, and the dashboard has none to send — so
   it answered 415 to the only caller it was meant to let through. The guard
   matters because a cross-site page can POST here without a preflight, but
   cannot set `application/json` without one.
-- **A run is killed in the API's `shutdown`** ([index.ts](./index.ts)). Detached
-  means it would otherwise outlive the process that started it.
+- **A run is killed in the API's `shutdown`** ([index.ts](./index.ts)), which
+  ends its tree at once and records it as stopped. Left alone, a run outlives
+  the API on POSIX, in a group of its own. On Windows, Node puts each child it
+  spawns in a job object that ends with it, so the fetcher goes with the API;
+  the Python under uv, which uses none, is left to notice its stdin closing.
 - **`/api/fetch/log` is its own stream, not a `/api/events` variant.** That one
   broadcasts the same job event to every dashboard; a log reader needs its own
   cursor, so a mid-run join is caught up and a reconnect resumes rather than

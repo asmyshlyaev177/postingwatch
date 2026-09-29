@@ -173,8 +173,8 @@ server.on('error', (err: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
-// A run is detached so stopping it reaches its whole process group; that also
-// means it outlives this process unless it is taken down here.
+// Ends the run's tree at once and records the run as stopped. Left alone, a run outlives this
+// process on POSIX; on Windows Node's job object ends the fetcher, but not the Python under uv.
 const shutdown = async () => {
   server.close();
   stopFetchRun();

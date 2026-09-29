@@ -18,6 +18,7 @@ import { humanScroll, humanClickSelector, humanType } from './anti-bot/human-inp
 import { installStealth } from './stealth.js';
 import { pageExtractor } from './page-extractor.js';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
+import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
 import {
   handleBotChallenge,
   alertUserToChallenge,
@@ -272,43 +273,6 @@ export async function resolveCdpEndpoint(): Promise<CdpEndpoint> {
   return endpoint;
 }
 
-// ── Browser launch ────────────────────────────────────────────────────────────
-
-// Resolution order: Brave (best stealth/adblock), then Chrome/Chromium, then
-// Opera last. `pnpm start-browser` reuses this same list via resolveCdpEndpoint.
-const BROWSER_CANDIDATES = [
-  '/usr/bin/brave-browser',
-  'brave-browser',
-  'brave',
-  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-  '/opt/google/chrome/chrome',
-  'google-chrome',
-  'google-chrome-stable',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  'chromium-browser',
-  'chromium',
-  '/usr/bin/opera',
-  'opera',
-];
-
-export function findBrowserBinary(): string | null {
-  for (const b of BROWSER_CANDIDATES) {
-    try {
-      if (b.startsWith('/')) {
-        if (fs.existsSync(b)) return b;
-      } else {
-        // Absolute, because SeleniumBase stats the path rather than resolving
-        // it on PATH the way a plain spawn() did.
-        const resolved = execSync(`which ${b} 2>/dev/null`, { encoding: 'utf8' }).trim();
-        if (resolved) return resolved;
-      }
-    } catch {
-      // expected for each missing binary candidate
-    }
-  }
-  return null;
-}
-
 // ── Search-window placement (pin to a fixed monitor) ───────────────────────────
 
 interface Monitor {
@@ -501,6 +465,8 @@ export function resolveSearchWindowPlan(profileDir: string): SearchWindowPlan {
   };
 }
 
+// ── Browser launch ────────────────────────────────────────────────────────────
+
 interface LaunchOptions {
   /** Names the browser the sidecar keeps alive, not a profile directory. */
   profile: 'main' | 'search';
@@ -528,12 +494,13 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   } = opts;
 
   const binary = findBrowserBinary();
-  if (!binary) {
-    throw new Error(
-      'No Chrome browser found. Install Brave, Chrome or Opera, then retry.\n' +
-        '  Or point CHROME_CDP_URL at a browser you started yourself.',
-    );
+  // An attach runs no binary, so a browser this machine lacks is no reason to refuse CHROME_CDP_URL.
+  // The binary still goes along when there is one: SeleniumBase reads the browser's kind from it.
+  if (attach) {
+    log(`[browser] attaching to the browser at ${attach.host}:${attach.port}`);
+    return launchBrowser({ profile, userDataDir, binary, ...attach });
   }
+  if (!binary) throw new Error(getNoBrowserMessage(config.browserPath));
 
   // Only the flags SeleniumBase does not already set; see CLAUDE.md "What the
   // sidecar launches with" for the three anti-throttling ones it now owns.
@@ -588,11 +555,6 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   }
 
   args.push('about:blank');
-
-  if (attach) {
-    log(`[browser] attaching to the browser at ${attach.host}:${attach.port}`);
-    return launchBrowser({ profile, userDataDir, binary, args, ...attach });
-  }
 
   // Restored tabs reload their pages before any reset can close them, and a
   // mid-sweep rotation runs no reset at all, so every launch starts blank.

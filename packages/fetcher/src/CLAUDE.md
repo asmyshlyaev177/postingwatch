@@ -10,7 +10,13 @@ This file holds the reasons the code cannot state: launch, stealth, CDP bounds, 
 
 The sidecar dies with the run and takes its browsers with it: `shutdownSidecar` on the way out of a fetch, stdin EOF otherwise, and failing both, a watchdog on the owner's pid — `uv run` can outlive the run holding the pipe open, which left a browser running for minutes. That is also why `pnpm start-browser` and `pnpm open-sites` stay in the foreground while you log in.
 
-The launch call must name the binary: SeleniumBase's own default is Chrome, and the fingerprint defence here is Brave's.
+Three parts of that differ from the obvious code because of Windows, and `pnpm test:sidecar` or `sidecar.test.ts` checks each:
+
+- **The sidecar is a process tree of its own** (`TREE_SPAWN_OPTIONS`), so the kill `shutdownSidecar` falls back to reaches Python and the browsers rather than only the `uv` wrapper, which is all `proc.kill()` ended on any OS. On POSIX that also puts it out of reach of a Stop or a Ctrl+C, which signal the run's group, so the fetcher passes SIGINT, SIGTERM and SIGHUP on to it (`forwardExitSignals`) and then dies of the signal. Without that, a Stop during a launch left the sidecar to notice through its owner check, which cancelled the launch after Brave had started but before anything had recorded it (code review, 2026-09-29).
+- **stdin is read on a thread.** The Windows event loop cannot read a pipe on stdin (cpython #71019): on the VM the sidecar exited 0 the moment it started, before answering anything (2026-09-29). The thread opens its own reader on the descriptor: a daemon thread blocked in `sys.stdin.buffer` makes Python abort at exit (exit 134, Python 3.14, 2026-09-29).
+- **The owner is watched through psutil.** `os.kill(pid, 0)` checks a pid on POSIX; on Windows it sends a console Ctrl+C event, and on the VM it succeeded for a dead pid (2026-09-29), so the watch never ended.
+
+The launch call must name the binary: SeleniumBase's own default is Chrome, and the fingerprint defence here is Brave's. An attach to `CHROME_CDP_URL` runs nothing, so a machine with no browser jobbot can find still attaches. [browser-binary.ts](./browser-binary.ts) looks for Brave alone, on every OS: one browser everywhere, and the one whose defences the stealth rests on (Alex, 2026-09-29; Chrome, Chromium, Edge and Opera were candidates before). `BROWSER_PATH` replaces the lookup, and a path that names no file stops the launch rather than handing the run to another browser and profile.
 
 Four things about the SeleniumBase call are load-bearing, each read out of its source rather than its docs:
 

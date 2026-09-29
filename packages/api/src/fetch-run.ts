@@ -1,10 +1,15 @@
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import readline from 'node:readline';
+import { pathToFileURL } from 'node:url';
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { getLocalApiUrl } from '@jobbot/core/api-address';
 import { config, repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
+import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
+import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
 import {
   RUN_STARTED_AT_ENV,
   type FetchRunQuery,
@@ -13,10 +18,13 @@ import {
 } from './contract.js';
 
 /**
- * One `pnpm fetcher` run, started from the dashboard. The API is the long-lived
+ * One fetch run, started from the dashboard. The API is the long-lived
  * process, so it owns the child; the run itself reports its own progress the
  * ordinary way, through `/api/fetch/state` and the postings it submits.
  */
+
+/** A URL, because `--import` would read a Windows path's drive letter as a scheme. */
+const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
 /**
  * A whole run's output, which is what the dashboard shows — bounded only so a
@@ -43,7 +51,7 @@ interface Run {
 let run: Run | null = null;
 let child: ChildProcess | null = null;
 let nextRunId = 1;
-/** pnpm traps SIGTERM and exits 1, so a stop someone asked for would read as a failure. */
+/** A stopped run dies of a signal, or exits 1 under taskkill, which would read as a failure. */
 let stopping = false;
 /** Told once the run is over, however it ended: a stopped one never reports its own end. */
 let onEnded: (() => void) | null = null;
@@ -111,25 +119,27 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
     dropped: 0,
   };
 
-  // The command a terminal would type, so the filter and UV_THREADPOOL_SIZE
-  // stay in package.json; `detached` is what makes a stop reach past pnpm.
-  const proc = spawn('pnpm', ['fetcher'], {
-    cwd: repoRoot,
+  // What `pnpm fetcher` runs, without pnpm: on Windows it can be a .cmd, which spawn() runs only
+  // through a shell, and each process it adds is one more for a stop to reach.
+  const proc = spawn(process.execPath, ['--import', TSX_LOADER, 'src/index.ts'], {
+    cwd: path.join(repoRoot, 'packages', 'fetcher'),
     env: {
       ...process.env,
+      // Set before tsx's loader starts libuv's pool, as the package.json script does.
+      UV_THREADPOOL_SIZE: getThreadPoolSize(),
       // This API, whatever JOBBOT_API_URL says: the run it starts reports back to it.
       JOBBOT_API_URL: getLocalApiUrl(config.api.host, config.api.port),
       // The press, not the fetcher's process start after it: an outage in between stops this run,
       // and its report must not clear that outage.
       [RUN_STARTED_AT_ENV]: String(run.startedAt),
     },
-    detached: true,
+    ...TREE_SPAWN_OPTIONS,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child = proc;
   capture(proc.stdout);
   capture(proc.stderr);
-  push(`[run] started — pnpm fetcher (pid ${proc.pid ?? '?'})`);
+  push(`[run] started (pid ${proc.pid ?? '?'})`);
   log(`[api] fetch run started (pid ${proc.pid ?? '?'})`);
 
   proc.on('error', (err) => settle(`could not start: ${err.message}`, 'failed', null));
@@ -150,11 +160,15 @@ export function logToRun(line: string): void {
 export function stopFetchRun(reason?: string): RunResult {
   const pid = child?.pid;
   if (!pid) return { ok: false, error: 'No fetch run is in flight.' };
+  // A second press while the first is still ending found the tree half gone, failed, and turned
+  // the stop into a failed run.
+  if (stopping) return { ok: true };
   if (reason) push(`[run] stopping: ${reason}`);
   stopping = true;
   try {
-    // Negative pid is the whole group — the tsx run and the sidecar under it.
-    process.kill(-pid, 'SIGTERM');
+    // The run's group, which passes the signal on to the sidecar's (forwardExitSignals); on Windows
+    // taskkill takes the whole tree.
+    killProcessTree(pid);
   } catch (err) {
     stopping = false;
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

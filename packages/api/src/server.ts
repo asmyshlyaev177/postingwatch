@@ -189,7 +189,7 @@ export function createApp(hooks: ServerHooks = {}): App {
     res.status(204).end();
   });
 
-  // ── The run control: the dashboard starting and stopping `pnpm fetcher` ────
+  // ── The run control: the dashboard starting and stopping a fetch run ──────
 
   app.get('/api/fetch/run', (req, res) => {
     const query = parse(fetchRunQuery, req.query, res);

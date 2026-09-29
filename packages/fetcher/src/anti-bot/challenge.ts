@@ -26,7 +26,12 @@ export interface ChallengeTab {
 }
 
 /** Two paths because Wayland forbids a client raising its own window — ../CLAUDE.md. */
-export async function raiseBrowserWindow(port: number | undefined): Promise<void> {
+export async function raiseBrowserWindow(
+  port: number | undefined,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  // wmctrl and hyprctl are Linux tools: on Windows and macOS the CDP front above is all there is.
+  if (platform !== 'linux') return;
   if (!process.env.HYPRLAND_INSTANCE_SIGNATURE) {
     try {
       spawn('wmctrl', ['-a', 'Chrome'], { stdio: 'ignore' }).on('error', () => {});

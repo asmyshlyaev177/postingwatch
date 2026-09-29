@@ -12,7 +12,7 @@ const NO_RUN: FetchRunState = {
   lines: [],
 };
 
-/** One `pnpm fetcher` run, streamed from `/api/fetch/log`. The log is held here
+/** One fetch run, streamed from `/api/fetch/log`. The log is held here
  *  rather than in the query cache, which a moving cursor would keep invalidating. */
 export function useFetchRun() {
   const [state, setState] = useState<FetchRunState>(NO_RUN);

@@ -79,7 +79,7 @@ describe('raiseBrowserWindow', () => {
   it('asks Hyprland to focus the browser by pid — Wayland ignores bringToFront', async () => {
     process.env.HYPRLAND_INSTANCE_SIGNATURE = 'test';
 
-    await raiseBrowserWindow(9223);
+    await raiseBrowserWindow(9223, 'linux');
 
     expect(execFile).toHaveBeenNthCalledWith(
       1,
@@ -100,9 +100,19 @@ describe('raiseBrowserWindow', () => {
   it('falls back to wmctrl off Hyprland', async () => {
     delete process.env.HYPRLAND_INSTANCE_SIGNATURE;
 
-    await raiseBrowserWindow(9223);
+    await raiseBrowserWindow(9223, 'linux');
 
     expect(spawn).toHaveBeenCalledWith('wmctrl', ['-a', 'Chrome'], { stdio: 'ignore' });
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
+  it('runs no Linux tool on Windows or macOS', async () => {
+    delete process.env.HYPRLAND_INSTANCE_SIGNATURE;
+
+    await raiseBrowserWindow(9223, 'win32');
+    await raiseBrowserWindow(9223, 'darwin');
+
+    expect(spawn).not.toHaveBeenCalled();
     expect(execFile).not.toHaveBeenCalled();
   });
 });

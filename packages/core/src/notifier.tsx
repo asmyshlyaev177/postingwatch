@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import nodemailer from 'nodemailer';
+import desktop from 'node-notifier';
 import { config } from './config.js';
 import { getRunId, log } from './debug.js';
 import { formatPosted } from './format-date.js';
@@ -7,21 +8,48 @@ import type { Entry, SiteResult } from './types.js';
 
 // ── Desktop ────────────────────────────────────────────────────────────────────
 
+// Title and message arrive as arguments, so nothing in them is ever read as AppleScript.
+const MAC_NOTIFICATION = [
+  '-e',
+  'on run argv',
+  '-e',
+  'display notification (item 2 of argv) with title (item 1 of argv)',
+  '-e',
+  'end run',
+];
+
+const warnIfFailed = (err: unknown): void => {
+  if (err) log(`[notifier] no desktop notification: ${String(err)}`, 'warn');
+};
+
 /**
- * Best-effort notify-send popup, for what the user must see mid-run rather than
- * in the end-of-run email. Never throws, never blocks.
- *
- * KDE ignores -t at critical urgency, so this stays at normal urgency; the
- * transient hint lets the popup auto-dismiss instead of piling up in the tray.
+ * Best-effort popup, for what the user must see mid-run rather than in the end-of-run email:
+ * notify-send on Linux, Notification Center on macOS, a toast on Windows. Never throws, never blocks.
  */
-export function notifyDesktop(title: string, message: string, timeoutMs = 10_000): void {
+export function notifyDesktop(
+  title: string,
+  message: string,
+  timeoutMs = 10_000,
+  platform: NodeJS.Platform = process.platform,
+): void {
   try {
-    const args = ['-a', 'JobBot', '-u', 'normal', '-t', String(timeoutMs)];
-    spawn('notify-send', [...args, '-h', 'int:transient:1', title, message], {
-      stdio: 'ignore',
-    }).on('error', () => {
-      log('[notifier] notify-send not installed — no desktop notification', 'warn');
-    });
+    // node-notifier's macOS helper is built for Intel only, and an Apple Silicon Mac without
+    // Rosetta cannot run it; osascript runs on both.
+    if (platform === 'darwin') {
+      execFile('/usr/bin/osascript', [...MAC_NOTIFICATION, title, message], warnIfFailed);
+      return;
+    }
+    const notification = {
+      title,
+      message,
+      timeout: Math.max(1, Math.round(timeoutMs / 1000)),
+      // notify-send's flags, which node-notifier drops on Windows. KDE ignores the timeout at
+      // critical urgency; the transient hint keeps the popup out of the tray.
+      urgency: 'normal',
+      hint: 'int:transient:1',
+      'app-name': 'JobBot',
+    };
+    desktop.notify(notification, warnIfFailed);
   } catch {
     // ignore
   }

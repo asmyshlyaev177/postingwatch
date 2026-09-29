@@ -64,8 +64,10 @@ function buildConfig() {
 
   return {
     chromeCdpUrl: process.env.CHROME_CDP_URL ?? 'http://localhost:9223',
+    /** The browser binary to launch in place of Brave; '' looks for Brave. */
+    browserPath: process.env.BROWSER_PATH ? resolveFromRoot(process.env.BROWSER_PATH) : '',
     /** A jobbot-owned profile, so it can always bind --remote-debugging-port.
-     *  Point at your real Chrome profile to reuse its cookies (close it first). */
+     *  Point at your real Brave profile to reuse its cookies (close it first). */
     chromeUserDataDir: process.env.CHROME_USER_DATA_DIR
       ? resolveFromRoot(process.env.CHROME_USER_DATA_DIR)
       : path.resolve(root, 'data', 'browser-profile'),

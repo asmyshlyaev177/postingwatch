@@ -2,7 +2,8 @@
 // identical binary, profile and flags — and the logins you set up here are
 // exactly what it reuses. The browser belongs to the SeleniumBase sidecar, which
 // is a child of this script, so it has to stay in the foreground to hold it open.
-import { resolveCdpEndpoint, findBrowserBinary } from '@jobbot/fetcher/browser';
+import { resolveCdpEndpoint } from '@jobbot/fetcher/browser';
+import { findBrowserBinary } from '@jobbot/fetcher/browser-binary';
 import { keepSidecarAlive } from '@jobbot/fetcher/sidecar';
 import { config } from '@jobbot/core/config';
 

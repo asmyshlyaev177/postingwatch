@@ -66,7 +66,7 @@ export const RUN_STARTED_AT_ENV = 'JOBBOT_RUN_STARTED_AT';
 export const RUN_OUTCOMES = ['running', 'finished', 'stopped', 'failed'] as const;
 export const runOutcome = z.enum(RUN_OUTCOMES);
 
-/** The dashboard's run control: one `pnpm fetcher` run, its state and its log. */
+/** The dashboard's run control: one fetch run, its state and its log. */
 export const fetchRunQuery = z.object({
   /** The run the cursor belongs to; a cursor from any other run is read as 0. */
   runId: z.coerce.number().int().positive().optional(),

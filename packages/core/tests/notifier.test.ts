@@ -8,7 +8,15 @@ vi.mock('#src/config.js', () => ({
   },
 }));
 
-import { buildText } from '#src/notifier.js';
+vi.mock('node-notifier', () => ({ default: { notify: vi.fn() } }));
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
+  execFile: vi.fn(),
+}));
+
+import { execFile } from 'node:child_process';
+import desktop from 'node-notifier';
+import { buildText, notifyDesktop } from '#src/notifier.js';
 import type { SiteResult, SiteConfig } from '#src/types.js';
 
 function makeSite(name: string, url = `https://${name.toLowerCase()}.com`): SiteConfig {
@@ -193,5 +201,40 @@ describe('buildText', () => {
     ];
     const text = buildText(results);
     expect(text.toLowerCase()).toContain('sign in');
+  });
+});
+
+describe('notifyDesktop', () => {
+  // node-notifier turns the timeout back into ms for notify-send, so ms here would keep a Linux
+  // popup up for hours.
+  it('hands node-notifier the timeout in seconds, with the notify-send flags', () => {
+    notifyDesktop('t', 'm', 30_000, 'linux');
+
+    expect(desktop.notify).toHaveBeenCalledWith(
+      {
+        title: 't',
+        message: 'm',
+        timeout: 30,
+        urgency: 'normal',
+        hint: 'int:transient:1',
+        'app-name': 'JobBot',
+      },
+      expect.any(Function),
+    );
+  });
+
+  // node-notifier's macOS helper is an Intel binary, which an Apple Silicon Mac runs only under
+  // Rosetta. osascript ships with every Mac.
+  it('asks osascript on macOS, with the title and message as its arguments', () => {
+    vi.mocked(desktop.notify).mockClear();
+
+    notifyDesktop('JobBot — captcha', 'say "hi" & $(rm -rf ~)', 30_000, 'darwin');
+
+    expect(execFile).toHaveBeenCalledWith(
+      '/usr/bin/osascript',
+      expect.arrayContaining(['JobBot — captcha', 'say "hi" & $(rm -rf ~)']),
+      expect.any(Function),
+    );
+    expect(desktop.notify).not.toHaveBeenCalled();
   });
 });

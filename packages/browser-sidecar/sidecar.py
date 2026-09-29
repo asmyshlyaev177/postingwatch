@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["seleniumbase>=4.44"]
+# dependencies = ["seleniumbase>=4.44", "psutil>=7"]
 # ///
 """Launches jobbot's browsers through SeleniumBase CDP Mode and reports each
 remote-debugging endpoint. One JSON command per stdin line, one reply per line."""
@@ -8,10 +8,11 @@ remote-debugging endpoint. One JSON command per stdin line, one reply per line."
 import asyncio
 import contextlib
 import json
-import os
 import sys
+import threading
 from typing import Any, NamedTuple
 
+import psutil
 from seleniumbase.undetected.cdp_driver import cdp_util
 
 
@@ -27,6 +28,10 @@ _browsers: dict[str, Live] = {}
 # Commands run one at a time, so a solve on a tab closed under it held up the
 # search browser's relaunch until that run gave up. Under the Node side's 60 s.
 SOLVE_TIMEOUT_SECONDS = 45
+
+# Never run: an attach starts no browser. Given no path at all, SeleniumBase looks for Chrome
+# and fails where none is installed, and CHROME_CDP_URL is the way out on such a machine.
+_ATTACH_WITHOUT_BINARY = "attached-browser"
 
 
 def _reusable(live: Live) -> bool:
@@ -44,14 +49,14 @@ async def _launch(req: dict) -> dict:
 
     # Without one SeleniumBase picks its own default, which is Chrome — and the
     # stealth here rests on Brave's fingerprinting defences, so it must not guess.
+    host, port = req.get("host"), req.get("port")
     binary = req.get("binary")
-    if not binary:
+    if not binary and not (host and port):
         raise ValueError("launch needs an explicit browser binary")
 
-    host, port = req.get("host"), req.get("port")
     browser = await cdp_util.start(
         user_data_dir=req["userDataDir"],
-        browser_executable_path=binary,
+        browser_executable_path=binary or _ATTACH_WITHOUT_BINARY,
         browser_args=list(req.get("args") or []),
         host=host,
         port=port,
@@ -134,29 +139,43 @@ def _stop_all() -> None:
     _browsers.clear()
 
 
-async def _read_commands(reader: asyncio.StreamReader) -> None:
-    while line := await reader.readline():
+def _read_stdin(loop: asyncio.AbstractEventLoop, lines: asyncio.Queue) -> None:
+    """A thread, on every OS: the Windows event loop cannot read a pipe on stdin (cpython #71019).
+    A daemon, so a read still blocked never holds the process open after main returns."""
+    # Its own reader, not sys.stdin.buffer: exit closes that one, waits on the lock this blocked
+    # read holds, and aborts (Python 3.14, 2026-09-29).
+    stdin = open(sys.stdin.fileno(), "rb", closefd=False)
+    with contextlib.suppress(RuntimeError):  # the loop closed first: the owner is gone
+        for line in stdin:
+            loop.call_soon_threadsafe(lines.put_nowait, line)
+        loop.call_soon_threadsafe(lines.put_nowait, b"")
+
+
+async def _read_commands() -> None:
+    lines: asyncio.Queue[bytes] = asyncio.Queue()
+    reader = threading.Thread(
+        target=_read_stdin, args=(asyncio.get_running_loop(), lines), daemon=True
+    )
+    reader.start()
+    while line := await lines.get():
         await _dispatch(line)
 
 
 async def _wait_for_owner_exit(pid: int, poll_seconds: float = 2.0) -> None:
     """The `uv run` wrapper can outlive the run and hold stdin open, so EOF on
     its own has left browsers running for minutes. The owner's pid is the truth."""
-    while True:
+    try:
+        # Not os.kill(pid, 0): on Windows it sends a Ctrl+C event and succeeds for a dead pid too.
+        owner = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return
+    while owner.is_running():
         await asyncio.sleep(poll_seconds)
-        try:
-            os.kill(pid, 0)
-        except OSError:
-            return
 
 
 async def main() -> None:
-    reader = asyncio.StreamReader()
-    loop = asyncio.get_running_loop()
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
-
     owner_pid = int(sys.argv[1]) if len(sys.argv) > 1 else None
-    waits = [asyncio.create_task(_read_commands(reader))]
+    waits = [asyncio.create_task(_read_commands())]
     if owner_pid:
         waits.append(asyncio.create_task(_wait_for_owner_exit(owner_pid)))
     try:

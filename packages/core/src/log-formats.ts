@@ -141,7 +141,7 @@ export const atsProviderBroken = entry(
 
 export const schedulerNoSiteConfigs = entry0(
   'schedulerNoSiteConfigs',
-  () => '[scheduler] No site configs found. Add .md files to the sites/ directory.',
+  () => '[scheduler] No boards to fetch.',
 );
 
 export const schedulerSitesWithErrors = entry0(

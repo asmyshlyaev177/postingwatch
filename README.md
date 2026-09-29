@@ -71,17 +71,17 @@ domains and feeds the results back through the same pipeline.
 ## Prerequisites
 
 - **Node.js 24+** and **pnpm**
-- **Chrome or Brave**, visible rather than headless — the fetcher launches one
-  if none is running
+- **Brave**, visible rather than headless — the fetcher launches it if none is
+  running. `BROWSER_PATH` in `.env` names another Chromium browser instead
 - **An LLM endpoint**: either the sibling `llm-queue serve` package holding a
   local model, or an OpenRouter key. With neither reachable, submitted postings
   stay queued instead of being mailed unfiltered.
 - **An SMTP account** for the email (a Gmail App Password works), or a Telegram
   bot token
 
-### Optional system packages
+### Optional system packages (Linux)
 
-Each of these powers a feature that degrades gracefully without it.
+Each of these powers a feature that degrades gracefully without it. Windows and macOS need neither: their own notifications carry the alert.
 
 | Package | Used for | Needed when |
 | --- | --- | --- |

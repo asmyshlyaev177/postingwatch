@@ -6,6 +6,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
+import { forwardExitSignals, killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
 import { findUv, getSidecarArgs } from './uv.js';
 
 // The first `uv run` after a dependency change resolves the environment before
@@ -71,11 +72,15 @@ function consumeLine(line: string): void {
 }
 
 function startChild(): ChildProcess {
-  // The pid lets the child end itself when this process dies without closing stdin.
+  // The pid lets the child end itself when this process dies without closing stdin. A tree of its
+  // own, so the kill in shutdownSidecar reaches Python and its browsers, not only the uv wrapper.
   const proc = spawn(findUv() ?? 'uv', getSidecarArgs([String(process.pid)]), {
+    ...TREE_SPAWN_OPTIONS,
     stdio: ['pipe', 'pipe', 'pipe'],
     cwd: repoRoot,
   });
+  // Its own group misses a Stop or a Ctrl+C, which a browser mid-launch then outlived.
+  forwardExitSignals(proc);
 
   let buffer = '';
   proc.stdout!.setEncoding('utf8');
@@ -161,8 +166,12 @@ export async function shutdownSidecar(timeoutMs = 10_000): Promise<void> {
   proc.ref();
   await new Promise<void>((resolve) => {
     const timer = setTimeout(() => {
-      log('[sidecar] did not exit in time — killing it', 'warn');
-      proc.kill('SIGKILL');
+      log('[sidecar] did not exit in time — killing it and its browsers', 'warn');
+      try {
+        if (proc.pid) killProcessTree(proc.pid, 'SIGKILL');
+      } catch (err) {
+        log(`[sidecar] kill failed: ${err instanceof Error ? err.message : String(err)}`, 'warn');
+      }
       resolve();
     }, timeoutMs);
     proc.once('exit', () => {

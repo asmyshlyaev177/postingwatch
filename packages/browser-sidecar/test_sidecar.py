@@ -1,15 +1,19 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["seleniumbase>=4.44"]
+# dependencies = ["seleniumbase>=4.44", "psutil>=7"]
 # ///
 """Sidecar protocol self-check, no browser needed: uv run --script test_sidecar.py"""
 
 import asyncio
+import concurrent.futures
 import contextlib
 import io
 import json
 import pathlib
 import re
+import subprocess
+import sys
+import time
 import types
 
 import sidecar
@@ -136,6 +140,17 @@ def test_close_stops_it_and_frees_the_profile():
     assert len(fake.calls) == 2
 
 
+def test_attach_needs_no_binary():
+    # CHROME_CDP_URL is the way out on a machine where jobbot finds no browser.
+    fake = reset(FakeCdpUtil())
+    reply = send(json.dumps({**LAUNCH, "binary": None, "host": "127.0.0.1", "port": 9223}))
+    assert reply == {"id": 1, "ok": True, "host": "127.0.0.1", "port": 9001}, reply
+    call = fake.calls[0]
+    assert (call["host"], call["port"]) == ("127.0.0.1", 9223)
+    # Given none, SeleniumBase looks for Chrome and fails where none is installed.
+    assert call["browser_executable_path"]
+
+
 def test_attached_browser_is_never_stopped():
     fake = reset(FakeCdpUtil())
     send(json.dumps({**LAUNCH, "host": "127.0.0.1", "port": 9223}))
@@ -232,6 +247,70 @@ def test_unknown_command_answers_and_library_chatter_is_ignored():
     reset(FakeCdpUtil())
     assert send(json.dumps({"id": 7, "cmd": "nope"}))["ok"] is False
     assert send("Chromium 141 starting...") is None
+
+
+# The process itself, over real pipes: the Windows event loop cannot read a pipe on stdin, and
+# os.kill(pid, 0) sends Ctrl+C there, so both only show in a real child on a real OS.
+SIDECAR = pathlib.Path(__file__).with_name("sidecar.py")
+REPLY_TIMEOUT = 60
+
+
+def start_sidecar(*args):
+    return subprocess.Popen(
+        [sys.executable, str(SIDECAR), *map(str, args)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def ping(proc):
+    proc.stdin.write(b'{"id": 1, "cmd": "ping"}\n')
+    proc.stdin.flush()
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        line = pool.submit(proc.stdout.readline).result(timeout=REPLY_TIMEOUT)
+    assert json.loads(line) == {"id": 1, "ok": True}, line
+
+
+def test_the_process_answers_and_exits_when_stdin_closes():
+    proc = start_sidecar()
+    try:
+        ping(proc)
+        proc.stdin.close()
+        assert proc.wait(timeout=10) == 0
+    finally:
+        proc.kill()
+
+
+def test_the_process_exits_when_its_owner_dies_with_stdin_still_open():
+    # The owner ends when told, not after a fixed time: a slow start would otherwise meet it gone
+    # (Windows keeps no zombie) and exit before the ping.
+    owner = subprocess.Popen(
+        [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
+    )
+    proc = start_sidecar(owner.pid)
+    try:
+        ping(proc)
+        owner.stdin.close()
+        owner.wait()
+        # 0, not the abort a daemon thread's read of sys.stdin.buffer causes at exit.
+        assert proc.wait(timeout=15) == 0
+    finally:
+        proc.kill()
+        owner.kill()
+
+
+def test_the_process_leaves_its_owner_alone_and_stays_up_while_it_lives():
+    owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    proc = start_sidecar(owner.pid)
+    try:
+        ping(proc)
+        time.sleep(5)  # past two of the owner watch's polls
+        assert owner.poll() is None, "the owner watch ended its owner"
+        assert proc.poll() is None, "the sidecar left while its owner was alive"
+    finally:
+        proc.kill()
+        owner.kill()
 
 
 if __name__ == "__main__":

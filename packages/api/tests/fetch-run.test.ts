@@ -14,8 +14,13 @@ vi.mock('@jobbot/core/debug', () => ({
   newRunId: () => 'run',
 }));
 vi.mock('@jobbot/core/health/site-health', () => ({ degradedSites: () => [] }));
+// The fake child below has no tree to end; process-tree.test.ts ends a real one.
+vi.mock('@jobbot/core/process-tree', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@jobbot/core/process-tree')>()),
+  killProcessTree: vi.fn(),
+}));
 
-// No real `pnpm fetcher`: a run drives a browser, spends LLM credit and messages
+// No real fetcher: a run drives a browser, spends LLM credit and messages
 // Telegram. The fake answers the same interface the module reads — pid, the two
 // streams, and the two events it settles on.
 const spawned = vi.hoisted(() => ({ children: [] as FakeChild[], args: [] as unknown[][] }));
@@ -45,8 +50,11 @@ interface FakeChild {
   emit(event: string, ...args: unknown[]): boolean;
 }
 
+import path from 'node:path';
 import { getLocalApiUrl } from '@jobbot/core/api-address';
-import { config, rebuildConfig } from '@jobbot/core/config';
+import { config, rebuildConfig, repoRoot } from '@jobbot/core/config';
+import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
+import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
 import { closeDb, openDb } from '@jobbot/core/db';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
@@ -164,7 +172,7 @@ async function readLog(
 }
 
 describe('the run control', () => {
-  it('starts one `pnpm fetcher` from the repo root, in its own process group', async () => {
+  it('starts the fetcher under tsx in this API own node, as a tree a stop can end', async () => {
     const started = await json('POST', '/api/fetch/run');
     expect(started.status).toBe(202);
     expect((started.json as FetchRunState).outcome).toBe('running');
@@ -172,13 +180,21 @@ describe('the run control', () => {
     const [command, args, options] = spawned.args[spawned.args.length - 1] as [
       string,
       string[],
-      { cwd: string; detached: boolean },
+      { cwd: string; env: NodeJS.ProcessEnv },
     ];
-    expect(command).toBe('pnpm');
-    expect(args).toEqual(['fetcher']);
-    expect(options.detached).toBe(true);
-    // `pnpm --filter` reads the workspace from the root, not from packages/api.
-    expect(options.cwd).not.toMatch(/packages\/api$/);
+    // Never pnpm, which can be a .cmd on Windows that spawn() cannot run without a shell.
+    expect(command).toBe(process.execPath);
+    expect(args).toEqual([
+      '--import',
+      expect.stringMatching(/^file:.*tsx\/dist\/loader\.mjs$/),
+      'src/index.ts',
+    ]);
+    expect(options).toMatchObject({
+      cwd: path.join(repoRoot, 'packages', 'fetcher'),
+      ...TREE_SPAWN_OPTIONS,
+    });
+    // What `pnpm fetcher` sets, from the same rule.
+    expect(options.env.UV_THREADPOOL_SIZE).toBe(getThreadPoolSize());
 
     await endRun();
   });
@@ -225,7 +241,7 @@ describe('the run control', () => {
 
     const first = await read();
     expect(first.lines).toEqual([
-      '[run] started — pnpm fetcher (pid 4242)',
+      '[run] started (pid 4242)',
       '[fetch] Checking: example',
       '[fetch] site failed',
     ]);
@@ -262,7 +278,7 @@ describe('the run control', () => {
     expect(second.exitCode).toBeNull();
     // Indexed within its own run, so it starts at 0 however long the last was.
     expect(second.from).toBe(0);
-    expect(second.lines).toEqual(['[run] started — pnpm fetcher (pid 4242)']);
+    expect(second.lines).toEqual(['[run] started (pid 4242)']);
 
     await endRun();
   });
@@ -282,7 +298,7 @@ describe('the run control', () => {
     const carried = (await json('GET', `/api/fetch/run?runId=${stale.runId}&since=3`))
       .json as FetchRunState;
     expect(carried.from).toBe(0);
-    expect(carried.lines).toEqual(['[run] started — pnpm fetcher (pid 4242)']);
+    expect(carried.lines).toEqual(['[run] started (pid 4242)']);
 
     await read();
     await endRun();
@@ -305,12 +321,11 @@ describe('the run control', () => {
     await endRun();
   });
 
-  it('signals the whole process group, so tsx and the sidecar go too', async () => {
-    const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+  it('asks killProcessTree to end the run', async () => {
     await json('POST', '/api/fetch/run');
 
     expect((await json('DELETE', '/api/fetch/run')).status).toBe(202);
-    expect(kill).toHaveBeenCalledWith(-4242, 'SIGTERM');
+    expect(killProcessTree).toHaveBeenLastCalledWith(4242);
 
     latest().emit('close', null, 'SIGTERM');
     await settle();
@@ -319,11 +334,10 @@ describe('the run control', () => {
     expect(stopped.lines.at(-1)).toBe('[run] stopped (SIGTERM)');
   });
 
-  // pnpm traps the signal and exits 1 of its own accord, so what the API sees
-  // for a stop is an ordinary non-zero exit. Read as a failure, every Stop
-  // would report one.
+  // taskkill ends a Windows run with exit 1, so what the API sees for a stop
+  // there is an ordinary non-zero exit. Read as a failure, every Stop would
+  // report one.
   it('reads a stop someone asked for as a stop, not as a failed run', async () => {
-    vi.spyOn(process, 'kill').mockReturnValue(true);
     await json('POST', '/api/fetch/run');
     await json('DELETE', '/api/fetch/run');
 
@@ -339,7 +353,6 @@ describe('the run control', () => {
   // A run the API stops dies before it can report its end, so the links it listed stayed
   // claimed six hours, and the Run pressed after a model outage skipped every one of them.
   it('frees the links a run claimed once it ends unreported, as its own end would', async () => {
-    vi.spyOn(process, 'kill').mockReturnValue(true);
     const url = 'https://example.com/jobs/77';
     const claim = async () => {
       const res = await fetch(`${base}/api/links`, {
@@ -360,6 +373,25 @@ describe('the run control', () => {
 
     expect(await claim()).toEqual([url]);
     expect(onFetchState).toHaveBeenCalledWith({ active: false, walls: [] });
+  });
+
+  it('answers a second Stop while the first is still ending, without stopping twice', async () => {
+    // The second kill fails the way a half-gone tree does.
+    vi.mocked(killProcessTree)
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw new Error('no process 4242');
+      });
+    await json('POST', '/api/fetch/run');
+    const calls = vi.mocked(killProcessTree).mock.calls.length;
+
+    expect((await json('DELETE', '/api/fetch/run')).status).toBe(202);
+    expect((await json('DELETE', '/api/fetch/run')).status).toBe(202);
+    expect(vi.mocked(killProcessTree).mock.calls.length).toBe(calls + 1);
+
+    latest().emit('close', 1, null);
+    await settle();
+    expect((await read()).outcome).toBe('stopped');
   });
 
   it('still reports a run that failed on its own', async () => {

@@ -35,6 +35,10 @@ vi.mock('chrome-remote-interface', () => {
   return { default: CDP };
 });
 
+// The binary this machine has; null is a machine with no browser jobbot can find.
+const lookup = vi.hoisted(() => ({ binary: '/usr/bin/brave-browser' as string | null }));
+vi.mock('#src/browser-binary.js', () => ({ findBrowserBinary: () => lookup.binary }));
+
 vi.mock('#src/sidecar.js', () => ({
   launchBrowser: vi.fn((req: { userDataDir?: string; host?: string; port?: number }) => {
     launches.push({ ...req, sessionOnDisk: fs.existsSync(sessionsDir) });
@@ -47,6 +51,7 @@ vi.mock('#src/sidecar.js', () => ({
 }));
 
 const { resolveCdpEndpoint, clearCdpEndpointCache } = await import('#src/browser.js');
+const { config } = await import('@jobbot/core/config');
 
 beforeEach(() => {
   listening.clear();
@@ -96,5 +101,22 @@ describe('a main-browser launch', () => {
 
     expect(launches[0]?.host).toBeUndefined();
     expect(launches[0]?.sessionOnDisk).toBe(false);
+  });
+});
+
+describe('CHROME_CDP_URL', () => {
+  // The launch error itself says to point it at a browser you started, which is the way out on a
+  // machine where the lookup finds none; the check for a binary came first and threw regardless.
+  it('is attached to on a machine where no browser binary is found', async () => {
+    const url = new URL(config.chromeCdpUrl);
+    const configured = { host: url.hostname, port: Number(url.port) || 9222 };
+    listening.add(configured.port);
+    lookup.binary = null;
+    try {
+      expect(await resolveCdpEndpoint()).toEqual(configured);
+      expect(launches[0]).toMatchObject(configured);
+    } finally {
+      lookup.binary = '/usr/bin/brave-browser';
+    }
   });
 });
