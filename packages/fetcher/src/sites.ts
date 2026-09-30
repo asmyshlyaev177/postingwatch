@@ -1,28 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { parse as parseJsonc } from 'jsonc-parser';
-import { repoRoot, resolveFromRoot } from '@jobbot/core/config';
+import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
+import { getSiteLines, isWebAddress } from '@jobbot/core/job-site-lines';
 import type { SiteConfig } from '@jobbot/core/types';
-
-const SITES_FILE = process.env.SITES_FILE
-  ? resolveFromRoot(process.env.SITES_FILE)
-  : path.resolve(repoRoot, 'sites.jsonc');
-
-function loadUrls(): string[] {
-  if (!fs.existsSync(SITES_FILE)) return [];
-  try {
-    const raw = parseJsonc(fs.readFileSync(SITES_FILE, 'utf8')) as unknown;
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
-  } catch (err) {
-    log(
-      `[sites] Failed to parse ${SITES_FILE}: ${err instanceof Error ? err.message : String(err)}`,
-      'error',
-    );
-    return [];
-  }
-}
 
 function urlToKey(url: string): string {
   const u = new URL(url);
@@ -36,31 +15,24 @@ function urlToKey(url: string): string {
 }
 
 export function loadSiteConfigs(): SiteConfig[] {
-  const urls = loadUrls();
+  const lines = getSiteLines(config.jobSites);
+  // A hand edit to settings.jsonc, or JOB_SITES set in the shell, never met the check a save applies.
+  for (const line of lines.filter((l) => !isWebAddress(l.text))) {
+    log(`[sites] Skipped line ${line.number}, not a web address: ${line.text}`, 'warn');
+  }
+  const urls = lines.filter((l) => isWebAddress(l.text)).map((l) => l.text);
 
   if (urls.length === 0) {
-    log(`[sites] No URLs configured. Add them to ${SITES_FILE}.`, 'warn');
+    log('[sites] No job sites configured. Add them under Settings in the dashboard.', 'warn');
     return [];
   }
 
-  return urls.flatMap((url) => {
-    try {
-      return [
-        {
-          key: urlToKey(url),
-          name: new URL(url).hostname,
-          url,
-          enabled: true,
-          selector: 'body',
-          waitMs: 2000,
-        },
-      ];
-    } catch (err) {
-      log(
-        `[sites] Invalid URL "${url}": ${err instanceof Error ? err.message : String(err)}`,
-        'error',
-      );
-      return [];
-    }
-  });
+  return urls.map((url) => ({
+    key: urlToKey(url),
+    name: new URL(url).hostname,
+    url,
+    enabled: true,
+    selector: 'body',
+    waitMs: 2000,
+  }));
 }

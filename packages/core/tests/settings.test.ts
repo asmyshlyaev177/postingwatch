@@ -10,14 +10,24 @@ const files = vi.hoisted(() => {
   const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-settings-${process.pid}`;
   process.env.ENV_FILE = `${dir}/.env`;
   process.env.SETTINGS_FILE = `${dir}/settings.jsonc`;
+  delete process.env.JOB_SITES;
+  // Set in the shell, as a scratch run would: a reload of the file must leave it be.
+  process.env.GOOGLE_SEARCH_KEYWORDS = 'Frontend';
   return { dir, env: `${dir}/.env`, settings: `${dir}/settings.jsonc` };
 });
 
 vi.mock('#src/debug.js', () => ({ log: vi.fn(), logEvent: vi.fn() }));
 vi.mock('#src/ollama.js', () => ({ resetLlmConn: vi.fn() }));
 
-const { config } = await import('#src/config.js');
-const { readSettings, writeSettings } = await import('#src/settings.js');
+const { config, rebuildConfig } = await import('#src/config.js');
+const { DEFAULT_JOB_SITES } = await import('#src/default-job-sites.js');
+const { getSiteLines } = await import('#src/job-site-lines.js');
+const { resetLlmConn } = await import('#src/ollama.js');
+const { log } = await import('#src/debug.js');
+const { ensureSettingsFile, readSettings, reloadSettings, writeSettings } =
+  await import('#src/settings.js');
+
+const siteUrls = (jobSites: string): string[] => getSiteLines(jobSites).map((l) => l.text);
 
 const read = (): Record<string, unknown> =>
   parseJsonc(fs.readFileSync(files.settings, 'utf8')) as Record<string, unknown>;
@@ -128,6 +138,28 @@ describe('writeSettings', () => {
     expect(config.ghostAsDropped).toBe(false);
   });
 
+  it('stores the job sites a line each, comments included, and applies them live', () => {
+    const jobSites =
+      '// ATS boards\nhttps://a.example/boards\n\n// https://off.example/\nhttps://b.example/';
+    const view = writeSettings({ jobSites });
+
+    expect(read().JOB_SITES).toEqual(jobSites.split('\n'));
+    expect(config.jobSites).toBe(jobSites);
+    expect(view.jobSites).toBe(jobSites);
+    expect(siteUrls(config.jobSites)).toEqual(['https://a.example/boards', 'https://b.example/']);
+  });
+
+  it('names a job-sites line that is not a web address, leaving the file alone', () => {
+    writeSettings({ maxAgeDays: 7 });
+    const before = fs.readFileSync(files.settings, 'utf8');
+
+    expect(() => writeSettings({ jobSites: 'https://a.example/\n// fine\nhtps://b' })).toThrow(
+      /line 3 is not a web address: htps:\/\/b/,
+    );
+    expect(() => writeSettings({ jobSites: 'javascript:alert(1)' })).toThrow(/line 1/);
+    expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
+  });
+
   it('rejects a value the schema does not allow, leaving the file alone', () => {
     writeSettings({ maxAgeDays: 7 });
     const before = fs.readFileSync(files.settings, 'utf8');
@@ -136,6 +168,165 @@ describe('writeSettings', () => {
     expect(() => writeSettings({ smtpPort: 99_999 })).toThrow();
     expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
     expect(config.maxAgeDays).toBe(7);
+  });
+});
+
+describe('what the job sites and the prompt may hold', () => {
+  it('refuses a URL line holding anything past the address, a note included', () => {
+    for (const siteLine of [
+      'https://a.example/jobs // flaky',
+      'https://a.example/jobs https://b.example/jobs',
+      'https://a.example/jobs, https://b.example/jobs',
+    ]) {
+      expect(() => writeSettings({ jobSites: siteLine })).toThrow(/line 1 is not a web address/);
+    }
+  });
+
+  // A fetch run is handed both as environment variables, which Windows caps at 32,767 characters.
+  it('caps the job sites and the merged prompt at what an environment variable holds', () => {
+    const sites = 'https://a.example/jobs\n'.repeat(1_400);
+    expect(sites.length).toBeGreaterThan(32_000);
+
+    expect(() => writeSettings({ jobSites: sites })).toThrow(/at most 32000 characters/);
+    expect(() => writeSettings({ mergedPrompt: 'x'.repeat(32_001) })).toThrow(/at most 32000/);
+    expect(() => writeSettings({ mergedPrompt: 'x'.repeat(32_000) })).not.toThrow();
+  });
+
+  it('names five bad lines at most, however many a paste holds', () => {
+    const pasted = Array.from({ length: 20_000 }, (_, i) => `not a site ${i}`).join('\n');
+
+    let message = '';
+    try {
+      writeSettings({ jobSites: pasted });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain('line 1 is not a web address: not a site 0');
+    expect(message).toContain('line 5 is not a web address');
+    expect(message).not.toContain('line 6 ');
+    expect(message).toContain('and 19995 more lines like them');
+    expect(message.length).toBeLessThan(2_000);
+  });
+
+  it('quotes a long bad line only in part', () => {
+    expect(() => writeSettings({ jobSites: `x${'y'.repeat(10_000)}` })).toThrow(
+      new RegExp(`: x${'y'.repeat(119)}…`),
+    );
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('the settings file on disk', () => {
+  const mode = () => fs.statSync(files.settings).mode & 0o777;
+
+  it('is readable by its owner only, seeded or saved', () => {
+    ensureSettingsFile();
+    expect(mode()).toBe(0o600);
+
+    fs.chmodSync(files.settings, 0o644);
+    writeSettings({ maxAgeDays: 6 });
+    expect(mode()).toBe(0o600);
+  });
+
+  it('is written 0600 even over a temp file a crash left behind', () => {
+    fs.writeFileSync(`${files.settings}.tmp`, 'left over', { mode: 0o644 });
+    writeSettings({ maxAgeDays: 6 });
+    expect(mode()).toBe(0o600);
+  });
+});
+
+describe('reloadSettings', () => {
+  const handEdit = (values: Record<string, unknown>) =>
+    fs.writeFileSync(files.settings, `// edited by hand\n${JSON.stringify(values, null, 2)}\n`);
+
+  beforeEach(() => {
+    delete process.env.JOB_SITES;
+    delete process.env.MAX_AGE_DAYS;
+    rebuildConfig();
+    vi.mocked(resetLlmConn).mockClear();
+  });
+
+  it('takes a hand edit to the file without a restart', () => {
+    handEdit({ JOB_SITES: ['// by hand', 'https://hand.example/jobs'], MAX_AGE_DAYS: 21 });
+    reloadSettings();
+
+    expect(config.maxAgeDays).toBe(21);
+    expect(siteUrls(config.jobSites)).toEqual(['https://hand.example/jobs']);
+    expect(readSettings().jobSites).toBe('// by hand\nhttps://hand.example/jobs');
+  });
+
+  it('lets a key the file no longer holds fall back to .env or its default', () => {
+    handEdit({ MAX_AGE_DAYS: 21, JOB_SITES: ['https://hand.example/jobs'] });
+    reloadSettings();
+    handEdit({});
+    reloadSettings();
+
+    expect(config.maxAgeDays).toBe(7);
+    expect(config.jobSites).toBe(DEFAULT_JOB_SITES);
+  });
+
+  it('leaves a key set in the shell as it is', () => {
+    const before = config.googleSearchKeywords;
+    handEdit({ GOOGLE_SEARCH_KEYWORDS: ['Backend'] });
+    reloadSettings();
+
+    expect(config.googleSearchKeywords).toEqual(before);
+    expect(config.googleSearchKeywords).not.toContain('Backend');
+  });
+
+  it('keeps the settings in use while the file does not parse', () => {
+    handEdit({ MAX_AGE_DAYS: 21 });
+    reloadSettings();
+    fs.writeFileSync(files.settings, '{ "MAX_AGE_DAYS": 30, oops }');
+    reloadSettings();
+
+    expect(config.maxAgeDays).toBe(21);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('does not parse'), 'warn');
+  });
+
+  // Resolving a route probes the provider, and the extension reads the settings every minute.
+  it('drops the model route only when what it is built from changed', () => {
+    handEdit({ OPENROUTER_PAID_MODEL: 'vendor/model-a' });
+    reloadSettings();
+    expect(resetLlmConn).toHaveBeenCalledTimes(1);
+
+    reloadSettings();
+    expect(resetLlmConn).toHaveBeenCalledTimes(1);
+
+    handEdit({ OPENROUTER_PAID_MODEL: 'vendor/model-b' });
+    reloadSettings();
+    expect(resetLlmConn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ensureSettingsFile', () => {
+  // A save above put its JOB_SITES into the process, as a save does.
+  beforeEach(() => {
+    delete process.env.JOB_SITES;
+    rebuildConfig();
+  });
+
+  it('seeds a missing file with every key, the default job sites a line each', () => {
+    expect(ensureSettingsFile()).toBe(true);
+
+    const text = fs.readFileSync(files.settings, 'utf8');
+    expect(read().JOB_SITES).toEqual(DEFAULT_JOB_SITES.split('\n'));
+    expect(text).toContain('// Listing pages the fetcher walks, one per line.');
+    expect(text).toContain('// Ignore postings older than');
+  });
+
+  it('leaves a file that is already there as it is', () => {
+    writeSettings({ maxAgeDays: 9 });
+    const before = fs.readFileSync(files.settings, 'utf8');
+
+    expect(ensureSettingsFile()).toBe(false);
+    expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
+  });
+
+  // A fresh install saves them back unchanged on its first save; a line the check
+  // refused would turn that save into a 400.
+  it('seeds default job sites that a save accepts as they are', () => {
+    expect(() => writeSettings({ jobSites: DEFAULT_JOB_SITES })).not.toThrow();
+    expect(siteUrls(DEFAULT_JOB_SITES).length).toBeGreaterThan(0);
   });
 });
 

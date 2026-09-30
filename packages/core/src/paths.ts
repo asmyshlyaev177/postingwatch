@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 // Apart from config.ts, which reads .env on import: `pnpm start` creates .env from these first.
 
-/** The repository root: .env, sites.jsonc and data/ live here, not in a package. */
+/** The repository root: .env, settings.jsonc and data/ live here, not in a package. */
 export const repoRoot = path.resolve(fileURLToPath(import.meta.url), '../../../..');
 
 /** A path from the environment. Relative ones are read from the repo root, because `pnpm start`

@@ -297,10 +297,14 @@ async function main() {
 
   const emit = arg('--emit-sites');
   if (emit) {
-    const urls = kept.map((t) => `https://${t.host}/${t.site}`);
-    await writeFile(path.resolve(emit), `${JSON.stringify(urls, null, 2)}\n`);
-    console.log(`${urls.length} site URLs → ${path.resolve(emit)}`);
+    await writeFile(path.resolve(emit), `${formatJobSites(kept)}\n`);
+    console.log(`${kept.length} site URLs → ${path.resolve(emit)}`);
   }
+}
+
+/** Each tenant's board as a line of Settings → Job sites, ready to paste there. */
+export function formatJobSites(tenants: Pick<Tenant, 'host' | 'site'>[]): string {
+  return tenants.map((t) => `https://${t.host}/${t.site}`).join('\n');
 }
 
 // Guarded so the test can import classifyPosting without launching a 1,376-tenant scan.

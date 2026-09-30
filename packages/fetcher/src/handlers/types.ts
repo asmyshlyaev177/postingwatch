@@ -41,7 +41,7 @@ export interface ExtractContext {
 
 export interface SiteHandler {
   /**
-   * Rewrite the raw `site.url` from sites.jsonc before navigation, for handlers
+   * Rewrite the raw `site.url` from the job sites before navigation, for handlers
    * that build their target at run time (Google injects `after:<today −
    * MAX_AGE_DAYS>`). Auth/bot checks compare the landed URL against this one.
    */

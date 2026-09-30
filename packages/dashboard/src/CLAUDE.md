@@ -27,6 +27,7 @@ list's own view state still lives in the query string.
 | the columns: each heading and its grid track | `COLUMNS` in [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | the settings form, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
 | every list field: chips plus autocomplete | [ChipInput.tsx](./components/ChipInput.tsx) |
+| the job sites, and their Ctrl+/ | [LineCommentTextarea.tsx](./components/LineCommentTextarea.tsx), [lib/line-comments.ts](./lib/line-comments.ts) |
 
 `components/ui` is shadcn-style primitives; anything above it is this app's own.
 
@@ -53,6 +54,15 @@ and closed the list under the cursor, and only a second click away and back
 cleared it — the timer resolved during the gap. Escape also dismisses the list,
 and three typed characters bring it back, so correcting an entry never needs a
 click out of the field either.
+
+## The job sites are text, with VS Code's Ctrl+/
+
+The job sites are a textarea, a URL or a `//` comment per line, not a `ChipInput`: a URL runs past any chip, and a board is switched off and on more often than it is replaced. Ctrl+/ (Cmd+/ on a Mac) follows VS Code: each selected line that holds text is commented out, or uncommented when every one already is a comment; blank lines are passed over; a selection that ends at the start of a line leaves that line out.
+
+- **The edit goes through `execCommand('insertText')`.** It is deprecated, but it is the only edit a browser keeps on a textarea's undo stack, so Ctrl+Z takes a toggle back. Setting the value, the fallback where it is missing (happy-dom), clears that stack. `tests/LineCommentTextarea.test.tsx` stubs `execCommand` to pin the path every browser takes; the fallback is what the Settings page test runs.
+- **Commenting out then pressing again restores the lines; the reverse need not.** Markers taken off at several depths come back at the shallowest one, and `//x` comes back as `// x`, as in VS Code. `tests/line-comments.test.ts` pins the first direction as a property and the reverse by example.
+- **The marker is core's `COMMENT_MARKER`** (`job-site-lines.ts`, which imports nothing), so Ctrl+/ writes exactly what the fetcher skips.
+- **The shortcut is on the page, not only in the docs.** The field shows it in `<kbd>` keys, ⌘ on a Mac and Ctrl elsewhere, and sets `aria-keyshortcuts`, so a screen reader announces it with the field.
 
 ## The router, and the two things it cost
 

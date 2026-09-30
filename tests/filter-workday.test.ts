@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { classifyPosting } from '../scripts/filter-workday.js';
+import { settings } from '@jobbot/core/settings-schema';
+import { classifyPosting, formatJobSites } from '../scripts/filter-workday.js';
+
+describe('formatJobSites', () => {
+  it('writes a board a line, which Settings → Job sites takes as it is', () => {
+    const text = formatJobSites([
+      { host: 'acme.wd5.myworkdayjobs.com', site: 'Careers' },
+      { host: 'globex.wd1.myworkdayjobs.com', site: 'External' },
+    ]);
+
+    expect(text).toBe(
+      'https://acme.wd5.myworkdayjobs.com/Careers\nhttps://globex.wd1.myworkdayjobs.com/External',
+    );
+    expect(settings.shape.jobSites.safeParse(text).success).toBe(true);
+  });
+});
 
 const posting = (jobDescription: string, extra: Record<string, unknown> = {}) =>
   classifyPosting(
@@ -19,7 +34,8 @@ describe('classifyPosting', () => {
     expect(posting('Build things.').remote).toBe(false);
     expect(posting('Build things.', { location: 'US, TX, Remote' }).remote).toBe(true);
     expect(
-      posting('Build things.', { additionalLocations: ['Ireland, Galway - Work From Home'] }).remote,
+      posting('Build things.', { additionalLocations: ['Ireland, Galway - Work From Home'] })
+        .remote,
     ).toBe(true);
   });
 
@@ -107,7 +123,9 @@ describe('classifyPosting', () => {
   });
 
   it('scores each sentence separately, so a denial nearby cannot mask an offer', () => {
-    const p = posting('There is no relocation package. Visa sponsorship is available for this role.');
+    const p = posting(
+      'There is no relocation package. Visa sponsorship is available for this role.',
+    );
     expect(p.relocation).toBe(false);
     expect(p.sponsorship).toBe(true);
   });

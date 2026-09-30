@@ -9,8 +9,8 @@ import { config } from '@jobbot/core/config';
 import type { SiteConfig } from '@jobbot/core/types';
 import { isMainModule } from './is-main-module.js';
 
-// sites.jsonc is a flat list of URLs with nowhere to mark one, so the hostnames
-// live here while the URLs stay in the config — edit one there and this follows.
+// The job sites are a flat list of URLs with nowhere to mark one, so the hostnames
+// live here while the URLs stay in the settings — edit one there and this follows.
 const LOGIN_HOSTS = [
   'my.greenhouse.io',
   'arc.dev',
@@ -31,7 +31,7 @@ export function loginTabs(sites: SiteConfig[]): { tabs: SiteConfig[]; missing: s
 async function main(): Promise<void> {
   const { tabs, missing } = loginTabs(loadSiteConfigs());
   if (missing.length > 0) {
-    console.warn(`[open-sites] no longer in sites.jsonc, skipped: ${missing.join(', ')}`);
+    console.warn(`[open-sites] no longer in the job sites, skipped: ${missing.join(', ')}`);
   }
   if (tabs.length === 0) {
     console.error('[open-sites] none of the login boards are configured — nothing to open.');

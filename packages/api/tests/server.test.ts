@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import fs from 'node:fs';
 import type { Server } from 'node:http';
 
 // Set before core's config is imported, so a settings write lands in a
@@ -47,7 +48,7 @@ vi.mock('@jobbot/core/classify', () => ({
   NO_MODEL_ANSWER: 'no answer from the model',
 }));
 
-import { config } from '@jobbot/core/config';
+import { config, settingsFile } from '@jobbot/core/config';
 import { closeDb, getDb, openDb } from '@jobbot/core/db';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import { sendEntryTelegram } from '@jobbot/core/notifier';
@@ -575,6 +576,46 @@ describe('settings', () => {
       expect((json as { error: string }).error).toContain('openrouterApiKey');
     }
     expect(config.openrouter.apiKey).toBe('sk-kept');
+  });
+});
+
+describe('job sites in settings', () => {
+  it('saves them with their comments, where the next run is handed them', async () => {
+    const jobSites =
+      '// Boards that need no login.\nhttps://a.example/jobs\n\n// https://off.example/jobs';
+    const { status, json } = await call('PATCH', '/api/settings', { jobSites });
+
+    expect(status).toBe(200);
+    expect((json as { jobSites: string }).jobSites).toBe(jobSites);
+    // The Run button starts the fetcher with this process's environment.
+    expect(process.env.JOB_SITES).toBe(jobSites);
+  });
+
+  // A form seeded from the copy the API started with would write that copy back on save.
+  it('shows a hand edit to the file, made while the API runs', async () => {
+    fs.writeFileSync(
+      settingsFile,
+      JSON.stringify({ JOB_SITES: ['// edited by hand', 'https://hand.example/jobs'] }),
+    );
+    const { json } = await call('GET', '/api/settings');
+
+    expect((json as { jobSites: string }).jobSites).toBe(
+      '// edited by hand\nhttps://hand.example/jobs',
+    );
+    expect(config.jobSites).toBe('// edited by hand\nhttps://hand.example/jobs');
+  });
+
+  it('names a line that is not a web address and saves nothing', async () => {
+    const before = config.jobSites;
+    const { status, json } = await call('PATCH', '/api/settings', {
+      jobSites: 'https://a.example/jobs\njavascript:alert(1)',
+    });
+
+    expect(status).toBe(400);
+    expect((json as { error: string }).error).toBe(
+      'jobSites: line 2 is not a web address: javascript:alert(1)',
+    );
+    expect(config.jobSites).toBe(before);
   });
 });
 

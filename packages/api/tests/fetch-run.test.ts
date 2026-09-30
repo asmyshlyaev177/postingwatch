@@ -50,9 +50,10 @@ interface FakeChild {
   emit(event: string, ...args: unknown[]): boolean;
 }
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { getLocalApiUrl } from '@jobbot/core/api-address';
-import { config, rebuildConfig, repoRoot } from '@jobbot/core/config';
+import { config, rebuildConfig, repoRoot, settingsFile } from '@jobbot/core/config';
 import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
 import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
 import { closeDb, openDb } from '@jobbot/core/db';
@@ -218,6 +219,26 @@ describe('the run control', () => {
       { env: NodeJS.ProcessEnv },
     ];
     expect(options.env.JOBBOT_API_URL).toBe(getLocalApiUrl(config.api.host, config.api.port));
+
+    await endRun();
+  });
+
+  // The child counts this API's environment as set in the shell, over the file it reads itself.
+  it('hands the run the settings file as it stands, a hand edit since the API started included', async () => {
+    const jobSites = ['// edited by hand', 'https://hand.example/jobs'];
+    fs.writeFileSync(settingsFile, JSON.stringify({ JOB_SITES: jobSites }));
+    try {
+      await json('POST', '/api/fetch/run');
+    } finally {
+      fs.rmSync(settingsFile, { force: true });
+    }
+
+    const [, , options] = spawned.args[spawned.args.length - 1] as [
+      string,
+      string[],
+      { env: NodeJS.ProcessEnv },
+    ];
+    expect(options.env.JOB_SITES).toBe(jobSites.join('\n'));
 
     await endRun();
   });

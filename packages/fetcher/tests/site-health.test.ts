@@ -208,7 +208,7 @@ describe('degradedSites', () => {
     expect(degradedSites()).toEqual([]);
   });
 
-  // Commenting a URL out of sites.jsonc stops recordRun from ever touching its
+  // Commenting a URL out of the job sites stops recordRun from ever touching its
   // entry, so a stale streak would warn about a site that no longer runs.
   it('forgets a site that is no longer configured', () => {
     recordRun([zero('a'), zero('b')]);

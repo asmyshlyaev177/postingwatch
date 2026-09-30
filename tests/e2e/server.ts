@@ -4,8 +4,8 @@
  * over for interactive navigation, and /api/* returns the JSON job fixtures.
  *
  * In tests, `await createTestServer()` gives a `url` on a dynamic port.
- * Standalone (`pnpm e2e-server`) it takes DEFAULT_PORT 3456, and
- * `SITES_FILE=tests/e2e/sites.json pnpm run-once` runs the scraper against it.
+ * Standalone (`pnpm e2e-server`) it takes DEFAULT_PORT 3456, for a look in a browser. It prints
+ * no fetch command: `pnpm fetcher` takes the live .env, settings and API; `pnpm test:e2e` does not.
  */
 
 import path from 'node:path';
@@ -203,8 +203,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(
     `  Pitfalls     ${server.url}/pitfalls/challenge/jobs (and redirect, boards, capped, late-list)`,
   );
-  console.log('\nTo test the full scraper against this server:');
-  console.log(`  SITES_FILE=tests/e2e/sites.json pnpm run-once\n`);
+  console.log('\nTo run the scraper against it on scratch settings: pnpm test:e2e\n');
   console.log('Press Ctrl+C to stop.');
 
   process.on('SIGINT', async () => {

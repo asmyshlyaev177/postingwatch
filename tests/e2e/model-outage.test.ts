@@ -5,9 +5,6 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { FetchRunState, Health, Job, JobsPage } from '@jobbot/api/contract';
 import { createTestServer } from './server.js';
 import type { TestServer } from './server.js';
@@ -102,13 +99,9 @@ describe('a model name OpenRouter does not know', () => {
     undo.push(() => model.close());
     model.setUnknown(true);
 
-    const sitesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-sites-'));
-    undo.push(() => fs.rmSync(sitesDir, { recursive: true, force: true }));
-    const sitesFile = path.join(sitesDir, 'sites.json');
-    fs.writeFileSync(sitesFile, JSON.stringify([`${server.url}/pitfalls/challenge/jobs`]));
     api = await startApi(runBrowser, {
       ...modelEnv(model),
-      SITES_FILE: sitesFile,
+      JOB_SITES: `${server.url}/pitfalls/challenge/jobs`,
       BOT_MANUAL_TIMEOUT_MS: '240000',
     });
     undo.push(() => api.stop());
@@ -226,16 +219,11 @@ describe('a model that is down', () => {
     undo.push(() => model.close());
     model.setDown(true);
 
-    const sitesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-sites-'));
-    undo.push(() => fs.rmSync(sitesDir, { recursive: true, force: true }));
-    const sitesFile = path.join(sitesDir, 'sites.json');
     // Its walled posting waits for a person until BOT_MANUAL_TIMEOUT_MS, which keeps
     // the run in flight for as long as the model takes to count as down.
-    fs.writeFileSync(sitesFile, JSON.stringify([`${server.url}/pitfalls/challenge/jobs`]));
-
     api = await startApi(runBrowser, {
       ...modelEnv(model),
-      SITES_FILE: sitesFile,
+      JOB_SITES: `${server.url}/pitfalls/challenge/jobs`,
       BOT_MANUAL_TIMEOUT_MS: '240000',
     });
     undo.push(() => api.stop());
@@ -315,9 +303,15 @@ describe('a model that is down', () => {
       ),
     ).toBe('/settings');
 
-    // The model is back. The reader closes the alert and presses Run again.
+    // The model is back. The reader swaps the job sites in Settings, closes the alert
+    // and presses Run again; the new run is handed the saved list.
     model.setDown(false);
-    fs.writeFileSync(sitesFile, JSON.stringify([`${server.url}/generic/jobs`]));
+    const saved = await fetch(`${api.url}/api/settings`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jobSites: `${server.url}/generic/jobs` }),
+    });
+    expect(saved.status).toBe(200);
     await page.evaluate(
       `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Close').click()`,
     );

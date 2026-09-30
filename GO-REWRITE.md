@@ -60,7 +60,7 @@ empirical work against live anti-bot systems.
 | `nodemailer` | `net/smtp` or `wneessen/go-mail` | |
 | `node-cron` | `robfig/cron` | |
 | `p-retry` | `cenkalti/backoff` | |
-| `jsonc-parser` | `tailscale/hujson` | For `sites.jsonc`. |
+| `jsonc-parser` | `tailscale/hujson` | For `settings.jsonc`. |
 | `iso-3166-2`, `i18n-iso-countries`, `iso-639-3` | `go:embed` the same JSON | Static tables, not logic. Under a day for all three. |
 | `@nlptools/distance` | hand-port | 63 lines in `simhash.ts`, Hamming distance. |
 | `ghost-cursor` | hand-port | Bézier path under Fitts's law, ~300 lines. See trap 4. |

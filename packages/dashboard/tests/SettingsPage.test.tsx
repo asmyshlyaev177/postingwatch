@@ -21,6 +21,7 @@ const VIEW = vi.hoisted(() => ({
   ghostAsDropped: false,
   mergedPrompt: 'prompt',
   humanInput: false,
+  jobSites: '// Boards that need no login.\nhttps://a.example/jobs\nhttps://b.example/jobs',
   openrouterApiKey: '',
   openrouterPaidModel: 'z-ai/glm-5.3-flash',
   telegramEnabled: true,
@@ -211,6 +212,30 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().ghostAsDropped).toBe(true);
+  });
+
+  it('shows the job sites with their comments', async () => {
+    open();
+    const sites = (await screen.findByLabelText(/Job sites/)) as HTMLTextAreaElement;
+    expect(sites.value).toBe(VIEW.jobSites);
+  });
+
+  it('comments a site out with Ctrl+/ and saves it so, and Cmd+/ brings it back', async () => {
+    open();
+    const sites = (await screen.findByLabelText(/Job sites/)) as HTMLTextAreaElement;
+    const at = sites.value.indexOf('https://b');
+    sites.setSelectionRange(at, at);
+    fireEvent.keyDown(sites, { key: '/', code: 'Slash', ctrlKey: true });
+
+    const commented = VIEW.jobSites.replace('https://b', '// https://b');
+    expect(sites.value).toBe(commented);
+    expect(sites.selectionStart).toBe(at + 3);
+    save();
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().jobSites).toBe(commented);
+
+    fireEvent.keyDown(sites, { key: '/', code: 'Slash', metaKey: true });
+    expect(sites.value).toBe(VIEW.jobSites);
   });
 
   it('says so once the save lands, until the next edit', async () => {

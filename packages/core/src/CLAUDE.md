@@ -244,12 +244,16 @@ snapshot that enforces the last step is taken in
 both rely on their environment beating whatever is on disk.
 
 `settings.jsonc` holds only the keys the dashboard can edit
-([settings.ts](./settings.ts) names them). It is written on the first save,
-seeded from whatever `.env` then provided, so there is nothing to migrate by
-hand; the `.env` copies of those keys stop deciding anything from that point.
-It is gitignored — it holds the API key, the bot token and the SMTP password.
+([settings.ts](./settings.ts) names them). The API writes it at start when it
+is missing (`ensureSettingsFile`, after the store lock), and a save writes it
+too, seeded from whatever the shell, `.env` and the defaults then provide, so
+there is nothing to migrate by hand; the `.env` copies of those keys stop
+deciding anything from that point. A key added later reads its default until
+the next save writes it in.
+It is gitignored — it holds the API key, the bot token and the SMTP password —
+and written `0600`, the temp file included.
 
-Three things about the write are load-bearing:
+Four things about the write are load-bearing:
 
 - **`MERGED_PROMPT` is stored as an array of lines**, joined with `\n` on read
   and split again on write. JSONC has no multi-line string — a backtick is a
@@ -269,11 +273,33 @@ Three things about the write are load-bearing:
   which re-reads the environment into the object every module already imported.
   Reading the file instead would reintroduce the precedence bug above.
 
+**A hand edit counts without a restart.** `reloadSettings()` reads the file
+again before a fetch run starts and before `GET /api/settings` answers. A run
+takes its settings from the API's environment, which it counts as set in the
+shell, so without the reload it walked the list the API started with; and a form
+seeded from that copy wrote it back over the edit on save. The reload never
+reads `.env` and never touches a key set in the shell (`reloadSettingsFile` in
+config.ts), a key the file drops falls back to `.env` or its default, and a
+file that does not parse is skipped with a warning. It drops the LLM route only
+when the route's inputs changed: resolving one probes the provider, and the
+extension reads the settings every minute. What it cannot catch is a hand edit
+made while the Settings page is open, which that page's save still overwrites.
+
 A change reaches a running worker because nothing captures `config` at import
 time — every read is `config.x` at call time. The one exception was the LLM
 route: `resolveLlmConn()` caches its choice in `activeConn`, so a new API key
 would have been invisible until a restart. `writeSettings` calls
 `resetLlmConn()` for exactly that reason.
+
+### The job sites
+
+`JOB_SITES` is the list the fetcher walks, a URL per line, stored as an array of lines like `MERGED_PROMPT` and joined on `\n`: a URL may hold a comma.
+
+- **A comment is a line of the value, not a JSONC comment.** `modify` replaces a key's whole value, keeping the comments around the key and dropping any inside it, so a `//` line survives a save only as data. [job-site-lines.ts](./job-site-lines.ts) holds `COMMENT_MARKER` and the line reader, and imports nothing, so the dashboard's Ctrl+/ bundles the same marker the fetcher skips.
+- **A URL line holds the address and nothing else.** `new URL` takes a space in a path, so `https://a/jobs // note`, the old `sites.jsonc` habit, would be walked as one broken address. `isWebAddress` refuses whitespace and any scheme but http(s); the save names each bad line (five at most, then a count, since a pasted page would otherwise make a 1 MB 400), and the fetcher skips and logs one that a hand edit let through.
+- **32,000 characters at most**, for `MERGED_PROMPT` too: a fetch run is handed both as environment variables, which Windows caps at 32,767 characters and Linux at 128 KB.
+- **The default list is `DEFAULT_JOB_SITES`** in [default-job-sites.ts](./default-job-sites.ts): the boards `sites.jsonc` used to hold, notes and switched-off boards included. It is what an install without the key walks, and what a seeded file starts with.
+- **Unset means real boards.** Anything that runs the fetcher on scratch settings sets `JOB_SITES` itself: the e2e harness blanks it and hands each run its own list.
 
 ### What the form suggests
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { applyEdits, modify } from 'jsonc-parser';
-import { config, rebuildConfig, settingsFile } from './config.js';
+import { config, rebuildConfig, reloadSettingsFile, settingsFile } from './config.js';
 import { log } from './debug.js';
 import { knownCompanies, knownLocations } from './jobs.js';
 import { supportedLanguages } from './language.js';
@@ -34,6 +34,7 @@ const ENV_KEYS: Record<SettingKey, string> = {
   ghostAsDropped: 'GHOST_AS_DROPPED',
   mergedPrompt: 'MERGED_PROMPT',
   humanInput: 'HUMAN_INPUT',
+  jobSites: 'JOB_SITES',
   openrouterApiKey: 'OPENROUTER_API_KEY',
   openrouterPaidModel: 'OPENROUTER_PAID_MODEL',
   telegramEnabled: 'TELEGRAM_ENABLED',
@@ -81,6 +82,7 @@ export function readSettings(): SettingsView {
     ghostAsDropped: config.ghostAsDropped,
     mergedPrompt: config.mergedPrompt,
     humanInput: config.humanInput,
+    jobSites: config.jobSites,
     openrouterApiKey: '',
     openrouterPaidModel: config.openrouter.paidModel,
 
@@ -141,6 +143,8 @@ const NOTES: Record<string, string> = {
     'Show likely ghost jobs as dropped and never notify them. Nothing stored changes.',
   MERGED_PROMPT: 'One prompt per job answering every gate. Blank = the local per-gate route.',
   HUMAN_INPUT: 'Bezier mouse moves and real key events. Costs 1-3s per page.',
+  JOB_SITES:
+    'Listing pages the fetcher walks, one per line. A line starting with // is a comment it skips.',
   OPENROUTER_API_KEY: 'Blank disables the paid route.',
   OPENROUTER_PAID_MODEL: PAID_MODEL_NOTE,
   TELEGRAM_ENABLED: 'Unset follows the credentials below.',
@@ -163,8 +167,8 @@ const storedSecrets = (): Record<SecretKey, string> => ({
   smtpPass: config.smtp.pass,
 });
 
-/** Written on the first save, from whatever .env currently provides, so nothing
- *  has to be migrated by hand. */
+/** Every key with its note, from whatever .env and the defaults currently provide, so
+ *  nothing has to be migrated by hand. */
 function seedFile(): string {
   const current: Settings = { ...readSettings(), ...storedSecrets() };
   const body = (Object.keys(ENV_KEYS) as SettingKey[])
@@ -175,6 +179,42 @@ function seedFile(): string {
     })
     .join(',\n\n');
   return `${HEADER}{\n${body}\n}\n`;
+}
+
+// Owner-only: the file holds the API key, the bot token and the SMTP password.
+const SETTINGS_FILE_MODE = 0o600;
+
+/** Rename, not a direct write: the file holds the live secrets, and a torn write loses them. */
+function saveFile(text: string): void {
+  const temp = `${settingsFile}.tmp`;
+  fs.writeFileSync(temp, text, { mode: SETTINGS_FILE_MODE });
+  // `mode` applies only when the write creates the file, and a crash can leave one behind.
+  fs.chmodSync(temp, SETTINGS_FILE_MODE);
+  fs.renameSync(temp, settingsFile);
+}
+
+/** What resolveLlmConn builds its route from: while none of it changes, the route holds. */
+const getLlmRouteInputs = (): string =>
+  JSON.stringify([config.openrouter, config.llmqUrl, config.mergedPrompt]);
+
+/** A hand edit to settings.jsonc applied to the running process, so the next fetch run and
+ *  the form both see the file as it stands; .env and keys set in the shell stay as they are. */
+export function reloadSettings(): void {
+  const routeInputs = getLlmRouteInputs();
+  if (!reloadSettingsFile()) {
+    log(`[settings] ${settingsFile} does not parse; keeping the settings in use`, 'warn');
+    return;
+  }
+  // Resolving a route probes the provider, so only a change to what it is built from drops it.
+  if (getLlmRouteInputs() !== routeInputs) resetLlmConn();
+}
+
+/** Seeds settings.jsonc when it is missing, so a fresh install has every key, the job
+ *  sites included, to read and edit. False when the file was already there. */
+export function ensureSettingsFile(): boolean {
+  if (fs.existsSync(settingsFile)) return false;
+  saveFile(seedFile());
+  return true;
 }
 
 const EDIT_FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
@@ -195,11 +235,7 @@ export function writeSettings(update: SettingsUpdate): SettingsView {
     applied.push([envKey, toEnvValue(value, envKey)]);
   }
 
-  // Rename, not a direct write: the file holds the live secrets, and a torn
-  // write loses them.
-  const temp = `${settingsFile}.tmp`;
-  fs.writeFileSync(temp, text);
-  fs.renameSync(temp, settingsFile);
+  saveFile(text);
 
   for (const [envKey, envValue] of applied) process.env[envKey] = envValue;
   rebuildConfig();

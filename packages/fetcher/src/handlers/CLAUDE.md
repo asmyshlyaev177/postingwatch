@@ -126,7 +126,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   both; matching them reported a ready listing on a category holding no jobs.
   The front-end category is one such: WWR still links it but has not populated
   it since at least 2026-08-24 (0 jobs in the HTML and its RSS, against 43 in
-  full-stack), which is why `sites.jsonc` watches full-stack instead.
+  full-stack), which is why the default job sites watch full-stack instead.
 - **workable** — one posting is served on two hosts with unrelated markup
   (`apply.workable.com` careers page, `jobs.workable.com` board) and a Google
   sweep surfaces both. Every field reads JSON-LD first because it is the only
@@ -291,12 +291,14 @@ owner parses its own payload.
 ## Adding a site
 
 1. Check whether URL-encoded filters work — paste the URL with filters into
-   `sites.jsonc` and use `genericHandler`. Easiest path.
+   Settings → Job sites and use `genericHandler`. Easiest path.
 2. Cookie or localStorage filters? The scraper runs in a real browser profile
    (`CHROME_USER_DATA_DIR`), so manual setup persists. No code change.
 3. DOM-driven filters? Write a handler with `applyFilters`. See
    [euremotejobs.ts](./euremotejobs.ts) for the canonical example.
-4. Register in [index.ts](./index.ts) and add the bare URL to `sites.jsonc`.
+4. Register in [index.ts](./index.ts) and add the bare URL to the job sites; for a
+   board a fresh install should walk, to `DEFAULT_JOB_SITES` in core as well. An
+   existing `settings.jsonc` keeps its own list, so it gets the board only by hand.
 5. Save an HTML fixture under `../../tests/fixtures/`. `pnpm fetch-fixtures`
    saves it scrubbed; a page saved by hand goes through `pnpm scrub-fixtures`
    before its first commit, because a raw page names the signed-in account and

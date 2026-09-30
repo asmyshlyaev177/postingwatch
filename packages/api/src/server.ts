@@ -19,7 +19,13 @@ import { degradedSites } from '@jobbot/core/health/site-health';
 import { getModelOutage } from '@jobbot/core/model-health';
 import { testModelConnection } from '@jobbot/core/ollama';
 import { siteReport } from '@jobbot/core/health/site-report';
-import { readOptions, readSettings, settingsUpdate, writeSettings } from '@jobbot/core/settings';
+import {
+  readOptions,
+  readSettings,
+  reloadSettings,
+  settingsUpdate,
+  writeSettings,
+} from '@jobbot/core/settings';
 import { knownUrls } from '@jobbot/core/urls';
 import {
   fetchRunQuery,
@@ -320,6 +326,8 @@ export function createApp(hooks: ServerHooks = {}): App {
   });
 
   app.get('/api/settings', (_req, res) => {
+    // A form seeded from a copy older than the file would write that copy back on save.
+    reloadSettings();
     const body: SettingsView = readSettings();
     res.json(body);
   });

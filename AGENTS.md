@@ -72,7 +72,7 @@ no config) to cover LinkedIn's cards by the classifier's own work-type, location
 and blacklist rules, and the dashboard bundles
 `@jobbot/core/health/site-problems` for the site-health problem names. Inside a
 package, tests import `#src/<module>.js`.
-`.env`, `settings.jsonc`, `sites.jsonc` and `data/` live at the repo root —
+`.env`, `settings.jsonc` and `data/` live at the repo root —
 `repoRoot` in `packages/core/src/config.ts` — never inside a package, so
 `pnpm --filter` cwd changes nothing. `settings.jsonc` is the part of the
 configuration the dashboard edits, and it wins over the same keys in `.env`; an

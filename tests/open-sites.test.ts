@@ -25,7 +25,7 @@ describe('loginTabs', () => {
     ]);
   });
 
-  it('names the login boards sites.jsonc no longer lists', () => {
+  it('names the login boards the job sites no longer list', () => {
     const { missing } = loginTabs([site('https://www.indeed.com/jobs?q=first')]);
     expect(missing).toContain('www.workatastartup.com');
     expect(missing).not.toContain('www.indeed.com');

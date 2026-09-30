@@ -20,7 +20,6 @@
     "cheerio": "^1.2.0",
     "chrome-remote-interface": "^0.33.2",
     "ghost-cursor": "1.4.2",
-    "jsonc-parser": "^3.3.1",
     "p-retry": "^8.0.0"
   },
   "devDependencies": {

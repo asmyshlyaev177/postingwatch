@@ -9,6 +9,7 @@ import { getLocalApiUrl } from '@jobbot/core/api-address';
 import { config, repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
+import { reloadSettings } from '@jobbot/core/settings';
 import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
 import {
   RUN_STARTED_AT_ENV,
@@ -119,6 +120,9 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
     dropped: 0,
   };
 
+  // The child takes its settings from this process's environment, which it treats as set in
+  // the shell, so a hand edit to settings.jsonc reaches the run only through this reload.
+  reloadSettings();
   // What `pnpm fetcher` runs, without pnpm: on Windows it can be a .cmd, which spawn() runs only
   // through a shell, and each process it adds is one more for a stop to reach.
   const proc = spawn(process.execPath, ['--import', TSX_LOADER, 'src/index.ts'], {

@@ -47,7 +47,10 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
   browse LinkedIn with, never the scraping browser: there it would submit
   every posting the fetcher opens.
-- Repo root holds `.env`, `sites.jsonc`, `data/` (`repoRoot` in core config).
+- Repo root holds `.env`, `settings.jsonc`, `data/` (`repoRoot` in core config). The
+  job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line
+  (`job-site-lines.ts` reads them); the API writes a missing file from the
+  defaults at start, the list from `default-job-sites.ts` among them.
   Cross-package imports are `@jobbot/core/<module>`; the fetcher and the
   dashboard import only types from `@jobbot/api/contract`, and the fetcher and
   the extension write every description with `@jobbot/api/markdown`. The
@@ -200,9 +203,9 @@ ghost as dropped at query time, and nothing stored changes.
 - core never imports fetcher. A new fact goes into `JobFacts` and the zod
   schema, a new rule into `classify.ts`, never into a handler.
 - `packages/core/src/utils.ts` has type imports only, and
-  `packages/core/src/health/site-problems.ts` none: the extension bundles the
-  first and the dashboard the second, and a runtime import of `config` would
-  pull Node modules into the page. The extension also bundles
+  `packages/core/src/health/site-problems.ts` and `job-site-lines.ts` none: the
+  extension bundles the first and the dashboard the other two, and a runtime
+  import of `config` would pull Node modules into the page. The extension also bundles
   `location/excluded.ts` and `location/country-resolve.ts`, so neither imports
   config, the log or Node; the settings autocomplete's city list lives in
   `location/gazetteer-names.ts`, since `city-timezones` would add 1.9 MB to
@@ -232,6 +235,9 @@ ghost as dropped at query time, and nothing stored changes.
 - The API reads `.env` once, at start. Nothing reloads it: a reload takes
   `.env` over the process environment, and a test or a scratch run relies on
   that environment to keep the model and the notifier out of the loop.
+  `settings.jsonc` is read again before a fetch run and before
+  `GET /api/settings`, never over a key set in the shell, so a hand edit counts
+  without a restart.
 - Logs (`data/api-*.log`, `data/fetch-*.log`) are debug only. The dashboard
   reads the database through the API.
 - The API binds to `127.0.0.1` unless `.env` sets `API_HOST=0.0.0.0` for the

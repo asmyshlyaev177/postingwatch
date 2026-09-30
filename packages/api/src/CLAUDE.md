@@ -35,7 +35,9 @@ over the process environment, and a test or a scratch run relies on that
 environment to keep the model and the notifier out of the loop. The settings the
 dashboard edits live in `settings.jsonc` instead (see
 [core](../../core/src/CLAUDE.md)), and `PATCH /api/settings` applies them to the
-running process without one.
+running process without one. That file, and only that one, is read again before
+a fetch run starts and before `GET /api/settings` answers, so a hand edit to it
+counts without a restart; keys set in the shell stay as they are.
 
 ## Routes
 
@@ -58,7 +60,7 @@ running process without one.
 | GET | `/api/events` | dashboard | SSE: `{type:'upsert', job}` on submit and every verdict, `{type:'remove', id}` on a merge, `{type:'model'}` when the model goes down or a run clears it. |
 | GET | `/api/options` | dashboard | `{languages, locations, companies}`: what the settings form suggests. Languages are what the detectors can name, locations are the places on record ahead of the gazetteer, companies are every one seen. ~96 KB, so the form caches it for the session. |
 | POST | `/api/settings/test-model` | dashboard | `{model, apiKey?}` → `{ok, ms, error?}`: the Settings button. One request shaped like the classifier's, JSON mode, capped at 16 tokens, with the key typed in the form or else the stored one; nothing is saved and the classifier's route and failure count are left alone. JSON body only, like `POST /api/fetch/run`: it spends money. |
-| GET, PATCH | `/api/settings` | dashboard, extension | The editable settings. GET blanks the three secrets and reports `secretsSet` instead. PATCH writes only the keys it carries, so what it leaves out keeps its stored value — which is how a form that never receives a secret cannot clear one. 400 names a bad value; 500 means the file, not the request. The extension reads `workTypes`, `excludedLocations`, `allowedLocations` and `blacklistedCompanies` off GET every minute to cover the LinkedIn cards they would drop. |
+| GET, PATCH | `/api/settings` | dashboard, extension | The editable settings. GET reads `settings.jsonc` again first, then blanks the three secrets and reports `secretsSet` instead. PATCH writes only the keys it carries, so what it leaves out keeps its stored value — which is how a form that never receives a secret cannot clear one. 400 names a bad value; 500 means the file, not the request. The extension reads `workTypes`, `excludedLocations`, `allowedLocations` and `blacklistedCompanies` off GET every minute to cover the LinkedIn cards they would drop. |
 
 The API test starts `createApp()` on a random port with a real worker and a
 mocked `classifyJob`, and talks HTTP. Mock core modules by package specifier
@@ -110,6 +112,12 @@ Six things about it are load-bearing, and four were found by running it:
   cursor, so a mid-run join is caught up and a reconnect resumes rather than
   replaying.
 
+**A run starts from the settings file as it stands.** The child takes its
+settings from the API's environment and counts them as set in the shell, over
+the file it reads itself, so `startFetchRun` reloads `settings.jsonc` into that
+environment first (`reloadSettings` in core). Without it a run walked the job
+sites the API started with, whatever had been edited by hand since.
+
 **A run is a record, and it owns its output.** `Run` holds the id, the timings,
 the outcome and the lines; starting one replaces the record rather than clearing
 a shared buffer, so a log line belongs to a run instead of to whatever the buffer
@@ -144,6 +152,7 @@ The API serves the dashboard bundle (`packages/dashboard/dist`), answers 503 unt
 
 - `pnpm start` probes `/api/health` first and stands down when an API answers: that one holds the queue and every open dashboard, so it is never restarted by accident.
 - A second API on the store would run a second worker: on 2026-09-28 two of them split the model's failures, and neither counted enough to stop the run. One now refuses to start: `claimStore` in core takes an OS file lock on the store before anything touches it.
+- Then the API writes a missing `settings.jsonc` from the shell, `.env` and the defaults, the job sites among them, so a fresh install has every key to read and edit. After the lock, so an API that refuses to start writes nothing; a failed write is logged, since the defaults apply without the file.
 - The default URL names `127.0.0.1`, never `localhost`, which may resolve to `::1` while the API holds 127.0.0.1. A wildcard `API_HOST` is dialled on loopback (`getLocalApiUrl`).
 - Node cannot resolve `*.localhost` names on Windows ([nodejs/node#50871](https://github.com/nodejs/node/issues/50871)), which is why portless is opt-in.
 - HMR: `pnpm api` in one shell and `pnpm --filter @jobbot/dashboard dev` in another (port 5173, `/api` proxied to the API). The dev server stays off portless: behind the proxy it has to reach the API as a second named app and rewrite `Host`, or the proxy loops back into vite.

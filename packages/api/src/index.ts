@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { backupIfDue } from '@jobbot/core/backup';
-import { config } from '@jobbot/core/config';
+import { config, settingsFile } from '@jobbot/core/config';
 import { dbPath, getDb, reclaimFreePages, vacuumDb } from '@jobbot/core/db';
 import type { DiskBytes } from '@jobbot/core/db';
 import { log, logEvent, startRun } from '@jobbot/core/debug';
@@ -11,6 +11,7 @@ import type { JobRow } from '@jobbot/core/jobs';
 import * as fmt from '@jobbot/core/log-formats';
 import { clearModelOutage } from '@jobbot/core/model-health';
 import { recoverProcessing, startWorker } from '@jobbot/core/queue';
+import { ensureSettingsFile } from '@jobbot/core/settings';
 import { claimStore } from '@jobbot/core/store-lock';
 import { pruneUrls } from '@jobbot/core/urls';
 import type { ClassifyOutcome, SiteResult } from '@jobbot/core/types';
@@ -51,6 +52,16 @@ if (!claim.ok) {
     'error',
   );
   process.exit(1);
+}
+
+// The defaults apply whether or not the file exists, so failing to write it is no reason to stop.
+try {
+  if (ensureSettingsFile()) log(`[settings] wrote ${settingsFile} with the defaults`);
+} catch (err) {
+  log(
+    `[settings] could not write ${settingsFile}: ${err instanceof Error ? err.message : String(err)}`,
+    'error',
+  );
 }
 
 getDb();

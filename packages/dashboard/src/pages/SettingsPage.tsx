@@ -14,6 +14,7 @@ import type {
 import { PAID_MODEL_NOTE, TESTED_MODELS } from '@jobbot/core/tested-models';
 import { JOBS_PATH } from '../routes';
 import { ChipInput, type ChipInputProps } from '../components/ChipInput';
+import { LineCommentTextarea } from '../components/LineCommentTextarea';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
@@ -496,6 +497,21 @@ export function SettingsPage() {
             </Section>
 
             <Section title="Fetcher">
+              {/* A textarea, not a ChipInput like the other lists: a URL runs past any chip,
+                  and a site is switched off and on more often than it is replaced. */}
+              <Field
+                label="Job sites"
+                hint="One listing page per line, walked by the next fetch run. The fetcher skips blank lines and lines starting with //; a note goes on a line of its own."
+              >
+                <LineCommentTextarea
+                  rows={16}
+                  wrap="off"
+                  spellCheck={false}
+                  className="font-mono text-[11px]"
+                  value={draft.jobSites}
+                  onChange={(next) => set('jobSites', next)}
+                />
+              </Field>
               <Check
                 label="Human-like input (slower, fewer captchas)"
                 checked={draft.humanInput}

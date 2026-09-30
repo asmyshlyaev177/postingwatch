@@ -26,7 +26,7 @@ pnpm fetcher   →  browser (CDP) → handlers → facts  ──POST──▶  A
                                                      dashboard (same server)
 ```
 
-The fetcher checks that the API is up, walks every site in `sites.jsonc` (three
+The fetcher checks that the API is up, walks every job site in the settings (three
 at a time), asks the API which links are new, fetches the newest of those (50
 per site), and submits what the site's handler parsed out of each: title,
 company, date, description, location, work type. It decides nothing. The API's
@@ -123,16 +123,15 @@ pnpm eval:run       # the LLM prompt benches (needs a model)
 
 ## Configuring sites
 
-`sites.jsonc` is a commented JSON array of listing-page URLs, walked in order:
+The boards to fetch are the job sites under Settings in the dashboard: one listing-page URL per line, walked in order. A line starting with `//` is a comment the fetcher skips, and Ctrl+/ (Cmd+/ on a Mac) comments the selected lines out or back in, as in VS Code:
 
-```jsonc
-[
-  "https://startup.jobs/react-jobs?remote=true&since=7d",
-  "https://4dayweek.io/react-jobs",
-]
+```text
+// Boards that need no login.
+https://startup.jobs/react-jobs?remote=true&since=7d
+// https://4dayweek.io/react-jobs
 ```
 
-Adding a board that needs no special handling is just a line here — the generic
+They are saved to `settings.jsonc` as `JOB_SITES`. The API writes that file with a default list when it has none, and reads it again before each run, so an edit made there by hand counts from the next run. A URL line holds the address alone; a note goes on a line of its own. Adding a board that needs no special handling is just a line here — the generic
 handler reads JSON-LD, OG tags and then common selectors. A board that hides its
 jobs behind a click, an infinite scroll or an unusual markup shape needs a
 handler in `packages/fetcher/src/handlers/`; see the CLAUDE.md there.

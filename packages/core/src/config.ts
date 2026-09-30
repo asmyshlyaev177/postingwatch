@@ -2,12 +2,14 @@ import { config as dotenvLoad } from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
+import type { ParseError } from 'jsonc-parser';
 import { DEFAULT_API_PORT, getLocalApiUrl } from './api-address.js';
+import { DEFAULT_JOB_SITES } from './default-job-sites.js';
 import { envFile, repoRoot, resolveFromRoot, settingsFile } from './paths.js';
 import { MULTILINE_KEYS } from './settings-schema.js';
 import type { WorkType } from './types.js';
 
-// Imported from here, a path comes with .env loaded, which sites.ts reads SITES_FILE from.
+// Imported from here, a path comes with .env loaded.
 export { envFile, repoRoot, resolveFromRoot, settingsFile };
 
 const VALID_WORK_TYPES = new Set<string>(['remote', 'hybrid', 'on-site']);
@@ -18,16 +20,36 @@ const root = repoRoot;
 // what every test and scratch run relies on.
 const shellEnv = new Set(Object.keys(process.env));
 
+/** settings.jsonc as it stands; `parses` is false on a syntax error, when the values
+ *  are jsonc-parser's best reading of it. */
+function readSettingsFile(): { values: Record<string, unknown>; parses: boolean } {
+  if (!fs.existsSync(settingsFile)) return { values: {}, parses: true };
+  const errors: ParseError[] = [];
+  const parsed: unknown = parseJsonc(fs.readFileSync(settingsFile, 'utf8'), errors, {
+    allowTrailingComma: true,
+  });
+  const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+  return {
+    values: isObject ? (parsed as Record<string, unknown>) : {},
+    parses: errors.length === 0,
+  };
+}
+
 /** settings.jsonc outranks .env, so the file the dashboard owns is the one that
  *  decides. Values become env strings, leaving the parsing below untouched. */
-function loadSettingsFile(): void {
-  if (!fs.existsSync(settingsFile)) return;
-  const parsed: unknown = parseJsonc(fs.readFileSync(settingsFile, 'utf8'));
-  if (!parsed || typeof parsed !== 'object') return;
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+function applySettingsFile(values: Record<string, unknown>): void {
+  for (const key of keysFromSettingsFile) {
+    if (key in values) continue;
+    const fallback = envBeforeSettingsFile[key];
+    if (fallback === undefined) delete process.env[key];
+    else process.env[key] = fallback;
+  }
+  keysFromSettingsFile = new Set();
+  for (const [key, value] of Object.entries(values)) {
     if (shellEnv.has(key) || value === null || value === undefined) continue;
     const separator = MULTILINE_KEYS.has(key) ? '\n' : ',';
     process.env[key] = Array.isArray(value) ? value.join(separator) : String(value);
+    keysFromSettingsFile.add(key);
   }
 }
 
@@ -111,6 +133,9 @@ function buildConfig() {
      * the stealth shim. Costs ~1–3 s per page in input delays.
      */
     humanInput: (process.env.HUMAN_INPUT ?? 'false').toLowerCase() !== 'false',
+
+    /** The listing pages the fetcher walks, a line each; blank and `//` lines are skipped. */
+    jobSites: process.env.JOB_SITES ?? DEFAULT_JOB_SITES,
 
     //   off    - ignore; site marked failed via the botBlocked path.
     //   manual - focus the tab (raising the window), notify, poll (default).
@@ -369,7 +394,11 @@ function buildConfig() {
 }
 
 dotenvLoad({ path: envFile });
-loadSettingsFile();
+// What a key falls back to once settings.jsonc stops holding it: the shell's value or .env's.
+const envBeforeSettingsFile: NodeJS.ProcessEnv = { ...process.env };
+let keysFromSettingsFile = new Set<string>();
+// A file that does not parse at start still gives what it can; there is nothing better yet.
+applySettingsFile(readSettingsFile().values);
 
 export const config = buildConfig();
 
@@ -377,4 +406,14 @@ export const config = buildConfig();
  *  settings change lands without a restart. .env is never re-read (CLAUDE.md). */
 export function rebuildConfig(): void {
   Object.assign(config, buildConfig());
+}
+
+/** settings.jsonc read again, so a hand edit counts without a restart. A key set in the shell
+ *  keeps its value, and a file that does not parse is skipped: false then, the old values stay. */
+export function reloadSettingsFile(): boolean {
+  const { values, parses } = readSettingsFile();
+  if (!parses) return false;
+  applySettingsFile(values);
+  rebuildConfig();
+  return true;
 }

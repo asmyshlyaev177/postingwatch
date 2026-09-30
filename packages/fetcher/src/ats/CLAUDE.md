@@ -6,7 +6,7 @@ serves the careers page from. No browser, no session, no bot wall, and no
 30-result SERP ceiling — a board answers with everything it has open.
 
 Wired in as [`atsHandler`](../handlers/ats.ts) behind the pseudo-URL
-`https://ats.local/boards` in `sites.jsonc`. Nothing navigates there; the
+`https://ats.local/boards` in the job sites. Nothing navigates there; the
 handler declares `fetchListLinks`, which replaces navigation entirely.
 
 ## Discovery is a by-product, not a list to maintain

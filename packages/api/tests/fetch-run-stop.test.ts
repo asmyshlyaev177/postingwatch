@@ -15,6 +15,8 @@ vi.mock('@jobbot/core/config', async () => {
   };
 });
 vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
+// The config above is a stub for a fake repo root; there is no settings file to reload.
+vi.mock('@jobbot/core/settings', () => ({ reloadSettings: vi.fn() }));
 
 import { repoRoot as fakeRoot } from '@jobbot/core/config';
 import { readFetchRun, startFetchRun, stopFetchRun } from '#src/fetch-run.js';

@@ -24,8 +24,8 @@ export const ROOT = path.resolve(import.meta.dirname, '../..');
 
 /**
  * Every LLM gate and notifier off. The live .env and settings.jsonc hold real
- * Telegram and OpenRouter credentials, and a key not named here would come from
- * them, so neither file is read at all.
+ * Telegram and OpenRouter credentials, so neither is read: both point into the
+ * scratch data dir, where the API seeds the settings file from this environment.
  */
 export function quietEnv(dataDir: string): Record<string, string> {
   return {
@@ -49,6 +49,8 @@ export function quietEnv(dataDir: string): Record<string, string> {
     SMTP_HOST: '',
     NOTIFY_DEBOUNCE_MS: '500',
     SKIP_DESKTOP_NOTIFICATIONS: 'true',
+    // Unset, the list is the built-in default: real boards. Each fetch names its own.
+    JOB_SITES: '',
     // The live setting, so a challenge takes the path a real run takes; no one
     // is at the keyboard to solve it, and the fixture walls lift by themselves.
     BOT_BYPASS_MODE: 'auto',
@@ -333,9 +335,6 @@ export async function runFetch(
   sites: string[],
   extraEnv: Record<string, string> = {},
 ): Promise<FetchOutcome> {
-  const sitesFile = path.join(api.dataDir, 'sites.json');
-  fs.writeFileSync(sitesFile, JSON.stringify(sites, null, 2));
-
   let output: string;
   let exitCode = 0;
   try {
@@ -345,7 +344,7 @@ export async function runFetch(
         ...process.env,
         ...api.env,
         ...extraEnv,
-        SITES_FILE: sitesFile,
+        JOB_SITES: sites.join('\n'),
         JOBBOT_API_URL: api.url,
       },
       timeout: 280_000,
