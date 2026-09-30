@@ -144,6 +144,8 @@ hit-testing, so no unit test can click the cover. Checked 2026-09-25 in headless
 Chromium at 1280 and 390 px: `elementFromPoint` finds the title link over the
 site, company and status cells, and a real click on the company cell opens the job.
 
+**The title is set as text** (2026-09-30): no link colour, no underline, bold until the job is opened, because the row is the link. It stays the link's content, so a screen reader still names the row's link by the job's title.
+
 ## The list is a grid from `lg` up, and cards below
 
 From `lg` (1024px) the table is a CSS grid and each row a subgrid of it, so the cells
@@ -175,8 +177,9 @@ header tint, the hover tint and the new-row tint, and on its own fill. shadcn's
 defaults failed: Lighthouse measured `--muted-foreground` at 4.42 on the header
 and 4.43 on a new row, and white on `--destructive` at 3.59 (2026-09-25).
 
-- **A read row's links are violet** (`--link-visited`), the web's visited colour.
-  Muted with the rest of the row, a title no longer read as a link.
+- **A read row's address is violet** (`--link-visited`), the web's visited colour.
+  Muted with the rest of the row, it no longer read as a link. The title is text,
+  muted with its row.
 - **Dates are monospace** (`DATE_FONT`), set on the value and not the cell: a
   card's label is the cell's `::before` and takes the cell's font.
 

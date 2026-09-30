@@ -52,7 +52,7 @@ const ROW_LINK =
 /** Above that cover, for what keeps its own click or tooltip; below the sticky header's z-10. */
 const OVER_ROW_LINK = 'relative z-[1]';
 
-/** A read row's links: muted like the rest of the row, a title no longer read as a link. */
+/** A read row's address: muted like the rest of the row, it would no longer read as a link. */
 const VISITED = 'text-link-visited';
 
 /** On a card these lead and the address follows: under the title it took taps meant for the row. */
@@ -219,9 +219,10 @@ function JobRow({
             state={FROM_LIST}
             onClick={() => onOpen(job.id)}
             className={cn(
-              'hover:underline truncate min-w-0',
+              'truncate min-w-0',
               ROW_LINK,
-              read ? VISITED : 'text-primary font-semibold',
+              // The row is the link, so the title is set as text, bold until the job is opened.
+              !read && 'font-semibold',
             )}
             title={job.title ?? job.url}
           >

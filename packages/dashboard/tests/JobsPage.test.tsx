@@ -121,18 +121,18 @@ describe('the posted column', () => {
 describe('a row already opened', () => {
   afterEach(() => localStorage.clear());
 
-  it('shows its links in the visited colour, not the colour of its text', async () => {
+  it('shows its address in the visited colour, and its title in the colour of its text', async () => {
     localStorage.setItem('jobbot:read', JSON.stringify([1]));
     open();
     const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
     const row = title.closest('tr')!;
     const address = within(row).getByRole('link', { name: 'linkedin.com/jobs/view/1/' });
     expect(row.classList).toContain('text-muted-foreground');
-    expect(title.classList).toContain('text-link-visited');
     expect(address.classList).toContain('text-link-visited');
-    // A row not yet opened keeps its title in the link colour.
+    // The row is the link, so a title is not coloured as one, opened or not.
+    expect(title.classList).not.toContain('text-link-visited');
     const unread = screen.getByRole('link', { name: 'Senior Front End Developer' });
-    expect(unread.classList).toContain('text-primary');
+    expect(unread.classList).not.toContain('text-primary');
   });
 });
 
