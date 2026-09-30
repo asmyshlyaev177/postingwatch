@@ -23,15 +23,13 @@ export interface JobReply {
   ghost?: GhostAssessment | null;
 }
 
-/** This browser session's tally, the API's backlog, and the last failure. */
+/** This browser session's tally and the last failure. */
 export interface Stats {
   sent: number;
   queued: number;
   known: number;
   /** Sends the API answered with a likely ghost, known ones included. */
   ghost: number;
-  /** Jobs the API has yet to classify: `pending + processing`, all time. */
-  pending: number;
   lastError: string | null;
 }
 
@@ -40,7 +38,6 @@ export const EMPTY_STATS: Stats = {
   queued: 0,
   known: 0,
   ghost: 0,
-  pending: 0,
   lastError: null,
 };
 
@@ -55,12 +52,6 @@ export function tallySend(
     known: stats.known + (result.status === 'known' ? 1 : 0),
     ghost: stats.ghost + (result.ghost?.verdict === 'ghost' ? 1 : 0),
   };
-}
-
-/** The backlog, not a session tally: a tally only ever climbs. */
-export function badgeOf(stats: Stats): string {
-  if (stats.lastError) return '!';
-  return stats.pending > 0 ? String(stats.pending) : '';
 }
 
 export async function getApiUrl(): Promise<string> {

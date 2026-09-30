@@ -195,9 +195,7 @@ fetcher's LinkedIn handler would parse: title, company, location, work
 type, posted, description, applicant count. The classifier treats it like
 any other submission, so the dashboard shows the verdict under its site,
 `www.linkedin.com`. A posting the API judges a likely ghost gets a marker
-above its description naming the signals, and the popup counts them. The toolbar badge counts the postings queued this session; the
-popup holds the API URL (`http://127.0.0.1:1356` by default), the
-last posting's verdict and the last error.
+above its description naming the signals, and the popup counts them. The toolbar badge counts the postings the extension sends. A posting is counted the moment it is read. The ones the API has taken drop off together once 6 s pass with no new posting. A posting the API never got stays counted until it is sent, and `!` marks a failed send. The page resends only the posting it shows, so reopen one you left while the API was down. The popup holds the API URL (`http://127.0.0.1:1356` by default), this session's tally and the last error.
 
 In the search list, a card the classifier would drop is covered with the
 reason: a work type not in `WORK_TYPES` (`Blocked · On-site`), a place on

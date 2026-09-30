@@ -34,7 +34,6 @@ function Popup() {
           onInput={(e) => saveApiUrl(e.currentTarget.value)}
         />
       </label>
-      <p>{stats.pending} waiting to be classified</p>
       <p>
         {stats.sent} sent this session: {stats.queued} queued, {stats.known} known, {stats.ghost}{' '}
         likely ghost{stats.ghost === 1 ? '' : 's'}

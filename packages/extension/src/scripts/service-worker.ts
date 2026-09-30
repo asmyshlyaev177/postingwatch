@@ -1,10 +1,15 @@
-import type { JobCounts, JobFacts, SettingsView, SubmitResult } from '@jobbot/api/contract';
-import { badgeOf, getApiUrl, getStats, pickCoverSettings, tallySend } from './shared';
+import type { JobFacts, SettingsView, SubmitResult } from '@jobbot/api/contract';
+import { EMPTY_STATS, getApiUrl, getStats, pickCoverSettings, tallySend } from './shared';
 import type { JobMessage, JobReply, Stats } from './shared';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const POLL_ALARM = 'poll';
 const POLL_MINUTES = 1;
+// Long enough to open the next posting, so clicking through a list reads as one count.
+const SETTLE_MS = 6_000;
+
+/** Whether the API has answered a posting a page handed over. */
+type SendState = 'unsent' | 'sent';
 
 /** The API's verdict on the facts, or `rejected` for a body it will never take: no point resending. */
 async function postJob(
@@ -26,25 +31,6 @@ async function postJob(
   return (await res.json()) as SubmitResult;
 }
 
-/** What the API has left to classify, all time. A window would hide an old job still queued. */
-async function getBacklog(): Promise<number> {
-  const res = await fetch(`${await getApiUrl()}/api/jobs/counts?days=0`, {
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`API answered ${res.status}`);
-  const counts = (await res.json()) as JobCounts;
-  return (counts.pending ?? 0) + (counts.processing ?? 0);
-}
-
-/** A backlog the API would not give up is not a send failure: keep the last number, stay quiet. */
-async function backlogOr(fallback: number): Promise<number> {
-  try {
-    return await getBacklog();
-  } catch {
-    return fallback;
-  }
-}
-
 /**
  * The classifier's settings a card is covered by, stored for the content scripts. A
  * failed read keeps the last ones, so an API restart does not uncover the cards.
@@ -62,54 +48,88 @@ async function refreshCoverSettings(): Promise<void> {
   }
 }
 
-async function record(change: Partial<Stats>): Promise<void> {
-  const stats: Stats = { ...(await getStats()), ...change };
-  await chrome.storage.session.set({ stats });
-  await chrome.action.setBadgeText({ text: badgeOf(stats) });
+// Changed only synchronously, so sends from several tabs can run at once without losing an update.
+let stats: Stats = EMPTY_STATS;
+// The postings on the badge, each until the API has answered it and SETTLE_MS
+// passed with no posting handed over or answered.
+const counted = new Map<string, SendState>();
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** What this extension holds, not the API's backlog: the badge reports sending, not classifying. */
+function getBadgeText(): string {
+  if (stats.lastError) return '!';
+  return counted.size > 0 ? String(counted.size) : '';
+}
+
+// Saved on every change: Chrome stops an idle worker, and the badge it drew stays.
+function save(): void {
+  void chrome.storage.session.set({ stats, counted: Object.fromEntries(counted) });
+  void chrome.action.setBadgeText({ text: getBadgeText() });
+}
+
+function record(change: Partial<Stats>): void {
+  stats = { ...stats, ...change };
+  save();
+}
+
+function countPosting(url: string, state: SendState): void {
+  counted.set(url, state);
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(dropSent, SETTLE_MS);
+  save();
+}
+
+function dropSent(): void {
+  for (const [url, state] of counted) {
+    if (state === 'sent') counted.delete(url);
+  }
+  save();
+}
+
+async function restore(): Promise<void> {
+  stats = await getStats();
+  const { counted: saved } = await chrome.storage.session.get('counted');
+  // A sent posting's quiet period ran out with the worker; an unsent one is still unsent.
+  for (const [url, state] of Object.entries((saved ?? {}) as Record<string, SendState>)) {
+    if (state === 'unsent') counted.set(url, state);
+  }
+  save();
 }
 
 async function handleJob(facts: JobFacts): Promise<JobReply> {
+  countPosting(facts.url, 'unsent');
   try {
     const result = await postJob(facts);
-    const stats = await getStats();
+    // A refused body is never sent again either, so it leaves the count like an answered one.
+    countPosting(facts.url, 'sent');
     if (result.status === 'rejected') {
       const label = facts.title ?? facts.url;
-      await record({ sent: stats.sent + 1, lastError: `${label}: ${result.error}` });
+      record({ sent: stats.sent + 1, lastError: `${label}: ${result.error}` });
       return { ok: true };
     }
-    await record({
-      ...tallySend(stats, result),
-      pending: await backlogOr(stats.pending),
-      lastError: null,
-    });
+    record({ ...tallySend(stats, result), lastError: null });
     return { ok: true, status: result.status, ghost: result.ghost };
   } catch (err) {
-    await record({ lastError: err instanceof Error ? err.message : String(err) });
+    // Unsent, so still counted: the page sends it again on its next change.
+    record({ lastError: err instanceof Error ? err.message : String(err) });
     return { ok: false };
   }
 }
 
-// Sends from several tabs run one after another, so the tally is read and
-// written by one at a time.
-let queue: Promise<unknown> = Promise.resolve();
+// A message can be what woke a stopped worker, so each one waits for the saved state.
+const restored = restore();
 
 chrome.runtime.onMessage.addListener(
   (message: JobMessage, _sender, reply: (reply: JobReply) => void) => {
     if (message?.type !== 'job') return false;
-    queue = queue.then(() => handleJob(message.facts).then(reply));
+    void restored.then(() => handleJob(message.facts)).then(reply);
     return true;
   },
 );
 
-// The backlog and the settings both change without this extension — the worker
-// drains the one and the dashboard edits the other — and nothing reaches here when they do.
+// The dashboard edits the settings, and nothing reaches here when it does.
 chrome.alarms.create(POLL_ALARM, { periodInMinutes: POLL_MINUTES });
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name !== POLL_ALARM) return;
-  queue = queue.then(async () => {
-    const { pending } = await getStats();
-    await record({ pending: await backlogOr(pending) });
-  });
-  void refreshCoverSettings();
+  if (alarm.name === POLL_ALARM) void refreshCoverSettings();
 });
 void refreshCoverSettings();
