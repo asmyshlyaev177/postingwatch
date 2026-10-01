@@ -34,6 +34,8 @@ function servePages(pages: Record<string, { html?: string; resolvedUrl?: string 
       html,
       text: html.replace(/<[^>]+>/g, ' ').trim(),
       resolvedUrl: served.resolvedUrl ?? url,
+      status: 200,
+      title: '',
     };
   });
 }

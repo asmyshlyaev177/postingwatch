@@ -11,9 +11,11 @@ import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
+import { detectBotWall } from './anti-bot/bot-bypass.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import * as api from './client.js';
 import { fetchPageHttp } from './http-page.js';
+import { detectOutage } from './outage.js';
 import { config } from '@jobbot/core/config';
 import { log, logEvent, withSite } from '@jobbot/core/debug';
 import * as fmt from '@jobbot/core/log-formats';
@@ -174,9 +176,13 @@ async function forEachDetailHttp(
     while (queue.length > 0 && !abort) {
       const url = queue.shift()!;
       try {
-        const { text, html, resolvedUrl } = await fetchPageHttp(url);
+        const { text, html, resolvedUrl, status, title } = await fetchPageHttp(url);
         log(`[scraper] httpFetch ${url} → ${text.length} chars`);
-        const cont = await callback(url, text, { title: '', date: '', resolvedUrl, html });
+        // The wall verdict first, as on the browser path: a wall can answer 503 like an outage.
+        const wall = detectBotWall({ text, title, url: resolvedUrl, status });
+        const retryReason = wall ? undefined : (detectOutage({ status }) ?? undefined);
+        const meta = { title: '', date: '', resolvedUrl, html, botWall: wall?.kind, retryReason };
+        const cont = await callback(url, text, meta);
         if (cont === false) abort = true;
       } catch (err) {
         log(
@@ -228,6 +234,7 @@ type DetailMeta = {
   date: string;
   resolvedUrl: string;
   botWall?: BotWallKind;
+  retryReason?: string;
   html: string;
   networkIdleTimedOut?: boolean;
 };
@@ -482,6 +489,9 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       : config.fetchWorkers;
     const contentOwner = handler.fetchDetailContent ? handler : undefined;
     const detailCb: DetailCallback = async (url, pageText, meta) => {
+      // A load that said nothing of the posting: unsubmitted, its link is the next fetch's.
+      if (meta.retryReason)
+        return void fmt.scraperRetryNextFetch.log({ url, reason: meta.retryReason });
       await submit(factsFromPage(site, url, pageText, meta, contentOwner));
     };
 

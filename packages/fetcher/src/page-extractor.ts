@@ -27,6 +27,9 @@ export function pageExtractor(
   const links = customExtractLinks
     ? customExtractLinks()
     : [...el.querySelectorAll('a[href]')]
+        // An <a> inside an <svg> holds an SVGAnimatedString, and calling startsWith on one
+        // threw the whole page away: Merck's posting read as empty (2026-10-01).
+        .filter((a) => a instanceof HTMLAnchorElement)
         .map((a) => (a as HTMLAnchorElement).href)
         .filter((href) => href.startsWith('http'))
         .filter((href, i, arr) => arr.indexOf(href) === i)

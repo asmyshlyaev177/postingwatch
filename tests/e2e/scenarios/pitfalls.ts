@@ -11,10 +11,10 @@ import type { Posting } from './html.js';
 
 const posting = (id: string, title: string, company: string): Posting => ({ id, title, company });
 
-function postingPage(p: Posting): string {
+function postingPage(p: Posting, frames = ''): string {
   return page(
     `${p.title} at ${p.company}`,
-    `<article><h1>${p.title}</h1><p>${p.company}</p><p>${description(p)}</p></article>`,
+    `<article><h1>${p.title}</h1><p>${p.company}</p><p>${description(p)}</p></article>${frames}`,
     jobPostingJsonLd(p),
   );
 }
@@ -75,6 +75,37 @@ export const LATE_LIST_POSTINGS = [
 /** A board that lists no job at all, on a host of its own so its streak is its own. */
 export const QUIET_BOARD_HOST = 'quiet-board.localhost';
 
+// ── Postings on sites of their own, read in turn by one tab ──────────────────
+
+/** Each on a host of its own, so every move between them swaps the tab's renderer process. */
+export const CROSS_SITE_POSTINGS = [1, 2, 3, 4].map((n) =>
+  posting(`3600${n}`, `Frontend Engineer ${n}, Careers Site`, `Tallbrook ${n}`),
+);
+
+/** Every other posting carries blank frames, the kind analytics and consent scripts add. */
+const CROSS_SITE_FRAMES = 3;
+
+/** The host each posting was served on, in the order the run asked for them. */
+export const crossSiteHosts: string[] = [];
+
+const crossSiteHref = (req: Request, p: Posting): string => {
+  const url = new URL(`/pitfalls/cross-site/jobs/${p.id}`, origin(req));
+  url.hostname = `careers-${p.id}.localhost`;
+  return url.href;
+};
+
+// ── A posting whose icons are links inside an inline SVG ─────────────────────
+
+/** Merck's Phenom page has its icons as `<a>` inside `<svg>`, whose `href` is not a string. */
+export const SVG_LINK_POSTING = posting(
+  '37001',
+  'Senior Frontend Engineer, Design Tools',
+  'Inkwell Atlas',
+);
+
+const SVG_LINK_ICON =
+  '<svg width="16" height="16"><a href="https://share.localhost/posting"><circle cx="8" cy="8" r="8"/></a></svg>';
+
 const byId = new Map(
   [
     ...Object.values(INTERSTITIAL_POSTINGS),
@@ -88,6 +119,7 @@ const byId = new Map(
 
 export function resetPitfalls(): void {
   challengeVisits.clear();
+  crossSiteHosts.length = 0;
 }
 
 function sendPosting(res: Response, id: string): void {
@@ -173,6 +205,26 @@ export function registerPitfalls(app: Express): void {
       );
   });
   app.get('/pitfalls/late-list/jobs/:id', postingRoute);
+
+  app.get('/pitfalls/svg-link/jobs', (req, res) => {
+    const href = `${origin(req)}/pitfalls/svg-link/jobs/${SVG_LINK_POSTING.id}`;
+    res.type('html').end(listPage('Open positions', [{ href, text: SVG_LINK_POSTING.title }]));
+  });
+  app.get(`/pitfalls/svg-link/jobs/${SVG_LINK_POSTING.id}`, (_req, res) => {
+    res.type('html').end(postingPage(SVG_LINK_POSTING, SVG_LINK_ICON));
+  });
+
+  app.get('/pitfalls/cross-site/jobs', (req, res) => {
+    const links = CROSS_SITE_POSTINGS.map((p) => ({ href: crossSiteHref(req, p), text: p.title }));
+    res.type('html').end(listPage('Open positions across the web', links));
+  });
+  app.get('/pitfalls/cross-site/jobs/:id', (req, res) => {
+    const at = CROSS_SITE_POSTINGS.findIndex((p) => p.id === req.params.id);
+    if (at === -1) return void res.status(404).end();
+    crossSiteHosts.push(req.hostname);
+    const frames = at % 2 ? '<iframe></iframe>'.repeat(CROSS_SITE_FRAMES) : '';
+    res.type('html').end(postingPage(CROSS_SITE_POSTINGS[at], frames));
+  });
 
   app.get(
     '/jobs',

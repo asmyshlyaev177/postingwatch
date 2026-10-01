@@ -75,6 +75,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    was on record. `ghost` is the likely-ghost verdict, assessed at submit.
    Links over the cap are neither recorded nor retried:
    boards list newest first, so the next fetch takes the newest again.
+   A page met during a temporary outage (`outage.ts`: a gateway status, or a navigation that failed on the network) is not submitted either, nor is a posting whose tab dropped before its page arrived, so its claim lapses with the fetch and the next one reads it.
 3. The fetch ends: the fetcher records site health and sends the login walls
    and bot challenges it hit as its own message. `site-health.json` keeps each
    walled listing until a fetch gets past it, and the Site health dialog lists

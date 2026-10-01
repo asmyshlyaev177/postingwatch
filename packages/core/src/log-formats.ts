@@ -458,6 +458,13 @@ export const scraperDropBotBlock = simpleDrop('scraperDropBotBlock', 'bot-block'
 
 export const scraperDropEmptyPage = simpleDrop('scraperDropEmptyPage', 'empty-page-text', 'warn');
 
+export const scraperRetryNextFetch = entry(
+  'scraperRetryNextFetch',
+  ({ url, reason }: { url: string; reason: string }) =>
+    `[scraper]   left for the next fetch: ${url} (${reason})`,
+  'warn',
+);
+
 export const scraperUnwrapApplyForm = entry(
   'scraperUnwrapApplyForm',
   ({ url, posting }: { url: string; posting: string }) =>

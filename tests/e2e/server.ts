@@ -23,6 +23,7 @@ import { registerGoogle } from './scenarios/google.js';
 import { registerIndeed } from './scenarios/indeed.js';
 import { registerPitfalls } from './scenarios/pitfalls.js';
 import { registerBotWalls } from './scenarios/bot-walls.js';
+import { registerOutage } from './scenarios/outage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_APP_ROOT = path.resolve(__dirname, 'fixture-app');
@@ -160,6 +161,7 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   registerGoogle(app);
   registerPitfalls(app);
   registerBotWalls(app);
+  registerOutage(app);
   app.use(vite.middlewares); // static assets (JS, CSS, HMR)
   await registerSsrHandler(app, vite);
 

@@ -157,6 +157,28 @@ describe('forEachPageParallel teardown', () => {
   });
 });
 
+describe('forEachPageParallel on a tab that never got its page', () => {
+  it('leaves the posting for the next fetch, naming the tab and not the site', async () => {
+    failNavigateFor.add('T1');
+    const reasons: Array<string | undefined> = [];
+
+    await forEachPageParallel(
+      urls(1),
+      1,
+      10,
+      async (_url, _text, meta) => {
+        reasons.push(meta.retryReason);
+      },
+      undefined,
+      undefined,
+      false,
+      true,
+    );
+
+    expect(reasons).toEqual(['tab died']);
+  });
+});
+
 describe('forEachPageParallel on a bot wall', () => {
   const BLOCKED = 'https://example.com/job/blocked';
   const CHALLENGED = 'https://example.com/job/challenged';

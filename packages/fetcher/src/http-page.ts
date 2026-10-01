@@ -8,11 +8,12 @@ const HTTP_FETCH_HEADERS = {
 
 export async function fetchPageHttp(
   url: string,
-): Promise<{ text: string; html: string; resolvedUrl: string }> {
+): Promise<{ text: string; html: string; resolvedUrl: string; status: number; title: string }> {
   const res = await fetch(url, { headers: HTTP_FETCH_HEADERS });
   const rawHtml = await res.text();
   const { load } = await import('cheerio');
   const $ = load(rawHtml);
+  const title = $('title').first().text().trim();
   // parseDetailPage reads the JSON-LD, so it stays in the HTML — but the text is
   // extracted after stripping it, or its raw JSON leaks into the LLM input.
   $('script:not([type="application/ld+json"]),style,noscript,nav,footer,header').remove();
@@ -23,5 +24,5 @@ export async function fetchPageHttp(
     .replace(/\s{2,}/g, ' ')
     .trim()
     .slice(0, 60_000);
-  return { text, html, resolvedUrl: res.url ?? url };
+  return { text, html, resolvedUrl: res.url ?? url, status: res.status, title };
 }

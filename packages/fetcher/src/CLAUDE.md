@@ -54,7 +54,7 @@ Profile rotation stays in [browser.ts](./browser.ts) rather than SeleniumBase: C
 
 ## An unbounded CDP evaluate stalls the whole run
 
-A renderer stuck in a loop answers no `Runtime.evaluate` at all, and every readiness poll here is `while (Date.now() < deadline) { await evaluate(...) }`, a loop that cannot re-check its deadline while one await hangs. Measured 2026-09-20: a run stopped dead on a LinkedIn `/jobs/view/` tab stuck loading, and the idle fetcher never ran `reportWalls`, so the four login walls it hit never reached Telegram. So `evaluateIsolated` carries `EVALUATE_TIMEOUT_MS` itself, every raw `Runtime.evaluate` helper is wrapped in it, and callers that need a tighter bound wrap their own on top.
+A renderer stuck in a loop answers no `Runtime.evaluate` at all, and every readiness poll here is `while (Date.now() < deadline) { await evaluate(...) }`, a loop that cannot re-check its deadline while one await hangs. Measured 2026-09-20: a run stopped dead on a LinkedIn `/jobs/view/` tab stuck loading, and the idle fetcher never ran `reportWalls`, so the four login walls it hit never reached Telegram. So `evaluateIsolated` carries `EVALUATE_TIMEOUT_MS` itself, over its world lookup as well as the call (a review on 2026-10-02 found the lookup's `Page.getFrameTree` unbounded), every raw `Runtime.evaluate` helper is wrapped in it, and callers that need a tighter bound wrap their own on top.
 
 **Bounding them one at a time does not hold, so `forEachPageParallel` also bounds the whole attempt.** Measured 2026-09-21 against the e2e fixture below: one posting hit three unbounded awaits in a single load — `Page.navigate` (a navigation commits on response headers, so a silent server never returns it), then both raw evaluates in `waitForDomStable`, then `handleBotChallenge` after it. Each bound moved the hang to the next await rather than ending it. The phase budgets are the backstop over all of them; the inner bounds stay because they keep the common case fast and name the step in the log.
 
@@ -111,6 +111,16 @@ Check a new phrase against the store's page texts before adding it, because a po
 
 Aggregators set `skipTextBlockCheck`, which drops the auth and error *phrase* heuristics only — their SERP snippets carry "join to apply" and similar. The cross-origin auth check and the bot verdict still run.
 
+## A temporary outage is not a posting
+
+`detectOutage` ([outage.ts](./outage.ts)) runs after the wall verdict on both detail paths, because a wall answers 503 too and is stored as one: a 502, 503 or 504 (or Cloudflare's 520-524) on the landed document, or a navigation that `Page.navigate` reports failed on the network. The browser path reads the status off `readPageSignals`, the HTTP path off the response. A tab dropped before its page arrived waits too, under its own reason: `no answer` when the request went out and nothing came back, `tab died` when the connection to the tab broke. The scraper submits none of them, so nothing goes on record; the API releases the link's claim when the run reports finished, and the next fetch reads the posting.
+
+- Measured 2026-10-02: the store held 18 outages as postings, all dropped and never read again: 14 Greenhouse 502/503 pages (2026-09-21, 09-30), 2 `ERR_NETWORK_CHANGED` pages (09-29), and 2 Greenhouse navigations with no answer during the 09-30 outage, stored as empty pages.
+- `ERR_BLOCKED_BY_CLIENT` is left out: Brave's Shields blocked 4 pages that way (tracker redirects), and they fail the same way on every fetch.
+- The navigation's error, not its page text: measured 2026-10-02, Chromium's page for a DNS failure names `DNS_PROBE_POSSIBLE` and no `ERR_` code, while `Page.navigate` returns `net::ERR_NAME_NOT_RESOLVED`. An empty 502 or 503 fails the navigation too, but its error page still reports the status.
+- A posting that never recovers is fetched again by every run that lists it, up to the fetch cap, and site health never shows it, since site health counts stored postings only. A refused or unresolved connection fails fast; a server that never answers costs the 35 s navigation bound on every run.
+- Re-check: `pnpm exec vitest run --config vitest.e2e.config.ts tests/e2e/outage.test.ts`.
+
 ## A run may not take the user's focus
 
 One exception: `BOT_BYPASS_MODE=manual` ([anti-bot/challenge.ts](./anti-bot/challenge.ts)) fronts the challenged tab, raises the window and sends a desktop notification, because a human has 60s to solve the captcha. `BOT_BYPASS_MODE=auto` is the same exception by a shorter route: SeleniumBase activates the tab before clicking a reCAPTCHA or hCaptcha widget, and a click that does not clear the page falls back to the manual wait. It is not the default for that reason (modes `off | auto | manual`, default `manual`).
@@ -138,6 +148,15 @@ Raising the window is two paths, because Wayland forbids a client raising its ow
 ## An injected function may not name an inner function
 
 `pageExtractor` and each handler's `extractLinks` run in the page as their own source (`fn.toString()`). tsx compiles with esbuild's `keepNames`, which wraps every named inner function in `__name()`, a helper the page does not define: the evaluate throws and the page reads as empty. Measured 2026-09-25 with tsx 4.21. Inline arrows passed to `map` or `forEach` get no name and are fine, which is why the page text is built by a loop over a stack. Vitest's transform does not add `__name`, so `tests/page-extractor.test.ts` asks tsx for the source itself.
+
+## An isolated world belongs to one document
+
+Every read through `evaluateIsolated` (page text, meta, HTML, the bot verdict) runs in a world the page cannot see, and a detail tab reads several postings in turn. Execution context ids are counted per renderer process and a cross-site navigation starts a new one, so the world id kept from the last posting named whichever context of the next page had that number. When the next page had more frames, that was an iframe, and its empty body was stored as the posting. `getIsolatedContextId` keeps the world with the main frame's `loaderId` and makes a new one per document.
+
+- Measured 2026-10-02 on the 36 postings stored with no text from 2026-09-29 to 10-01, mostly Google's results: refetched with a world per document, 35 came back with their text. The 36th, Merck's, also needed `pageExtractor` to skip links inside `<svg>`.
+- Re-check: `pnpm exec vitest run --config vitest.e2e.config.ts tests/e2e/pitfalls.test.ts -t "reads every posting|inline SVG"`.
+- A script that throws is logged once (`isolated evaluate threw`) and returns null; it is not run again, since the world it threw in is the document's own. Before 2026-10-02 neither bug left a line in the fetch log.
+- A redirect between the frame-tree read and the call can still hand over a stale id, so every read refuses to run outside the top frame and retries in a fresh world.
 
 ## Live browser inspection
 

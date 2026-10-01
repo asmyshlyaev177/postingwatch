@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import vm from 'node:vm';
 import type CDP from 'chrome-remote-interface';
+import { log } from '@jobbot/core/debug';
 import {
   detectBotWall,
   evaluateIsolated,
@@ -8,6 +10,8 @@ import {
   WALL_PHRASES,
   type PageSignals,
 } from '#src/anti-bot/bot-bypass.js';
+
+vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
 
 /** A posting page as readPageSignals sees it; each case states only what differs. */
 const page = (over: Partial<PageSignals>): PageSignals => ({
@@ -314,5 +318,82 @@ describe('evaluateIsolated against a renderer that never answers', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('gives up when the frame tree goes unanswered too', async () => {
+    // Every isolated read asks for the frame tree first, and a wedged renderer
+    // answers that no more than the evaluate (review, 2026-10-02).
+    vi.useFakeTimers();
+    try {
+      const client = {
+        Page: { getFrameTree: () => new Promise(() => {}) },
+        Runtime: { evaluate: () => new Promise(() => {}) },
+      } as unknown as CDP.Client;
+
+      const pending = evaluateIsolated(client, '1 + 1');
+      await vi.advanceTimersByTimeAsync(EVALUATE_TIMEOUT_MS * 2 + 100);
+
+      await expect(pending).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/** A frame as its own vm context: its window, whether that window is the top one, its title. */
+function frame(isTop: boolean, title: string): vm.Context {
+  const context = vm.createContext({ document: { title } });
+  context.window = context;
+  context.top = isTop ? context : {};
+  return context;
+}
+
+/** A tab whose isolated worlds open in `frames`, one per world created, the way CDP runs them. */
+function tabOver(frames: vm.Context[]) {
+  let worlds = 0;
+  const evaluate = vi.fn(
+    async ({ expression, contextId }: { expression: string; contextId: number }) => {
+      try {
+        return { result: { value: vm.runInContext(expression, frames[contextId]) } };
+      } catch (err) {
+        const description = err instanceof Error ? (err.stack ?? err.message) : String(err);
+        return { result: {}, exceptionDetails: { text: 'Uncaught', exception: { description } } };
+      }
+    },
+  );
+  const client = {
+    Page: {
+      getFrameTree: async () => ({ frameTree: { frame: { id: 'F1', loaderId: 'L1' } } }),
+      createIsolatedWorld: async () => ({ executionContextId: worlds++ }),
+    },
+    Runtime: { evaluate },
+  } as unknown as CDP.Client;
+  return { client, evaluate };
+}
+
+describe('evaluateIsolated on a world that is not what it was', () => {
+  it('reads the top frame when a stale world id names one of its frames', async () => {
+    // A redirect between the frame-tree read and the call: the id now names a frame.
+    const { client } = tabOver([frame(false, ''), frame(true, 'Senior Frontend Engineer')]);
+
+    await expect(evaluateIsolated(client, 'document.title')).resolves.toBe(
+      'Senior Frontend Engineer',
+    );
+  });
+
+  it('reports a script that throws once, rather than running it again', async () => {
+    const { client, evaluate } = tabOver([frame(true, ''), frame(true, '')]);
+
+    const value = await evaluateIsolated(
+      client,
+      '(() => { throw new TypeError("href.startsWith is not a function"); })()',
+    );
+
+    expect(value).toBeNull();
+    expect(evaluate).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(log)).toHaveBeenCalledWith(
+      expect.stringContaining('href.startsWith is not a function'),
+      'warn',
+    );
   });
 });

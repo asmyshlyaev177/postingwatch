@@ -15,12 +15,15 @@ import { withTimeout } from '@jobbot/core/utils';
 import type { BotWallKind } from '@jobbot/core/types';
 import {
   EVALUATE_TIMEOUT_MS,
+  detectBotWall,
   evaluateIsolated,
   readBotWall,
+  readPageSignals,
   type BotWall,
 } from './anti-bot/bot-bypass.js';
 import { humanScroll, humanClickSelector, humanType } from './anti-bot/human-input.js';
 import { installStealth } from './stealth.js';
+import { detectOutage } from './outage.js';
 import { pageExtractor } from './page-extractor.js';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
@@ -1020,6 +1023,15 @@ function htmlExtractor(maxChars: number): string {
   return (titleHtml + ogTitleHtml + headJsonLd + (clone.innerHTML ?? '')).slice(0, maxChars);
 }
 
+type Navigation = 'none' | 'sent' | 'answered';
+
+/** Why a dropped tab's posting waits for the next fetch; once the page arrived, its read stands. */
+function unreadReason(navigation: Navigation, lostTab: boolean): string | undefined {
+  if (navigation === 'answered') return undefined;
+  if (lostTab) return 'tab died';
+  return navigation === 'sent' ? 'no answer' : 'tab stuck before the request';
+}
+
 /** forEachPage over `workers` tabs pulling from a shared URL queue. */
 export async function forEachPageParallel(
   urls: string[],
@@ -1033,6 +1045,7 @@ export async function forEachPageParallel(
       date: string;
       resolvedUrl: string;
       botWall?: BotWallKind;
+      retryReason?: string;
       html: string;
       networkIdleTimedOut?: boolean;
     },
@@ -1095,18 +1108,25 @@ export async function forEachPageParallel(
         const maxAttempts = 1 + Math.max(0, detailRetries ?? 0);
         let text = '';
         let tabDead = false;
+        let lostTab = false;
+        let navigation: Navigation = 'none';
+        let navigationError: string | undefined;
         let networkIdleTimedOut = false;
         let meta: {
           title: string;
           date: string;
           resolvedUrl: string;
           botWall?: BotWallKind;
+          retryReason?: string;
           html: string;
         } = { title: '', date: '', resolvedUrl: '', html: '' };
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           text = '';
           tabDead = false;
+          lostTab = false;
+          navigation = 'none';
+          navigationError = undefined;
           networkIdleTimedOut = false;
           meta = { title: '', date: '', resolvedUrl: '', html: '' };
           const loadPage = async (): Promise<void> => {
@@ -1119,7 +1139,13 @@ export async function forEachPageParallel(
             // One deadline across both: whatever the commit spends, the load
             // event gets the rest of the phase rather than a fresh budget.
             const loadDeadline = Date.now() + PAGE_LOAD_TIMEOUT_MS;
-            await withTimeout(Page.navigate({ url }), PAGE_LOAD_TIMEOUT_MS, `navigate ${url}`);
+            navigation = 'sent';
+            ({ errorText: navigationError } = await withTimeout(
+              Page.navigate({ url }),
+              PAGE_LOAD_TIMEOUT_MS,
+              `navigate ${url}`,
+            ));
+            navigation = 'answered';
             const loadLeft = Math.max(0, loadDeadline - Date.now());
             await withTimeout(Page.loadEventFired(), loadLeft, url).catch((err) => {
               log(
@@ -1181,6 +1207,7 @@ export async function forEachPageParallel(
             if (msg.startsWith('Timeout') && msg.endsWith(url)) tabDead = true;
             if (/WebSocket is not open|readyState 3|Target closed/i.test(msg)) {
               tabDead = true;
+              lostTab = true;
               try {
                 const targets = await listTargets(host, port);
                 const pages = targets.filter((t) => t.type === 'page').map((t) => t.url);
@@ -1197,13 +1224,20 @@ export async function forEachPageParallel(
           // Unretryable in this tab; the post-loop handler exits the worker.
           if (tabDead) break;
 
-          const wall = await withTimeout(readBotWall(client), 5_000, 'read bot wall').catch(
-            () => null,
-          );
+          const signals = await withTimeout(
+            readPageSignals(client),
+            5_000,
+            'read page signals',
+          ).catch(() => null);
+          const wall = signals && detectBotWall(signals);
+          const status = signals?.status ?? 0;
+          const retryReason = wall ? null : detectOutage({ status, navigationError });
           if (wall) {
             log(`[browser]   Bot ${wall.kind} on ${url} (${wall.evidence}) — skipping`, 'warn');
             if (wall.kind === 'challenge') await revealChallengeTab(client);
             meta = { title: '', date: '', resolvedUrl: url, botWall: wall.kind, html: '' };
+          } else if (retryReason) {
+            meta = { title: '', date: '', resolvedUrl: url, retryReason, html: '' };
           } else {
             try {
               const extracted = await withTimeout(
@@ -1257,6 +1291,7 @@ export async function forEachPageParallel(
             resolvedUrl: url,
             html: '',
             networkIdleTimedOut,
+            retryReason: unreadReason(navigation, lostTab),
           });
           break;
         }

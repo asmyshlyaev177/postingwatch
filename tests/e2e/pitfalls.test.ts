@@ -7,11 +7,14 @@ import { describe, it, expect } from 'vitest';
 import { runFetch, useSuite } from './harness.js';
 import {
   CAPPED_POSTINGS,
+  CROSS_SITE_POSTINGS,
   INTERSTITIAL_POSTINGS,
   LATE_LIST_POSTINGS,
   REDIRECTED_POSTING,
   REPOSTED_POSTING,
+  SVG_LINK_POSTING,
   WALLED_POSTING,
+  crossSiteHosts,
   resetPitfalls,
 } from './scenarios/pitfalls.js';
 
@@ -84,6 +87,38 @@ describe('a board listing more postings than the fetch cap', () => {
     expect(capped((await runFetch(suite.api, [on('/pitfalls/capped/jobs')], env)).jobs)).toBe(2);
     expect(capped((await runFetch(suite.api, [on('/pitfalls/capped/jobs')], env)).jobs)).toBe(4);
     expect(capped((await runFetch(suite.api, [on('/pitfalls/capped/jobs')], env)).jobs)).toBe(5);
+  });
+});
+
+describe('postings on sites of their own, read in turn by one tab', () => {
+  // 2026-09-29 to 10-01: Google's results and remotefrontendjobs' links, each on another site,
+  // were stored as empty pages that load fine in a browser. A page with frames after one with
+  // fewer is the shape that read empty. One worker, so a single tab takes them in listing order.
+  it('reads every posting, frames or not', async () => {
+    const { jobs } = await runFetch(suite.api, [on('/pitfalls/cross-site/jobs')], {
+      FETCH_WORKERS: '1',
+    });
+
+    expect(new Set(crossSiteHosts).size, 'the postings were not each on a site of its own').toBe(
+      CROSS_SITE_POSTINGS.length,
+    );
+    for (const p of CROSS_SITE_POSTINGS) {
+      const listed = `/pitfalls/cross-site/jobs/${p.id}`;
+      const job = jobs.find((j) => j.urls.some((u) => u.endsWith(listed)));
+      expect(job?.title, `${p.title} was not read: ${JSON.stringify(job)}`).toBe(p.title);
+    }
+  });
+});
+
+describe('a posting whose icons are links inside an inline SVG', () => {
+  // 2026-10-01: Merck's posting was stored as an empty page. An <a> inside <svg> holds its
+  // href as an SVGAnimatedString, and the page extractor called a string method on it.
+  it('reads the posting', async () => {
+    const { jobs } = await runFetch(suite.api, [on('/pitfalls/svg-link/jobs')]);
+
+    const listed = `/pitfalls/svg-link/jobs/${SVG_LINK_POSTING.id}`;
+    const job = jobs.find((j) => j.urls.some((u) => u.endsWith(listed)));
+    expect(job?.title, `not read: ${JSON.stringify(job)}`).toBe(SVG_LINK_POSTING.title);
   });
 });
 
