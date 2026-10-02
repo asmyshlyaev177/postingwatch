@@ -273,8 +273,8 @@ function buildConfig() {
     minKeywords: Number(process.env.MIN_KEYWORDS ?? 1),
 
     /**
-     * Rejects a TITLE holding one, at start-of-word: "Angular" also rejects
-     * "AngularJS", not "Triangular". Descriptions mention unrelated stacks.
+     * Rejects a TITLE holding one as a whole word (tests/stop-word.test.ts): "Java"
+     * also rejects "Java/Kotlin", not "JavaScript". Descriptions mention unrelated stacks.
      */
     stopWords: (process.env.STOP_WORDS ?? 'Angular')
       .split(',')

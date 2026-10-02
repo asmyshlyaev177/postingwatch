@@ -117,6 +117,10 @@ after, through the button and through `history.back()`, at 1280 and 390 px.
   list steps back as many (`stepsToList`). Checked 2026-09-25 in headless Chromium:
   list, job 5476, its sibling 3758, then Back to list landed on the list at
   `scrollTop` 400, as it was left.
+- **The title is the body's h1, and the header bar carries a one-line copy.** The bar names the
+  job while the description scrolls; the heading sits at size over Posted, Location and Seen,
+  the three facts read first, apart from the rest of the record. Before 2026-10-02 the 14px bar
+  text was the only title, smaller than a posting's own section headings.
 - **Not a modal `<dialog>`**, unlike the run log. A dialog keeps its own open
   state, which Escape changes without the route knowing; the URL is the one
   place that says whether a job is open.

@@ -322,7 +322,7 @@ export function SettingsPage() {
               />
               <ChipField
                 label="Stop words"
-                hint="Rejects a title holding one, at start-of-word."
+                hint='Rejects a title holding one as a whole word: "Java" also rejects "Java/Kotlin", not "JavaScript".'
                 value={draft.stopWords}
                 onChange={(next) => set('stopWords', next)}
               />

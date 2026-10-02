@@ -145,6 +145,40 @@ describe("a job's page", () => {
     expect(page.textContent).not.toContain('Build fast UIs\nApply');
   });
 
+  /** Each description list's terms, in order: the key facts first, then the rest of the record. */
+  const factLists = (page: HTMLElement) =>
+    [...page.querySelectorAll('dl')].map((dl) =>
+      [...dl.querySelectorAll('dt')].map((dt) => dt.textContent),
+    );
+
+  // The heading is in the body, over the facts a reader checks first; the header bar carries
+  // a copy of it, on one line, for while the description scrolls.
+  it('leads with the title, then posted, location and seen, and names the job in the bar too', async () => {
+    at('/jobs/7');
+    const page = await waitFor(jobPage);
+    const title = await within(page).findByRole('heading', { level: 1, name: 'Frontend Engineer' });
+    expect(within(page).getAllByRole('heading')[0]).toBe(title);
+    const bar = screen.getByRole('link', { name: 'Back to list' }).closest('header')!;
+    expect(within(bar).getByText('Frontend Engineer')).toBeTruthy();
+    expect(within(bar).queryByRole('heading')).toBeNull();
+    expect(factLists(page)).toEqual([
+      ['Posted', 'Location', 'Seen'],
+      ['Work type', 'Ghost check', 'Also at'],
+    ]);
+  });
+
+  it('leaves a key fact out when the job has nothing for it', async () => {
+    fetchJob.mockResolvedValue({
+      ...DETAIL,
+      posted: null,
+      facts: { ...DETAIL.facts, location: undefined },
+    });
+    at('/jobs/7');
+    const page = await waitFor(jobPage);
+    await within(page).findByText('Seen');
+    expect(factLists(page)[0]).toEqual(['Seen']);
+  });
+
   it('goes back to the list as it was left: the same view, the same table, the row read', async () => {
     at(`/${ALL}`);
     const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
@@ -215,7 +249,13 @@ describe("a job's page", () => {
       within(page)
         .getAllByRole('heading')
         .map((h) => `${h.tagName} ${h.textContent}`),
-    ).toEqual(['H2 Description', 'H3 Engineer', 'H4 The role', 'H5 Benefits']);
+    ).toEqual([
+      'H1 Frontend Engineer',
+      'H2 Description',
+      'H3 Engineer',
+      'H4 The role',
+      'H5 Benefits',
+    ]);
   });
 
   it('shows no page text, even with no description to read', async () => {

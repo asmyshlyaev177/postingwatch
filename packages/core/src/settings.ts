@@ -132,7 +132,8 @@ const NOTES: Record<string, string> = {
   MIN_KEYWORDS:
     'Distinct keywords the title and page must hold together. Spellings of one count once (React, react.js); past the list, all of them. 0 lets any posting through.',
   GOOGLE_SEARCH_KEYWORDS: 'For the Google ATS sweep; several are quoted and ORed together.',
-  STOP_WORDS: 'Rejects a title holding one, at start-of-word.',
+  STOP_WORDS:
+    'Rejects a title holding one as a whole word: "Java" also rejects "Java/Kotlin", not "JavaScript".',
   BLACKLISTED_COMPANIES: 'Dropped before dedup. Word-boundary, case-insensitive.',
   ALLOWED_LANGUAGES: 'Full names, e.g. English. Empty disables the check.',
   ALLOWED_LOCATIONS: 'Where you can work from: hybrid/on-site must name one.',

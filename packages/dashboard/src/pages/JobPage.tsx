@@ -41,17 +41,23 @@ const VERDICT_LABEL: Record<GhostAssessment['verdict'], string> = {
 /** One job: the row the list shows, then the text it was submitted with. */
 export function JobPage({ id }: { id: number }) {
   const { data: job, error, isPending } = useJob(id);
+  const title = job ? (job.title ?? job.url) : `Job ${id}`;
   return (
     // Over the list, not instead of it: App.tsx keeps the list mounted underneath.
     <div className="absolute inset-0 z-20 flex flex-col bg-background">
       <header className="flex shrink-0 items-center gap-4 border-b border-border px-6 py-3">
         <BackToList />
-        <h1 className="min-w-0 break-words text-sm font-semibold text-foreground">
-          {job ? (job.title ?? job.url) : `Job ${id}`}
-        </h1>
+        {/* A one-line copy of the heading below: it names the job while the description scrolls. */}
+        <p className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</p>
       </header>
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-6 py-5">
+          <section className="space-y-2">
+            <h1 className="break-words text-2xl font-semibold leading-tight text-foreground">
+              {title}
+            </h1>
+            {job && <JobSummary job={job} />}
+          </section>
           {isPending && <p className="py-8 text-center text-muted-foreground">Loading…</p>}
           {error && <p className="text-xs text-destructive">{error.message}</p>}
           {job === null && (
@@ -93,32 +99,41 @@ function BackToList() {
   );
 }
 
+/** Under the title: who posted it, where it stands, and the posting itself. */
+function JobSummary({ job }: { job: JobDetail }) {
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        {[job.company, job.site].filter(Boolean).join(' · ')}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge job={job} />
+        {isLikelyGhost(job) && <GhostChip ghost={job.ghost} />}
+      </div>
+      <ExternalUrl url={job.url} />
+    </>
+  );
+}
+
 function JobDetails({ job }: { job: JobDetail }) {
   const { facts, ghost } = job;
   const aliases = job.urls.filter((u) => u !== job.url);
   return (
     <>
-      <section className="space-y-2">
-        <p className="text-xs text-muted-foreground">
-          {[job.company, job.site].filter(Boolean).join(' · ')}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge job={job} />
-          {isLikelyGhost(job) && <GhostChip ghost={job.ghost} />}
-        </div>
-        <ExternalUrl url={job.url} />
-      </section>
+      {/* What a reader checks first, read at a glance; the rest of the record follows. */}
+      <dl className="flex flex-wrap gap-x-8 gap-y-2">
+        <KeyFact label="Posted">
+          {job.posted && <span className={DATE_FONT}>{formatPosted(job.posted)}</span>}
+        </KeyFact>
+        <KeyFact label="Location">{facts.location}</KeyFact>
+        <KeyFact label="Seen">
+          <Time ms={job.createdAt} />
+        </KeyFact>
+      </dl>
 
       <dl className="space-y-1.5 text-xs">
-        <Fact label="Posted">
-          {job.posted && <span className={DATE_FONT}>{formatPosted(job.posted)}</span>}
-        </Fact>
-        <Fact label="Location">{facts.location}</Fact>
         <Fact label="Work type">{facts.workType}</Fact>
         <Fact label="Hires in">{job.locations?.join(', ')}</Fact>
-        <Fact label="Seen">
-          <Time ms={job.createdAt} />
-        </Fact>
         <Fact label="Classified">
           {job.classifiedAt !== null && <Time ms={job.classifiedAt} />}
         </Fact>
@@ -214,15 +229,29 @@ function JobLinks({ jobs }: { jobs: GhostJob[] }) {
   );
 }
 
+type FactProps = { label: string; children: React.ReactNode };
+
+const hasValue = (children: React.ReactNode) =>
+  children !== null && children !== undefined && children !== false && children !== '';
+
 /** One labelled line, left out when the job has nothing for it. */
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  if (children === null || children === undefined || children === false || children === '') {
-    return null;
-  }
+function Fact({ label, children }: FactProps) {
+  if (!hasValue(children)) return null;
   return (
     <div className="flex gap-3">
       <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  );
+}
+
+/** A fact read at a glance: the label over the value, left out when the job has nothing for it. */
+function KeyFact({ label, children }: FactProps) {
+  if (!hasValue(children)) return null;
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className="break-words text-sm">{children}</dd>
     </div>
   );
 }
