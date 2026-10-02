@@ -1,3 +1,4 @@
+import ReconnectingWebSocket from 'partysocket/ws';
 import type {
   FetchRunState,
   Health,
@@ -152,45 +153,33 @@ export const startFetchRun = (at: RunCursor): Promise<FetchRunState> =>
 export const stopFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('DELETE', `/api/fetch/run?${runParams(at)}`);
 
-/** The run's output as it arrives; the returned function closes the stream. */
-export function subscribeRun(at: RunCursor, onState: (state: FetchRunState) => void): () => void {
-  const source = new EventSource(`/api/fetch/log?${runParams(at)}`);
-  source.onmessage = (message) => onState(JSON.parse(message.data as string) as FetchRunState);
-  return () => source.close();
+// Sockets, not EventSource: two streams a tab used up the six connections a browser keeps per
+// origin for all its tabs (dashboard CLAUDE.md). A relative URL opens on the page's origin.
+
+/** The run's output as it arrives. Each opening, a reopening too, starts from `cursor()`. */
+export function subscribeRun(
+  cursor: () => RunCursor,
+  onState: (state: FetchRunState) => void,
+): () => void {
+  const socket = new ReconnectingWebSocket(() => `/api/fetch/log?${runParams(cursor())}`);
+  socket.onmessage = (message) => onState(JSON.parse(message.data as string) as FetchRunState);
+  return () => socket.close();
 }
 
-/** How long a stream the API ended is left closed before it is opened again. */
-const REOPEN_MS = 3_000;
-
 /**
- * Job events as the API pushes them, reopened here after an API restart: behind the proxy that
- * is a 5xx, final to EventSource. `onOpen` hears each opening, and whether one came before it.
+ * Job events as the API pushes them; the socket reopens itself after an API restart.
+ * `onOpen` hears each opening, and whether one came before it.
  */
 export function subscribe(
   onEvent: (event: JobEvent) => void,
   onOpen: (isReopen: boolean) => void,
 ): () => void {
   let hasOpened = false;
-  let reopen: ReturnType<typeof setTimeout> | undefined;
-  const connect = (): EventSource => {
-    const next = new EventSource('/api/events');
-    next.onmessage = (message) => onEvent(JSON.parse(message.data as string) as JobEvent);
-    next.onopen = () => {
-      onOpen(hasOpened);
-      hasOpened = true;
-    };
-    // A dropped connection the browser retries by itself; a closed one is left for good.
-    next.onerror = () => {
-      if (next.readyState !== EventSource.CLOSED) return;
-      reopen = setTimeout(() => {
-        source = connect();
-      }, REOPEN_MS);
-    };
-    return next;
+  const socket = new ReconnectingWebSocket('/api/events');
+  socket.onmessage = (message) => onEvent(JSON.parse(message.data as string) as JobEvent);
+  socket.onopen = () => {
+    onOpen(hasOpened);
+    hasOpened = true;
   };
-  let source = connect();
-  return () => {
-    clearTimeout(reopen);
-    source.close();
-  };
+  return () => socket.close();
 }

@@ -6,13 +6,15 @@ import type { FetchRunState } from '@jobbot/api/contract';
 
 // The component reads one stream and two verbs; nothing else of the API.
 const api = vi.hoisted(() => ({
+  cursor: null as (() => unknown) | null,
   push: null as ((state: unknown) => void) | null,
   start: vi.fn(),
   stop: vi.fn(),
 }));
 
 vi.mock('#src/api.js', () => ({
-  subscribeRun: (_at: unknown, onState: (state: unknown) => void) => {
+  subscribeRun: (cursor: () => unknown, onState: (state: unknown) => void) => {
+    api.cursor = cursor;
     api.push = onState;
     return () => {
       api.push = null;
@@ -65,15 +67,24 @@ describe('the run control', () => {
     expect(screen.getByText('2 lines')).toBeTruthy();
   });
 
-  // EventSource reconnects on its own and the server replays from the cursor
-  // the stream was opened with, so a frame has to be safe to apply twice.
-  it('holds one copy of a line the stream replays after a reconnect', async () => {
+  // A stream that reopens asks from what is held, rather than for the whole run again.
+  it('reopens the stream from the lines it holds', async () => {
     render(<FetchRun />);
+    expect(api.cursor?.()).toEqual({ runId: null, since: 0 });
     await stream(frame({ from: 0, lines: ['[fetch] one', '[fetch] two'] }));
-    await stream(frame({ from: 0, lines: ['[fetch] one', '[fetch] two', '[fetch] three'] }));
+    expect(api.cursor?.()).toEqual({ runId: 1, since: 2 });
+  });
+
+  // Run answers the log from the cursor, and the stream pushes from the same cursor,
+  // so a frame has to be safe to apply twice.
+  it('holds one copy of a line both the Run answer and the stream carried', async () => {
+    api.start.mockResolvedValue(frame({ from: 0, lines: ['[run] started', '[fetch] one'] }));
+    render(<FetchRun />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Run' })));
+    await stream(frame({ from: 0, lines: ['[run] started', '[fetch] one', '[fetch] two'] }));
 
     openLog();
-    expect(logText()).toBe('[fetch] one\n[fetch] two\n[fetch] three');
+    expect(logText()).toBe('[run] started\n[fetch] one\n[fetch] two');
   });
 
   // A panel positioned in the page lost to the list's sticky table header; a

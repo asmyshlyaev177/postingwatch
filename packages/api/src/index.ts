@@ -167,7 +167,7 @@ const app = createApp({
 // Passed jobs a crash left unnotified still go out.
 scheduleDigest();
 
-const server = app.listen(config.api.port, config.api.host, () => {
+const server = app.createServer().listen(config.api.port, config.api.host, () => {
   log(`[api] listening on http://${config.api.host}:${config.api.port}`);
 });
 

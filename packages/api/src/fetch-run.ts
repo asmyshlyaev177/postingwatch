@@ -51,7 +51,9 @@ interface Run {
 /** The run in flight, or the last one to have ended — never an earlier one. */
 let run: Run | null = null;
 let child: ChildProcess | null = null;
-let nextRunId = 1;
+// From the clock, not 1: a tab keeps its log cursor across an API restart, and a run id the
+// last process also used would honour it and skip the new run's opening lines.
+let nextRunId = Date.now();
 /** A stopped run dies of a signal, or exits 1 under taskkill, which would read as a failure. */
 let stopping = false;
 /** Told once the run is over, however it ended: a stopped one never reports its own end. */

@@ -42,7 +42,9 @@ import {
   registerBoardsRequest,
   siteHealthQuery,
 } from './contract.js';
-import { readFetchRun, startFetchRun, stopFetchRun, subscribeFetchRun } from './fetch-run.js';
+import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
+import { createLiveUpdates } from './live.js';
+import type { LiveUpdates } from './live.js';
 import type {
   AtsBoard,
   FetchRunState,
@@ -50,7 +52,6 @@ import type {
   Health,
   JobCounts,
   JobDetail,
-  JobEvent,
   JobsPage,
   LinksResponse,
   ModelTestResult,
@@ -105,7 +106,7 @@ function requireJson(req: Request, res: Response): boolean {
   return false;
 }
 
-export type App = express.Express & { broadcast(event: JobEvent): void };
+export type App = express.Express & LiveUpdates;
 
 export function createApp(hooks: ServerHooks = {}): App {
   const app = express();
@@ -202,22 +203,6 @@ export function createApp(hooks: ServerHooks = {}): App {
     if (!query) return;
     const state: FetchRunState = readFetchRun(query);
     res.json(state);
-  });
-
-  // Not folded into /api/events: that one broadcasts to every dashboard alike,
-  // and a log reader needs its own cursor to resume instead of replaying.
-  app.get('/api/fetch/log', (req, res) => {
-    const query = parse(fetchRunQuery, req.query, res);
-    if (!query) return;
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    });
-    const unsubscribe = subscribeFetchRun(query, (state) => {
-      res.write(`data: ${JSON.stringify(state)}\n\n`);
-    });
-    req.on('close', unsubscribe);
   });
 
   app.post('/api/fetch/run', (req, res) => {
@@ -345,20 +330,6 @@ export function createApp(hooks: ServerHooks = {}): App {
     }
   });
 
-  // ── Live updates ───────────────────────────────────────────────────────────
-
-  const sseClients = new Set<Response>();
-  app.get('/api/events', (req, res) => {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    });
-    res.write(':\n\n');
-    sseClients.add(res);
-    req.on('close', () => sseClients.delete(res));
-  });
-
   // ── The dashboard bundle, with SPA fallback ────────────────────────────────
 
   app.use(express.static(STATIC_DIR));
@@ -376,17 +347,6 @@ export function createApp(hooks: ServerHooks = {}): App {
     res.status(500).json({ error: err.message });
   });
 
-  return Object.assign(app, {
-    /** Push a job event to every open dashboard. */
-    broadcast(event: JobEvent): void {
-      const payload = JSON.stringify(event);
-      for (const client of sseClients) {
-        try {
-          client.write(`data: ${payload}\n\n`);
-        } catch {
-          sseClients.delete(client);
-        }
-      }
-    },
-  });
+  // `/api/events` and `/api/fetch/log` are sockets: they reach the server as upgrades, not here.
+  return Object.assign(app, createLiveUpdates(app));
 }

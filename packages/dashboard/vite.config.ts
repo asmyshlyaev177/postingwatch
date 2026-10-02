@@ -17,5 +17,10 @@ const API_URL = getLocalApiUrl(
 export default defineConfig({
   plugins: [react()],
   // `pnpm --filter @jobbot/dashboard dev`: HMR beside the running API, which serves the build.
-  server: { port: 5173, proxy: { '/api': API_URL } },
+  server: {
+    port: 5173,
+    // Sockets too (`ws`). Vite's string form sets `changeOrigin`, and the API refuses a socket
+    // whose Origin is not the Host it reached.
+    proxy: { '/api': { target: API_URL, ws: true } },
+  },
 });

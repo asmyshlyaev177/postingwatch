@@ -236,17 +236,29 @@ real one does. It needs explicit `cleanup()` and `setupIntersectionMocking()`:
 this repo runs vitest without `globals`, so neither library registers its own
 `afterEach`.
 
+## The streams are WebSockets
+
+The job events and the run log were two `EventSource` streams per tab until 2026-10-02. A browser keeps six HTTP/1.1 connections per origin for all its tabs together, so the list and two job pages held all six, and every request after that waited for one of them to close.
+
+- **Measured 2026-10-02 on the live dashboard** in a headed Chromium: the list, then eight job pages opened from it with Ctrl+click. Two loaded; the rest never got their job, and the list could make no request at all. Every endpoint answered in 1-125 ms, so the API was never the limit.
+- **Chromium pools WebSockets apart**: 255 per host against 6 for everything else (`client_socket_pool_manager.cc`), so two sockets a tab cost the pages nothing.
+- **`tests/e2e/dashboard-tabs.test.ts` pins it**: the list and eight job pages in background tabs, then a live event and a fresh request from the list. On the SSE build it failed after 50 s with six job pages unloaded; on sockets it passes in 6 s.
+- **partysocket reopens a socket after any close**, an API restart included: 3 s after the drop, then backing off to 10 s. It reads the URL on every opening, so the log resumes from the cursor held then.
+- **The URL is relative** (`/api/events`): browsers open it on the page's origin since Chrome 125, Firefox 124 and Safari 17.3, behind Vite, portless and the phone's LAN address alike.
+- **The API refuses a socket from any other origin**, because CORS does not cover sockets ([API notes](../../api/src/CLAUDE.md)).
+- **The dev proxy is an object with `ws: true`.** Vite's string form also sets `changeOrigin`, which rewrites `Host` to the API's, so every socket from the dev server would be refused as cross-origin. `tests/vite-config.test.ts` pins both.
+
 ## The run control holds the log itself
 
 `useFetchRun` keeps the run's output in its own state rather than the query
 cache, which is keyed on arguments a moving cursor would keep invalidating. It
-reads `/api/fetch/log`, a second `EventSource` beside the job stream — two per
-dashboard, well under the browser's six-per-origin cap. Three decisions in it
-are load-bearing:
+reads `/api/fetch/log`, a second socket beside the job stream. Three decisions
+in it are load-bearing:
 
-- **A frame is safe to apply twice.** `EventSource` reconnects on its own,
-  re-requesting the URL the hook opened and so replaying from the cursor it
-  held then. The hook drops what it already has rather than appending it again.
+- **A frame is safe to apply twice.** Run and Stop answer the log from the
+  hook's cursor, and the socket pushes from the same one, so a frame can repeat
+  lines an answer carried. The hook drops what it already has rather than
+  appending it again.
 - **A new run replaces the log; it does not extend it.** Each run is its own
   record on the API, numbering its lines from 0, so the hook watches `runId`
   and swaps the held lines rather than appending. Every request carries the
@@ -285,7 +297,7 @@ When `/api/health` carries a `modelOutage`, [ModelDownDialog.tsx](./components/M
 - **No resume button.** The API holds the queue until the next fetch run declares itself, so Run is the way on; the dialog says so.
 - **Closed per outage, in localStorage** (`since` of the one closed). Following the Settings link closes it too, so coming back with a new model finds the list and its Run button, not the dialog. The next outage opens it again.
 
-A `{type:'model'}` event on `/api/events` invalidates `['health']`, so an open dashboard shows it as it happens. The stream lives with the list, so every opening of it reads `['health']` again (a return from Settings, where nothing listened), and a reopening after the API went away reads every streamed query again. Behind the dashboard's proxy an API restart answers 5xx, which EventSource takes as final, so `subscribe` opens the stream again itself.
+A `{type:'model'}` event on `/api/events` invalidates `['health']`, so an open dashboard shows it as it happens. The stream lives with the list, so every opening of it reads `['health']` again (a return from Settings, where nothing listened), and a reopening after the API went away reads every streamed query again. The socket reopens itself after an API restart (above).
 
 ## Site health is the API's verdict
 

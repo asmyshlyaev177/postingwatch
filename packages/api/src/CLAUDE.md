@@ -48,7 +48,7 @@ counts without a restart; keys set in the shell stay as they are.
 | POST | `/api/jobs` | fetcher, extension | `JobFacts` → `{status: 'queued', id, ghost}` (202), or `{status: 'known', id, ghost}` when the URL or its landing page is on record. `ghost` is the stored likely-ghost verdict `{verdict, signals}`, null for a known URL with no job; the extension marks the posting with it. A known URL sent with `skipReason: 'closed'` (the extension reading a closed posting) is recorded as a second look. |
 | POST | `/api/fetch/state` | fetcher | `{active, walls, startedAt}` (204). A run declared active holds the digest and clears a model outage that began before `startedAt`, its launch, which resumes the queue; ending one releases the digest, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
 | GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts a fetch run (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. However the run ends, the API reports it ended as `/api/fetch/state` would: a stopped run is killed before it can say so itself. |
-| GET | `/api/fetch/log` | dashboard | SSE: the run's output, one `FetchRunState` frame per batch. Opens with the backlog from `?runId=&since=`. |
+| GET | `/api/fetch/log` | dashboard | WebSocket: the run's output, one `FetchRunState` frame per batch. Opens with the backlog from `?runId=&since=`; a bad cursor is refused with 400. |
 | GET | `/api/jobs` | dashboard | `?status=&ghost=1&q=&days=&before=&limit=` → `{items, next}`, newest first, keyset paged on the id. `days` windows `created_at`: omitted = `MAX_AGE_DAYS`, 0 = all time. `ghost=1` keeps likely ghosts only; any other value is a 400, since `z.coerce.boolean` would read `false` as true. `status` is the status a job reads as, which `GHOST_AS_DROPPED` changes for a ghost. |
 | GET | `/api/jobs/:id` | dashboard | One job for its page: the row `/api/jobs` lists, plus `facts`, the submission as received (description and page text included), which the list leaves out for size. 404 once it merged into another job or was pruned, 400 for an id that is not a positive integer. Registered after `/api/jobs/counts`, which it would otherwise read as an id. |
 | GET | `/api/jobs/counts` | dashboard | `?q=&days=` → `{pending, processing, passed, dropped, geo, failed, ghost}`: what each tab holds, under the list's window and search. `ghost` is not a status: those jobs are counted under their statuses too, so a total sums the six statuses only. |
@@ -57,7 +57,7 @@ counts without a restart; keys set in the shell stay as they are.
 | GET | `/api/rechecks` | fetcher | `?site=` → `[{id, url}]`: the site's passed and geo jobs due a second look for a closure, 2 h to 3 days after posting, once a day, until one is found closed. |
 | POST | `/api/jobs/:id/recheck` | fetcher | `{closed}` (204; 404 for no such job). Dates the look; a closure within 3 days of posting joins the ghost verdict, and the row is pushed to the dashboards. |
 | GET, POST, PUT | `/api/ats/boards` | fetcher | The ATS board registry. GET lists every board with its last read; POST `{boards: [{provider, token}]}` registers new ones → `{added}`, known ones left as they are; PUT `{boards: [AtsBoard]}` records how a sweep's reads went (204). |
-| GET | `/api/events` | dashboard | SSE: `{type:'upsert', job}` on submit and every verdict, `{type:'remove', id}` on a merge, `{type:'model'}` when the model goes down or a run clears it. |
+| GET | `/api/events` | dashboard | WebSocket: `{type:'upsert', job}` on submit and every verdict, `{type:'remove', id}` on a merge, `{type:'model'}` when the model goes down or a run clears it. |
 | GET | `/api/options` | dashboard | `{languages, locations, companies}`: what the settings form suggests. Languages are what the detectors can name, locations are the places on record ahead of the gazetteer, companies are every one seen. ~96 KB, so the form caches it for the session. |
 | POST | `/api/settings/test-model` | dashboard | `{model, apiKey?}` → `{ok, ms, error?}`: the Settings button. One request shaped like the classifier's, JSON mode, capped at 16 tokens, with the key typed in the form or else the stored one; nothing is saved and the classifier's route and failure count are left alone. JSON body only, like `POST /api/fetch/run`: it spends money. |
 | GET, PATCH | `/api/settings` | dashboard, extension | The editable settings. GET reads `settings.jsonc` again first, then blanks the three secrets and reports `secretsSet` instead. PATCH writes only the keys it carries, so what it leaves out keeps its stored value — which is how a form that never receives a secret cannot clear one. 400 names a bad value; 500 means the file, not the request. The extension reads `workTypes`, `excludedLocations`, `allowedLocations` and `blacklistedCompanies` off GET every minute to cover the LinkedIn cards they would drop. |
@@ -131,12 +131,25 @@ Two consequences, and both are why `runId` is on the wire:
   cursor carried across a boundary would otherwise skip the new run's opening
   lines — the ones that say it started. `readFetchRun` reads a `since` whose
   `runId` is not the current run as 0, which makes a stale cursor harmless
-  rather than silently wrong.
+  rather than silently wrong. Run ids start from the clock, not 1: a tab keeps
+  its cursor across an API restart, and the new process's run 1 matched one
+  from the old process (found in review, 2026-10-02).
 - **`outcome` is settled here, not inferred from the exit code.** `running`,
   `finished`, `stopped`, `failed`. `exitCode` stays whatever the process
   reported — pnpm exits 1 on a SIGTERM it trapped, so a stop and a failure
   share a code and only the outcome separates them. The log line carries both
   (`[run] stopped (exit 1)`), so nothing is hidden.
+
+## The live updates are WebSockets
+
+`/api/events` and `/api/fetch/log` are sockets ([live.ts](./live.ts)), SSE until 2026-10-02: two streams a dashboard tab used up the six HTTP/1.1 connections a browser keeps per origin for all its tabs, and a third tab could not load. The measurement is in [the dashboard's notes](../../dashboard/src/CLAUDE.md).
+
+- **Upgrades reach the `http.Server`, not the express app**, so `index.ts` and the API tests start one with `app.createServer()`; `app.listen` would open no socket. It passes only WebSocket handshakes on (`shouldUpgradeCallback`): with an upgrade listener, Node sends every request naming an `Upgrade` there, and an h2c request got 404 instead of its answer.
+- **Only the page's own origin may open one.** CORS does not cover sockets, so without the check any site could read the job events and the run log. `Origin` must name the `Host` the request came to; a client that sends no `Origin` is a script, which no browser rule stops anyway.
+- **A refusal is a bare status line**: 403 for another origin, 404 for a path that streams nothing, 400 for a bad log cursor or a target that is not a URL. Nothing in the handler may throw: it runs outside express, so a throw ends the API. `GET http://a:b/api/events` with an `Upgrade` header did that until the review of 2026-10-02.
+- **Node drops its own listeners from a socket it hands over**, so `refuse` adds an error listener, and so does every opened socket: an error on either would otherwise end the API.
+- **Nothing is read from a socket**, so `maxPayload` is 1 KiB and a client that sends more is cut off.
+- **A proxy in front must pass upgrades.** The Vite dev server and the e2e harness proxy `/api` with `ws: true`. portless 0.15.5 passes them with `Host` and `Origin` as the browser sent them, so the origin check holds behind it (read in its source, 2026-10-02).
 
 ## Serving the dashboard, and the URLs
 

@@ -47,7 +47,8 @@ packages/browser-sidecar
                    `pnpm start` installs, and pulls its own deps from the PEP 723
                    header. Not a pnpm workspace member.
 packages/api       @jobbot/api — contract.ts (zod schemas), server.ts (routes,
-                   SSE, the dashboard bundle), index.ts (starts the worker).
+                   the dashboard bundle), live.ts (the WebSocket streams),
+                   index.ts (starts the worker).
 packages/dashboard @jobbot/dashboard — React + Vite; reads everything through the API.
 packages/extension @jobbot/extension — Bedframe (Vite + crxjs) + Preact: a content
                    script reads the posting open in LinkedIn's right pane, the

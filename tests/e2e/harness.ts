@@ -532,7 +532,7 @@ export async function startDashboard(apiUrl: string): Promise<Dashboard> {
     cacheDir,
     logLevel: 'error',
     // Left to itself, Vite may listen on ::1 only; port 0 is the OS's pick at bind time.
-    server: { host: '127.0.0.1', port: 0, proxy: { '/api': apiUrl } },
+    server: { host: '127.0.0.1', port: 0, proxy: { '/api': { target: apiUrl, ws: true } } },
   });
   await vite.listen();
   const { port } = vite.httpServer?.address() as net.AddressInfo;

@@ -60,6 +60,7 @@ import { closeDb, openDb } from '@jobbot/core/db';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import type { FetchRunState } from '#src/contract.js';
+import { connect, openedOf } from './socket-client.js';
 
 let app: App;
 let server: Server;
@@ -107,7 +108,7 @@ beforeAll(async () => {
   openDb(':memory:');
   app = createApp({ onFetchState });
   await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => resolve());
+    server = app.createServer().listen(0, '127.0.0.1', () => resolve());
   });
   const { port } = server.address() as { port: number };
   base = `http://127.0.0.1:${port}`;
@@ -130,46 +131,20 @@ async function endRun(code = 0): Promise<void> {
 }
 
 /**
- * Opens the SSE log stream, runs `act`, and returns the frames it pushed once
- * `wantLines` of them have arrived. Frames are collected rather than counted
- * because the server batches a burst into one.
+ * Opens the log socket, runs `act`, and returns the frames it pushed once `wantLines` lines have
+ * arrived. Frames are collected rather than counted because the server batches a burst into one.
  */
 async function readLog(
   at: string,
   wantLines: number,
   act: () => Promise<void> | void,
 ): Promise<{ frames: FetchRunState[]; seen: string[] }> {
-  const abort = new AbortController();
-  const res = await fetch(`${base}/api/fetch/log?${at}`, { signal: abort.signal });
-  const body = res.body;
-  if (!body) throw new Error('the log stream carried no body');
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  const frames: FetchRunState[] = [];
-  const seen: string[] = [];
-  let buffered = '';
-
-  const pump = (async () => {
-    while (seen.length < wantLines) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffered += decoder.decode(value, { stream: true });
-      let end = buffered.indexOf('\n\n');
-      while (end !== -1) {
-        const data = buffered.slice(0, end).replace(/^data: /, '');
-        buffered = buffered.slice(end + 2);
-        const frame = JSON.parse(data) as FetchRunState;
-        frames.push(frame);
-        seen.push(...frame.lines);
-        end = buffered.indexOf('\n\n');
-      }
-    }
-  })();
-
+  const log = openedOf(await connect(`${base.replace(/^http/, 'ws')}/api/fetch/log?${at}`, base));
   await act();
-  await pump;
-  abort.abort();
-  return { frames, seen };
+  const linesIn = (frames: unknown[]) => (frames as FetchRunState[]).flatMap((f) => f.lines);
+  const frames = (await log.until((m) => linesIn(m).length >= wantLines)) as FetchRunState[];
+  log.close();
+  return { frames, seen: linesIn(frames) };
 }
 
 describe('the run control', () => {
@@ -342,6 +317,11 @@ describe('the run control', () => {
     await endRun();
   });
 
+  it('refuses a log socket whose cursor is not a line number', async () => {
+    const socketBase = base.replace(/^http/, 'ws');
+    expect(await connect(`${socketBase}/api/fetch/log?since=abc`, base)).toEqual({ refused: 400 });
+  });
+
   it('asks killProcessTree to end the run', async () => {
     await json('POST', '/api/fetch/run');
 
@@ -435,5 +415,40 @@ describe('the run control', () => {
     const driveBy = await call('POST', '/api/fetch/run', { 'content-type': 'text/plain' });
     expect(driveBy.status).toBe(415);
     expect(spawned.args.length).toBe(before);
+  });
+});
+
+describe('run ids across API processes', () => {
+  // A tab keeps its log cursor across an API restart. A new process numbering its runs from 1
+  // again matched that cursor, and the new run's opening lines were skipped.
+  it('gives no run an id that a cursor from an earlier process could name', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000_000);
+      vi.resetModules();
+      const earlier = await import('#src/fetch-run.js');
+      earlier.startFetchRun();
+      latest().stdout.push('one\ntwo\nthree\n');
+      await settle();
+      const held = earlier.readFetchRun();
+      latest().emit('close', 0, null);
+      await settle();
+
+      vi.setSystemTime(1_060_000);
+      vi.resetModules();
+      const restarted = await import('#src/fetch-run.js');
+      restarted.startFetchRun();
+      latest().stdout.push('fresh\n');
+      await settle();
+      const resumed = restarted.readFetchRun({
+        runId: held.runId ?? undefined,
+        since: held.from + held.lines.length,
+      });
+      expect(resumed.lines).toEqual(['[run] started (pid 4242)', 'fresh']);
+      latest().emit('close', 0, null);
+      await settle();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

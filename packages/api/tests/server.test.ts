@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import fs from 'node:fs';
+import http from 'node:http';
 import type { Server } from 'node:http';
 
 // Set before core's config is imported, so a settings write lands in a
@@ -59,6 +60,7 @@ import type { Worker } from '@jobbot/core/queue';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import type { Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
+import { connect, openedOf, sendRawHandshake } from './socket-client.js';
 
 let app: App;
 let server: Server;
@@ -101,7 +103,7 @@ beforeAll(async () => {
   worker = startWorker({ concurrency: 1, idlePollMs: 20 });
   app = createApp({ onQueued, onSubmitted, onRechecked });
   await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => resolve());
+    server = app.createServer().listen(0, '127.0.0.1', () => resolve());
   });
   const { port } = server.address() as { port: number };
   base = `http://127.0.0.1:${port}`;
@@ -488,29 +490,74 @@ describe('site health', () => {
 });
 
 describe('live updates', () => {
-  it('streams job events to every open dashboard', async () => {
-    const res = await fetch(`${base}/api/events`);
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let received = '';
-    const collect = (async () => {
-      while (!received.includes('"remove"')) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        received += decoder.decode(value);
-      }
-    })();
-    await until(
-      async () => received,
-      (s) => s.startsWith(':'),
-    );
+  const socketUrl = (path: string) => `${base.replace(/^http/, 'ws')}${path}`;
+
+  it('pushes job events to every open dashboard', async () => {
+    const dashboards = (
+      await Promise.all([
+        connect(socketUrl('/api/events'), base),
+        connect(socketUrl('/api/events'), base),
+      ])
+    ).map(openedOf);
     const job = { id: 7, status: 'passed' } as Job;
     app.broadcast({ type: 'upsert', job });
     app.broadcast({ type: 'remove', id: 7 });
-    await collect;
-    expect(received).toContain(`data: ${JSON.stringify({ type: 'upsert', job })}\n\n`);
-    expect(received).toContain('data: {"type":"remove","id":7}\n\n');
-    await reader.cancel();
+    for (const dashboard of dashboards) {
+      expect(await dashboard.until((m) => m.length === 2)).toEqual([
+        { type: 'upsert', job },
+        { type: 'remove', id: 7 },
+      ]);
+      dashboard.close();
+    }
+  });
+
+  it('refuses a socket a page on another origin opens', async () => {
+    expect(await connect(socketUrl('/api/events'), 'https://evil.example')).toEqual({
+      refused: 403,
+    });
+    expect(await connect(socketUrl('/api/events'), 'null')).toEqual({ refused: 403 });
+    // The same host on another port is another origin: some other local app's page.
+    const otherPort = base.replace(/:\d+$/, ':1');
+    expect(await connect(socketUrl('/api/events'), otherPort)).toEqual({ refused: 403 });
+  });
+
+  it('lets a client that names no page open one', async () => {
+    openedOf(await connect(socketUrl('/api/events'))).close();
+  });
+
+  it('refuses a socket on a path that streams nothing', async () => {
+    expect(await connect(socketUrl('/api/jobs'), base)).toEqual({ refused: 404 });
+  });
+
+  // An absolute-form target that is not a URL threw inside the upgrade handler, and the
+  // throw ended the API: one request from anything that could reach the port.
+  it('refuses a handshake whose target is not a URL, and keeps serving', async () => {
+    expect(await sendRawHandshake(base, 'http://a:b/api/events')).toBe('HTTP/1.1 400 Bad Request');
+    expect((await fetch(`${base}/api/health`)).status).toBe(200);
+  });
+
+  it('cuts off a socket that sends more than a dashboard ever would, and keeps serving', async () => {
+    const chatty = openedOf(await connect(socketUrl('/api/events'), base));
+    chatty.send('x'.repeat(2048));
+    expect(await chatty.closed).toBe(1009);
+    openedOf(await connect(socketUrl('/api/events'), base)).close();
+  });
+
+  it('leaves an upgrade that is not a WebSocket, such as h2c, to the app', async () => {
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const headers = {
+        connection: 'Upgrade, HTTP2-Settings',
+        upgrade: 'h2c',
+        'http2-settings': '',
+      };
+      http
+        .get(`${base}/api/health`, { headers }, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        })
+        .on('error', reject);
+    });
+    expect(status).toBe(200);
   });
 });
 

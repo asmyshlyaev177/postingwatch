@@ -33,15 +33,15 @@ export function useFetchRun() {
       setLines(next.lines);
       return;
     }
-    // EventSource reconnects on its own, re-requesting the URL this hook opened
-    // and replaying from it. Dropping what is held makes a frame safe to reapply.
+    // Run and Stop answer the log from the cursor too, so the stream can repeat what one
+    // carried. Dropping what is held makes a frame safe to reapply.
     const fresh = next.lines.slice(Math.max(0, held.since - next.from));
     if (fresh.length > 0) setLines((current) => [...current, ...fresh]);
   }, []);
 
   // One stream for as long as the dashboard is open: it opens with whatever is
-  // already in flight, including a run started from a terminal.
-  useEffect(() => subscribeRun({ runId: null, since: 0 }, apply), [apply]);
+  // already in flight, including a run started from a terminal, and reopens from what is held.
+  useEffect(() => subscribeRun(() => at.current, apply), [apply]);
 
   const call = useCallback(
     async (request: (at: RunCursor) => Promise<FetchRunState>) => {

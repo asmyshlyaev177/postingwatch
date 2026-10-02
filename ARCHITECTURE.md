@@ -25,8 +25,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   the API), `site-health.ts` (write side), `run.ts`. Run by hand:
   `pnpm fetcher`. No cron.
 - `packages/api` (`@jobbot/api`): express. `contract.ts` (zod schemas, the one
-  description of the API; types inferred from it), `server.ts` (routes, SSE,
-  the dashboard bundle), `index.ts` (starts the worker and listens).
+  description of the API; types inferred from it), `server.ts` (routes, the
+  dashboard bundle), `live.ts` (the two WebSocket streams), `index.ts` (starts
+  the worker and listens).
   `pnpm start`.
 - `packages/dashboard` (`@jobbot/dashboard`): React + Vite; one paged list,
   patched live, and a page per job over it. Reads only the API. Own `tsconfig.json` (bundler resolution),
@@ -100,7 +101,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    on `created_at` (omitted: `MAX_AGE_DAYS`, the default range; 0: all time).
    `GET /api/jobs/counts?q=&days=` gives the per-status counts the tabs are
    labelled with, under the same window and search, plus `ghost`: the likely
-   ghosts among them, which `?ghost=1` lists whatever their status. `GET /api/events` pushes
+   ghosts among them, which `?ghost=1` lists whatever their status. The `/api/events` socket pushes
    `{type:'upsert', job}` on submit and on every verdict, `{type:'remove', id}`
    on a merge; the client patches its rows and refetches the counts. A
    `{type:'model'}` event refetches `/api/health`, and while it reports the
