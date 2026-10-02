@@ -258,8 +258,9 @@ function buildConfig() {
      *  further. The backstop for a fetcher that dies before it reports its end. */
     fetchActiveTtlMs: Number(process.env.FETCH_ACTIVE_TTL_MS ?? 15 * 60_000),
 
-    /** Jobs the API classifies concurrently. */
-    classifyWorkers: Math.max(1, Number(process.env.CLASSIFY_WORKERS ?? 3)),
+    /** Jobs the API classifies concurrently. At 3, a run's postings waited minutes behind the
+     *  model's calls, even those it never reads (measured in ./CLAUDE.md). */
+    classifyWorkers: Math.max(1, Number(process.env.CLASSIFY_WORKERS ?? 5)),
     /** The wait before a job the model gave no answer for is tried again. */
     llmRetryMs: Number(process.env.LLM_RETRY_MS ?? 30_000),
 

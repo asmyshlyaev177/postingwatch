@@ -19,6 +19,8 @@ hold-back.
 The order and the drop events are the ones the old scraper ran; only the phase
 boundary moved.
 
+**The worker runs `CLASSIFY_WORKERS` loops, 5 by default.** At 3, a fetch run's postings waited in the queue behind the model. In the 2026-10-02 run, 37 postings were dropped for missing keywords, a check made before any model call, yet they waited 347 s on average and 969 s at most between submission and verdict. Re-check with `sqlite3 -readonly data/jobbot.db "SELECT COUNT(*), AVG(classified_at - created_at) / 1000, MAX(classified_at - created_at) / 1000 FROM jobs WHERE reason = 'no-keywords' AND datetime(created_at / 1000, 'unixepoch') BETWEEN '2026-10-02 07:06' AND '2026-10-02 07:15'"`. The local llm-queue answers one request at a time, so there the extra loops only wait in its queue, and that wait counts toward the 120 s timeout.
+
 ## The digest restarts on submissions, not only on verdicts
 
 [digest.ts](./digest.ts): every submission and every settled job restarts a

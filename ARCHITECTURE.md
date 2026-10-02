@@ -80,7 +80,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    and bot challenges it hit as its own message. `site-health.json` keeps each
    walled listing until a fetch gets past it, and the Site health dialog lists
    them. The API never hears about a fetch as a whole.
-4. Worker (`CLASSIFY_WORKERS`, default 3): `claimNextJob` (one
+4. Worker (`CLASSIFY_WORKERS`, default 5): `claimNextJob` (one
    `UPDATE … RETURNING`) → `classifyJob` → `completeJob`, or `mergeJob` when
    the page fingerprints like a job on record. No LLM endpoint reachable → the
    job goes back to pending and the loop waits 30 s. No answer for the job (a
