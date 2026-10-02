@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { marked } from 'marked';
 import { htmlToMarkdown } from '@jobbot/api/markdown';
 import { markdownToText } from '@jobbot/core/markdown';
 
@@ -25,7 +26,7 @@ export const markdownOf = (el: { html(): string | null }): string =>
 // Tag-shaped only, so prose like "p95 < 300ms" is not mistaken for markup.
 const HTML_TAG = /<\/?(?:br|p|div|span|ul|ol|li|strong|em|h[1-6]|table|tr|td)\b[^>]*>/i;
 
-/** Markdown for an HTML fragment, such as a JSON-LD description. */
+/** Markdown for a JSON-LD description, which a board writes as HTML or as plain text. */
 export function descriptionMarkdown(html: string): string {
   if (!html) return '';
   // LinkedIn's JSON-LD holds HTML-escaped HTML, so one decode leaves the markup as
@@ -33,7 +34,11 @@ export function descriptionMarkdown(html: string): string {
   const $ = cheerio.load(html);
   $('script,style,noscript').remove();
   const decoded = $.root().text();
-  return htmlToMarkdown(HTML_TAG.test(decoded) ? decoded : html);
+  if (HTML_TAG.test(decoded)) return htmlToMarkdown(decoded);
+  if (HTML_TAG.test(html)) return htmlToMarkdown(html);
+  // Text with no markup is mostly markdown (remotejobs.org's "- " items, Phenom's "* " and "##"),
+  // and read as HTML its line breaks fold into spaces. `breaks` keeps a single one too.
+  return htmlToMarkdown(marked.parse(html, { async: false, breaks: true }));
 }
 
 /** Plain text with a line per block, for a page the fetcher builds itself. */

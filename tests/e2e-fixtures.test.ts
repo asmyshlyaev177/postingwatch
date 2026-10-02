@@ -25,6 +25,7 @@ const postings: Posting[] = [
   pitfalls.REPOSTED_POSTING,
   ...pitfalls.CAPPED_POSTINGS,
   ...pitfalls.LATE_LIST_POSTINGS,
+  pitfalls.PLAIN_TEXT_POSTING,
   ...Object.values(botWalls.BLOCKED_POSTINGS),
   ...Object.values(botWalls.VERIFY_POSTINGS),
   botWalls.CAPTCHA_FORM_POSTING,

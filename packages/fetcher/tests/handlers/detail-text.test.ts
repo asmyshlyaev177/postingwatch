@@ -194,3 +194,39 @@ describe('htmlToText on escaped-HTML descriptions', () => {
     );
   });
 });
+
+// remotejobs.org, djinni and the Phenom career sites put text in the JSON-LD, most of it
+// markdown. Read as HTML, its line breaks folded into spaces: one paragraph in the dashboard.
+describe('descriptionMarkdown on plain-text descriptions', () => {
+  it('keeps a line break inside a paragraph as a line break', () => {
+    expect(descriptionMarkdown('Department\nTechnology\n\nReports To\nEcommerce Lead')).toBe(
+      'Department  \nTechnology\n\nReports To  \nEcommerce Lead',
+    );
+  });
+
+  it('reads "- " and "* " items as lists and "## " as a heading', () => {
+    const md = descriptionMarkdown(
+      '## About\n\nThe role:\n- Ship features\n\n- Review code\n\nPerks\n* Remote\n* Equity',
+    );
+
+    expect(markdownToText(md)).toBe(
+      'About\nThe role:\nShip features\nReview code\nPerks\nRemote\nEquity',
+    );
+    expect(md).toMatch(/^## About$/m);
+    expect(md.match(/^[-*+] +\S/gm)).toHaveLength(4);
+  });
+
+  it('decodes an entity once', () => {
+    expect(descriptionMarkdown('Research &amp; Development\nTeam')).toBe(
+      'Research & Development  \nTeam',
+    );
+  });
+
+  it('keeps link text only and drops images, as for HTML', () => {
+    expect(
+      descriptionMarkdown(
+        'Apply at [our site](https://track.test/r)\n![logo](https://cdn.test/logo.png)',
+      ),
+    ).toBe('Apply at our site');
+  });
+});

@@ -4,17 +4,20 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import type { JobDetail } from '@jobbot/api/contract';
 import { runFetch, useSuite } from './harness.js';
 import {
   CAPPED_POSTINGS,
   CROSS_SITE_POSTINGS,
   INTERSTITIAL_POSTINGS,
   LATE_LIST_POSTINGS,
+  PLAIN_TEXT_POSTING,
   REDIRECTED_POSTING,
   REPOSTED_POSTING,
   SVG_LINK_POSTING,
   WALLED_POSTING,
   crossSiteHosts,
+  plainTextLines,
   resetPitfalls,
 } from './scenarios/pitfalls.js';
 
@@ -119,6 +122,25 @@ describe('a posting whose icons are links inside an inline SVG', () => {
     const listed = `/pitfalls/svg-link/jobs/${SVG_LINK_POSTING.id}`;
     const job = jobs.find((j) => j.urls.some((u) => u.endsWith(listed)));
     expect(job?.title, `not read: ${JSON.stringify(job)}`).toBe(SVG_LINK_POSTING.title);
+  });
+});
+
+describe('a posting whose JSON-LD description is plain text', () => {
+  // 2026-10-02: remotejobs.org's postings showed as one paragraph in the dashboard. The page
+  // body here is one paragraph too, so only the JSON-LD's text can give these lines.
+  it('keeps its paragraphs and its list', async () => {
+    const { jobs } = await runFetch(suite.api, [on('/pitfalls/plain-text/jobs')]);
+
+    const listed = `/pitfalls/plain-text/jobs/${PLAIN_TEXT_POSTING.id}`;
+    const job = jobs.find((j) => j.urls.some((u) => u.endsWith(listed)));
+    expect(job?.title, `not read: ${JSON.stringify(job)}`).toBe(PLAIN_TEXT_POSTING.title);
+    const { facts } = await suite.api.json<JobDetail>(`/api/jobs/${job!.id}`);
+    // List markers as "- ", so the check holds the structure and not the writer's spacing.
+    const lines = (facts.description ?? '')
+      .split('\n')
+      .map((l) => l.trim().replace(/^[-*+]\s+/, '- '))
+      .filter(Boolean);
+    expect(lines, JSON.stringify(facts)).toEqual(plainTextLines(PLAIN_TEXT_POSTING));
   });
 });
 

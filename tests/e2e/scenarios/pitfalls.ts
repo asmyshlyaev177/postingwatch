@@ -11,11 +11,11 @@ import type { Posting } from './html.js';
 
 const posting = (id: string, title: string, company: string): Posting => ({ id, title, company });
 
-function postingPage(p: Posting, frames = ''): string {
+function postingPage(p: Posting, frames = '', head = jobPostingJsonLd(p)): string {
   return page(
     `${p.title} at ${p.company}`,
     `<article><h1>${p.title}</h1><p>${p.company}</p><p>${description(p)}</p></article>${frames}`,
-    jobPostingJsonLd(p),
+    head,
   );
 }
 
@@ -105,6 +105,27 @@ export const SVG_LINK_POSTING = posting(
 
 const SVG_LINK_ICON =
   '<svg width="16" height="16"><a href="https://share.localhost/posting"><circle cx="8" cy="8" r="8"/></a></svg>';
+
+// ── A posting whose JSON-LD description is plain text ────────────────────────
+
+/** remotejobs.org's JSON-LD holds the posting as text; its page here is one paragraph. */
+export const PLAIN_TEXT_POSTING = posting(
+  '38001',
+  'Senior Frontend Engineer, Payments',
+  'Plainfield Labs',
+);
+
+/** The lines the posting reads as: a paragraph, a heading line, an intro, then a list. */
+export function plainTextLines(p: Posting): string[] {
+  const [lead, ...items] = description(p).split(/(?<=\.) /);
+  return [lead, 'Responsibilities', 'In this role you will:', ...items.map((s) => `- ${s}`)];
+}
+
+/** remotejobs.org's spacing: a blank line between paragraphs and between items, none before a list. */
+function plainTextDescription(p: Posting): string {
+  const [lead, heading, intro, ...items] = plainTextLines(p);
+  return [lead, heading, `${intro}\n${items.join('\n\n')}`].join('\n\n');
+}
 
 const byId = new Map(
   [
@@ -212,6 +233,17 @@ export function registerPitfalls(app: Express): void {
   });
   app.get(`/pitfalls/svg-link/jobs/${SVG_LINK_POSTING.id}`, (_req, res) => {
     res.type('html').end(postingPage(SVG_LINK_POSTING, SVG_LINK_ICON));
+  });
+
+  app.get('/pitfalls/plain-text/jobs', (req, res) => {
+    const href = `${origin(req)}/pitfalls/plain-text/jobs/${PLAIN_TEXT_POSTING.id}`;
+    res.type('html').end(listPage('Open positions', [{ href, text: PLAIN_TEXT_POSTING.title }]));
+  });
+  app.get(`/pitfalls/plain-text/jobs/${PLAIN_TEXT_POSTING.id}`, (_req, res) => {
+    const p = PLAIN_TEXT_POSTING;
+    res
+      .type('html')
+      .end(postingPage(p, '', jobPostingJsonLd(p, { description: plainTextDescription(p) })));
   });
 
   app.get('/pitfalls/cross-site/jobs', (req, res) => {

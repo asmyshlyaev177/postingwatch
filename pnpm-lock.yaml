@@ -479,6 +479,9 @@ importers:
       ghost-cursor:
         specifier: 1.4.2
         version: 1.4.2(supports-color@8.1.1)
+      marked:
+        specifier: ^18.0.14
+        version: 18.0.14
       p-retry:
         specifier: ^8.0.0
         version: 8.0.0
