@@ -2,8 +2,9 @@ import type { GhostAssessment } from '@jobbot/api/contract';
 import { showBlocked } from './blocked';
 import { showMarker } from './marker';
 import { findOpenPosting, readPosting } from './pane';
-import { getCoverSettings, NO_COVER_SETTINGS } from './shared';
-import type { CoverSettings, JobMessage, JobReply } from './shared';
+import { showSent } from './sent';
+import { getCoverSettings, getSentPostings, NO_COVER_SETTINGS } from './shared';
+import type { CoverSettings, JobMessage, JobReply, SentPostings } from './shared';
 
 const SETTLE_MS = 500;
 
@@ -11,6 +12,7 @@ const SETTLE_MS = 500;
 // stays out, so the next change on the page sends it again.
 const verdicts = new Map<string, GhostAssessment | null>();
 let coverSettings: CoverSettings = NO_COVER_SETTINGS;
+let sentPostings: SentPostings = {};
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sending = false;
 let again = false;
@@ -44,9 +46,10 @@ async function sendOpenJob(): Promise<void> {
   }
 }
 
-// Covers are drawn in a hidden tab too, so the list is right the moment it shows.
+// Covers and checkmarks are drawn in a hidden tab too, so the list is right the moment it shows.
 function onSettled(): void {
   showBlocked(document, coverSettings);
+  showSent(document, sentPostings);
   void sendOpenJob();
 }
 
@@ -60,15 +63,23 @@ async function loadCoverSettings(): Promise<void> {
   schedule();
 }
 
+async function loadSentPostings(): Promise<void> {
+  sentPostings = await getSentPostings();
+  schedule();
+}
+
 new MutationObserver(schedule).observe(document.documentElement, {
   childList: true,
   subtree: true,
 });
 document.addEventListener('visibilitychange', schedule);
-// The service worker stores the settings each time the API gives them, so an edit
-// in the dashboard reaches an open page without a reload.
+// The service worker stores the settings each time the API gives them and each posting it
+// takes, so a dashboard edit or a send from any tab reaches an open page without a reload.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.coverSettings) void loadCoverSettings();
+  if (area !== 'local') return;
+  if (changes.coverSettings) void loadCoverSettings();
+  if (changes.sentPostings) void loadSentPostings();
 });
 void loadCoverSettings();
+void loadSentPostings();
 schedule();

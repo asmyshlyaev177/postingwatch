@@ -42,7 +42,8 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   a card the classifier would drop for its work type, its place (on
   `EXCLUDED_LOCATIONS`, or hybrid or on-site outside `ALLOWED_LOCATIONS`) or
   its company is covered with the reason, LinkedIn's dismiss button kept above the cover, and fades once
-  dismissed. The pane is found from its own `/jobs/view/<id>` link,
+  dismissed. A card whose posting the API took, new or known, gets a tick in its bottom-right corner, from the record of sent postings the service worker keeps 30 days in `chrome.storage.local`.
+  The pane is found from its own `/jobs/view/<id>` link,
   so a pane still showing the previous posting is never sent under the new
   id. Own `tsconfig.json` (bundler resolution), excluded from the root one.
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
@@ -112,7 +113,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    `facts`, the text body the list leaves out.
 7. Extension: `POST /api/jobs` with the `JobFacts` read off the posting
    open in LinkedIn's right pane, once per selection; from there it is
-   step 4. The answer's `ghost` verdict marks the posting in the pane. Nothing is harvested off the list: reading a posting needs a
+   step 4. The answer's `ghost` verdict marks the posting in the pane, and the list ticks the card of every posting the API took.
+   A posting the API never got stays with the service worker, which sends it again after the next posting the API takes, or at the minute poll: the page sends only the posting it shows.
+   Nothing is harvested off the list: reading a posting needs a
    logged-in page, and the scraping browser is not one. The service worker
    reads `workTypes`, `excludedLocations`, `allowedLocations` and
    `blacklistedCompanies` from `GET /api/settings` when it starts and every

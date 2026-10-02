@@ -1,15 +1,25 @@
 import type { JobFacts, SettingsView, SubmitResult } from '@jobbot/api/contract';
-import { EMPTY_STATS, getApiUrl, getStats, pickCoverSettings, tallySend } from './shared';
-import type { JobMessage, JobReply, Stats } from './shared';
+import {
+  EMPTY_STATS,
+  getApiUrl,
+  getSentPostings,
+  getStats,
+  pickCoverSettings,
+  tallySend,
+} from './shared';
+import type { JobMessage, JobReply, SentPostings, Stats } from './shared';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const POLL_ALARM = 'poll';
 const POLL_MINUTES = 1;
 // Long enough to open the next posting, so clicking through a list reads as one count.
 const SETTLE_MS = 6_000;
+// LinkedIn's widest "Date posted" filter is the past month, so an older mark would
+// show only on a search with no date.
+const KEEP_SENT_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Whether the API has answered a posting a page handed over. */
-type SendState = 'unsent' | 'sent';
+/** A posting on the badge. An unsent one keeps its facts, for the worker to send again. */
+type Counted = { state: 'unsent'; facts: JobFacts } | { state: 'sent' };
 
 /** The API's verdict on the facts, or `rejected` for a body it will never take: no point resending. */
 async function postJob(
@@ -50,10 +60,14 @@ async function refreshCoverSettings(): Promise<void> {
 
 // Changed only synchronously, so sends from several tabs can run at once without losing an update.
 let stats: Stats = EMPTY_STATS;
+let sentPostings: SentPostings = {};
 // The postings on the badge, each until the API has answered it and SETTLE_MS
 // passed with no posting handed over or answered.
-const counted = new Map<string, SendState>();
+const counted = new Map<string, Counted>();
+// One send per posting at a time: a page resending one the worker is sending gets that answer.
+const inFlight = new Map<string, Promise<JobReply>>();
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
+let isResending = false;
 
 /** What this extension holds, not the API's backlog: the badge reports sending, not classifying. */
 function getBadgeText(): string {
@@ -72,47 +86,85 @@ function record(change: Partial<Stats>): void {
   save();
 }
 
-function countPosting(url: string, state: SendState): void {
-  counted.set(url, state);
+function countPosting(url: string, entry: Counted): void {
+  counted.set(url, entry);
   clearTimeout(settleTimer);
   settleTimer = setTimeout(dropSent, SETTLE_MS);
   save();
 }
 
 function dropSent(): void {
-  for (const [url, state] of counted) {
+  for (const [url, { state }] of counted) {
     if (state === 'sent') counted.delete(url);
   }
   save();
 }
 
+// In local storage, apart from the badge's state: the checkmarks outlive the browser session.
+function markSent(url: string): void {
+  const now = Date.now();
+  const kept = Object.entries(sentPostings).filter(([, sentAt]) => now - sentAt <= KEEP_SENT_MS);
+  sentPostings = { ...Object.fromEntries(kept), [url]: now };
+  void chrome.storage.local.set({ sentPostings });
+}
+
 async function restore(): Promise<void> {
   stats = await getStats();
+  sentPostings = await getSentPostings();
   const { counted: saved } = await chrome.storage.session.get('counted');
   // A sent posting's quiet period ran out with the worker; an unsent one is still unsent.
-  for (const [url, state] of Object.entries((saved ?? {}) as Record<string, SendState>)) {
-    if (state === 'unsent') counted.set(url, state);
+  for (const [url, entry] of Object.entries((saved ?? {}) as Record<string, Counted>)) {
+    if (entry.state === 'unsent') counted.set(url, entry);
   }
   save();
 }
 
 async function handleJob(facts: JobFacts): Promise<JobReply> {
-  countPosting(facts.url, 'unsent');
+  countPosting(facts.url, { state: 'unsent', facts });
   try {
     const result = await postJob(facts);
     // A refused body is never sent again either, so it leaves the count like an answered one.
-    countPosting(facts.url, 'sent');
+    countPosting(facts.url, { state: 'sent' });
     if (result.status === 'rejected') {
       const label = facts.title ?? facts.url;
       record({ sent: stats.sent + 1, lastError: `${label}: ${result.error}` });
       return { ok: true };
     }
+    markSent(facts.url);
     record({ ...tallySend(stats, result), lastError: null });
+    // The API is back, so what it missed goes now.
+    void resendUnsent();
     return { ok: true, status: result.status, ghost: result.ghost };
   } catch (err) {
-    // Unsent, so still counted: the page sends it again on its next change.
+    // Still counted: it goes with the next posting the API takes, or on the next poll.
     record({ lastError: err instanceof Error ? err.message : String(err) });
     return { ok: false };
+  }
+}
+
+function sendJob(facts: JobFacts): Promise<JobReply> {
+  const sending =
+    inFlight.get(facts.url) ?? handleJob(facts).finally(() => inFlight.delete(facts.url));
+  inFlight.set(facts.url, sending);
+  return sending;
+}
+
+/**
+ * Sends each posting the API never got, in the order they were read, and stops at the
+ * first it still does not take. The page sends only the posting it shows, so nothing
+ * else would send one it has moved on from.
+ */
+async function resendUnsent(): Promise<void> {
+  if (isResending) return;
+  isResending = true;
+  try {
+    for (const url of [...counted.keys()]) {
+      const entry = counted.get(url);
+      if (entry?.state !== 'unsent') continue;
+      if (!(await sendJob(entry.facts)).ok) return;
+    }
+  } finally {
+    isResending = false;
   }
 }
 
@@ -122,14 +174,17 @@ const restored = restore();
 chrome.runtime.onMessage.addListener(
   (message: JobMessage, _sender, reply: (reply: JobReply) => void) => {
     if (message?.type !== 'job') return false;
-    void restored.then(() => handleJob(message.facts)).then(reply);
+    void restored.then(() => sendJob(message.facts)).then(reply);
     return true;
   },
 );
 
-// The dashboard edits the settings, and nothing reaches here when it does.
+// The dashboard edits the settings and the API comes back up, and nothing reaches here
+// when either happens.
 chrome.alarms.create(POLL_ALARM, { periodInMinutes: POLL_MINUTES });
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === POLL_ALARM) void refreshCoverSettings();
+  if (alarm.name !== POLL_ALARM) return;
+  void refreshCoverSettings();
+  void restored.then(resendUnsent);
 });
 void refreshCoverSettings();

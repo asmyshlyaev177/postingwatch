@@ -194,7 +194,7 @@ fetcher's LinkedIn handler would parse: title, company, location, work
 type, posted, description, applicant count. The classifier treats it like
 any other submission, so the dashboard shows the verdict under its site,
 `www.linkedin.com`. A posting the API judges a likely ghost gets a marker
-above its description naming the signals, and the popup counts them. The toolbar badge counts the postings the extension sends. A posting is counted the moment it is read. The ones the API has taken drop off together once 6 s pass with no new posting. A posting the API never got stays counted until it is sent, and `!` marks a failed send. The page resends only the posting it shows, so reopen one you left while the API was down. The popup holds the API URL (`http://127.0.0.1:1356` by default), this session's tally and the last error.
+above its description naming the signals, and the popup counts them. The toolbar badge counts the postings the extension sends. A posting is counted the moment it is read. The ones the API has taken drop off together once 6 s pass with no new posting. A posting the API never got stays counted, and `!` marks a failed send. The service worker keeps its facts and sends it again after the next posting the API takes, or within a minute, so a posting you left while the API was down still arrives. The popup holds the API URL (`http://127.0.0.1:1356` by default), this session's tally and the last error.
 
 In the search list, a card the classifier would drop is covered with the
 reason: a work type not in `WORK_TYPES` (`Blocked · On-site`), a place on
@@ -205,6 +205,8 @@ dismiss button stays on top, and a card you dismiss fades. The settings come
 from `GET /api/settings` when the service worker starts and every minute,
 so a change in the dashboard reaches an open page within a minute, no
 reload.
+
+A card whose posting the API took, new or already known, gets a green tick in its bottom-right corner, in every open list. The extension remembers each posting it sent for 30 days, across browser restarts.
 
 An excluded place is matched as the classifier matches it before asking the
 model: by an entry it names, or by the country it resolves to. A place that

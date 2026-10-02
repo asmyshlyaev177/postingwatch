@@ -4,22 +4,16 @@ import {
   isWorkTypeMismatch,
   matchesBlacklistedCompany,
 } from '@jobbot/core/utils';
+import { findCards } from './cards';
 import { workTypeOfBadge } from './pane';
 import type { CoverSettings } from './shared';
 import './blocked.css';
 
 export const COVER_CLASS = 'jobbot-blocked';
 
-// LinkedIn nests a second element under a card's own key; the outer one is the card.
-const CARD = '[componentkey^="job-card-component-ref-"]';
-
 // A card's paragraphs run title, company, location, and a dismissed card keeps them.
 const COMPANY_LINE = 1;
 const LOCATION_LINE = 2;
-
-function findCards(doc: Document): Element[] {
-  return [...doc.querySelectorAll(CARD)].filter((el) => !el.parentElement?.closest(CARD));
-}
 
 function lineOf(card: Element, index: number): string | undefined {
   return card.querySelectorAll('p')[index]?.textContent?.trim() || undefined;

@@ -56,7 +56,8 @@ packages/extension @jobbot/extension — Bedframe (Vite + crxjs) + Preact: a con
                    the pane gets a marker when the answer says likely ghost, the
                    search list covers the cards the classifier would drop for
                    work type, place or company (settings from /api/settings),
-                   and the popup holds the API URL and a tally.
+                   ticks the cards whose posting the API took, and the popup
+                   holds the API URL and a tally.
 scripts/           dev tooling; imports the packages. llm-bench/ is its own
                    workspace package (@jobbot/llm-bench) holding the evalite
                    benches, so its evalite/ollama deps stay out of the root.

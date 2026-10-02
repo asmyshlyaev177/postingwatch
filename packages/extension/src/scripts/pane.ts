@@ -41,6 +41,11 @@ function linesOf(el: Element): string {
     .trim();
 }
 
+/** The URL a posting is sent under, whatever page it was read on. */
+export function postingUrl(id: string): string {
+  return `https://${SITE}/jobs/view/${id}/`;
+}
+
 /** The posting on screen: `currentJobId` on a search or collection, the path on a posting page. */
 export function openJobId(href: string): string | null {
   const url = new URL(href);
@@ -185,7 +190,7 @@ export function readPosting({ id, description, pane, links }: OpenPosting): JobF
   const text = textOf(pane);
   const tab = fromTabTitle(pane.ownerDocument);
   return {
-    url: `https://${SITE}/jobs/view/${id}/`,
+    url: postingUrl(id),
     site: SITE,
     text: linesOf(pane).slice(0, TEXT_CAP),
     title: titleOf(pane, links, text, tab.title),

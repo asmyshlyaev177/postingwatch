@@ -92,6 +92,14 @@ export async function getCoverSettings(): Promise<CoverSettings> {
   return { ...NO_COVER_SETTINGS, ...(coverSettings as Partial<CoverSettings> | undefined) };
 }
 
+/** Each posting the API took, by the URL it was sent under, and when: the cards' checkmarks. */
+export type SentPostings = Record<string, number>;
+
+export async function getSentPostings(): Promise<SentPostings> {
+  const { sentPostings } = await chrome.storage.local.get('sentPostings');
+  return { ...(sentPostings as SentPostings | undefined) };
+}
+
 export async function getStats(): Promise<Stats> {
   const { stats } = await chrome.storage.session.get('stats');
   return { ...EMPTY_STATS, ...(stats as Partial<Stats> | undefined) };
