@@ -20,7 +20,7 @@ list's own view state still lives in the query string.
 | the range select the list and that dialog share | [RangeSelect.tsx](./components/RangeSelect.tsx) |
 | starting and stopping a fetch, and its streamed output | [FetchRun.tsx](./components/FetchRun.tsx), [useFetchRun.ts](./hooks/useFetchRun.ts) |
 | the table and its rows | [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
-| a board's posted value, less its milliseconds, and the face dates are set in | [lib/dates.ts](./lib/dates.ts) |
+| a board's posted value, less its weekday, fraction and zone, and the face dates are set in | [lib/dates.ts](./lib/dates.ts) |
 | the colours, and the contrast each text colour must clear | [index.css](./index.css), [tests/tokens.test.ts](../tests/tokens.test.ts) |
 | a job's page, and the way back to the list | [pages/JobPage.tsx](./pages/JobPage.tsx) |
 | a job's status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |

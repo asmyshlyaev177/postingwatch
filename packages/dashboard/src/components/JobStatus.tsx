@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { GhostAssessment, Job } from '../api';
 import { Badge } from './ui/badge';
 
@@ -20,8 +21,20 @@ export function GhostChip({ ghost, className }: { ghost: GhostAssessment; classN
   );
 }
 
+/** A reason code has no space to break at (`requiresGovEligibility=true`): the chip breaks before each `=` first and
+ *  anywhere after that, inside its cell instead of over the next column. */
 export function StatusBadge({ job }: { job: Job }) {
-  return <Badge variant={statusVariant(job)}>{statusLabel(job)}</Badge>;
+  const [head, ...rest] = statusLabel(job).split('=');
+  return (
+    <Badge variant={statusVariant(job)} className="max-w-full [overflow-wrap:anywhere]">
+      {head}
+      {rest.map((part, i) => (
+        <Fragment key={i}>
+          <wbr />={part}
+        </Fragment>
+      ))}
+    </Badge>
+  );
 }
 
 const WARNING_REASONS = new Set([
