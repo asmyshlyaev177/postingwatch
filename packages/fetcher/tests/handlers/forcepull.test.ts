@@ -62,11 +62,12 @@ describe('forcepullHandler.shouldSkipDetail region filter', () => {
     expect(skip(usOnly)).toBe('region=US only');
   });
 
-  // The region is a form field; the text is where a company says it hires anywhere.
-  it('keeps a "US only" role whose description says it hires from anywhere', () => {
+  it('drops a "US only" role even when its description says it hires from anywhere', () => {
     const claim = '<p>We are fully distributed: work from anywhere in the world.</p>';
     const body = '<div class="prose rich-text">';
-    expect(skip(usOnly.replace(body, body + claim))).toBeNull();
+    const page = usOnly.replace(body, body + claim);
+    expect(page).toContain(claim);
+    expect(skip(page)).toBe('region=US only');
   });
 
   it('keeps an unknown region (no Location fact)', () => {

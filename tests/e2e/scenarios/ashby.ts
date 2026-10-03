@@ -81,16 +81,7 @@ export const ASHBY_POSTINGS = {
     'On-site',
     'Georgia',
   ),
-  /** Remote, in a country EXCLUDED_LOCATIONS names; the text keeps to it. */
-  remoteIndia: posting(
-    'e5a1f3c9-6b28-4d07-9c4e-2f8b7a1de2e7',
-    'Frontend Engineer, Telemetry Dashboards',
-    'Bengaluru',
-    'India',
-    'Remote',
-    'Karnataka',
-  ),
-  /** The same board field, while the text says the team hires anywhere. */
+  /** Remote in a country EXCLUDED_LOCATIONS names, while the text says the team hires anywhere. */
   remoteIndiaAnywhere: {
     ...posting(
       'f7c2d4e8-1a39-4b5f-8d6a-3c9e0b2fe2e8',
@@ -102,6 +93,27 @@ export const ASHBY_POSTINGS = {
     ),
     lead: 'We are a globally distributed team, and you can work from anywhere in the world.',
   },
+  /** The same claim from a country neither allowed nor excluded: the model reads where it hires. */
+  remoteCanadaAnywhere: {
+    ...posting(
+      'b3e7f1a4-5d26-4c8b-9a1e-7f2d4c6be2ea',
+      'Frontend Engineer, Telemetry Dashboards',
+      'Toronto',
+      'Canada',
+      'Remote',
+      'Ontario',
+    ),
+    lead: 'We are a globally distributed team, and you can work from anywhere in the world.',
+  },
+  /** Remote in that country, with nothing in the text about anywhere else. */
+  remoteCanada: posting(
+    'c8a2d5f3-9e41-4b7c-8d3a-2e6f1b9ce2eb',
+    'Frontend Engineer, Fleet Maintenance',
+    'Vancouver',
+    'Canada',
+    'Remote',
+    'British Columbia',
+  ),
   /** Tbilisi as Ashby's JSON-LD geocodes it, the country Georgia as the US (2026-09-28). */
   onSiteHomeUsCoded: posting(
     'c3e8a5f1-2d74-4b96-8e0a-51f7d6b2e2e6',

@@ -41,6 +41,7 @@ export const NO_COUNTRY = [
   c('worldwide'),
   c('Anywhere'),
   c('Anywhere in the World'),
+  c('Remote - Global Anywhere'),
   c('Work from Home'),
   c('Remote (anywhere)'),
   c('Europe'),
@@ -49,6 +50,10 @@ export const NO_COUNTRY = [
   c('North America'),
   c('South America'),
   c('Africa'),
+  // Apac is a district of Uganda too.
+  c('APAC'),
+  c('Asia Pacific'),
+  c('South Asia'),
   // A label the parser took for the place.
   c('Search by Location'),
   c('2 Locations'),

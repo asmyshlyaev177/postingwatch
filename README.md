@@ -150,7 +150,7 @@ knowing about:
 | `STOP_WORDS` | `Angular` | Rejected in a job TITLE, at word boundaries |
 | `WORK_TYPES` | `remote` | `remote` / `hybrid` / `on-site`; empty accepts any |
 | `ALLOWED_LOCATIONS` | — | For hybrid and on-site roles; a role that may be remote skips it |
-| `EXCLUDED_LOCATIONS` | — | Dropped when every place a posting lists is certainly in one; an uncertain place goes to the model, and so does a remote posting whose text says it hires anywhere |
+| `EXCLUDED_LOCATIONS` | — | Dropped when every place a posting lists is certainly in one, remote postings included; an uncertain place goes to the model |
 | `MIN_MONTHLY_SALARY_USD` | `0` | Drops a job only when it states pay below this |
 | `MAX_AGE_DAYS` | `7` | Ignore anything posted earlier; also how far back the dashboard shows by default |
 | `GHOST_AS_DROPPED` | `false` | Show likely ghost jobs as dropped and keep them out of the email and Telegram. Nothing stored changes, so `false` brings them back |

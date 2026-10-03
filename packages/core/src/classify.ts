@@ -7,8 +7,6 @@ import {
   locationNotAllowed,
   placeExclusion,
 } from './location/location.js';
-import { hasOutsideExclusion } from './location/outside-exclusion.js';
-import { hasBorderlessClaim } from './location/regions.js';
 import * as fmt from './log-formats.js';
 import {
   classifyIsRemote,
@@ -37,7 +35,7 @@ import {
   matchesBlacklistedCompany,
   matchesStopWord,
 } from './utils.js';
-import { mayBeRemote, workTypeMismatch } from './work-type.js';
+import { workTypeMismatch } from './work-type.js';
 import type { ClassifyOutcome, JobFacts } from './types.js';
 
 /** The row being classified; only its identity matters here. */
@@ -110,9 +108,6 @@ async function isPlaceExcluded(url: string, location: string): Promise<boolean> 
   return countryExcluded(resolved?.countryCode ?? null);
 }
 
-/** The screen's drop, or the excluded place it held for the model's remote verdict to settle. */
-type Screened = { dropped: ClassifyOutcome } | { heldExclusion: string | null };
-
 /** Bot walls, empty pages, keywords and the work type: what the page alone rules out. */
 function screenPage(url: string, facts: JobFacts): ClassifyOutcome | null {
   const title = facts.title ?? '';
@@ -131,36 +126,28 @@ function screenPage(url: string, facts: JobFacts): ClassifyOutcome | null {
   return null;
 }
 
-/** The place gates. A remote posting's excluded place is held when its text claims no borders. */
-async function screenPlace(url: string, facts: JobFacts, llmText: string): Promise<Screened> {
+/** The place gates. An excluded place drops any posting, remote ones whatever their text says. */
+async function screenPlace(url: string, facts: JobFacts): Promise<ClassifyOutcome | null> {
   const { location } = facts;
-  const workTypes = facts.workTypes ?? [];
-  if (location === undefined) return { heldExclusion: null };
-  let heldExclusion: string | null = null;
+  if (location === undefined) return null;
+  // A blocklist (Alex, 2026-10-03): "work from anywhere" in the text does not lift it.
   if (await isPlaceExcluded(url, location)) {
-    // A board's place field holds one country; "work from anywhere" lives in the text.
-    if (!mayBeRemote(workTypes) || !hasBorderlessClaim(llmText)) {
-      return { dropped: drop(fmt.scraperDropExcludedLocation, { url, location }) };
-    }
-    fmt.scraperHoldExcludedLocation.log({ url, location });
-    heldExclusion = location;
+    return drop(fmt.scraperDropExcludedLocation, { url, location });
   }
-  if (locationNotAllowed(location, workTypes)) {
-    return { dropped: drop(fmt.scraperDropNotAllowedLocation, { url, location }) };
+  if (locationNotAllowed(location, facts.workTypes ?? [])) {
+    return drop(fmt.scraperDropNotAllowedLocation, { url, location });
   }
-  return { heldExclusion };
+  return null;
 }
 
-async function screen(facts: JobFacts, llmText: string): Promise<Screened> {
+async function screen(facts: JobFacts): Promise<ClassifyOutcome | null> {
   const url = facts.resolvedUrl || facts.url;
-  const pageDrop = screenPage(url, facts);
-  if (pageDrop) return { dropped: pageDrop };
-  const place = await screenPlace(url, facts, llmText);
-  if ('dropped' in place) return place;
+  const dropped = screenPage(url, facts) ?? (await screenPlace(url, facts));
+  if (dropped) return dropped;
   if (facts.skipReason) {
-    return { dropped: drop(fmt.scraperDropHandlerFilter, { url, filter: facts.skipReason }) };
+    return drop(fmt.scraperDropHandlerFilter, { url, filter: facts.skipReason });
   }
-  return place;
+  return null;
 }
 
 async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutcome> {
@@ -168,13 +155,8 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   if (facts.skipClassification) {
     return { status: 'passed', title: facts.title || job.site };
   }
-  // The parsed description excludes site chrome (nav, sidebar, country lists)
-  // that dilutes the signal and wastes LLM context; full page text is fallback.
-  const description = facts.description ?? '';
-  const hasParsedDescription = description.length >= MIN_PARSED_DESCRIPTION_CHARS;
-  const llmText = hasParsedDescription ? description : facts.text;
-  const screened = await screen(facts, llmText);
-  if ('dropped' in screened) return screened.dropped;
+  const screened = await screen(facts);
+  if (screened) return screened;
 
   const workTypeConfirmed = (facts.workTypes?.length ?? 0) > 0;
   const title = facts.title || url;
@@ -193,6 +175,8 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
 
   // The description is the strongest signal, but a partially-hydrated LinkedIn
   // page has only chrome + title, where title+pageText still catches reposts.
+  const description = facts.description ?? '';
+  const hasParsedDescription = description.length >= MIN_PARSED_DESCRIPTION_CHARS;
   const simhash = hasParsedDescription
     ? computeDescriptionSimhash(title, description)
     : computeSimhash(`${title}\n${facts.text}`);
@@ -212,7 +196,10 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
     fmt.scraperWarnNetworkIdleTimeout.log({ url, chars: facts.text.length });
   }
 
+  // The parsed description excludes site chrome (nav, sidebar, country lists)
+  // that dilutes the signal and wastes LLM context; full page text is fallback.
   const llmSource = hasParsedDescription ? 'description' : 'pageText';
+  const llmText = hasParsedDescription ? description : facts.text;
   fmt.scraperDebugLangInput.log({ langSource: llmSource, langText: llmText });
 
   const langCheck = await isAllowedLanguage(llmText, url);
@@ -250,21 +237,11 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   if (remote && !remote.isRemote && !workTypeConfirmed) {
     return drop(fmt.scraperDropIsRemoteFalse, { url }, meta);
   }
-  // Only the model's own reading lifts a held exclusion; the body regex alone would let
-  // "Work From Anywhere Culture" perks through.
-  if (screened.heldExclusion !== null && !remote?.modelReaches) {
-    return drop(fmt.scraperDropExcludedLocation, { url, location: screened.heldExclusion }, meta);
-  }
-
   // Too sparse to classify (partial LinkedIn hydration): the small model guesses
   // "backend" for half of these. A parsed description is the posting: always asked.
   if (hasParsedDescription || llmText.length >= config.relevanceMinChars) {
     const relevance = await classifyJobRelevance(url, llmText);
     if (!relevance?.isRelevant) return drop(fmt.scraperDropIsRelevantFalse, { url }, meta);
-  }
-
-  if (hasOutsideExclusion(llmText)) {
-    return drop(fmt.scraperDropOutsideExclusion, { url }, meta);
   }
 
   const eligibility = await classifyJobEligibility(url, llmText);

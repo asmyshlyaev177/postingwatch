@@ -30,7 +30,6 @@ vi.mock('#src/ollama.js', () => ({
 }));
 
 import { classifyJob } from '#src/classify.js';
-import type { RemoteVerdict } from '#src/remote-scope.js';
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
 import { filterLinks, getJob, submitJob } from '#src/jobs.js';
@@ -81,7 +80,6 @@ beforeEach(() => {
     kind: 'unspecified',
     locations: [],
     reason: 'test',
-    modelReaches: false,
   });
   vi.mocked(ollama.classifyJobLanguageReq).mockResolvedValue(null);
   vi.mocked(ollama.classifyLocationCountry).mockResolvedValue(null);
@@ -278,24 +276,14 @@ describe('the gates, in order', () => {
     });
   });
 
-  // A board's place field holds one country; companies write "remote worldwide" in the text.
-  describe('a remote posting in an excluded place whose text claims no borders', () => {
-    const CLAIM =
-      'We are a globally distributed team, and you can work from anywhere in the world. ';
-    const verdict = (over: Partial<RemoteVerdict>): RemoteVerdict => ({
-      isRemote: true,
-      geoOk: true,
-      kind: 'worldwide',
-      locations: [],
-      reason: 'worldwide',
-      modelReaches: true,
-      ...over,
-    });
+  // EXCLUDED_LOCATIONS is a blocklist: a posting placed there drops whatever its text claims.
+  describe('a remote posting in an excluded place', () => {
+    const anywhere = 'You can work from anywhere in the world. ';
     const inIndia = (extra: Partial<JobFacts> = {}) =>
       classify({
         location: 'Bengaluru, Karnataka, India',
         workTypes: ['remote'],
-        description: CLAIM + BODY,
+        description: anywhere + BODY,
         ...extra,
       });
 
@@ -303,43 +291,15 @@ describe('the gates, in order', () => {
       config.excludedLocations = ['india'];
     });
 
-    it('leaves the place to the model, which keeps a posting it reads as worldwide', async () => {
-      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(verdict({}));
-      expect((await inIndia()).status).toBe('passed');
-      expect(ollama.classifyIsRemote).toHaveBeenCalledTimes(1);
-    });
-
-    it('drops it as excluded when the model reads it as limited to that place', async () => {
-      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(
-        verdict({
-          geoOk: false,
-          kind: 'limited',
-          locations: ['India'],
-          reason: 'geo[India]',
-          modelReaches: false,
-        }),
-      );
+    it('drops at the screen even when its text says it hires from anywhere', async () => {
       expect((await inIndia()).reason).toBe('excluded-location');
+      expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+      expect(ollama.classifyIsRemote).not.toHaveBeenCalled();
     });
 
-    it('drops it when only the body regex, not the model, calls it worldwide', async () => {
-      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(
-        verdict({ locations: ['India'], reason: 'worldwide[body]', modelReaches: false }),
-      );
-      expect((await inIndia()).reason).toBe('excluded-location');
-    });
-
-    it('holds a posting of unknown work type too, never one attended only in person', async () => {
+    it('drops a posting of unknown work type the same way', async () => {
       config.workTypes = ['remote', 'hybrid', 'on-site'];
-      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(verdict({}));
-      expect((await inIndia({ workTypes: undefined })).status).toBe('passed');
-      const office = await inIndia({ url: 'https://example.com/jobs/2', workTypes: ['on-site'] });
-      expect(office.reason).toBe('excluded-location');
-      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(1);
-    });
-
-    it('drops it at the screen when the text claims nothing of the kind', async () => {
-      expect((await inIndia({ description: BODY })).reason).toBe('excluded-location');
+      expect((await inIndia({ workTypes: undefined })).reason).toBe('excluded-location');
       expect(ollama.classifyJobPage).not.toHaveBeenCalled();
     });
   });
@@ -391,7 +351,6 @@ describe('the gates, in order', () => {
       kind: 'unspecified',
       locations: [],
       reason: 'onsite',
-      modelReaches: false,
     });
     expect((await classify()).reason).toBe('isRemote=false');
     expect(
@@ -436,7 +395,6 @@ describe('the gates, in order', () => {
       kind: 'limited',
       locations: ['United States'],
       reason: 'geo[United States]',
-      modelReaches: false,
     });
     expect(await classify()).toMatchObject({
       status: 'geo',

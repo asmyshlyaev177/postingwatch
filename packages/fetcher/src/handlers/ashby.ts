@@ -24,7 +24,7 @@ function parseDetailPage(html: string): {
   };
 }
 
-// No parseWorkTypeJsonLd fallback: Ashby marks hybrid postings TELECOMMUTE as well
+// No parseWorkTypesJsonLd fallback: Ashby marks hybrid postings TELECOMMUTE as well
 // as remote ones (Sitecore, Mecka and Omni, checked 2026-10-03).
 function readWorkType(html: string): WorkType | null {
   const $ = cheerio.load(html);

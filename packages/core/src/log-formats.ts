@@ -477,12 +477,6 @@ export const scraperDropExcludedLocation = dropEntry(
 );
 
 /** Not a drop yet: the text claims a borderless role, so the model's reading decides. */
-export const scraperHoldExcludedLocation = entry(
-  'scraperHoldExcludedLocation',
-  ({ url, location }: { url: string; location: string }) =>
-    `[scraper]   hold[excluded-location] ${url} — "${location}", but the text says no borders; the model decides`,
-);
-
 export const scraperDropNotAllowedLocation = dropEntry(
   'scraperDropNotAllowedLocation',
   () => 'not-allowed-location',
@@ -547,11 +541,6 @@ export const scraperDropIsRelevantFalse = simpleDrop(
   'isRelevant=false',
 );
 
-export const scraperDropOutsideExclusion = simpleDrop(
-  'scraperDropOutsideExclusion',
-  'outsideExclusion=true',
-);
-
 export const scraperDropUsEligibility = simpleDrop(
   'scraperDropUsEligibility',
   'requiresGovEligibility=true',
@@ -593,7 +582,6 @@ export const DROP_EVENTS = new Set(
     scraperDropAge,
     scraperDropIsRemoteFalse,
     scraperDropIsRelevantFalse,
-    scraperDropOutsideExclusion,
     scraperDropUsEligibility,
     scraperDropBelowSalary,
     scraperDropGhost,

@@ -111,11 +111,13 @@ export function closeDb(): void {
   _db = null;
 }
 
-/** A file with no version is new; v7, the store before this one, is the only one carried forward. */
+/** An empty file is new; v7, the store before this one, is the only one carried forward. */
 function migrate(db: Database.Database): void {
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version >= SCHEMA_VERSION) return;
-  if (version !== 0 && version < SCHEMA_VERSION - 1) {
+  // The first stores set no version: one holding jobs is older than v7, never a new file.
+  const isNew = version === 0 && !hasJobsTable(db);
+  if (!isNew && version < SCHEMA_VERSION - 1) {
     throw new Error(`jobbot.db is at schema v${version}; this build opens v7 and later`);
   }
   db.transaction(() => {
@@ -124,6 +126,10 @@ function migrate(db: Database.Database): void {
     db.pragma(`user_version = ${SCHEMA_VERSION}`);
   })();
 }
+
+const hasJobsTable = (db: Database.Database): boolean =>
+  db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jobs'").get() !==
+  undefined;
 
 /** A posting states several arrangements now ("Onsite or remote"); a stored one is a list of one. */
 function listWorkTypes(db: Database.Database): void {

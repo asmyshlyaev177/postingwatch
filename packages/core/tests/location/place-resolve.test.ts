@@ -51,6 +51,13 @@ describe('resolvePlaces', () => {
   it.each(NO_COUNTRY)('names no country for $location', ({ location }) => {
     expect(certainOf(location, cityReadings).countries).toEqual([]);
   });
+
+  // 3,000 spaces took 5 s once: the API and the extension run this on every location.
+  it('reads a location padded with thousands of spaces at once', () => {
+    const started = performance.now();
+    expect(certainOf(`Remote${' '.repeat(3000)}India`).countries).toEqual(['IN']);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
 });
 
 describe('locationVerdict', () => {
@@ -90,6 +97,11 @@ describe('locationVerdict', () => {
   );
 
   // Its parts disagree, so every country they name stays possible, Georgia included.
+  it('leaves a region to the LLM, even one sharing a name with a district elsewhere', () => {
+    expect(locationVerdict('APAC', ['singapore'], cityReadings)).toBe('uncertain');
+    expect(locationVerdict('APAC', ['tbilisi', 'georgia'], cityReadings)).toBe('not-allowed');
+  });
+
   it('keeps a Tbilisi beside "United States" with only the country allowed', () => {
     expect(verdict('Tbilisi, Georgia, United States', ['georgia'])).toBe('allowed');
   });

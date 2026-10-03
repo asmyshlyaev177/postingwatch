@@ -49,21 +49,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
   browse LinkedIn with, never the scraping browser: there it would submit
   every posting the fetcher opens.
-- Repo root holds `.env`, `settings.jsonc`, `data/` (`repoRoot` in core config). The
-  job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line
-  (`job-site-lines.ts` reads them); the API writes a missing file from the
-  defaults at start, the list from `default-job-sites.ts` among them.
-  Cross-package imports are `@jobbot/core/<module>`; the fetcher and the
-  dashboard import only types from `@jobbot/api/contract`, and the fetcher and
-  the extension write every description with `@jobbot/api/markdown`. The
-  extension also bundles `@jobbot/core/utils` and
-  `@jobbot/core/location/excluded` (with the country gazetteer it reads), so a
-  card is covered by the rules that drop the posting: `isWorkTypeMismatch`,
-  `matchesExcludedLocation`, `isLocationNotAllowed`,
-  `matchesBlacklistedCompany`. The dashboard bundles
-  `@jobbot/core/health/site-problems`, the names of the site-health problems.
-  In-package tests
-  use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
+- Repo root holds `.env`, `settings.jsonc`, `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@jobbot/core/<module>`; the fetcher and the dashboard import only types from `@jobbot/api/contract`, and the fetcher and the extension write every description with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`, `@jobbot/core/location/excluded` and `@jobbot/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isLocationNotAllowed`, `matchesBlacklistedCompany`. The dashboard bundles `@jobbot/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
 
 ## Flow
 
@@ -139,12 +125,7 @@ block, so the dashboard can show a posting as it was laid out. Every gate reads
 them as stored except simhash, which fingerprints the description's plain text
 (`markdownToText` in core): a numbered list's numbers are words to its tokenizer.
 
-Sources never decide. `classify.ts` applies, in this order: bot-blocked, empty
-page, keywords (`MIN_KEYWORDS` distinct), work type, location (+ LLM country fallback), handler skip
-reason, blacklist, simhash (a hit is a merge, or a drop when the match is an
-imported URL with no job), stop-word, language, language requirement, isJob,
-age, isRemote, relevance, outside-exclusion, eligibility, salary, geo hold-back
-(status `geo`, withheld not dropped).
+Sources never decide. `classify.ts` applies, in this order: bot-blocked, empty page, keywords (`MIN_KEYWORDS` distinct), work type, location (+ LLM country fallback), handler skip reason, blacklist, simhash (a hit is a merge, or a drop when the match is an imported URL with no job), stop-word, language, language requirement, isJob, age, isRemote, relevance, eligibility, salary, geo hold-back (status `geo`, withheld not dropped).
 
 The likely-ghost verdict (`ghost.ts`) is not a gate. It is read off cheap
 signals at submit and stored on the row, and one signal comes later: the

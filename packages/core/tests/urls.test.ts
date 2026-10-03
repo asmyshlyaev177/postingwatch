@@ -262,6 +262,14 @@ describe('the database file', () => {
     expect(() => openDb(file)).toThrow(/schema v6/);
   });
 
+  it('refuses an unversioned file holding an old store, rather than taking it for a new one', () => {
+    const file = path.join(dir, 'jobbot.db');
+    const old = new Database(file);
+    old.exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, run_id INTEGER, url TEXT, status TEXT)');
+    old.close();
+    expect(() => openDb(file)).toThrow(/schema v0/);
+  });
+
   it('creates the ghost columns with a new file', () => {
     openDb(path.join(dir, 'jobbot.db'));
     expect(columnsOf('jobs').slice(-3)).toEqual(['ghost', 'ghost_signals', 'rechecked_at']);

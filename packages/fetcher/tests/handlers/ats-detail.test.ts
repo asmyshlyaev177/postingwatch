@@ -106,6 +106,12 @@ describe('recruiteeHandler.parseDetailPage (JSON-LD in <head>)', () => {
     expect(recruiteeHandler.parseWorkTypes!(chips('On-site'))).toEqual(['on-site']);
     expect(recruiteeHandler.parseWorkTypes!(chips('Apeldoorn, GE, NL'))).toEqual([]);
   });
+
+  it('reads every arrangement chip under the title', () => {
+    const page =
+      '<h1>Frontend Engineer</h1><ul><li>Remote</li><li>Hybrid</li><li>Full-time</li></ul>';
+    expect(recruiteeHandler.parseWorkTypes!(page)).toEqual(['remote', 'hybrid']);
+  });
 });
 
 describe('leverHandler work type and place (the posting headline categories)', () => {

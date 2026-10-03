@@ -1,7 +1,6 @@
 /**
- * The country a posting's location names, only when every part of it that names a place
- * agrees; anything less is uncertain, and the LLM reads the posting instead. The browser
- * extension bundles this: the city list is passed in, and it passes none.
+ * The country a location names, only when every part naming a place agrees; else the LLM reads
+ * the posting. The browser extension bundles this and passes no city list.
  */
 import {
   countryCoded,
@@ -11,7 +10,7 @@ import {
   subdivisionsCoded,
   subdivisionsNamed,
 } from './gazetteer.js';
-import { isWorldwideRegion, resolveRegion } from './regions.js';
+import { resolveRegion } from './regions.js';
 import type { WorkType } from '../types.js';
 
 /** One way to read a name: as a country, a region of one (state, province) or a city in one. */
@@ -32,12 +31,14 @@ export interface Place {
   countries: string[] | null;
   /** Every country some reading allows ("Paris": FR, US); null when nothing bounds it. */
   possible: string[] | null;
+  /** Names only regions ("South Asia", "EMEA"), no one country of them. */
+  isRegion: boolean;
 }
 
-// Words beside a place that name none: "Remote - US", "London Area", "Hiring Remotely in USA".
+// Words that name no place: "Remote - US", "London Area", "Hiring Remotely in USA", "Worldwide".
 // Letter lookarounds, not \b: JS reads "ş" as a word boundary, which cut "in" out of "Chişinău".
 const FILLER =
-  /(?<![\p{L}\p{N}])(?:remote(?:ly)?|hiring|hybrid|on ?site|office|work from home|anywhere|any location|within location|greater|metropolitan|metropolitana|metro|area|region|regi[oó]n|division|e regi[aã]o|location_on)(?![\p{L}\p{N}])/giu;
+  /(?<![\p{L}\p{N}])(?:remote(?:ly)?|hiring|hybrid|on ?site|office|work from home|anywhere(?: in the world)?|worldwide|world[- ]wide|global(?:ly)?|any location|within location|greater|metropolitan|metropolitana|metro|area|region|regi[oó]n|division|e regi[aã]o|location_on)(?![\p{L}\p{N}])/giu;
 // Lowercase only: "IN" is India.
 const IN_WORD = /(?<![\p{L}\p{N}])in(?![\p{L}\p{N}])/gu;
 const PLACE_SEPARATOR = /\s*(?:;|\||\s\/\s|\n|\s+or\s+)\s*/u;
@@ -48,35 +49,36 @@ const COMPASS_WORDS = new Set(['north', 'south', 'east', 'west', 'central']);
 
 const countryOf = (name: string): string | null => countryNamed(name) ?? countryCoded(name);
 
-const isRegionWide = (name: string): boolean => !!resolveRegion(name) || isWorldwideRegion(name);
+const isRegionWide = (name: string): boolean => resolveRegion(name) !== null;
 
 function readingsOfName(name: string, cities?: CityReadings): Reading[] {
   const country = countryOf(name) ?? placeAliasCountry(name);
+  // "Asia" is an old name of small towns and "APAC" a district of Uganda; as a part, each is a region.
+  if (!country && isRegionWide(name)) return [];
   const readings: Reading[] = country ? [{ country, kind: 'country' }] : [];
   for (const sub of [...subdivisionsNamed(name), ...subdivisionsCoded(name)]) {
     readings.push({ country: sub.country, kind: 'region', region: sub.name, regionCode: sub.code });
   }
-  // "Asia" and "Africa" are old names of small towns too; as a part, they name a continent.
-  if (readings.length === 0 && isRegionWide(name)) return [];
   return [...readings, ...(cities?.(name) ?? [])];
 }
 
 const isSearchableWord = (word: string): boolean =>
   !COMPASS_WORDS.has(fold(word)) && (word.length >= MIN_WORD_CHARS || countryCoded(word) !== null);
 
+/** Runs of three words, then two, then one, short of the whole part; a lone word must be searchable. */
+const wordRuns = (words: string[]): string[] =>
+  [3, 2, 1]
+    .filter((n) => n < words.length)
+    .flatMap((n) => words.slice(n - 1).map((_, i) => words.slice(i, i + n).join(' ')))
+    .filter((run) => run.includes(' ') || isSearchableWord(run));
+
 /** "Pune Division" is Pune: failing the whole part, its longest known run of words. */
 function readingsOfPart(part: string, cities?: CityReadings): Reading[] {
   const whole = readingsOfName(part, cities);
   if (whole.length > 0 || isRegionWide(part)) return whole;
-  const words = part.split(' ');
-  for (let n = Math.min(3, words.length - 1); n >= 1; n--) {
-    for (let i = 0; i + n <= words.length; i++) {
-      const run = words.slice(i, i + n).join(' ');
-      if (n > 1 || isSearchableWord(run)) {
-        const found = readingsOfName(run, cities);
-        if (found.length > 0) return found;
-      }
-    }
+  for (const run of wordRuns(part.split(' '))) {
+    const found = readingsOfName(run, cities);
+    if (found.length > 0) return found;
   }
   return whole;
 }
@@ -97,17 +99,17 @@ function listedCountries(part: string): string[] | null {
   return region ? [...region.countries] : null;
 }
 
-const sameRegion = (city: Reading, region: Reading): boolean =>
+const isSameRegion = (city: Reading, region: Reading): boolean =>
   (!!city.regionCode && city.regionCode === region.regionCode) ||
   (!!city.region && fold(city.region) === fold(region.region ?? ''));
 
 /** Country plus city: a region part, there only as a region, must hold one of the city's namesakes. */
-function holdsCity(country: string, parts: Reading[][]): boolean {
+function isCityInRegion(country: string, parts: Reading[][]): boolean {
   const inCountry = parts.map((p) => p.filter((r) => r.country === country));
   const cities = inCountry.filter((p) => p.some((r) => r.kind === 'city'));
   const regions = inCountry.filter((p) => p.every((r) => r.kind === 'region'));
   return cities.every((c) =>
-    regions.every((g) => c.some((city) => g.some((r) => sameRegion(city, r)))),
+    regions.every((g) => c.some((city) => g.some((r) => isSameRegion(city, r)))),
   );
 }
 
@@ -118,23 +120,26 @@ function holdsCity(country: string, parts: Reading[][]): boolean {
 export function resolvePlace(text: string, cities?: CityReadings): Place {
   const parts = partsOf(text);
   const known = parts.map((p) => readingsOfPart(p, cities)).filter((r) => r.length > 0);
-  if (known.length === 0) return { text, countries: null, possible: regionCountries(parts) };
+  if (known.length === 0) {
+    const isRegion = parts.length > 0 && parts.every(isRegionWide);
+    return { text, countries: null, possible: regionCountries(parts), isRegion };
+  }
   const common = [...new Set(known[0].map((r) => r.country))].filter((c) =>
     known.every((p) => p.some((r) => r.country === c)),
   );
-  const agreed = common.length > 1 ? common.filter((c) => holdsCity(c, known)) : common;
-  if (agreed.length === 1) return { text, countries: agreed, possible: agreed };
+  const agreed = common.length > 1 ? common.filter((c) => isCityInRegion(c, known)) : common;
+  if (agreed.length === 1) return { text, countries: agreed, possible: agreed, isRegion: false };
   const listed = parts.map(listedCountries);
   if (listed.every((codes) => codes !== null) && (parts.length === 1 || common.length === 0)) {
     const countries = [...new Set(listed.flatMap((codes) => codes ?? []))];
-    return { text, countries, possible: countries };
+    return { text, countries, possible: countries, isRegion: false };
   }
   // Disagreeing parts ("Tbilisi, Georgia, United States") bound it by everything they name.
   const possible = common.length > 0 ? common : [...new Set(known.flat().map((r) => r.country))];
-  return { text, countries: null, possible };
+  return { text, countries: null, possible, isRegion: false };
 }
 
-/** A place that is only a region ("North America") lies somewhere in it; "Worldwide" is unbounded. */
+/** A place that is only a region ("North America") lies somewhere in it. */
 function regionCountries(parts: string[]): string[] | null {
   const regions = parts.map((p) => resolveRegion(p));
   if (regions.length === 0 || regions.some((r) => r === null)) return null;
@@ -151,7 +156,8 @@ const splitRunTogether = (text: string, cities?: CityReadings): string =>
 
 /** One entry per place the location lists; "Remote" alone lists none. */
 export function resolvePlaces(location: string, cities?: CityReadings): Place[] {
-  return splitRunTogether(location, cities)
+  // PLACE_SEPARATOR backtracks in cubic time over a run of spaces: 5 s for 3,000 of them.
+  return splitRunTogether(location.replace(/[^\S\n]+/g, ' '), cities)
     .split(PLACE_SEPARATOR)
     .filter((p) => /\p{L}/u.test(p.replace(FILLER, ' ')))
     .map((p) => resolvePlace(p, cities));
@@ -160,7 +166,7 @@ export function resolvePlaces(location: string, cities?: CityReadings): Place[] 
 export type PlaceVerdict = 'allowed' | 'not-allowed' | 'uncertain';
 
 /** The text names a settings entry as whole words: "Tbilisi" in "Tbilisi, GE", "india" not in "Indiana". */
-export const namesEntry = (text: string, entry: string): boolean =>
+export const hasWholeWords = (text: string, entry: string): boolean =>
   ` ${fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${fold(entry)} `);
 
 /**
@@ -175,8 +181,8 @@ function placeVerdict(
   const countries = allowed.map(countryNamed).filter((c): c is string => c !== null);
   const towns = allowed.filter((entry) => countryNamed(entry) === null);
   if (place.countries?.some((c) => countries.includes(c))) return 'allowed';
-  if (towns.some((town) => namesEntry(place.text, town))) return 'allowed';
-  const isNamed = allowed.some((entry) => namesEntry(place.text, entry));
+  if (towns.some((town) => hasWholeWords(place.text, town))) return 'allowed';
+  const isNamed = allowed.some((entry) => hasWholeWords(place.text, entry));
   // A country certain, but not the town: an allowed town in that country may still be the place.
   const townCountries = towns.flatMap((town) => readingsOfName(town, cities).map((r) => r.country));
   const mayBeAllowed = place.possible?.some(

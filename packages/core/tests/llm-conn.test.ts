@@ -506,11 +506,13 @@ describe('rate-limit backoff', () => {
     state.localUp = false;
     state.orApiKey = 'sk-live';
     state.orModel = 'vendor/free';
-    state.rateLimitResetMs = Date.now() + 40; // resets in 40ms (well under the cap)
     // First call 429s, the waited retry succeeds.
     state.chatStatusQueue = [429, 200];
     const { resolveLlmConn, classifyJobPage } = await import('#src/ollama.js');
     await resolveLlmConn();
+    // Set after the import: a fresh module graph can outlast 40ms under the full suite, and a
+    // past reset falls back to the next minute boundary, past the test's timeout.
+    state.rateLimitResetMs = Date.now() + 40;
     const result = await classifyJobPage('https://example.com/1', 'text');
     expect(result).toEqual({ isJob: true });
   });

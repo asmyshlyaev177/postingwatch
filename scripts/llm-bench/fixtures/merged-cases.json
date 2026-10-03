@@ -366,5 +366,86 @@
       "requiresOtherLanguage": false
     },
     "note": "REAL production false-pass. Recrutopia \"Software Developer - Full-Stack & DevOps\" — Node.js/React on paper, but 1 of 11 responsibility bullets is UI and DevOps on Azure (Azure DevOps, pipelines, container services, IaC, Docker/K8s, message queues) is its own top-level requirement. Passed as fullstack[js] 3 because cloudHeavy came back false."
+  },
+  {
+    "name": "larkspur-location-canada-hires-anywhere",
+    "url": "https://jobs.example.com/larkspur/senior-frontend-engineer",
+    "body": "Senior Frontend Engineer\nLocation: Remote - Canada\nAbout Larkspur Labs\nLarkspur Labs builds scheduling software for physiotherapy clinics. We are a globally distributed team of 60 people across 14 countries, and you can work from anywhere in the world: we hire wherever you live and pay in your local currency.\nWhat you will do\n- Build patient-facing booking flows in React and TypeScript\n- Own our component library and its accessibility\n- Work with our Node.js API team on contracts and performance\nWhat we look for\n- 5+ years building web applications with React\n- Strong TypeScript and testing habits\nBenefits\n- Home office budget\n- 25 days of paid time off",
+    "expected": {
+      "isRemote": true,
+      "geoOk": true
+    },
+    "note": "Larkspur — location line says Canada, the text hires anywhere | geo: a board field cannot say worldwide → worldwide"
+  },
+  {
+    "name": "quillmark-us-location-wfa-perk",
+    "url": "https://jobs.example.com/quillmark/senior-react-engineer",
+    "body": "Senior React Engineer\nLocation: Remote (United States)\nQuillmark makes contract-review software for legal teams.\nResponsibilities\n- Build document review screens in React and TypeScript\n- Improve rendering performance for 500-page contracts\n- Partner with designers on our design system\nRequirements\n- 5+ years of frontend experience\n- Experience with large React codebases\nBenefits\n- Medical, dental and vision insurance\n- 401(k) with company match\n- Work From Anywhere weeks: spend up to four weeks a year working from any country\n- Home office stipend",
+    "expected": {
+      "isRemote": true,
+      "geoOk": false
+    },
+    "note": "Quillmark — US location line, Work From Anywhere weeks as a perk | geo: a perk is not where the applicant may live → limited US"
+  },
+  {
+    "name": "fernhollow-anywhere-then-uk-only",
+    "url": "https://jobs.example.com/fernhollow/frontend-developer",
+    "body": "Frontend Developer (Remote)\nFernhollow builds energy-usage dashboards for housing associations.\nWe are remote-first: work from anywhere. Candidates must be located in the United Kingdom.\nYou will\n- Build data visualisations with React, D3 and TypeScript\n- Work closely with our Python backend team\nYou have\n- 3+ years with React\n- An eye for accessible charts\nWe offer\n- 28 days holiday plus bank holidays\n- Learning budget",
+    "expected": {
+      "isRemote": true,
+      "geoOk": false
+    },
+    "note": "Fernhollow — 'work from anywhere', then 'must be located in the UK' | geo: the restriction wins → limited UK"
+  },
+  {
+    "name": "tidewren-outside-uk-not-considered",
+    "url": "https://jobs.example.com/tidewren/senior-full-stack-engineer",
+    "body": "Senior Full Stack Engineer\nLocation: Remote\nTidewren helps independent pharmacies manage prescriptions.\nThe role\n- Build features end to end with React, Node.js and PostgreSQL\n- Shape our API design and testing practice\nAbout you\n- 5+ years of full stack experience\n- Comfortable owning features from idea to release\nPlease note: unfortunately we cannot consider applicants based outside the UK.",
+    "expected": {
+      "isRemote": true,
+      "geoOk": false
+    },
+    "note": "Tidewren — 'cannot consider applicants based outside the UK' | geo: limited UK, once the hasOutsideExclusion regex"
+  },
+  {
+    "name": "copperlake-outside-europe-not-considered",
+    "url": "https://jobs.example.com/copperlake/frontend-engineer-vue",
+    "body": "Frontend Engineer (Vue)\nLocation: Remote\nCopperlake Analytics builds reporting tools for logistics companies.\nWhat you will do\n- Build reporting screens in Vue 3 and TypeScript\n- Work with our Go backend team on new endpoints\nWhat we look for\n- 3+ years with Vue or React\n- Experience with charts and large tables\nApplications from candidates outside Europe will not be considered.",
+    "expected": {
+      "isRemote": true,
+      "geoOk": true,
+      "requiresGovEligibility": false
+    },
+    "note": "Copperlake — 'outside Europe will not be considered' | geo: limited Europe, which covers Georgia; no eligibility rule"
+  },
+  {
+    "name": "ashgrove-distributed-systems-germany",
+    "url": "https://jobs.example.com/ashgrove/senior-backend-engineer",
+    "body": "Senior Backend Engineer\nLocation: Remote (Germany)\nAshgrove Health runs appointment booking for clinics across Germany.\nWhat you will do\n- Design globally distributed systems and fully distributed databases\n- Keep our booking API available for customers in any time zone\n- Work in Go and PostgreSQL on Kubernetes\nWhat we look for\n- 5+ years of backend experience\n- Experience with distributed consensus and replication",
+    "expected": {
+      "isRemote": true,
+      "geoOk": false
+    },
+    "note": "Ashgrove — 'globally distributed systems', 'customers in any time zone' describe the product | geo: limited Germany"
+  },
+  {
+    "name": "pebblecrest-anywhere-with-us-hours",
+    "url": "https://jobs.example.com/pebblecrest/senior-frontend-engineer",
+    "body": "Senior Frontend Engineer\nPebblecrest runs an online chess learning platform with 2 million monthly players.\nWe are 100% remote (work from anywhere!). This role is open to candidates who can work with significant overlap with the US Eastern Time zone.\nWhat you will do\n- Build lesson and puzzle screens in React and TypeScript\n- Improve load times on low-end phones\nWhat we look for\n- 4+ years of React experience\n- Experience with web performance\nOur headquarters is in Boston.",
+    "expected": {
+      "isRemote": true,
+      "geoOk": true
+    },
+    "note": "Pebblecrest — 'work from anywhere!' with a US Eastern hours overlap and a Boston HQ | geo: hours and HQ restrict nothing → worldwide"
+  },
+  {
+    "name": "brindlewood-spanish-any-country",
+    "url": "https://jobs.example.com/brindlewood/desarrollador-frontend-senior",
+    "body": "Desarrollador Frontend Senior\nUbicación: México (remoto)\nBrindlewood crea herramientas de facturación para pequeñas empresas.\nSomos un equipo distribuido globalmente y puedes trabajar desde cualquier país del mundo: contratamos donde vivas.\nResponsabilidades\n- Construir pantallas de facturación con React y TypeScript\n- Colaborar con el equipo de backend en Node.js\nRequisitos\n- 4+ años de experiencia con React\n- Buenas prácticas de pruebas",
+    "expected": {
+      "isRemote": true,
+      "geoOk": true
+    },
+    "note": "Brindlewood — Spanish: location line México, the text hires in any country | geo: worldwide, in any language"
   }
 ]

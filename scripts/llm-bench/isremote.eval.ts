@@ -147,7 +147,7 @@ evalite.each<Variant>(variants)('isremote', {
       progress(variant.name, 'null', input.note);
       return { isRemote: null, geoOk: null, locations: [] };
     }
-    const v = scoreRemote(parsed, input.body, ALLOWED, MIN_LOCATIONS);
+    const v = scoreRemote(parsed, ALLOWED, MIN_LOCATIONS);
     progress(
       variant.name,
       `${v.isRemote ? 'remote' : 'onsite'}/${v.geoOk ? 'reach' : 'geo'}`,

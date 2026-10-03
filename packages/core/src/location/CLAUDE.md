@@ -6,7 +6,6 @@
 | countries, subdivisions and the aliases postings use; the extension bundles it | [gazetteer.ts](./gazetteer.ts) |
 | the server's city list, read from `cities.tsv` | [cities.ts](./cities.ts) |
 | the `EXCLUDED_LOCATIONS` verdict, on the same resolver | [excluded.ts](./excluded.ts) |
-| "work from anywhere" in a posting's text | `hasBorderlessClaim` in [regions.ts](./regions.ts) |
 | continents and trade regions ("EMEA") | [regions.ts](./regions.ts) |
 
 ## The allowed-place rule
@@ -23,8 +22,10 @@
 ## The excluded-place rule
 
 - Excluded only when every place listed is certainly in an excluded country or names an excluded town: "Poland - Romania - Ukraine" hires in Poland. The old rule dropped a list for any one country, and read "South", "East" and "West" as Cameroon's regions ("Rotterdam, South Holland" dropped).
+- A region is never excluded: "South Asia" may hire outside the list, and the model judges where a remote posting hires.
 - An uncertain place ("Kochi": India or Japan) asks the model its country; a place naming none ("Remote") asks nothing.
-- A remote posting whose board names an excluded country, while its text says the team hires anywhere, is held: boards take one country, so "remote worldwide" lives in the text (Alex, 2026-10-03). Only the model's own reading lifts it, never the body regex: "Work From Anywhere Culture" is a perk.
+- The list is a blocklist: a remote posting placed in an excluded country drops even when its text says the team hires anywhere (Alex, 2026-10-03). A place neither allowed nor excluded is the model's, which reads where the posting hires.
+- A field reading only "Worldwide" or "Anywhere in the World" names no place, so it costs no country lookup.
 
 ## Measured 2026-10-03
 
@@ -36,7 +37,7 @@ On the store's 8,822 rows (2,618 distinct locations, 2026-09-19..10-03) and the 
 | rows resolved with certainty | 87.8% | 75.5% |
 | screen under `tbilisi, georgia`: dropped / to the LLM / allowed | 92.3% / 7.3% / 0.3% | 86.7% / 12.9% / 0.3% |
 
-Under the live `EXCLUDED_LOCATIONS` (8,915 rows with a place): the old rule excluded 1,305 and asked the model the country of 1,847; this one excludes 1,319 and asks of 371. Of the 1,266 remote or unknown-type rows the old rule excluded, 64 say they hire anywhere and go to the model.
+Under the live `EXCLUDED_LOCATIONS` (8,915 rows with a place): the old rule excluded 1,305 and asked the model the country of 1,847; this one excludes 1,322 and asks of 275.
 
 The scripts behind it are in `developer/jobbot-place-research/` (outside this repo).
 

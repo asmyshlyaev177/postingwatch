@@ -10,13 +10,7 @@ The worker in [queue.ts](./queue.ts): `claimNextJob` → `classifyJob`
 ([classify.ts](./classify.ts)) → `completeJob`, or `mergeJob` when the simhash
 matched a job on record. The gates run in this order:
 
-bot-blocked → empty page → keywords → work type → location → handler skip
-reason → blacklist → simhash → stop-word → language → `classifyJobLanguageReq`
-→ `classifyJobPage` → age → `classifyIsRemote` → held excluded place →
-`classifyJobRelevance` → outside-exclusion → `classifyJobEligibility` →
-`classifyJobSalary` → geo hold-back.
-
-A remote posting whose board names an excluded country, while its text says it hires anywhere, passes the location gate held: it drops as `excluded-location` after `classifyIsRemote` unless the model's own answer (`modelReaches`) reaches this applicant. Rule and numbers in [location/CLAUDE.md](./location/CLAUDE.md).
+bot-blocked → empty page → keywords → work type → location → handler skip reason → blacklist → simhash → stop-word → language → `classifyJobLanguageReq` → `classifyJobPage` → age → `classifyIsRemote` → `classifyJobRelevance` → `classifyJobEligibility` → `classifyJobSalary` → geo hold-back.
 
 The order and the drop events are the ones the old scraper ran; only the phase
 boundary moved.
@@ -61,19 +55,7 @@ facts/policy split as RELEVANCE_PROMPT:
   bucket holds only jobs that were otherwise a match.
 - A posting stating no geography at all passes (fail-open) — silence is not a
   restriction.
-- **Global-hiring signals** are read deterministically, not left to the model.
-  `isWorldwideRegion()` treats "globally distributed team", "async-first",
-  "fully distributed", "team spans 13 countries", "any timezone" as borderless —
-  but never bare "distributed" (`distributed systems` is in half the backend
-  postings on earth). And `hasGlobalHiringClaim()` runs over the posting BODY:
-  an unqualified "work from anywhere" overrides a country the model inferred
-  from a working-hours line or the company HQ (chess.com: "100% remote (work
-  from anywhere!)" + "overlap with US Eastern" → the 8b answered "United
-  States"). Two guards keep that override honest — it does not fire on the
-  qualified form ("work from anywhere **in Europe**" names a place), and an
-  explicit rule ("accepting applications from LATAM countries", "must reside
-  in…") outranks it, because "Work From Anywhere" is also a *perk* companies
-  list next to the gym membership.
+- **Global-hiring signals are the model's to read** (Alex, 2026-10-03). FACT 3 of `MERGED_PROMPT` ranks a hire-anywhere claim above a location line, since a board's field often cannot say worldwide, tells a "Work From Anywhere" perk from where the applicant may live, and reads "we cannot consider applicants outside the UK" as a restriction. The regexes that overrode or pre-empted the model (`hasGlobalHiringClaim`, `isWorldwideRegion`'s borderless phrases, `hasOutsideExclusion`) missed wordings and every language but English; their cases are bench cases in `merged-cases.json`, with results above the prompt in `.env.example`.
 - **A region is not one place.** [location/regions.ts](./location/regions.ts)
   maps the region names postings hire by (EMEA, Europe, CEE, CIS, LatAm, APAC, EU,
   Nordics, DACH…) to their member countries; a region that COVERS an

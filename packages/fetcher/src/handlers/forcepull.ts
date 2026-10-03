@@ -2,7 +2,6 @@ import * as cheerio from 'cheerio';
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { resolveLocationCountries } from '@jobbot/core/location/country-resolve';
-import { hasBorderlessClaim } from '@jobbot/core/location/regions';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseWorkTypesGeneric } from './work-type.js';
 import type { SiteHandler } from './types.js';
@@ -67,15 +66,12 @@ function regionAllowed(region: string): boolean {
   return false;
 }
 
-const descriptionOf = (html: string): string =>
-  extractDescription(html, ['.prose', 'article']) ?? '';
-
 function shouldSkipDetail(html: string): string | null {
   const region = parseRegion(html);
   if (!region) return null; // unknown region → keep
   if (regionAllowed(region)) return null;
-  // The region is a form field; a body saying "work from anywhere" is the model's to read.
-  if (hasBorderlessClaim(descriptionOf(html))) return null;
+  // The field offers "Worldwide", so a narrower region is the employer's choice whatever the
+  // text says; no model call (Alex, 2026-10-03).
   log(`[forcepull] skipping (region="${region}" not allowed)`);
   return `region=${region}`;
 }
@@ -89,7 +85,7 @@ function parseDetailPage(html: string): {
   const generic = parseDetailPageGeneric(html);
   return {
     ...generic,
-    description: descriptionOf(html) || generic.description,
+    description: extractDescription(html, ['.prose', 'article']) ?? generic.description,
   };
 }
 

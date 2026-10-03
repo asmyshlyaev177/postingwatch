@@ -119,8 +119,18 @@ describe('locationExclusion', () => {
   it('excludes nothing for a posting naming no place, a worldwide one, or an empty list', () => {
     expect(ex('Remote', ['india'])).toBe('not-excluded');
     expect(ex('Worldwide', ['india'])).toBe('not-excluded');
+    expect(ex('Anywhere in the World', ['india'])).toBe('not-excluded');
+    expect(ex('Remote - Global Anywhere', ['india'])).toBe('not-excluded');
     expect(ex('Europe', ['india'])).toBe('not-excluded');
     expect(ex('India', [])).toBe('not-excluded');
+  });
+
+  // A region may hire outside the list, and the model judges where a remote one reaches.
+  it('never excludes a region, even one wholly inside the list', () => {
+    for (const region of ['Asia', 'South Asia', 'Asia Pacific', 'APAC']) {
+      expect(ex(region, ['india']), region).toBe('not-excluded');
+    }
+    expect(ex('DACH', ['germany', 'austria', 'switzerland'])).toBe('not-excluded');
   });
 
   it('is certain less often without the city list, as the extension runs it', () => {

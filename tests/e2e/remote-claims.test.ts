@@ -1,7 +1,7 @@
 /**
- * A remote posting whose board can name one country only, while its text says the team
- * hires anywhere: the excluded place is held for the model, which reads the posting.
- * Served as an Ashby board, so the real handler parses the place and the work type.
+ * EXCLUDED_LOCATIONS drops a remote posting placed there whatever its text says, while one
+ * placed in a country neither allowed nor excluded goes to the model, which reads where it
+ * hires. Served as an Ashby board, so the real handler parses the place and the work type.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -19,32 +19,40 @@ const env: Record<string, string> = {
 const suite = useSuite(() => {}, env);
 let model: FakeModel;
 
+// What the model reads in each posting; the classifier's own scoring does the rest.
+const WORLDWIDE = { hiringScope: 'worldwide', locations: [] };
+const SCOPES: Array<[{ id: string }, Record<string, unknown>]> = [
+  [ASHBY_POSTINGS.remoteCanada, { hiringScope: 'limited', locations: ['Canada'] }],
+];
+
 // Filled in before the first test's API starts, since useSuite reads env then.
 beforeAll(async () => {
-  model = await startFakeModel(() => ({
+  model = await startFakeModel((posting) => ({
     isJob: true,
     isRemote: true,
-    hiringScope: 'worldwide',
-    locations: [],
+    ...(SCOPES.find(([p]) => posting?.includes(p.id))?.[1] ?? WORLDWIDE),
   }));
   Object.assign(env, modelEnv(model));
 });
 
 afterAll(() => model?.close());
 
-describe('a remote posting in an excluded country', () => {
-  it('goes to the model when its text claims no borders, and drops at the screen otherwise', async () => {
+describe('a remote posting whose board names one country', () => {
+  it('drops in an excluded country before the model, and is the model\'s anywhere else', async () => {
     const { jobs } = await runFetch(suite.api, [`${suite.server.url}/ashby/jobs`]);
     const find = (p: { title: string }) => jobs.find((j) => j.title === p.title);
     const asked = (p: { id: string }) => model.calls.some((url) => url?.includes(p.id));
+    const { remoteIndiaAnywhere, remoteCanadaAnywhere, remoteCanada } = ASHBY_POSTINGS;
 
-    const anywhere = find(ASHBY_POSTINGS.remoteIndiaAnywhere);
+    const india = find(remoteIndiaAnywhere);
+    expect(india?.status, JSON.stringify(india)).toBe('dropped');
+    expect(india?.reason).toBe('excluded-location');
+    expect(asked(remoteIndiaAnywhere)).toBe(false);
+
+    const anywhere = find(remoteCanadaAnywhere);
     expect(anywhere?.status, JSON.stringify(anywhere)).toBe('passed');
-    expect(asked(ASHBY_POSTINGS.remoteIndiaAnywhere)).toBe(true);
-
-    const bound = find(ASHBY_POSTINGS.remoteIndia);
-    expect(bound?.status, JSON.stringify(bound)).toBe('dropped');
-    expect(bound?.reason).toBe('excluded-location');
-    expect(asked(ASHBY_POSTINGS.remoteIndia)).toBe(false);
+    const canada = find(remoteCanada);
+    expect(canada?.status, JSON.stringify(canada)).toBe('geo');
+    for (const p of [remoteCanadaAnywhere, remoteCanada]) expect(asked(p), p.title).toBe(true);
   });
 });

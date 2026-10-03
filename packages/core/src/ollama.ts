@@ -732,12 +732,11 @@ export async function classifyIsRemote(
       kind: 'unspecified',
       locations: [],
       reason: 'disabled',
-      modelReaches: false,
     };
   }
   if (usesMergedPrompt()) {
     return fromMergedFacts(url, pageText, (f) =>
-      f.isRemote === undefined ? null : scoreRemote(f, pageText),
+      f.isRemote === undefined ? null : scoreRemote(f),
     );
   }
   // Handlers supply a clean JSON-LD description, so the classifier never sees
@@ -748,9 +747,7 @@ export async function classifyIsRemote(
       log(`[OLLAMA] classifyIsRemote ${url} → no isRemote in answer — failing open`, 'error');
       return null;
     }
-    // Same text the model saw: an unqualified "work from anywhere" overrides a
-    // country inferred from a working-hours line or the company HQ.
-    const verdict = scoreRemote(p, pageText);
+    const verdict = scoreRemote(p);
     log(
       `[OLLAMA] classifyIsRemote ${url} → remote=${verdict.isRemote} ${verdict.reason} ` +
         `[${verdict.locations.join(', ')}]`,

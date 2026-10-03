@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { scoreRemote, matchesAllowedLocation } from '#src/remote-scope.js';
-import { isWorldwideRegion } from '#src/location/regions.js';
 
 // The bench (scripts/llm-bench/isremote.eval.ts) measures whether the model
 // extracts {isRemote, hiringScope, locations} correctly; these tests pin what
@@ -11,7 +10,7 @@ import { isWorldwideRegion } from '#src/location/regions.js';
 // move when .env does.
 const ALLOWED = ['georgia', 'tbilisi'];
 const MIN = 3;
-const score = (p: Record<string, unknown>, body = '') => scoreRemote(p, body, ALLOWED, MIN);
+const score = (p: Record<string, unknown>) => scoreRemote(p, ALLOWED, MIN);
 
 describe('scoreRemote — the remote half', () => {
   it('passes a remote role through', () => {
@@ -113,101 +112,13 @@ describe('scoreRemote — the geo half', () => {
     ).toBe(true);
   });
 
-  it('passes a location that names no limit at all', () => {
-    const r = score({ isRemote: true, hiringScope: 'limited', locations: ['Worldwide'] });
-    expect(r).toMatchObject({ geoOk: true, reason: 'worldwide[Worldwide]' });
-  });
-
-  // "Borderless setup" language. These pass either way (silence is fail-open),
-  // but they must be read as GLOBAL, never as an inferred single country.
-  it('reads a borderless setup as worldwide', () => {
-    for (const loc of [
-      'globally distributed team',
-      'fully distributed',
-      'async-first',
-      'distributed company',
-      'team spans 13 countries',
-      'any timezone',
-      'remote-first',
-    ]) {
+  // The prompt reports a worldwide posting as hiringScope "worldwide"; a model that writes the
+  // scope into the list has named no place, so it is not a restriction either.
+  it('reads "Worldwide" or "Anywhere" in the list as no place at all', () => {
+    for (const loc of ['Worldwide', 'Anywhere', 'Global']) {
       const r = score({ isRemote: true, hiringScope: 'limited', locations: [loc] });
-      expect(r.geoOk, loc).toBe(true);
-      expect(r.reason, loc).toContain('worldwide[');
+      expect(r, loc).toMatchObject({ geoOk: true, locations: [], reason: 'unspecified' });
     }
-  });
-
-  // An explicit "work from anywhere" in the BODY beats a country the model
-  // inferred from a working-hours line or the company's HQ. Real case:
-  // chess.com says "100% remote (work from anywhere!)" and the 8b answered
-  // ["United States"] off the "overlap with US Eastern" sentence.
-  it('lets an unqualified "work from anywhere" in the body override a narrower verdict', () => {
-    const parsed = { isRemote: true, hiringScope: 'limited', locations: ['United States'] };
-    expect(score(parsed).geoOk).toBe(false);
-    const r = score(
-      parsed,
-      'We are 100% remote (work from anywhere!). This role is open to candidates who can ' +
-        'work with significant overlap with the US Eastern Time zone.',
-    );
-    expect(r).toMatchObject({ geoOk: true, kind: 'worldwide', reason: 'worldwide[body]' });
-  });
-
-  it('does not let a QUALIFIED "anywhere" override — "anywhere in Europe" names a place', () => {
-    const parsed = { isRemote: true, hiringScope: 'limited', locations: ['LatAm'] };
-    expect(score(parsed, 'Remote-first: work from anywhere in Latin America.').geoOk).toBe(false);
-    expect(score(parsed, 'You may work from anywhere in Europe.').geoOk).toBe(false);
-  });
-
-  // "Work From Anywhere" is also a PERK, listed next to the gym membership.
-  // Real case: Software Mind advertises it three lines above the real rule.
-  it('does not let a "Work From Anywhere" perk override an explicit restriction', () => {
-    const parsed = { isRemote: true, hiringScope: 'limited', locations: ['LatAm'] };
-    const r = score(
-      parsed,
-      'Our Benefits: Educational resources. Flexible schedule and Work From Anywhere. ' +
-        'Referral Program. We are accepting applications from LATAM countries.',
-    );
-    expect(r.geoOk).toBe(false);
-  });
-
-  it('lets any explicit applicant-location rule outrank the claim', () => {
-    const parsed = { isRemote: true, hiringScope: 'limited', locations: ['United Kingdom'] };
-    for (const body of [
-      'Work from anywhere! Candidates must be located in the UK.',
-      'Work from anywhere. You must reside in the United Kingdom.',
-      'Work from anywhere — open to candidates in the UK only.',
-      'Work from anywhere, but you must be authorized to work in the UK.',
-    ]) {
-      expect(score(parsed, body).geoOk, body).toBe(false);
-    }
-  });
-
-  it('still reads "anywhere in the world" as global', () => {
-    const parsed = { isRemote: true, hiringScope: 'limited', locations: ['United States'] };
-    expect(score(parsed, 'Hire from anywhere in the world.').geoOk).toBe(true);
-  });
-
-  it('does not fire the body override on ordinary prose', () => {
-    const parsed = { isRemote: true, hiringScope: 'limited', locations: ['United States'] };
-    for (const body of [
-      'You will build distributed systems that scale anywhere from 10 to 10,000 nodes.',
-      'Our offices are anywhere you want a desk in Austin.',
-      'We are a remote team headquartered in New York.',
-    ]) {
-      expect(score(parsed, body).geoOk, body).toBe(false);
-    }
-  });
-
-  // "Distributed systems" is in half the backend postings on earth — it must not
-  // be mistaken for a distributed *company*.
-  it('does not read "distributed systems" as borderless', () => {
-    const r = score({
-      isRemote: true,
-      hiringScope: 'limited',
-      locations: ['United States'],
-    });
-    expect(r.geoOk).toBe(false);
-    expect(isWorldwideRegion('experience with distributed systems at scale')).toBe(false);
-    expect(isWorldwideRegion('distributed databases')).toBe(false);
   });
 });
 
@@ -295,32 +206,6 @@ describe('scoreRemote — no geography in the posting at all', () => {
     const r = score({ isRemote: true, hiringScope: 'limited', locations: 'EU, LatAm, US' });
     expect(r.locations).toEqual(['EU', 'LatAm', 'US']);
     expect(r.geoOk).toBe(true);
-  });
-});
-
-// What lifts a board's excluded place: the model's own reading, never silence or the body regex.
-describe('scoreRemote — modelReaches', () => {
-  const reaches = (p: Record<string, unknown>, body = '') =>
-    score({ isRemote: true, ...p }, body).modelReaches;
-
-  it('is true when the model reads the posting as worldwide or naming a place that reaches here', () => {
-    expect(reaches({ hiringScope: 'worldwide', locations: [] })).toBe(true);
-    expect(reaches({ hiringScope: 'limited', locations: ['Georgia'] })).toBe(true);
-    expect(reaches({ hiringScope: 'unspecified', locations: ['Europe'] })).toBe(true);
-  });
-
-  it('is false when the model names only places out of reach, or nothing at all', () => {
-    expect(reaches({ hiringScope: 'limited', locations: ['India'] })).toBe(false);
-    expect(reaches({ hiringScope: 'unspecified', locations: [] })).toBe(false);
-    expect(reaches({ hiringScope: 'limited', locations: [] })).toBe(false);
-  });
-
-  it('is false when only the body\'s "work from anywhere" makes the verdict worldwide', () => {
-    const r = score(
-      { isRemote: true, hiringScope: 'limited', locations: ['India'] },
-      'Flexible remote work environment, allowing you to work from anywhere.',
-    );
-    expect(r).toMatchObject({ geoOk: true, reason: 'worldwide[body]', modelReaches: false });
   });
 });
 

@@ -94,9 +94,8 @@ export interface SiteHandler {
   shouldSkipDetail?: (html: string) => string | null;
 
   /**
-   * Every arrangement the posting offers ("Onsite or remote" is two): none in config.workTypes
-   * drops the job, none found defers to workTypeSkipUnknown. Prefer a site's own badge (ladder
-   * in CLAUDE.md); `url` serves a handler answering from its payload.
+   * Every arrangement the posting offers ("Onsite or remote" is two); none found defers to
+   * workTypeSkipUnknown. Prefer a site's own badge; `url` serves a handler reading its payload.
    */
   parseWorkTypes?: (html: string, url?: string) => WorkType[];
 

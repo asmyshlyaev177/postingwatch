@@ -69,7 +69,7 @@ describe('startupHandler.parseDetailPage', () => {
 
 describe('startupHandler.parseWorkTypes (the chip row under the title)', () => {
   const page = (chips: string[]) =>
-    '<div class="flex gap-3 items-center"><div><a href="/company/weekday">Weekday</a>' +
+    '<div class="flex gap-3 items-center"><div><a href="/company/larkspur">Larkspur Labs</a>' +
     '<h1 class="font-semibold text-4xl">Agentic AI Engineer</h1></div></div>' +
     '<div class="flex flex-wrap gap-x-6 gap-y-2 mt-3 pb-4 mb-4">' +
     '<div class="flex items-center gap-1.5"><span><a class="hover:underline" href="/locations/india">India</a></span></div>' +
@@ -91,6 +91,13 @@ describe('startupHandler.parseWorkTypes (the chip row under the title)', () => {
     expect(startupHandler.parseWorkTypes!(page([chip]))).toEqual([workType]);
   });
 
+  it('reads every arrangement chip the posting shows', () => {
+    expect(startupHandler.parseWorkTypes!(page(['Remote', 'Hybrid']))).toEqual([
+      'remote',
+      'hybrid',
+    ]);
+  });
+
   it('is unknown without an arrangement chip, whatever the links point at', () => {
     expect(startupHandler.parseWorkTypes!(page([]))).toEqual([]);
   });
@@ -98,13 +105,13 @@ describe('startupHandler.parseWorkTypes (the chip row under the title)', () => {
   // The related-jobs frame follows one level up and lists other postings' chips.
   it('reads only the header row, even one without a place chip', () => {
     const header =
-      '<div class="flex gap-3 items-center"><div><a href="/company/beyond">Beyond Sports</a>' +
+      '<div class="flex gap-3 items-center"><div><a href="/company/ferngrove">Ferngrove Studio</a>' +
       '<h1 class="font-semibold text-4xl">Senior React Native Engineer</h1></div></div>' +
       '<div class="flex flex-wrap gap-x-6 gap-y-2 mt-3 pb-4">' +
       '<div class="flex items-center gap-1.5"><a href="/full-time-jobs">Full-Time</a></div>' +
       '<div class="flex items-center gap-1.5"><a href="/">On-site</a></div></div>';
     const related =
-      '<turbo-frame id="related"><a href="/senior-react-native-engineer-aave">Senior React Native Engineer</a>' +
+      '<turbo-frame id="related"><a href="/senior-react-native-engineer-quillmark">Senior React Native Engineer</a>' +
       '<a href="/locations/london">London</a><a href="/">Remote</a></turbo-frame>';
     const html = `<main><div>${header}</div>${related}</main>`;
 

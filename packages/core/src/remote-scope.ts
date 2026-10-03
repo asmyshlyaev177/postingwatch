@@ -19,7 +19,7 @@
  */
 import { config } from './config.js';
 import { resolveLocationCountries, toCountryCode } from './location/country-resolve.js';
-import { resolveRegion, isWorldwideRegion, hasGlobalHiringClaim } from './location/regions.js';
+import { resolveRegion } from './location/regions.js';
 import { cityReadings } from './location/cities.js';
 import { locationVerdict } from './location/place-resolve.js';
 
@@ -38,11 +38,6 @@ export type RemoteVerdict = {
   locations: string[];
   /** For the logs and the dashboard badge. */
   reason: string;
-  /**
-   * The model's own answer reaches this applicant: worldwide, or a place that does. Silence and
-   * the body's "work from anywhere" override confirm nothing, so a board's excluded place stands.
-   */
-  modelReaches: boolean;
 };
 
 function normKind(raw: unknown): RemoteScopeKind {
@@ -70,6 +65,10 @@ const NON_PLACES = new Set([
   'not stated',
   '-',
   '',
+  // A scope written into the list: the posting names no place, so it restricts nothing.
+  'worldwide',
+  'anywhere',
+  'global',
 ]);
 
 /**
@@ -134,7 +133,6 @@ function allowedCountryCodes(allowed: string[]): Set<string> {
  */
 function reachableVia(loc: string, allowed: string[], allowedCodes: Set<string>): string | null {
   if (matchesAllowedLocation(loc, allowed)) return `allowed[${loc}]`;
-  if (isWorldwideRegion(loc)) return `worldwide[${loc}]`;
   const region = resolveRegion(loc);
   if (region) {
     for (const code of allowedCodes) {
@@ -144,23 +142,14 @@ function reachableVia(loc: string, allowed: string[], allowedCodes: Set<string>)
   return null;
 }
 
-/**
- * The geo half of the verdict. Exported for the bench and unit tests.
- *
- * `body` is consulted for one thing: an unqualified "work from anywhere", which
- * small models shrink to whatever country the hours or headquarters line names.
- */
+/** The geo half of the verdict, from the model's facts alone: the prompt reads the posting. */
 function scoreGeoScope(
   kind: RemoteScopeKind,
   locations: string[],
-  body = '',
   allowed: string[] = config.allowedLocations,
   minLocations: number = config.remoteScopeMinLocations,
 ): { geoOk: boolean; kind: RemoteScopeKind; reason: string } {
   if (kind === 'worldwide') return { geoOk: true, kind, reason: 'worldwide' };
-  if (body && hasGlobalHiringClaim(body)) {
-    return { geoOk: true, kind: 'worldwide', reason: 'worldwide[body]' };
-  }
 
   const allowedCodes = allowedCountryCodes(allowed);
   for (const loc of locations) {
@@ -178,13 +167,9 @@ function scoreGeoScope(
   return { geoOk: false, kind: 'limited', reason: `geo[${locations.join(', ')}]` };
 }
 
-/**
- * Scores {isRemote, hiringScope, locations} against the `body` the model saw. An
- * old `{"isRemote": bool}` prompt scores as `unspecified`, which passes.
- */
+/** Scores {isRemote, hiringScope, locations}; an old `{"isRemote": bool}` prompt passes as unspecified. */
 export function scoreRemote(
   parsed: Record<string, unknown>,
-  body = '',
   allowed: string[] = config.allowedLocations,
   minLocations: number = config.remoteScopeMinLocations,
 ): RemoteVerdict {
@@ -192,14 +177,12 @@ export function scoreRemote(
     parsed.isRemote === true || String(parsed.isRemote).toLowerCase().trim() === 'true';
   const locations = normLocations(parsed.locations);
   const kind = normKind(parsed.hiringScope ?? parsed.scope);
-  const geo = scoreGeoScope(kind, locations, body, allowed, minLocations);
-  const own = scoreGeoScope(kind, locations, '', allowed, minLocations);
+  const geo = scoreGeoScope(kind, locations, allowed, minLocations);
   return {
     isRemote,
     geoOk: geo.geoOk,
     kind: geo.kind,
     locations,
     reason: isRemote ? geo.reason : 'onsite',
-    modelReaches: own.geoOk && (own.kind === 'worldwide' || locations.length > 0),
   };
 }

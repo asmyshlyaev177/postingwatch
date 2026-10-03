@@ -115,7 +115,7 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
       progress(variant.name, 'null', input.note);
       return { got: {}, parsed: false };
     }
-    const remote = scoreRemote(parsed, input.body, ALLOWED, MIN_LOCATIONS);
+    const remote = scoreRemote(parsed, ALLOWED, MIN_LOCATIONS);
     const rel = scoreRelevance(parsed, input.body);
     const got: Record<Field, boolean> = {
       isRemote: remote.isRemote,

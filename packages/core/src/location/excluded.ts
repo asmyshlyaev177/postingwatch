@@ -1,9 +1,8 @@
 // No config or log import: the browser extension bundles this module to cover
 // LinkedIn's cards by the rule the classifier drops postings by.
 import { countryCoded, countryNamed } from './gazetteer.js';
-import { namesEntry, resolvePlaces } from './place-resolve.js';
+import { hasWholeWords, resolvePlaces } from './place-resolve.js';
 import type { CityReadings, Place } from './place-resolve.js';
-import { isWorldwideRegion } from './regions.js';
 
 export type ExclusionVerdict = 'excluded' | 'not-excluded' | 'uncertain';
 
@@ -33,8 +32,10 @@ function placeExclusion(
   countries: ReadonlyMap<string, string>,
   towns: readonly string[],
 ): ExclusionVerdict {
-  if (towns.some((town) => namesEntry(place.text, town))) return 'excluded';
-  if (place.possible === null) return isWorldwideRegion(place.text) ? 'not-excluded' : 'uncertain';
+  if (towns.some((town) => hasWholeWords(place.text, town))) return 'excluded';
+  // A region may hire outside the list; the model judges where a remote posting hires.
+  if (place.isRegion) return 'not-excluded';
+  if (place.possible === null) return 'uncertain';
   if (place.possible.every((code) => countries.has(code))) return 'excluded';
   // Certain of a country off the list, or no reading of it on the list at all.
   const mayBeExcluded = place.possible.some((code) => countries.has(code));

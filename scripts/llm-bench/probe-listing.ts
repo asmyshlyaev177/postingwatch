@@ -91,7 +91,7 @@ for (const model of MODELS) {
     continue;
   }
 
-  const remote = scoreRemote(parsed, body, allowed, minLocations);
+  const remote = scoreRemote(parsed, allowed, minLocations);
   const rel = scoreRelevance(parsed, body);
   console.log(`${model}  (${ms}ms)`);
   console.log(`  facts   ${MERGED_FIELDS.map((f) => `${f}=${JSON.stringify(parsed[f])}`).join(' ')}`);

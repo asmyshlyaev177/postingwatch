@@ -156,7 +156,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   instead of the filtered search. `isAuthRedirect` reports that redirect as a
   login wall since 2026-09-27. The public `/jobs` page is no substitute: it
   ignores the directory's remote, role-type and visa filters.
-- **ycombinator** — postings live at `/companies/<slug>/jobs/<id>`, outside the `/jobs` listings, so the registry matches both. The chip row after `h1.ycdc-section-title` is spans separated by `mx-2` spans; the last non-separator span is the location, and the work type follows workatastartup's rule on that same YC location (`workTypeOfYcLocation`).
+- **ycombinator** — postings live at `/companies/<slug>/jobs/<id>`, outside the `/jobs` listings, so the registry matches both. The chip row after `h1.ycdc-section-title` is spans separated by `mx-2` spans; the last non-separator span is the location, and the work type follows workatastartup's rule on that same YC location (`workTypesOfYcLocation`).
 
 ## The Google sweep
 

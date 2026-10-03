@@ -80,7 +80,7 @@ describe('workatastartupHandler.parseDetailPage', () => {
   });
 });
 
-describe('workatastartupHandler.parseLocation / parseWorkType', () => {
+describe('workatastartupHandler.parseLocation / parseWorkTypes', () => {
   it('reads the posting location, never a skill chip', () => {
     // The skill chips sit where the location chip used to, so this read "Google Cloud".
     expect(workatastartupHandler.parseLocation!(fixture('workatastartup-detail.html'))).toBe(

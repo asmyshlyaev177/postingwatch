@@ -40,7 +40,6 @@ export function StatusBadge({ job }: { job: Job }) {
 const WARNING_REASONS = new Set([
   'isRemote=false',
   'requiresUsEligibility=true',
-  'outsideExclusion=true',
   'belowMinSalary=true',
 ]);
 
