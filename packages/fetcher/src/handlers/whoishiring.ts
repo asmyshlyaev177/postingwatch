@@ -1,7 +1,6 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import { parseLocationGeneric } from './location.js';
-import { parseWorkTypesGeneric } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Job URLs: /s/<alphanumeric-id>  e.g. /s/gr7766302, /s/sr744000106817451
@@ -28,22 +27,40 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
-// Detail pages (/s/<id>) list jobs with the linked one first, so the first
-// div.ItemDate ("Just Now", "3 days ago") belongs to the current job.
-function parseDetailPage(html: string): { date?: string; description?: string } {
-  const $ = cheerio.load(html);
-  const txt = $('.ItemDate').first().text().trim();
-  const date = txt ? txt : parseDetailPageGeneric(html).date;
+// A posting's page (/s/<id>) lists jobs, the linked one first, each a header (title, company,
+// place, a "Remote" badge, date); the linked one's text sits apart in .ItemDescription.
+const postingHeader = (html: string) => cheerio.load(html)('.ItemHeader').first();
+
+function parseDetailPage(html: string): {
+  title?: string;
+  company?: string;
+  date?: string;
+  description?: string;
+} {
+  const header = postingHeader(html);
+  const headerText = (selector: string) => header.find(selector).first().text().trim() || undefined;
   return {
-    date,
-    description: extractDescription(html, ['.ItemBody', 'article']) ?? undefined,
+    title: headerText('h1'),
+    company: headerText('h2'),
+    date: headerText('.ItemDate') ?? parseDetailPageGeneric(html).date,
+    description: extractDescription(html, ['.ItemDescription']) ?? undefined,
   };
 }
+
+function parseLocation(html: string): string | null {
+  const address = postingHeader(html).find('.address').text().trim();
+  // "---" is the board's placeholder for a posting with no place.
+  return address && address !== '---' ? address : null;
+}
+
+// Every header carries the same building icon, so only the badge tells: no badge is unknown.
+const parseWorkTypes = (html: string): WorkType[] =>
+  /\bremote\b/i.test(postingHeader(html).find('.attrs').text()) ? ['remote'] : [];
 
 export const whoishiringHandler: SiteHandler = {
   name: 'whoishiring',
   parseListPageLinks,
   parseDetailPage,
-  parseWorkTypes: parseWorkTypesGeneric,
-  parseLocation: parseLocationGeneric,
+  parseWorkTypes,
+  parseLocation,
 };

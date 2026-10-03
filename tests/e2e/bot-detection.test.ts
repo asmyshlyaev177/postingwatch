@@ -32,10 +32,12 @@ const PROBE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Fron
     const verdict = botd.detect();
     const fired = Object.entries(botd.getDetections()).filter(([, d]) => d.bot).map(([name]) => name);
     const { components } = await (await loadFingerprint({ monitoring: false })).get();
+    const gl = document.createElement('canvas').getContext('webgl');
     report = {
       botd: { ...verdict, fired },
       audio: components.audio.value,
       canvas: components.canvas.value?.geometry,
+      webgl: gl ? gl.getParameter(gl.VERSION) : null,
     };
   } catch (err) {
     report = { error: String(err) };
@@ -50,6 +52,8 @@ interface Report {
   audio?: number;
   /** The geometry canvas as a PNG data URL. */
   canvas?: string;
+  /** The WebGL version a context reports; null when none could be created. */
+  webgl?: string | null;
 }
 
 interface Probe {
@@ -150,6 +154,14 @@ describe('BotD', () => {
     expect(report, 'the page never reported, so its probe never ran').toBeDefined();
     expect(report?.error).toBeUndefined();
     expect(report?.botd).toEqual({ bot: false, fired: [] });
+  });
+});
+
+// whoishiring.io's map throws without WebGL and renders nothing (2026-10-03). Omarchy's
+// brave-flags.conf passes --use-gl=desktop, which leaves a Wayland browser no GL context.
+describe('WebGL', () => {
+  it.each(PAGES)('creates a context on $name', ({ path: pagePath }) => {
+    expect(probe.reports.get(pagePath)?.webgl).toMatch(/^WebGL/);
   });
 });
 

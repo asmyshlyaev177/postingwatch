@@ -50,7 +50,7 @@ Profile rotation stays in [browser.ts](./browser.ts) rather than SeleniumBase: C
 - **One artifact is left to patch.** CDP and extension injection leak own-properties onto the `navigator` *instance*, where real Chrome exposes them via `Navigator.prototype` only. That is the whole shim.
 - **The script runs in every frame.** `addScriptToEvaluateOnNewDocument` fires in third-party challenge frames too, and patching globals inside a reCAPTCHA or Turnstile frame breaks it.
 - **`tests/e2e/bot-detection.test.ts` re-checks both browsers.** BotD 2.0 finds no bot, and FingerprintJS reads the two as different devices through farbled canvas and audio, which Chromium renders alike and so fails.
-- **WebGL is null in both browsers** (2026-09-29), and in Chromium launched the same way, so the launch or this machine's GPU setup removes it, not Brave. SeleniumBase 4.54's default flags do not disable the GPU, and the cause is open. BotD skips a missing WebGL context, so its pass says nothing about it. Its other two failed sources are normal: Brave removes `navigator.connection`, and `window.process` exists only in Electron.
+- **WebGL was null in both browsers until 2026-10-03.** `/usr/bin/brave` puts `~/.config/brave-flags.conf` ahead of our flags, and Omarchy's `--use-gl=desktop` leaves a Wayland browser no GL context; `browser.ts` now passes `--use-gl=angle` last, which wins (WebGL 2 on the real GPU). whoishiring.io's map threw without it and the site rendered nothing. The same file also loads Omarchy's extensions into a browser that loads none of its own. BotD's other two failed sources are normal: Brave removes `navigator.connection`, and `window.process` exists only in Electron.
 
 ## An unbounded CDP evaluate stalls the whole run
 

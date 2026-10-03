@@ -564,6 +564,9 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
     args.push('--ozone-platform=x11');
   }
 
+  // Brave's wrapper puts ~/.config/brave-flags.conf first, and Omarchy's --use-gl=desktop leaves a
+  // Wayland browser no WebGL (whoishiring.io renders nothing). A switch's last value wins.
+  args.push('--use-gl=angle');
   args.push('about:blank');
 
   // Restored tabs reload their pages before any reset can close them, and a

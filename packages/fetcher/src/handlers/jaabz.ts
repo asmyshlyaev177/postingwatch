@@ -59,7 +59,11 @@ function parseDetailPage(html: string): {
   const date = generic.date ?? overviewValue($, 'Posted Date');
   const single = $('.content-single').first();
   single.find('.category-links-box').remove();
-  const description = markdownOf(single) || undefined;
+  const shown = markdownOf(single);
+  // A page can show only the posting's first line while its JSON-LD holds the whole text, and
+  // another shows more than its cut-short JSON-LD (2026-10-03): the longer one is the posting.
+  const fromJsonLd = generic.description ?? '';
+  const description = (fromJsonLd.length > shown.length ? fromJsonLd : shown) || undefined;
 
   return { title, company, date, description };
 }

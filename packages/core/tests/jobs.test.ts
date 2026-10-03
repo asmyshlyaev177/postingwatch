@@ -124,6 +124,25 @@ describe('submitJob', () => {
     expect(queueCounts()).toEqual({ pending: 1, processing: 0 });
   });
 
+  // A closed posting redirects to its board, which is on record: unless the listed URL goes on
+  // record too, every fetch offers it again (two Workable postings, 2026-10-03).
+  it('puts a new listed URL or landing page on record under the job it matched', () => {
+    const id = queued(A, { resolvedUrl: FINAL });
+    submitJob(facts(B, { resolvedUrl: FINAL }));
+    expect(findUrl(B)?.jobId).toBe(id);
+    expect(filterLinks([B]).unseen).toEqual([]);
+    const moved = 'https://example.com/careers/moved';
+    submitJob(facts(A, { resolvedUrl: moved }));
+    expect(findUrl(moved)?.jobId).toBe(id);
+  });
+
+  it('puts a listed URL on record when the landing page it matched has no job', () => {
+    getDb().prepare('INSERT INTO urls (url, last_seen_at) VALUES (?, 1)').run(FINAL);
+    submitJob(facts(B, { resolvedUrl: FINAL }));
+    expect(findUrl(B)).not.toBeNull();
+    expect(findUrl(B)?.jobId).toBeNull();
+  });
+
   it('answers known with no job for a URL from before the jobs table', () => {
     getDb().prepare('INSERT INTO urls (url, last_seen_at) VALUES (?, 1)').run(A);
     expect(submitJob(facts(A))).toEqual({ status: 'known', id: null, ghost: null });

@@ -120,7 +120,10 @@ export function submitJob(facts: JobFacts, now = Date.now()): SubmitResult {
     reserved(now).delete(canonicalUrl(facts.url));
     const known = findUrl(facts.url) ?? (facts.resolvedUrl ? findUrl(facts.resolvedUrl) : null);
     if (known) {
-      touchUrl(known.url, now);
+      // A closed posting redirects to its board, which is on record: its own URL goes on record
+      // too, or every fetch offers it again.
+      addUrl(facts.url, known.jobId, now);
+      if (facts.resolvedUrl) addUrl(facts.resolvedUrl, known.jobId, now);
       const ghost = known.jobId === null ? null : ghostOfKnown(known.jobId, facts, now);
       return { status: 'known', id: known.jobId, ghost };
     }

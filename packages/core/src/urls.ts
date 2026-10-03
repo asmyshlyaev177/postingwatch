@@ -37,8 +37,8 @@ export function touchUrl(url: string, now = Date.now()): void {
   getDb().prepare('UPDATE urls SET last_seen_at = ? WHERE url = ?').run(now, canonicalUrl(url));
 }
 
-/** Put a URL on record as an address of `jobId`. A row already tied to a job keeps that job. */
-export function addUrl(url: string, jobId: number, now = Date.now()): void {
+/** Put a URL on record, as an address of `jobId` when there is one. A row tied to a job keeps it. */
+export function addUrl(url: string, jobId: number | null, now = Date.now()): void {
   const key = canonicalUrl(url);
   getDb()
     .prepare(
