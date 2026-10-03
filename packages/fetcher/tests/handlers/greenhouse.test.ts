@@ -17,7 +17,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/greenhouse.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.greenhouseHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.greenhouseHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 // job-boards.greenhouse.io company boards still serve absolute /<company>/jobs/<id>
@@ -205,16 +208,16 @@ describe('greenhouseHandler location filtering', () => {
 });
 
 // No work-type field on Greenhouse: employers type it into the location.
-describe('greenhouseHandler.parseWorkType (words in the location)', () => {
+describe('greenhouseHandler.parseWorkTypes (words in the location)', () => {
   const location = (text: string) => `<div class="job__location"><div>${text}</div></div>`;
 
   it.each([
-    ['Remote', 'remote'],
-    ['Remote - US', 'remote'],
-    ['Hybrid - New York', 'hybrid'],
-    ['San Francisco, Palo Alto, Los Angeles, Toronto', null],
-    ['New York (Hybrid) or Remote', null],
-  ])('reads %j as %s', (text, workType) => {
-    expect(greenhouseHandler.parseWorkType!(location(text))).toBe(workType);
+    ['Remote', ['remote']],
+    ['Remote - US', ['remote']],
+    ['Hybrid - New York', ['hybrid']],
+    ['San Francisco, Palo Alto, Los Angeles, Toronto', []],
+    ['New York (Hybrid) or Remote', []],
+  ])('reads %j as %j', (text, workTypes) => {
+    expect(greenhouseHandler.parseWorkTypes!(location(text))).toEqual(workTypes);
   });
 });

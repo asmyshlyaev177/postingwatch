@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
-import { parseWorkTypeGeneric } from './work-type.js';
+import { parseWorkTypesGeneric } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Job URLs: /s/<alphanumeric-id>  e.g. /s/gr7766302, /s/sr744000106817451
@@ -44,6 +44,6 @@ export const whoishiringHandler: SiteHandler = {
   name: 'whoishiring',
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeGeneric,
+  parseWorkTypes: parseWorkTypesGeneric,
   parseLocation: parseLocationGeneric,
 };

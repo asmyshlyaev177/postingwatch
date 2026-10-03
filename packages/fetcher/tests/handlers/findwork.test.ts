@@ -13,7 +13,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/findwork.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.findworkHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.findworkHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 describe('findworkHandler.parseLocation', () => {
@@ -83,17 +86,17 @@ describe('findworkHandler.parseDetailPage — a split posting', () => {
   });
 });
 
-describe('findworkHandler.parseWorkType (the "Remote" field)', () => {
+describe('findworkHandler.parseWorkTypes (the "Remote" field)', () => {
   const field = (caption: string, value: string) =>
     `<div class="mr-4 mb-2"><p class="caption gray-800 mb-0">${caption}</p><small> ${value} </small></div>`;
 
   it('reads "Remote: Yes"', () => {
     expect(
-      findworkHandler.parseWorkType!(field('Date listed', '1 day ago') + field('Remote', 'Yes')),
-    ).toBe('remote');
+      findworkHandler.parseWorkTypes!(field('Date listed', '1 day ago') + field('Remote', 'Yes')),
+    ).toEqual(['remote']);
   });
 
   it('is unknown without the field', () => {
-    expect(findworkHandler.parseWorkType!(field('Date listed', '1 day ago'))).toBeNull();
+    expect(findworkHandler.parseWorkTypes!(field('Date listed', '1 day ago'))).toEqual([]);
   });
 });

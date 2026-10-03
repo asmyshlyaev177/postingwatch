@@ -70,6 +70,17 @@ describe('Ashby, which states the arrangement only in its rendered "Location Typ
     expect(find(ASHBY_POSTINGS.onSiteHome)?.status).toBe('passed');
     expect(find(ASHBY_POSTINGS.remote)?.status).toBe('passed');
   });
+
+  it('tells Georgia the country from the US state, as Ashby codes either', async () => {
+    const { jobs } = await runFetch(suite.api, [`${suite.server.url}/ashby/jobs`]);
+    const find = (p: { title: string }) => jobs.find((j) => j.title === p.title);
+
+    const usState = find(ASHBY_POSTINGS.onSiteUsGeorgia);
+    expect(usState?.status, JSON.stringify(usState)).toBe('dropped');
+    expect(usState?.reason).toBe('not-allowed-location');
+    // No Tbilisi lies in the US state, so the city outweighs the country Ashby wrote.
+    expect(find(ASHBY_POSTINGS.onSiteHomeUsCoded)?.status).toBe('passed');
+  });
 });
 
 describe('Indeed, whose searches all share the path /jobs', () => {

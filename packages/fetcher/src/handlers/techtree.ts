@@ -3,6 +3,7 @@ import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
+import { singleWorkType } from './work-type.js';
 
 // Job URLs: /job/<uuid>
 function parseListPageLinks(html: string): string[] {
@@ -58,7 +59,7 @@ function readWorkModeValue($: cheerio.CheerioAPI): string | null {
   return value;
 }
 
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   if (!html) return null;
   const $ = cheerio.load(html);
   const v = readWorkModeValue($);
@@ -104,7 +105,7 @@ export const techtreeHandler: SiteHandler = {
   parseListPageLinks,
   parseDetailPage,
   parseLocation,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   // The page consistently renders the Work mode label; absence is suspicious.
   workTypeSkipUnknown: true,
 };

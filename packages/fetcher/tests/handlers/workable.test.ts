@@ -20,7 +20,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/workable.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.workableHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.workableHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 describe('workableHandler.parseListPageLinks', () => {
@@ -150,10 +153,10 @@ describe('workableHandler.parseDetailPage', () => {
   });
 });
 
-describe('workableHandler.parseWorkType', () => {
+describe('workableHandler.parseWorkTypes', () => {
   it('reads the workplace badge on both hosts', () => {
-    expect(workableHandler.parseWorkType!(fixture(APPLY))).toBe('remote');
-    expect(workableHandler.parseWorkType!(fixture(JOBS))).toBe('remote');
+    expect(workableHandler.parseWorkTypes!(fixture(APPLY))).toEqual(['remote']);
+    expect(workableHandler.parseWorkTypes!(fixture(JOBS))).toEqual(['remote']);
   });
 
   // Workable marks hybrid postings TELECOMMUTE too, so the JSON-LD cannot stand
@@ -161,11 +164,11 @@ describe('workableHandler.parseWorkType', () => {
   it('is unknown when the badge is gone, though the JSON-LD reads TELECOMMUTE', () => {
     const noBadge = fixture(JOBS).replace(/data-ui="overview-workplace"/g, 'data-ui="x"');
     expect(noBadge).toContain('TELECOMMUTE');
-    expect(workableHandler.parseWorkType!(noBadge)).toBeNull();
+    expect(workableHandler.parseWorkTypes!(noBadge)).toEqual([]);
   });
 
   it('returns null for HTML with neither signal', () => {
-    expect(workableHandler.parseWorkType!('<div>Full Stack Engineer</div>')).toBeNull();
+    expect(workableHandler.parseWorkTypes!('<div>Full Stack Engineer</div>')).toEqual([]);
   });
 });
 

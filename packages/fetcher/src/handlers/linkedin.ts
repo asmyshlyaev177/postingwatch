@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { log } from '@jobbot/core/debug';
 import { extractDescription, parseDetailPageGeneric } from './detail-page.js';
-import { parseWorkTypeJsonLd } from './work-type.js';
+import { parseWorkTypesJsonLd, workTypesOf } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
 
 import { CLOSED_SKIP_REASON } from '@jobbot/core/types';
@@ -293,9 +293,9 @@ function parseDetailPage(
 }
 
 // The badge is a leaf span/li whose whole text is the work type; no stable
-// selector reaches it on SDUI pages. Never parseWorkTypeGeneric — see CLAUDE.md.
-function parseWorkType(html: string): WorkType | null {
-  if (!html) return null;
+// selector reaches it on SDUI pages. Never parseWorkTypesGeneric — see CLAUDE.md.
+function parseWorkTypes(html: string): WorkType[] {
+  if (!html) return [];
   const $ = cheerio.load(html);
 
   const matchBadge = (txt: string): WorkType | null => {
@@ -340,7 +340,7 @@ function parseWorkType(html: string): WorkType | null {
         });
     });
   }
-  if (found) return found;
+  if (found) return [found];
 
   // Hashed-class fallback: scan all spans and lis for an exact badge match.
   $('span, li').each((_, el) => {
@@ -349,7 +349,7 @@ function parseWorkType(html: string): WorkType | null {
     if (r) found = r;
   });
 
-  return found ?? parseWorkTypeJsonLd(html);
+  return found ? workTypesOf(found) : parseWorkTypesJsonLd(html);
 }
 
 // Under hashed SDUI classes the header is still a <p> whose own text node holds
@@ -430,7 +430,7 @@ export const linkedinSearchHandler: SiteHandler = {
   shouldSkipDetail,
   parseDetailPage,
   parseLocation,
-  parseWorkType,
+  parseWorkTypes,
   workTypeSkipUnknown: true,
   waitForDetailContent,
   // Same /jobs/view/ beacons as the public handler below: network-idle never
@@ -556,7 +556,7 @@ export const linkedinDetailHttpHandler: SiteHandler = {
   shouldSkipDetail,
   parseDetailPage,
   parseLocation,
-  parseWorkType,
+  parseWorkTypes,
   workTypeSkipUnknown: false,
   waitForDetailContent,
   // Reached from another board's result, but it is the same /jobs/view/ page
@@ -574,7 +574,7 @@ export const linkedinPublicSearchHandler: SiteHandler = {
   shouldSkipDetail,
   parseDetailPage,
   parseLocation,
-  parseWorkType,
+  parseWorkTypes,
   workTypeSkipUnknown: true,
   waitForDetailContent,
   // The description is there ~1s after load, but tracking beacons and lazy

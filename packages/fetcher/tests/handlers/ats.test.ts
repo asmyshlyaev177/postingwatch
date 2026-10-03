@@ -11,7 +11,7 @@ import { atsHandler, renderJobPage, __testing } from '#src/handlers/ats.js';
 import { config } from '@jobbot/core/config';
 import { parseDetailPageGeneric } from '#src/handlers/detail-page.js';
 import { parseLocationGeneric } from '#src/handlers/location.js';
-import { parseWorkTypeJsonLd } from '#src/handlers/work-type.js';
+import { parseWorkTypesJsonLd } from '#src/handlers/work-type.js';
 
 const parse = (provider: string, payload: unknown, token: string) =>
   providerByName(provider)!.parse(payload, token);
@@ -79,6 +79,20 @@ describe('provider payload parsing', () => {
     // Greenhouse double-escapes the body; a still-encoded blob reaches the LLM
     // as literal &lt;p&gt; noise.
     expect(job.descriptionHtml).toBe('<p>Build the &quot;web&quot; app</p>');
+  });
+
+  // No work-type field: the place's own words, as the board page's handler reads them.
+  it.each([
+    ['Hybrid - Berlin', 'hybrid'],
+    ['Remote - US', 'remote'],
+    ['Madrid, Spain', null],
+  ])('reads the greenhouse work type from the place %j', (name, workType) => {
+    const [job] = parse(
+      'greenhouse',
+      { jobs: [{ id: 1, title: 'Engineer', location: { name } }] },
+      'acme',
+    );
+    expect(job.workType).toBe(workType);
   });
 
   it('names the company from the board token when the payload omits it', () => {
@@ -310,6 +324,16 @@ describe('provider payload parsing', () => {
     });
   });
 
+  // Its pages say on_site wherever both flags are false (29 of 29 sampled, 2026-10-03).
+  it('reads smartrecruiters postings with neither flag as on-site, but not ones without flags', () => {
+    const job = (location: Record<string, unknown>) =>
+      parse('smartrecruiters', { content: [{ id: '1', name: 'Engineer', location }] }, 'afry')[0];
+    expect(job({ city: 'Örebro', country: 'se', remote: false, hybrid: false }).workType).toBe(
+      'on-site',
+    );
+    expect(job({ city: 'Örebro', country: 'se' }).workType).toBeNull();
+  });
+
   it('takes the workable company from the account, not the token', () => {
     const [job] = parse(
       'workable',
@@ -510,7 +534,7 @@ describe('renderJobPage', () => {
       date: '2026-09-01T00:00:00.000Z',
     });
     expect(parseLocationGeneric(html)).toBe('Berlin, Germany');
-    expect(parseWorkTypeJsonLd(html)).toBe('remote');
+    expect(parseWorkTypesJsonLd(html)).toEqual(['remote']);
   });
 
   it('escapes a description that would otherwise close the JSON-LD block', () => {

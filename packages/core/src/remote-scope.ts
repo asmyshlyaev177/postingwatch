@@ -18,9 +18,10 @@
  * shown in the dashboard under a "geo" badge (see scraper.ts).
  */
 import { config } from './config.js';
-import { escapeRegExp } from './utils.js';
 import { resolveLocationCountries, toCountryCode } from './location/country-resolve.js';
 import { resolveRegion, isWorldwideRegion, hasGlobalHiringClaim } from './location/regions.js';
+import { cityReadings } from './location/cities.js';
+import { locationVerdict } from './location/place-resolve.js';
 
 /** What the posting says about where an applicant may live. */
 export type RemoteScopeKind = 'worldwide' | 'limited' | 'unspecified';
@@ -37,6 +38,11 @@ export type RemoteVerdict = {
   locations: string[];
   /** For the logs and the dashboard badge. */
   reason: string;
+  /**
+   * The model's own answer reaches this applicant: worldwide, or a place that does. Silence and
+   * the body's "work from anywhere" override confirm nothing, so a board's excluded place stands.
+   */
+  modelReaches: boolean;
 };
 
 function normKind(raw: unknown): RemoteScopeKind {
@@ -101,23 +107,9 @@ function normLocations(raw: unknown): string[] {
   return out;
 }
 
-/**
- * Word-boundary, with one guard: "Georgia" is also a US state, so a string that
- * ALSO resolves to another country is not a match. Cities match on the literal.
- */
-export function matchesAllowedLocation(location: string, allowed: string[]): boolean {
-  const lc = location.toLowerCase();
-  for (const needle of allowed) {
-    if (!new RegExp(`\\b${escapeRegExp(needle)}\\b`, 'i').test(lc)) continue;
-    const needleCode = toCountryCode(needle);
-    if (needleCode) {
-      const codes = resolveLocationCountries(location);
-      if (codes.size > 0 && !(codes.size === 1 && codes.has(needleCode))) continue;
-    }
-    return true;
-  }
-  return false;
-}
+/** A place the model named that may be an allowed one: "Atlanta, Georgia" is not, "Georgia" is. */
+export const matchesAllowedLocation = (location: string, allowed: string[]): boolean =>
+  locationVerdict(location, allowed, cityReadings) === 'allowed';
 
 /**
  * City needles count: "Tbilisi" is an ISO-3166-2 subdivision, so the gazetteer
@@ -199,18 +191,15 @@ export function scoreRemote(
   const isRemote =
     parsed.isRemote === true || String(parsed.isRemote).toLowerCase().trim() === 'true';
   const locations = normLocations(parsed.locations);
-  const geo = scoreGeoScope(
-    normKind(parsed.hiringScope ?? parsed.scope),
-    locations,
-    body,
-    allowed,
-    minLocations,
-  );
+  const kind = normKind(parsed.hiringScope ?? parsed.scope);
+  const geo = scoreGeoScope(kind, locations, body, allowed, minLocations);
+  const own = scoreGeoScope(kind, locations, '', allowed, minLocations);
   return {
     isRemote,
     geoOk: geo.geoOk,
     kind: geo.kind,
     locations,
     reason: isRemote ? geo.reason : 'onsite',
+    modelReaches: own.geoOk && (own.kind === 'worldwide' || locations.length > 0),
   };
 }

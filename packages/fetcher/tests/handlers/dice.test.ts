@@ -55,6 +55,6 @@ describe('diceHandler.parseLocation (the JSON-LD address)', () => {
       },
     })}</script>`;
     expect(diceHandler.parseLocation!(html)).toBe('Omaha, NE, US');
-    expect(diceHandler.parseWorkType).toBeUndefined();
+    expect(diceHandler.parseWorkTypes).toBeUndefined();
   });
 });

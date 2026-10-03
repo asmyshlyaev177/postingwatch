@@ -7,6 +7,7 @@ import {
 import { stripNoise } from './html-utils.js';
 import type { SiteHandler } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
+import { singleWorkType } from './work-type.js';
 
 /**
  * Search pages list openings as /view/<base62-id>/<slug> cards, each link
@@ -99,7 +100,7 @@ function parseDetailPage(html: string): {
 
 // Workable renders the arrangement as its own badge. No JSON-LD fallback:
 // Workable marks hybrid postings TELECOMMUTE too (checked 2026-10-03).
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   if (!html) return null;
   const badge = text(cheerio.load(html), WORKPLACE_SELECTOR).toLowerCase();
   if (badge.startsWith('remote')) return 'remote';
@@ -123,6 +124,6 @@ export const workableHandler: SiteHandler = {
   requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation,
 };

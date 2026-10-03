@@ -86,19 +86,19 @@ describe('workatastartupHandler.parseLocation / parseWorkType', () => {
     expect(workatastartupHandler.parseLocation!(fixture('workatastartup-detail.html'))).toBe(
       'San Francisco, CA, US',
     );
-    expect(workatastartupHandler.parseWorkType!(fixture('workatastartup-detail.html'))).toBe(
+    expect(workatastartupHandler.parseWorkTypes!(fixture('workatastartup-detail.html'))).toEqual([
       'on-site',
-    );
+    ]);
   });
 
   it('classifies location keywords', () => {
-    const workType = (location: unknown) =>
-      workatastartupHandler.parseWorkType!(inertiaPage({ job: { location } }));
-    expect(workType('San Francisco / Remote (US)')).toBe('remote');
-    expect(workType('Berlin / Hybrid')).toBe('hybrid');
-    expect(workType('New York, NY')).toBe('on-site');
-    expect(workType(null)).toBeNull();
-    expect(workType('  ')).toBeNull();
-    expect(workatastartupHandler.parseWorkType!('<div></div>')).toBeNull();
+    const workTypes = (location: unknown) =>
+      workatastartupHandler.parseWorkTypes!(inertiaPage({ job: { location } }));
+    expect(workTypes('Remote (US; SG)')).toEqual(['remote']);
+    expect(workTypes('Hybrid (Berlin)')).toEqual(['hybrid']);
+    expect(workTypes('New York, NY')).toEqual(['on-site']);
+    expect(workTypes(null)).toEqual([]);
+    expect(workTypes('  ')).toEqual([]);
+    expect(workatastartupHandler.parseWorkTypes!('<div></div>')).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import { parseWorkTypeJsonLd } from './work-type.js';
+import { parseWorkTypesJsonLd } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Portuguese board. The page-1 results are server-rendered into
@@ -53,7 +53,7 @@ export const landingjobsHandler: SiteHandler = {
   name: 'landingjobs',
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeJsonLd,
+  parseWorkTypes: parseWorkTypesJsonLd,
   // No parseLocation — a global-remote posting lists ~250 countries and the
   // generic extractor reports whichever sorts first. See CLAUDE.md.
   httpFetchDetail: true,

@@ -298,6 +298,32 @@ describe('scoreRemote — no geography in the posting at all', () => {
   });
 });
 
+// What lifts a board's excluded place: the model's own reading, never silence or the body regex.
+describe('scoreRemote — modelReaches', () => {
+  const reaches = (p: Record<string, unknown>, body = '') =>
+    score({ isRemote: true, ...p }, body).modelReaches;
+
+  it('is true when the model reads the posting as worldwide or naming a place that reaches here', () => {
+    expect(reaches({ hiringScope: 'worldwide', locations: [] })).toBe(true);
+    expect(reaches({ hiringScope: 'limited', locations: ['Georgia'] })).toBe(true);
+    expect(reaches({ hiringScope: 'unspecified', locations: ['Europe'] })).toBe(true);
+  });
+
+  it('is false when the model names only places out of reach, or nothing at all', () => {
+    expect(reaches({ hiringScope: 'limited', locations: ['India'] })).toBe(false);
+    expect(reaches({ hiringScope: 'unspecified', locations: [] })).toBe(false);
+    expect(reaches({ hiringScope: 'limited', locations: [] })).toBe(false);
+  });
+
+  it('is false when only the body\'s "work from anywhere" makes the verdict worldwide', () => {
+    const r = score(
+      { isRemote: true, hiringScope: 'limited', locations: ['India'] },
+      'Flexible remote work environment, allowing you to work from anywhere.',
+    );
+    expect(r).toMatchObject({ geoOk: true, reason: 'worldwide[body]', modelReaches: false });
+  });
+});
+
 describe('matchesAllowedLocation', () => {
   it('matches the country', () => {
     expect(matchesAllowedLocation('Georgia', ALLOWED)).toBe(true);

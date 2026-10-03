@@ -41,9 +41,9 @@ describe('forcepullHandler.parseDetailPage', () => {
   });
 });
 
-describe('forcepullHandler.parseWorkType', () => {
+describe('forcepullHandler.parseWorkTypes', () => {
   it('detects remote', () => {
-    expect(forcepullHandler.parseWorkType!(worldwide)).toBe('remote');
+    expect(forcepullHandler.parseWorkTypes!(worldwide)).toEqual(['remote']);
   });
 });
 
@@ -60,6 +60,13 @@ describe('forcepullHandler.shouldSkipDetail region filter', () => {
 
   it('drops "US only" roles when not in ALLOWED_LOCATIONS', () => {
     expect(skip(usOnly)).toBe('region=US only');
+  });
+
+  // The region is a form field; the text is where a company says it hires anywhere.
+  it('keeps a "US only" role whose description says it hires from anywhere', () => {
+    const claim = '<p>We are fully distributed: work from anywhere in the world.</p>';
+    const body = '<div class="prose rich-text">';
+    expect(skip(usOnly.replace(body, body + claim))).toBeNull();
   });
 
   it('keeps an unknown region (no Location fact)', () => {

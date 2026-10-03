@@ -132,7 +132,7 @@ function JobDetails({ job }: { job: JobDetail }) {
       </dl>
 
       <dl className="space-y-1.5 text-xs">
-        <Fact label="Work type">{facts.workType}</Fact>
+        <Fact label="Work type">{facts.workTypes?.join(' or ')}</Fact>
         <Fact label="Hires in">{job.locations?.join(', ')}</Fact>
         <Fact label="Classified">
           {job.classifiedAt !== null && <Time ms={job.classifiedAt} />}

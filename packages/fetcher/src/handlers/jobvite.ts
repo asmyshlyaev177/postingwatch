@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import { workTypeFromLocationText } from './work-type.js';
+import { singleWorkType, workTypeFromLocationText } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Postings at jobs.jobvite.com/{company}/job/{id} embed a JobPosting JSON-LD in
@@ -41,7 +41,7 @@ function parseLocation(html: string): string | null {
 }
 
 // No work-type field: employers type "Remote" into the place.
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   return workTypeFromLocationText(parseLocation(html));
 }
 
@@ -49,6 +49,6 @@ export const jobviteHandler: SiteHandler = {
   name: 'jobvite',
   requiredFields: ['company', 'posted', 'description'],
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation,
 };

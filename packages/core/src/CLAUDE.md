@@ -12,9 +12,11 @@ matched a job on record. The gates run in this order:
 
 bot-blocked → empty page → keywords → work type → location → handler skip
 reason → blacklist → simhash → stop-word → language → `classifyJobLanguageReq`
-→ `classifyJobPage` → age → `classifyIsRemote` → `classifyJobRelevance` →
-outside-exclusion → `classifyJobEligibility` → `classifyJobSalary` → geo
-hold-back.
+→ `classifyJobPage` → age → `classifyIsRemote` → held excluded place →
+`classifyJobRelevance` → outside-exclusion → `classifyJobEligibility` →
+`classifyJobSalary` → geo hold-back.
+
+A remote posting whose board names an excluded country, while its text says it hires anywhere, passes the location gate held: it drops as `excluded-location` after `classifyIsRemote` unless the model's own answer (`modelReaches`) reaches this applicant. Rule and numbers in [location/CLAUDE.md](./location/CLAUDE.md).
 
 The order and the drop events are the ones the old scraper ran; only the phase
 boundary moved.
@@ -387,13 +389,9 @@ drop reason it shows is the `reason` the classifier stored, not a parsed line.
 ## Storage / dedup (subtle — read before touching)
 
 One SQLite file, `data/jobbot.db` ([db.ts](./db.ts), better-sqlite3, WAL,
-`PRAGMA user_version` 7). A version-0 file (the run-based layout) has its
-`seen` table carried over and the rest dropped; a version-1 file loses
-`urls.job_key`, the id guessed from the path; a version-2 file gains
-`ats_boards`, filled once from the `ats-boards.json` beside it; a version-3 file
-gains the ghost columns below; a version-4 file gains `rechecked_at` and has
-every verdict read again; a version-5 file gains a sibling's listings as data;
-a version-6 file has its fingerprints taken again (below). Three tables:
+`PRAGMA user_version` 8). Only the one store in use is carried forward (Alex,
+2026-10-03): a version-7 file has each stored `workType` turned into a
+`workTypes` list, and an older one is refused at open. Three tables:
 
 - **`jobs`** — one row per posting: status `pending → processing → passed |
   dropped | geo | failed`, the verdict, and the submitted `JobFacts` as JSON,

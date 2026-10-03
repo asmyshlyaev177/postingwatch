@@ -64,15 +64,15 @@ describe('arbeitnowHandler.parseDetailPage', () => {
   });
 
   it('detects the remote work type', () => {
-    expect(arbeitnowHandler.parseWorkType!(detail)).toBe('remote');
+    expect(arbeitnowHandler.parseWorkTypes!(detail)).toEqual(['remote']);
   });
 });
 
-describe('arbeitnowHandler.parseWorkType', () => {
+describe('arbeitnowHandler.parseWorkTypes', () => {
   it('answers unknown for a hybrid posting rather than confirming remote', () => {
     // "Head of Engineering (Berlin, hybrid)" ships no jobLocationType. It still
     // surfaces in the /jobs/locations/remote list, and the page chrome is full
     // of the word "remote" — a confirmed work type would outrank the LLM here.
-    expect(arbeitnowHandler.parseWorkType!(hybridDetail)).toBeNull();
+    expect(arbeitnowHandler.parseWorkTypes!(hybridDetail)).toEqual([]);
   });
 });

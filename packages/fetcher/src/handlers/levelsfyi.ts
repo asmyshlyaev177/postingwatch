@@ -3,6 +3,7 @@ import { log } from '@jobbot/core/debug';
 import { extractDescription } from './detail-page.js';
 import type { SiteHandler, ExtractContext } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
+import { singleWorkType } from './work-type.js';
 
 function filterJobUrl(href: string, base?: string): string | null {
   try {
@@ -137,7 +138,7 @@ function parseDetailPage(html: string): {
   return { title, company, date, description };
 }
 
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   if (!html) return null;
   const $ = cheerio.load(html);
   const parts = parseDetailsRow($);
@@ -156,7 +157,7 @@ export const levelsfyiHandler: SiteHandler = {
   // pagination and its returned links are used by the scraper.
   interactiveExtract,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   networkIdleTimeoutMs: 12000,
   // levels.fyi silently drops /v1/job/<id> calls when several tabs of one
   // session request at once: one gets data, the rest get skeletons.

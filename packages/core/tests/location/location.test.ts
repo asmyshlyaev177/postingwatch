@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { resolveLocationCountries, toCountryCode } from '#src/location/country-resolve.js';
-import { matchesExcludedLocation } from '#src/location/excluded.js';
+import { cityReadings } from '#src/location/cities.js';
+import { locationExclusion } from '#src/location/excluded.js';
 
 // ── Offline gazetteer resolver ───────────────────────────────────────────────
 
@@ -78,28 +79,57 @@ describe('toCountryCode', () => {
 
 // ── The exclusion rule, without config: the browser extension runs it too ─────
 
-describe('matchesExcludedLocation', () => {
-  it('names the entry a place names as a whole word, in any case', () => {
-    expect(matchesExcludedLocation('Bengaluru, Karnataka, India', ['nepal', 'india'])).toBe(
-      'india',
-    );
-    expect(matchesExcludedLocation('Greater Bengaluru Area', ['bengaluru'])).toBe('bengaluru');
-    expect(matchesExcludedLocation('Indianapolis, Indiana', ['india'])).toBeNull();
+describe('locationExclusion', () => {
+  const ex = (location: string, excluded: string[]) =>
+    locationExclusion(location, excluded, cityReadings);
+
+  it('excludes a place certainly in an excluded country, or naming an excluded town', () => {
+    expect(ex('Bengaluru, Karnataka, India', ['nepal', 'india'])).toBe('excluded');
+    expect(ex('Pune, Maharashtra', ['india'])).toBe('excluded');
+    expect(ex('United Kingdom', ['uk'])).toBe('excluded');
+    expect(ex('IN', ['india'])).toBe('excluded');
+    expect(ex('Greater Bengaluru Area', ['bengaluru'])).toBe('excluded');
+    expect(ex('San Francisco, CA', ['san francisco'])).toBe('excluded');
+    expect(ex('Indianapolis, Indiana', ['india'])).toBe('not-excluded');
   });
 
-  it('names the entry for a country the place resolves to', () => {
-    expect(matchesExcludedLocation('Pune, Maharashtra', ['india'])).toBe('india');
-    expect(matchesExcludedLocation('United Kingdom', ['uk'])).toBe('uk');
+  // The old rule read "South", "East" and "West" as Cameroon's regions and dropped these.
+  it("keeps places that merely share a word with an excluded country's region", () => {
+    expect(ex('Rotterdam, South Holland, Netherlands', ['cameroon'])).toBe('not-excluded');
+    expect(ex('South San Francisco, CA, US', ['cameroon'])).toBe('not-excluded');
+    expect(ex('East Midlands, England, United Kingdom', ['cameroon'])).toBe('not-excluded');
+    expect(ex('Atlanta, Georgia, United States', ['georgia'])).toBe('not-excluded');
   });
 
-  it('never excludes an unknown place, and nothing on an empty list', () => {
-    expect(matchesExcludedLocation(null, ['india'])).toBeNull();
-    expect(matchesExcludedLocation('', ['india'])).toBeNull();
-    expect(matchesExcludedLocation('India', [])).toBeNull();
+  it('keeps a list unless every place on it is excluded', () => {
+    expect(ex('Poland - Romania - Ukraine', ['ukraine'])).toBe('not-excluded');
+    expect(ex('Taiwan, Malaysia, Philippines', ['malaysia'])).toBe('not-excluded');
+    expect(ex('Europe, South Africa, UK', ['south africa'])).toBe('not-excluded');
+    expect(ex('Bangalore / Berlin', ['india'])).toBe('not-excluded');
+    expect(ex('Remote - India, Pakistan', ['india', 'pakistan'])).toBe('excluded');
+  });
+
+  it('leaves to the model a place whose readings fall on both sides of the list', () => {
+    expect(ex('Kochi', ['india'])).toBe('uncertain');
+    expect(ex('Hyderabad', ['india'])).toBe('uncertain');
+    expect(ex('Hyderabad', ['india', 'pakistan'])).toBe('excluded');
+    expect(ex('Search by Location', ['india'])).toBe('uncertain');
+  });
+
+  it('excludes nothing for a posting naming no place, a worldwide one, or an empty list', () => {
+    expect(ex('Remote', ['india'])).toBe('not-excluded');
+    expect(ex('Worldwide', ['india'])).toBe('not-excluded');
+    expect(ex('Europe', ['india'])).toBe('not-excluded');
+    expect(ex('India', [])).toBe('not-excluded');
+  });
+
+  it('is certain less often without the city list, as the extension runs it', () => {
+    expect(locationExclusion('Bengaluru, Karnataka, India', ['india'])).toBe('excluded');
+    expect(locationExclusion('Kochi', ['india'])).toBe('not-excluded');
   });
 });
 
-// ── locationExcluded integration (country resolution + literal needles) ───────
+// ── placeExclusion with the config list ───────────────────────────────────────
 
 async function withExcluded(needles: string[]) {
   vi.resetModules();
@@ -110,47 +140,22 @@ async function withExcluded(needles: string[]) {
   return loc;
 }
 
-describe('locationExcluded with country resolution', () => {
+describe('placeExclusion with the configured list', () => {
   it('excludes a job in India when EXCLUDED_LOCATIONS=india, via the ISO3 tail', async () => {
-    const { locationExcluded } = await withExcluded(['india']);
-    expect(locationExcluded('Hiring Remotely in Hinjawadi, Pune, Mahārāshtra, IND')).toBe(true);
+    const { placeExclusion } = await withExcluded(['india']);
+    expect(placeExclusion('Hiring Remotely in Hinjawadi, Pune, Mahārāshtra, IND')).toBe('excluded');
   });
 
-  it('excludes via subdivision name (Maharashtra → India)', async () => {
-    const { locationExcluded } = await withExcluded(['india']);
-    expect(locationExcluded('Pune, Maharashtra')).toBe(true);
-  });
-
-  it('keeps a US job when only India is excluded', async () => {
-    const { locationExcluded } = await withExcluded(['india']);
-    expect(locationExcluded('San Francisco, CA, US')).toBe(false);
-  });
-
-  it('still honours literal city/region needles the gazetteer cannot resolve', async () => {
-    const { locationExcluded } = await withExcluded(['san francisco']);
-    expect(locationExcluded('San Francisco, CA')).toBe(true);
+  it('keeps a US job when only India is excluded, and an unknown place', async () => {
+    const { placeExclusion } = await withExcluded(['india']);
+    expect(placeExclusion('San Francisco, CA, US')).toBe('not-excluded');
+    expect(placeExclusion(null)).toBe('not-excluded');
+    expect(placeExclusion('')).toBe('not-excluded');
   });
 
   it('keeps everything when EXCLUDED_LOCATIONS is empty', async () => {
-    const { locationExcluded } = await withExcluded([]);
-    expect(locationExcluded('Hinjawadi, Pune, Mahārāshtra, IND')).toBe(false);
-  });
-
-  it('excludes a multi-country listing when ANY one country is excluded', async () => {
-    // "Poland, Moldova, Georgia" with Georgia excluded → drop, even though
-    // Poland and Moldova are acceptable. One excluded country is enough.
-    const { locationExcluded } = await withExcluded(['georgia']);
-    expect(locationExcluded('Poland, Moldova, Georgia')).toBe(true);
-  });
-
-  it('keeps a multi-country listing when none of the countries are excluded', async () => {
-    const { locationExcluded } = await withExcluded(['india']);
-    expect(locationExcluded('Poland, Moldova, Georgia')).toBe(false);
-  });
-
-  it('excludes a multi-country listing via a non-name form (ISO3) too', async () => {
-    const { locationExcluded } = await withExcluded(['india']);
-    expect(locationExcluded('Remote — Poland, Germany, IND')).toBe(true);
+    const { placeExclusion } = await withExcluded([]);
+    expect(placeExclusion('Hinjawadi, Pune, Mahārāshtra, IND')).toBe('not-excluded');
   });
 
   it('exposes the excluded countries, each with the entry naming it; a city names none', async () => {

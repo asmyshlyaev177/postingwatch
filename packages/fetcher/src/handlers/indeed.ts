@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
-import { parseWorkTypeJsonLd } from './work-type.js';
+import { parseWorkTypesJsonLd } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 /**
@@ -62,12 +62,12 @@ function parseDetailPage(html: string): {
 
 // Every class is hashed, so the badge is matched on its whole text. Indeed marks
 // fully remote postings TELECOMMUTE and leaves hybrid ones unmarked (3 of 3, 2026-10-03).
-function parseWorkType(html: string): WorkType | null {
+function parseWorkTypes(html: string): WorkType[] {
   const $ = cheerio.load(html);
   const badge = $('div, span').filter(
     (_, el) => $(el).children().length === 0 && $(el).text().trim() === 'Hybrid work',
   );
-  return badge.length > 0 ? 'hybrid' : parseWorkTypeJsonLd(html);
+  return badge.length > 0 ? ['hybrid'] : parseWorkTypesJsonLd(html);
 }
 
 export const indeedHandler: SiteHandler = {
@@ -75,6 +75,6 @@ export const indeedHandler: SiteHandler = {
   requiredFields: ['location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes,
   parseLocation: parseLocationGeneric,
 };

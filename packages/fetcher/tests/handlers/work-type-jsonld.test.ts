@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { parseWorkTypeJsonLd } from '#src/handlers/work-type.js';
+import { parseWorkTypesJsonLd } from '#src/handlers/work-type.js';
 
 const ld = (posting: Record<string, unknown>) =>
   `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', ...posting })}</script>`;
 
-describe('parseWorkTypeJsonLd', () => {
+describe('parseWorkTypesJsonLd', () => {
   it('confirms remote from jobLocationType TELECOMMUTE', () => {
-    expect(parseWorkTypeJsonLd(ld({ jobLocationType: 'TELECOMMUTE' }))).toBe('remote');
+    expect(parseWorkTypesJsonLd(ld({ jobLocationType: 'TELECOMMUTE' }))).toEqual(['remote']);
   });
 
   it('reads a JobPosting nested in @graph', () => {
@@ -16,7 +16,7 @@ describe('parseWorkTypeJsonLd', () => {
         { '@type': 'JobPosting', jobLocationType: 'TELECOMMUTE' },
       ],
     })}</script>`;
-    expect(parseWorkTypeJsonLd(html)).toBe('remote');
+    expect(parseWorkTypesJsonLd(html)).toEqual(['remote']);
   });
 
   it('accepts an array-valued @type and jobLocationType', () => {
@@ -24,20 +24,20 @@ describe('parseWorkTypeJsonLd', () => {
       '@type': ['JobPosting'],
       jobLocationType: ['TELECOMMUTE'],
     })}</script>`;
-    expect(parseWorkTypeJsonLd(html)).toBe('remote');
+    expect(parseWorkTypesJsonLd(html)).toEqual(['remote']);
   });
 
   it('never claims hybrid or on-site — absence of the flag is not evidence', () => {
     const onsite = ld({
       jobLocation: { '@type': 'Place', address: { addressLocality: 'Berlin' } },
     });
-    expect(parseWorkTypeJsonLd(onsite)).toBeNull();
+    expect(parseWorkTypesJsonLd(onsite)).toEqual([]);
   });
 
   it('ignores the word "remote" elsewhere on the page', () => {
     expect(
-      parseWorkTypeJsonLd('<nav>Remote Jobs</nav><h1>Head of Engineering (hybrid)</h1>'),
-    ).toBeNull();
+      parseWorkTypesJsonLd('<nav>Remote Jobs</nav><h1>Head of Engineering (hybrid)</h1>'),
+    ).toEqual([]);
   });
 
   it('ignores non-JobPosting structured data', () => {
@@ -45,11 +45,11 @@ describe('parseWorkTypeJsonLd', () => {
       '@type': 'WebPage',
       jobLocationType: 'TELECOMMUTE',
     })}</script>`;
-    expect(parseWorkTypeJsonLd(html)).toBeNull();
+    expect(parseWorkTypesJsonLd(html)).toEqual([]);
   });
 
   it('survives malformed JSON-LD and empty input', () => {
-    expect(parseWorkTypeJsonLd('<script type="application/ld+json">{oops</script>')).toBeNull();
-    expect(parseWorkTypeJsonLd('')).toBeNull();
+    expect(parseWorkTypesJsonLd('<script type="application/ld+json">{oops</script>')).toEqual([]);
+    expect(parseWorkTypesJsonLd('')).toEqual([]);
   });
 });

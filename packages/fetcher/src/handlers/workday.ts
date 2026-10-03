@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
+import { singleWorkType } from './work-type.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import { config } from '@jobbot/core/config';
@@ -138,7 +139,7 @@ function parseDetailPage(html: string): {
 }
 
 // Absent when the employer set no remote type.
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   return normalizeWorkType(
     cheerio.load(html)('[data-automation-id="remoteType"] dd').first().text(),
   );
@@ -149,6 +150,6 @@ export const workdayHandler: SiteHandler = {
   requiredFields: ['posted'],
   interactiveExtract,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation: parseLocationGeneric,
 };

@@ -24,7 +24,7 @@ describe('the handler registry', () => {
       for (const field of h.requiredFields ?? []) {
         const hook =
           field === 'workType'
-            ? h.parseWorkType
+            ? h.parseWorkTypes
             : field === 'location'
               ? h.parseLocation
               : h.parseDetailPage;

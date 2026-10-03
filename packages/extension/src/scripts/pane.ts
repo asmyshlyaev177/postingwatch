@@ -1,7 +1,7 @@
 import type { JobFacts } from '@jobbot/api/contract';
 import { htmlToMarkdown } from '@jobbot/api/markdown';
 
-type WorkType = NonNullable<JobFacts['workType']>;
+type WorkType = NonNullable<JobFacts['workTypes']>[number];
 
 /** The board's host, which is also the site name the fetcher gives LinkedIn. */
 const SITE = 'www.linkedin.com';
@@ -144,11 +144,12 @@ export function workTypeOfBadge(text: string): WorkType | null {
   return null;
 }
 
-function workTypeOf(pane: Element): WorkType | undefined {
+/** LinkedIn's badge names one arrangement. */
+function workTypesOf(pane: Element): WorkType[] | undefined {
   for (const el of pane.querySelectorAll('span, li')) {
     if (el.children.length > 0) continue;
     const badge = workTypeOfBadge(el.textContent ?? '');
-    if (badge) return badge;
+    if (badge) return [badge];
   }
   return undefined;
 }
@@ -197,7 +198,7 @@ export function readPosting({ id, description, pane, links }: OpenPosting): JobF
     company: companyOf(pane) ?? tab.company,
     description: htmlToMarkdown(description).replace(/^(?:#+ )?About the job\s*/i, ''),
     ...metaOf(pane),
-    workType: workTypeOf(pane),
+    workTypes: workTypesOf(pane),
     skipReason: skipReasonOf(text),
   };
 }

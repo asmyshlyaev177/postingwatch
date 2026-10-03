@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
+import { singleWorkType } from './work-type.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { stripNoise } from './html-utils.js';
 import type { SiteHandler } from './types.js';
@@ -42,7 +43,7 @@ function arrangementChip(html: string): { workType: WorkType; place: string } | 
   return null;
 }
 
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   return arrangementChip(html)?.workType ?? null;
 }
 
@@ -86,6 +87,6 @@ export const fourDayWeekHandler: SiteHandler = {
   name: '4dayweek',
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation,
 };

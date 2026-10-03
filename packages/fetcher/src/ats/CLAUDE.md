@@ -195,6 +195,7 @@ landing as `scraperDropBlacklistedCompany` for every posting it returned.
   the simhash deduper.
 - **The work type and the place come from the payload too.** The synthesized JSON-LD can say remote and nothing else. Until 2026-10-03 `atsHandler` declared neither hook, so no posting from this sweep carried either fact, and hybrid postings in Hamburg and Berlin passed with the place rules never applied.
 - **Vendor flags that look like a work type are not one.** Ashby's `isRemote` and Breezy's `is_remote` are set on hybrid postings too (37 of 37 and 15 of 16, 2026-10-03), so only `workplaceType` and `remote_details.value` count. Workable's `telecommuting` is true for remote only (33 of 33), and its false covers on-site and hybrid alike.
+- **SmartRecruiters has no on-site flag**: both flags false is on-site, as its pages' `workplaceType` says (29 of 29 across 6 boards, 2026-10-03). Greenhouse has no work-type field, so its place's own Remote or Hybrid words decide, as on its board pages.
 
 Workable's `jobs.workable.com/view/<code>` URLs name no account and so discover
 nothing; only the `apply.workable.com/<account>/j/<code>` shape does.

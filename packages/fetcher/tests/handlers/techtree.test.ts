@@ -59,21 +59,21 @@ describe('techtreeHandler.parseDetailPage', () => {
   });
 });
 
-describe('techtreeHandler.parseWorkType', () => {
-  const p = (html: string) => techtreeHandler.parseWorkType!(html);
+describe('techtreeHandler.parseWorkTypes', () => {
+  const p = (html: string) => techtreeHandler.parseWorkTypes!(html);
 
   it('reads the "Work mode" value from the live fixture', () => {
-    expect(p(fixture('techtree-detail.html'))).toBe('remote');
+    expect(p(fixture('techtree-detail.html'))).toEqual(['remote']);
   });
 
   it('maps Hybrid / On-site labels', () => {
-    expect(p('<div>Work mode</div><div>Hybrid</div>')).toBe('hybrid');
-    expect(p('<div>Work mode</div><div>On-site</div>')).toBe('on-site');
-    expect(p('<div>Work mode</div><div>Onsite</div>')).toBe('on-site');
+    expect(p('<div>Work mode</div><div>Hybrid</div>')).toEqual(['hybrid']);
+    expect(p('<div>Work mode</div><div>On-site</div>')).toEqual(['on-site']);
+    expect(p('<div>Work mode</div><div>Onsite</div>')).toEqual(['on-site']);
   });
 
-  it('returns null when the Work mode label is missing', () => {
-    expect(p('<html><body><h1>Job</h1></body></html>')).toBeNull();
+  it('is unknown when the Work mode label is missing', () => {
+    expect(p('<html><body><h1>Job</h1></body></html>')).toEqual([]);
   });
 
   it('sets workTypeSkipUnknown so postings without a label drop out', () => {
@@ -112,7 +112,7 @@ describe('techtreeHandler location filtering', () => {
     const locMod = await import('@jobbot/core/location/location');
     return {
       handler: handlerMod.techtreeHandler,
-      locationExcluded: locMod.locationExcluded,
+      locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
     };
   }
 

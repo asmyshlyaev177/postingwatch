@@ -16,7 +16,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/builtin.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.builtinHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.builtinHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 describe('builtinHandler.shouldSkipDetail', () => {
@@ -43,6 +46,36 @@ describe('builtinHandler.shouldSkipDetail', () => {
       </body></html>
     `;
     expect(builtinHandler.shouldSkipDetail!(html)).toBeNull();
+  });
+});
+
+// The rows as Built In renders them (2026-10-03 captures): the posting's header row first,
+// then one per similar-jobs card.
+describe('builtinHandler.parseWorkTypes (the label beside the house icon)', () => {
+  const row = (label: string) =>
+    '<div class="d-flex align-items-start gap-sm">' +
+    '<div class="d-flex justify-content-center align-items-center h-lg min-w-md">' +
+    '<i class="fa-regular fa-house-building fs-xs text-pretty-blue" aria-hidden="true"></i></div>' +
+    `<span class="font-barlow text-gray-03">${label}</span></div>`;
+
+  it.each([
+    ['Remote', ['remote']],
+    ['Remote or Hybrid', ['remote', 'hybrid']],
+    ['In-Office or Remote', ['on-site', 'remote']],
+    ['Hybrid', ['hybrid']],
+    ['In-Office', ['on-site']],
+  ])('reads %s', (label, workTypes) => {
+    expect(builtinHandler.parseWorkTypes!(row(label))).toEqual(workTypes);
+  });
+
+  it("reads the posting's own row, not a similar job's below it", () => {
+    const html = row('In-Office or Remote') + row('Remote');
+    expect(builtinHandler.parseWorkTypes!(html)).toEqual(['on-site', 'remote']);
+  });
+
+  it('reads the saved page, and nothing without the row', () => {
+    expect(builtinHandler.parseWorkTypes!(fixture('builtin-detail.html'))).toEqual(['remote']);
+    expect(builtinHandler.parseWorkTypes!('<h1>Frontend Engineer</h1>')).toEqual([]);
   });
 });
 

@@ -282,7 +282,7 @@ describe('one job', () => {
       ...facts('https://detail.test/jobs/1', 'Detail role'),
       description: 'We build things.\n\nApply now.',
       location: 'Remote, EU',
-      workType: 'remote' as const,
+      workTypes: ['on-site' as const, 'remote' as const],
     };
     const id = (await call('POST', '/api/jobs', submitted)).json.id as number;
     const [listed] = (await until(() => page('/api/jobs?q=Detail role'), settled)).items;

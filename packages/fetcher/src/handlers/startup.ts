@@ -56,26 +56,23 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
-// The chip row is the first h1 ancestor's sibling holding a /locations/ link;
-// later /locations/ links are nav and footer.
+// The chip row is the first sibling after the h1's containers, place chip or not:
+// the related-jobs frame one level up lists other postings' chips (2026-10-03).
 function headerChips(html: string): { places: string[]; labels: string[] } {
   const $ = cheerio.load(html);
   stripNoise($);
   let cursor = $('h1').first().parent();
-  for (let i = 0; i < 4 && cursor.length > 0; i++) {
-    const row = cursor.next();
-    const texts = (selector: string) =>
-      row
-        .find(selector)
-        .map((_, a) => $(a).text().trim())
-        .get();
-    const places = texts('a[href^="/locations/"]').filter(
-      (s) => s.length > 0 && s !== 'Locations' && s !== 'By location',
-    );
-    if (places.length > 0) return { places, labels: texts('a') };
+  for (let i = 0; i < 4 && cursor.length > 0 && cursor.next().length === 0; i++) {
     cursor = cursor.parent();
   }
-  return { places: [], labels: [] };
+  const texts = (selector: string) =>
+    cursor
+      .next()
+      .find(selector)
+      .map((_, a) => $(a).text().trim())
+      .get()
+      .filter((s) => s.length > 0);
+  return { places: texts('a[href^="/locations/"]'), labels: texts('a') };
 }
 
 function parseLocation(html: string): string | null {
@@ -85,12 +82,9 @@ function parseLocation(html: string): string | null {
 
 // "Remote", "Hybrid" or "On-site" is a chip of its own. The employment type
 // links to /remote-full-time-jobs on remote postings, so text decides, not href.
-function parseWorkType(html: string): WorkType | null {
-  for (const label of headerChips(html).labels) {
-    const workType = normalizeWorkType(label);
-    if (workType) return workType;
-  }
-  return null;
+function parseWorkTypes(html: string): WorkType[] {
+  const types = headerChips(html).labels.map(normalizeWorkType);
+  return [...new Set(types.filter((type): type is WorkType => type !== null))];
 }
 
 function parseDetailPage(html: string): { date?: string; description?: string } {
@@ -108,7 +102,7 @@ export const startupHandler: SiteHandler = {
   requiredFields: ['company', 'posted'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes,
   parseLocation,
   // Server-rendered, but beacons and the related-jobs frame outlast the idle
   // timeout on every detail page, which marks the page half-hydrated.

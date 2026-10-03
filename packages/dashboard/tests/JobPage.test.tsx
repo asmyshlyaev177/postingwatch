@@ -38,7 +38,7 @@ const { JOB, DETAIL } = vi.hoisted(() => {
       description: '## What you will do\n\n-   Build <b>fast</b> UIs.\n-   Own **checkout**.',
       text: 'Frontend Engineer\nAcme\nBuild fast UIs\nApply',
       location: 'Remote, EU',
-      workType: 'remote',
+      workTypes: ['on-site', 'remote'],
     },
   };
   return { JOB, DETAIL };
@@ -129,7 +129,13 @@ describe("a job's page", () => {
     ).toEqual(['Build <b>fast</b> UIs.', 'Own checkout.']);
     expect(within(description).getByText('checkout').tagName).toBe('STRONG');
     expect(description.querySelector('b')).toBeNull();
-    for (const saved of ['Acme · www.linkedin.com', 'Remote, EU', 'remote', '2 days ago']) {
+    // A posting may offer several arrangements: Wellfound's "Onsite or remote".
+    for (const saved of [
+      'Acme · www.linkedin.com',
+      'Remote, EU',
+      'on-site or remote',
+      '2 days ago',
+    ]) {
       expect(within(page).getByText(saved)).toBeTruthy();
     }
     expect(within(page).getByText('pending')).toBeTruthy();

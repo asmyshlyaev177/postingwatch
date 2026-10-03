@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { resolveRegion, isWorldwideRegion, REGION_NAMES } from '#src/location/regions.js';
+import {
+  hasBorderlessClaim,
+  isWorldwideRegion,
+  REGION_NAMES,
+  resolveRegion,
+} from '#src/location/regions.js';
 
 describe('resolveRegion', () => {
   it('resolves the regions postings actually hire by', () => {
@@ -104,5 +109,33 @@ describe('isWorldwideRegion', () => {
     expect(isWorldwideRegion('United States')).toBe(false);
     expect(isWorldwideRegion('EMEA')).toBe(false);
     expect(isWorldwideRegion('')).toBe(false);
+  });
+});
+
+// Phrasings from the store's postings (2026-10-03) whose place field named one country.
+describe('hasBorderlessClaim', () => {
+  it('hears a job or team with no borders', () => {
+    for (const s of [
+      'We are fully remote and globally distributed; and have been since day one',
+      'Fully remote and globally distributed working environment',
+      'You will have the flexibility to work remotely from anywhere',
+      'Remote-First Work from anywhere. We care about outcomes, not hours.',
+      'the ability to work from anywhere in the world',
+      'We can hire people in any country where we have a legal entity.',
+      "We're a globally distributed team that comes together intentionally",
+    ]) {
+      expect(hasBorderlessClaim(s), s).toBe(true);
+    }
+  });
+
+  it('does not hear a place-bound "anywhere", or a team that is merely spread out', () => {
+    for (const s of [
+      'Remote work from anywhere in India.',
+      'Lead and line-manage a distributed team across backend and frontend.',
+      'Experience with distributed systems at scale.',
+      'Our clients are spread across the globe.',
+    ]) {
+      expect(hasBorderlessClaim(s), s).toBe(false);
+    }
   });
 });

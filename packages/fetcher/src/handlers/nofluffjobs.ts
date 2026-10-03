@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import { parseWorkTypeJsonLd } from './work-type.js';
+import { parseWorkTypesJsonLd } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
 
@@ -53,9 +53,10 @@ function parseDetailPage(html: string): {
 
 // The location pin reads "Hybrid" on a hybrid offer, which the JSON-LD leaves
 // unmarked; TELECOMMUTE marks remote ones only.
-function parseWorkType(html: string): WorkType | null {
+function parseWorkTypes(html: string): WorkType[] {
   const pin = cheerio.load(html)('[data-cy="location_pin"] > span').first().text().trim();
-  return normalizeWorkType(pin) ?? parseWorkTypeJsonLd(html);
+  const type = normalizeWorkType(pin);
+  return type ? [type] : parseWorkTypesJsonLd(html);
 }
 
 export const nofluffjobsHandler: SiteHandler = {
@@ -63,7 +64,7 @@ export const nofluffjobsHandler: SiteHandler = {
   requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes,
   parseLocation: parseLocationGeneric,
   httpFetchDetail: true,
 };

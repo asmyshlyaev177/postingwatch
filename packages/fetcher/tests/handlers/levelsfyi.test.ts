@@ -7,7 +7,7 @@ const fixture = (name: string) =>
   fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
 
 const parseDetail = (html: string) => levelsfyiHandler.parseDetailPage!(html);
-const parseWorkType = (html: string) => levelsfyiHandler.parseWorkType!(html);
+const parseWorkTypes = (html: string) => levelsfyiHandler.parseWorkTypes!(html);
 
 describe('levelsfyi.parseListPageLinks', () => {
   it('extracts jobId URLs from the live list fixture', () => {
@@ -88,37 +88,38 @@ describe('levelsfyiHandler.parseDetailPage', () => {
   });
 });
 
-describe('levelsfyiHandler.parseWorkType', () => {
+describe('levelsfyiHandler.parseWorkTypes', () => {
   it('reads work type from the live detail fixture', () => {
-    const wt = parseWorkType(fixture('levelsfyi-detail.html'));
-    expect(['remote', 'hybrid', 'on-site']).toContain(wt);
+    const types = parseWorkTypes(fixture('levelsfyi-detail.html'));
+    expect(types).toHaveLength(1);
+    expect(['remote', 'hybrid', 'on-site']).toContain(types[0]);
   });
 
   it('maps Fully Remote to remote (4 parts)', () => {
     expect(
-      parseWorkType(`<div class="x__detailsRow">Acme · a day ago · NYC · Fully Remote</div>`),
-    ).toBe('remote');
+      parseWorkTypes(`<div class="x__detailsRow">Acme · a day ago · NYC · Fully Remote</div>`),
+    ).toEqual(['remote']);
   });
 
   it('maps Fully Remote to remote (3 parts, no location)', () => {
     expect(
-      parseWorkType(`<div class="x__detailsRow">Umber Summit · a day ago · Fully Remote</div>`),
-    ).toBe('remote');
+      parseWorkTypes(`<div class="x__detailsRow">Umber Summit · a day ago · Fully Remote</div>`),
+    ).toEqual(['remote']);
   });
 
   it('maps Hybrid to hybrid', () => {
-    expect(parseWorkType(`<div class="x__detailsRow">Acme · a day ago · NYC · Hybrid</div>`)).toBe(
-      'hybrid',
-    );
+    expect(
+      parseWorkTypes(`<div class="x__detailsRow">Acme · a day ago · NYC · Hybrid</div>`),
+    ).toEqual(['hybrid']);
   });
 
   it('maps On-site to on-site', () => {
-    expect(parseWorkType(`<div class="x__detailsRow">Acme · a day ago · NYC · On-site</div>`)).toBe(
-      'on-site',
-    );
+    expect(
+      parseWorkTypes(`<div class="x__detailsRow">Acme · a day ago · NYC · On-site</div>`),
+    ).toEqual(['on-site']);
   });
 
   it('returns null when detailsRow is missing', () => {
-    expect(parseWorkType('<html><body><h1>Job</h1></body></html>')).toBeNull();
+    expect(parseWorkTypes('<html><body><h1>Job</h1></body></html>')).toEqual([]);
   });
 });

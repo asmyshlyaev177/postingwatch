@@ -37,7 +37,7 @@ describe('ashbyHandler.parseDetailPage (JSON-LD in <head>)', () => {
   });
 });
 
-describe('ashbyHandler.parseWorkType (the rendered "Location Type" row)', () => {
+describe('ashbyHandler.parseWorkTypes (the rendered "Location Type" row)', () => {
   // The left pane as Ashby's app renders it: hashed classes around one stable hook.
   const pane = (locationType: string) =>
     '<div class="_left_5yu8i_421 ashby-job-posting-left-pane">' +
@@ -50,11 +50,11 @@ describe('ashbyHandler.parseWorkType (the rendered "Location Type" row)', () => 
     ['Hybrid', 'hybrid'],
     ['Remote', 'remote'],
   ])('reads %s', (label, workType) => {
-    expect(ashbyHandler.parseWorkType!(pane(label))).toBe(workType);
+    expect(ashbyHandler.parseWorkTypes!(pane(label))).toEqual([workType]);
   });
 
   it('is unknown without the pane, though the JSON-LD reads TELECOMMUTE', () => {
-    expect(ashbyHandler.parseWorkType!(fixture('ashby-detail.html'))).toBeNull();
+    expect(ashbyHandler.parseWorkTypes!(fixture('ashby-detail.html'))).toEqual([]);
   });
 });
 
@@ -71,15 +71,15 @@ describe('smartrecruitersHandler.parseDetailPage (Microdata)', () => {
     expect(smartrecruitersHandler.parseLocation!(html)).toBe('Valencia, Valencia, Spain');
   });
   it('reads the workplaceType attribute beside it', () => {
-    expect(smartrecruitersHandler.parseWorkType!(html)).toBe('hybrid');
+    expect(smartrecruitersHandler.parseWorkTypes!(html)).toEqual(['hybrid']);
     expect(
-      smartrecruitersHandler.parseWorkType!(
+      smartrecruitersHandler.parseWorkTypes!(
         '<spl-job-location formattedaddress="London, United Kingdom" workplacetype="on_site"></spl-job-location>',
       ),
-    ).toBe('on-site');
-    expect(
-      smartrecruitersHandler.parseWorkType!('<spl-job-location></spl-job-location>'),
-    ).toBeNull();
+    ).toEqual(['on-site']);
+    expect(smartrecruitersHandler.parseWorkTypes!('<spl-job-location></spl-job-location>')).toEqual(
+      [],
+    );
   });
 });
 
@@ -98,13 +98,13 @@ describe('recruiteeHandler.parseDetailPage (JSON-LD in <head>)', () => {
   // The arrangement chip leads the list under the title; the place chips after
   // it may start with "Remote, " too, so only a whole chip counts.
   it('reads the arrangement chip under the title', () => {
-    expect(recruiteeHandler.parseWorkType!(html)).toBe('remote');
+    expect(recruiteeHandler.parseWorkTypes!(html)).toEqual(['remote']);
     const chips = (first: string) =>
       `<h1>Mixed-Methods Researcher</h1><ul><li><span></span><span>${first}</span></li>` +
       '<li><span>Philadelphia, Pennsylvania, United States</span></li></ul>';
-    expect(recruiteeHandler.parseWorkType!(chips('Hybrid'))).toBe('hybrid');
-    expect(recruiteeHandler.parseWorkType!(chips('On-site'))).toBe('on-site');
-    expect(recruiteeHandler.parseWorkType!(chips('Apeldoorn, GE, NL'))).toBeNull();
+    expect(recruiteeHandler.parseWorkTypes!(chips('Hybrid'))).toEqual(['hybrid']);
+    expect(recruiteeHandler.parseWorkTypes!(chips('On-site'))).toEqual(['on-site']);
+    expect(recruiteeHandler.parseWorkTypes!(chips('Apeldoorn, GE, NL'))).toEqual([]);
   });
 });
 
@@ -124,11 +124,11 @@ describe('leverHandler work type and place (the posting headline categories)', (
     ['Remote', 'remote'],
     ['On-site', 'on-site'],
   ])('reads %s', (label, workType) => {
-    expect(leverHandler.parseWorkType!(headline('Hyderabad', label))).toBe(workType);
+    expect(leverHandler.parseWorkTypes!(headline('Hyderabad', label))).toEqual([workType]);
   });
 
   it('is unknown when the posting names no arrangement', () => {
-    expect(leverHandler.parseWorkType!(headline('Bangalore, Karnataka, India'))).toBeNull();
+    expect(leverHandler.parseWorkTypes!(headline('Bangalore, Karnataka, India'))).toEqual([]);
   });
 
   it('reads the place, but not the "All" some postings show there', () => {
@@ -137,7 +137,7 @@ describe('leverHandler work type and place (the posting headline categories)', (
     );
     const html = fixture('lever-detail.html');
     expect(leverHandler.parseLocation!(html)).toBeNull();
-    expect(leverHandler.parseWorkType!(html)).toBe('remote');
+    expect(leverHandler.parseWorkTypes!(html)).toEqual(['remote']);
   });
 });
 
@@ -166,7 +166,7 @@ describe('jobviteHandler place and work type (the meta line under the title)', (
   });
 
   it('takes the work type from the words in the place, as the employer typed it', () => {
-    expect(jobviteHandler.parseWorkType!(meta('Technology', 'Remote'))).toBe('remote');
-    expect(jobviteHandler.parseWorkType!(meta('Java', 'Kosice, Slovakia'))).toBeNull();
+    expect(jobviteHandler.parseWorkTypes!(meta('Technology', 'Remote'))).toEqual(['remote']);
+    expect(jobviteHandler.parseWorkTypes!(meta('Java', 'Kosice, Slovakia'))).toEqual([]);
   });
 });

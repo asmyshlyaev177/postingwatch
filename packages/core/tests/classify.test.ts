@@ -30,6 +30,7 @@ vi.mock('#src/ollama.js', () => ({
 }));
 
 import { classifyJob } from '#src/classify.js';
+import type { RemoteVerdict } from '#src/remote-scope.js';
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
 import { filterLinks, getJob, submitJob } from '#src/jobs.js';
@@ -45,7 +46,7 @@ import {
 import { claimNextJob, completeJob, mergeJob, startWorker } from '#src/queue.js';
 import type { WorkerOptions } from '#src/queue.js';
 import { computeSimhash, findUrl } from '#src/urls.js';
-import type { ClassifyOutcome, JobFacts } from '#src/types.js';
+import type { ClassifyOutcome, JobFacts, WorkType } from '#src/types.js';
 
 const URL_A = 'https://example.com/jobs/12345';
 const BODY =
@@ -80,6 +81,7 @@ beforeEach(() => {
     kind: 'unspecified',
     locations: [],
     reason: 'test',
+    modelReaches: false,
   });
   vi.mocked(ollama.classifyJobLanguageReq).mockResolvedValue(null);
   vi.mocked(ollama.classifyLocationCountry).mockResolvedValue(null);
@@ -200,13 +202,13 @@ describe('the gates, in order', () => {
   });
 
   it('applies the work-type policy to what the source parsed', async () => {
-    expect((await classify({ workType: 'on-site' })).status).toBe('dropped');
+    expect((await classify({ workTypes: ['on-site'] })).status).toBe('dropped');
     expect(
       (await classify({ url: 'https://example.com/jobs/2', workTypeSkipUnknown: true })).status,
     ).toBe('dropped');
-    expect((await classify({ url: 'https://example.com/jobs/3', workType: 'remote' })).status).toBe(
-      'passed',
-    );
+    expect(
+      (await classify({ url: 'https://example.com/jobs/3', workTypes: ['remote'] })).status,
+    ).toBe('passed');
   });
 
   it('applies the location policy to what the source parsed', async () => {
@@ -216,6 +218,130 @@ describe('the gates, in order', () => {
       'passed',
     );
     expect((await classify({ url: 'https://example.com/jobs/3' })).status).toBe('passed');
+  });
+
+  // Wellfound "Onsite or remote", Builtin "In-Office or Remote": either arrangement may match.
+  it('keeps a posting that offers any selected work type', async () => {
+    expect((await classify({ workTypes: ['on-site', 'remote'] })).status).toBe('passed');
+    const hybridOrOffice = await classify({
+      url: 'https://example.com/jobs/2',
+      workTypes: ['hybrid', 'on-site'],
+    });
+    expect(hybridOrOffice.reason).toBe('workTypeMismatch');
+  });
+
+  it('binds the place only when none of the selected work types it offers is remote', async () => {
+    config.allowedLocations = ['tbilisi', 'georgia'];
+    config.workTypes = ['remote', 'hybrid', 'on-site'];
+    const inLondon = (url: string, workTypes: WorkType[]) =>
+      classify({ url, location: 'London, United Kingdom', workTypes });
+    expect((await inLondon('https://example.com/jobs/1', ['on-site', 'remote'])).status).toBe(
+      'passed',
+    );
+    expect((await inLondon('https://example.com/jobs/2', ['on-site'])).reason).toBe(
+      'not-allowed-location',
+    );
+    config.workTypes = ['hybrid', 'on-site'];
+    expect((await inLondon('https://example.com/jobs/3', ['on-site', 'remote'])).reason).toBe(
+      'not-allowed-location',
+    );
+  });
+
+  describe('EXCLUDED_LOCATIONS', () => {
+    beforeEach(() => {
+      config.excludedLocations = ['india', 'ukraine', 'cameroon'];
+    });
+
+    it('drops a place certainly in an excluded country before any model call', async () => {
+      expect((await classify({ location: 'Bengaluru, Karnataka, India' })).reason).toBe(
+        'excluded-location',
+      );
+      expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+    });
+
+    // The old rule read "South" as Cameroon's region, and dropped a list for one excluded country.
+    it('keeps a place that only shares a word with one, and a list it is part of', async () => {
+      const at = (url: string, location: string) => classify({ url, location });
+      expect((await at(URL_A, 'Rotterdam, South Holland, Netherlands')).status).toBe('passed');
+      expect((await at('https://example.com/jobs/2', 'Poland - Romania - Ukraine')).status).toBe(
+        'passed',
+      );
+    });
+
+    it('asks the model the country of an uncertain place, and of no other', async () => {
+      config.locationLlmFallback = true;
+      vi.mocked(ollama.classifyLocationCountry).mockResolvedValue({ countryCode: 'IN' });
+      expect((await classify({ location: 'Kochi' })).reason).toBe('excluded-location');
+      await classify({ url: 'https://example.com/jobs/2', location: 'Remote' });
+      await classify({ url: 'https://example.com/jobs/3', location: 'Berlin, Germany' });
+      expect(ollama.classifyLocationCountry).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // A board's place field holds one country; companies write "remote worldwide" in the text.
+  describe('a remote posting in an excluded place whose text claims no borders', () => {
+    const CLAIM =
+      'We are a globally distributed team, and you can work from anywhere in the world. ';
+    const verdict = (over: Partial<RemoteVerdict>): RemoteVerdict => ({
+      isRemote: true,
+      geoOk: true,
+      kind: 'worldwide',
+      locations: [],
+      reason: 'worldwide',
+      modelReaches: true,
+      ...over,
+    });
+    const inIndia = (extra: Partial<JobFacts> = {}) =>
+      classify({
+        location: 'Bengaluru, Karnataka, India',
+        workTypes: ['remote'],
+        description: CLAIM + BODY,
+        ...extra,
+      });
+
+    beforeEach(() => {
+      config.excludedLocations = ['india'];
+    });
+
+    it('leaves the place to the model, which keeps a posting it reads as worldwide', async () => {
+      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(verdict({}));
+      expect((await inIndia()).status).toBe('passed');
+      expect(ollama.classifyIsRemote).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops it as excluded when the model reads it as limited to that place', async () => {
+      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(
+        verdict({
+          geoOk: false,
+          kind: 'limited',
+          locations: ['India'],
+          reason: 'geo[India]',
+          modelReaches: false,
+        }),
+      );
+      expect((await inIndia()).reason).toBe('excluded-location');
+    });
+
+    it('drops it when only the body regex, not the model, calls it worldwide', async () => {
+      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(
+        verdict({ locations: ['India'], reason: 'worldwide[body]', modelReaches: false }),
+      );
+      expect((await inIndia()).reason).toBe('excluded-location');
+    });
+
+    it('holds a posting of unknown work type too, never one attended only in person', async () => {
+      config.workTypes = ['remote', 'hybrid', 'on-site'];
+      vi.mocked(ollama.classifyIsRemote).mockResolvedValue(verdict({}));
+      expect((await inIndia({ workTypes: undefined })).status).toBe('passed');
+      const office = await inIndia({ url: 'https://example.com/jobs/2', workTypes: ['on-site'] });
+      expect(office.reason).toBe('excluded-location');
+      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops it at the screen when the text claims nothing of the kind', async () => {
+      expect((await inIndia({ description: BODY })).reason).toBe('excluded-location');
+      expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+    });
   });
 
   it("honours the source's own skip reason", async () => {
@@ -265,11 +391,12 @@ describe('the gates, in order', () => {
       kind: 'unspecified',
       locations: [],
       reason: 'onsite',
+      modelReaches: false,
     });
     expect((await classify()).reason).toBe('isRemote=false');
-    expect((await classify({ url: 'https://example.com/jobs/2', workType: 'remote' })).status).toBe(
-      'passed',
-    );
+    expect(
+      (await classify({ url: 'https://example.com/jobs/2', workTypes: ['remote'] })).status,
+    ).toBe('passed');
   });
 
   it('drops isRelevant=false, but only asks on a body long enough to judge', async () => {
@@ -309,6 +436,7 @@ describe('the gates, in order', () => {
       kind: 'limited',
       locations: ['United States'],
       reason: 'geo[United States]',
+      modelReaches: false,
     });
     expect(await classify()).toMatchObject({
       status: 'geo',

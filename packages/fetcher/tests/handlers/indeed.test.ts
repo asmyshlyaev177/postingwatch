@@ -17,7 +17,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/indeed.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.indeedHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.indeedHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 describe('indeedHandler.parseListPageLinks', () => {
@@ -134,7 +137,7 @@ describe('indeedHandler location filtering', () => {
 
 // Every class is hashed, so the badge is matched on its whole text. Indeed marks
 // fully remote postings TELECOMMUTE and leaves hybrid ones unmarked.
-describe('indeedHandler.parseWorkType', () => {
+describe('indeedHandler.parseWorkTypes', () => {
   const page = (badges: string[], jobLocationType?: string) =>
     `<script type="application/ld+json">${JSON.stringify({
       '@type': 'JobPosting',
@@ -143,11 +146,11 @@ describe('indeedHandler.parseWorkType', () => {
     })}</script>` + badges.map((b) => `<div dir="ltr" class="css-1x">${b}</div>`).join('');
 
   it('reads the "Hybrid work" badge', () => {
-    expect(indeedHandler.parseWorkType!(page(['Remote', 'Hybrid work']))).toBe('hybrid');
+    expect(indeedHandler.parseWorkTypes!(page(['Remote', 'Hybrid work']))).toEqual(['hybrid']);
   });
 
   it('takes remote from the JSON-LD, not from a "Remote" location line', () => {
-    expect(indeedHandler.parseWorkType!(page(['Remote'], 'TELECOMMUTE'))).toBe('remote');
-    expect(indeedHandler.parseWorkType!(page(['Remote']))).toBeNull();
+    expect(indeedHandler.parseWorkTypes!(page(['Remote'], 'TELECOMMUTE'))).toEqual(['remote']);
+    expect(indeedHandler.parseWorkTypes!(page(['Remote']))).toEqual([]);
   });
 });

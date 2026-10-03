@@ -13,7 +13,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/startup.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.startupHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.startupHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 describe('startupHandler.parseLocation', () => {
@@ -64,7 +67,7 @@ describe('startupHandler.parseDetailPage', () => {
   });
 });
 
-describe('startupHandler.parseWorkType (the chip row under the title)', () => {
+describe('startupHandler.parseWorkTypes (the chip row under the title)', () => {
   const page = (chips: string[]) =>
     '<div class="flex gap-3 items-center"><div><a href="/company/weekday">Weekday</a>' +
     '<h1 class="font-semibold text-4xl">Agentic AI Engineer</h1></div></div>' +
@@ -85,10 +88,27 @@ describe('startupHandler.parseWorkType (the chip row under the title)', () => {
     ['Hybrid', 'hybrid'],
     ['On-site', 'on-site'],
   ])('reads the %s chip', (chip, workType) => {
-    expect(startupHandler.parseWorkType!(page([chip]))).toBe(workType);
+    expect(startupHandler.parseWorkTypes!(page([chip]))).toEqual([workType]);
   });
 
   it('is unknown without an arrangement chip, whatever the links point at', () => {
-    expect(startupHandler.parseWorkType!(page([]))).toBeNull();
+    expect(startupHandler.parseWorkTypes!(page([]))).toEqual([]);
+  });
+
+  // The related-jobs frame follows one level up and lists other postings' chips.
+  it('reads only the header row, even one without a place chip', () => {
+    const header =
+      '<div class="flex gap-3 items-center"><div><a href="/company/beyond">Beyond Sports</a>' +
+      '<h1 class="font-semibold text-4xl">Senior React Native Engineer</h1></div></div>' +
+      '<div class="flex flex-wrap gap-x-6 gap-y-2 mt-3 pb-4">' +
+      '<div class="flex items-center gap-1.5"><a href="/full-time-jobs">Full-Time</a></div>' +
+      '<div class="flex items-center gap-1.5"><a href="/">On-site</a></div></div>';
+    const related =
+      '<turbo-frame id="related"><a href="/senior-react-native-engineer-aave">Senior React Native Engineer</a>' +
+      '<a href="/locations/london">London</a><a href="/">Remote</a></turbo-frame>';
+    const html = `<main><div>${header}</div>${related}</main>`;
+
+    expect(startupHandler.parseWorkTypes!(html)).toEqual(['on-site']);
+    expect(startupHandler.parseLocation!(html)).toBeNull();
   });
 });

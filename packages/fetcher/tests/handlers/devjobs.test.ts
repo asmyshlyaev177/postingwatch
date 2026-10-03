@@ -57,21 +57,21 @@ describe('devjobsHandler.parseDetailPage', () => {
 
 describe('devjobsHandler detail gates', () => {
   it('reads the work model off the Arbeitsmodell fact', () => {
-    expect(devjobsHandler.parseWorkType!(detail)).toBe('remote');
+    expect(devjobsHandler.parseWorkTypes!(detail)).toEqual(['remote']);
   });
 
   it('picks remote when the company offers several models', () => {
     const html = '<dl><dt>Arbeitsmodell</dt><dd>Full Remote, Hybrid, Onsite</dd></dl>';
-    expect(devjobsHandler.parseWorkType!(html)).toBe('remote');
+    expect(devjobsHandler.parseWorkTypes!(html)).toEqual(['remote']);
   });
 
   it('maps the on-site-only spelling devjobs uses', () => {
-    expect(devjobsHandler.parseWorkType!('<dl><dt>Arbeitsmodell</dt><dd>Onsite</dd></dl>')).toBe(
-      'on-site',
-    );
-    expect(devjobsHandler.parseWorkType!('<dl><dt>Arbeitsmodell</dt><dd>Hybrid</dd></dl>')).toBe(
-      'hybrid',
-    );
+    expect(
+      devjobsHandler.parseWorkTypes!('<dl><dt>Arbeitsmodell</dt><dd>Onsite</dd></dl>'),
+    ).toEqual(['on-site']);
+    expect(
+      devjobsHandler.parseWorkTypes!('<dl><dt>Arbeitsmodell</dt><dd>Hybrid</dd></dl>'),
+    ).toEqual(['hybrid']);
   });
 
   it('reads the location off the Ort fact', () => {
@@ -79,7 +79,7 @@ describe('devjobsHandler detail gates', () => {
   });
 
   it('answers unknown rather than guessing when the fact is missing', () => {
-    expect(devjobsHandler.parseWorkType!('')).toBeNull();
-    expect(devjobsHandler.parseWorkType!('<p>Remote-first company. Remote jobs.</p>')).toBeNull();
+    expect(devjobsHandler.parseWorkTypes!('')).toEqual([]);
+    expect(devjobsHandler.parseWorkTypes!('<p>Remote-first company. Remote jobs.</p>')).toEqual([]);
   });
 });

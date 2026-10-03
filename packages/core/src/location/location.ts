@@ -1,7 +1,10 @@
 import { config } from '../config.js';
 import { log } from '../debug.js';
-import { isLocationNotAllowed } from '../utils.js';
-import { getExcludedCountryCodes, matchesExcludedLocation } from './excluded.js';
+import { acceptedWorkTypes } from '../utils.js';
+import { cityReadings } from './cities.js';
+import { isLocationNotAllowed } from './place-resolve.js';
+import { getExcludedCountryCodes, locationExclusion } from './excluded.js';
+import type { ExclusionVerdict } from './excluded.js';
 import type { WorkType } from '../types.js';
 
 /** The excluded ISO-3166-1 alpha-2 country codes for the current config, each to its entry. */
@@ -14,19 +17,28 @@ export function countryExcluded(code: string | null): boolean {
   return !!code && excludedCountryCodes().has(code);
 }
 
-/** A null or empty location is never excluded — unknown is fine; what won't resolve goes to the LLM. */
-export function locationExcluded(location: string | null): boolean {
-  const entry = matchesExcludedLocation(location, config.excludedLocations);
-  if (entry) log(`[location]   skipping (location="${location}" matched "${entry}")`);
-  return entry !== null;
+/** A null or empty location is never excluded: unknown is fine, and an uncertain one is the model's. */
+export function placeExclusion(location: string | null): ExclusionVerdict {
+  if (!location) return 'not-excluded';
+  const verdict = locationExclusion(location, config.excludedLocations, cityReadings);
+  if (verdict === 'excluded') log(`[location]   skipping (location="${location}" excluded)`);
+  return verdict;
 }
 
 /**
- * Hybrid and on-site only; remote jobs skip this. A null or empty location is
- * never rejected.
+ * Binds only a posting the settings take in person, never one that may be remote. Only a
+ * place certainly outside the allowed list is rejected; a null, empty or uncertain one is the LLM's.
  */
-export function locationNotAllowed(location: string | null, workType: WorkType | null): boolean {
-  const notAllowed = isLocationNotAllowed(location, workType, config.allowedLocations);
+export function locationNotAllowed(
+  location: string | null,
+  workTypes: readonly WorkType[],
+): boolean {
+  const notAllowed = isLocationNotAllowed(
+    location,
+    acceptedWorkTypes(workTypes, config.workTypes),
+    config.allowedLocations,
+    cityReadings,
+  );
   if (notAllowed) log(`[location]   skipping (location="${location}" not in allowedLocations)`);
   return notAllowed;
 }

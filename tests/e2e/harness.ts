@@ -447,14 +447,16 @@ function getPostingOf(body: string): string | null {
 
 /**
  * OpenRouter as the paid route calls it: the model list it probes, and chat, answered
- * with an `isJob` fact or never answered, so the classifier's own timeout gives up.
+ * with the facts `answerFor` gives the posting or never answered, so the classifier's own timeout gives up.
  */
-export async function startFakeModel(): Promise<FakeModel> {
+export async function startFakeModel(
+  answerFor: (posting: string | null) => Record<string, unknown> = () => ({ isJob: true }),
+): Promise<FakeModel> {
   const calls: Array<string | null> = [];
   let stalls = 0;
   let down = false;
   let unknown = false;
-  const answerChat = (res: http.ServerResponse): void => {
+  const answerChat = (res: http.ServerResponse, posting: string | null): void => {
     if (down) return;
     if (unknown) {
       res.writeHead(400, { 'content-type': 'application/json' });
@@ -466,7 +468,8 @@ export async function startFakeModel(): Promise<FakeModel> {
       return;
     }
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ choices: [{ message: { content: '{"isJob": true}' } }] }));
+    const content = JSON.stringify(answerFor(posting));
+    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   };
   const server = http.createServer((req, res) => {
     if (req.url?.endsWith('/models')) {
@@ -478,8 +481,9 @@ export async function startFakeModel(): Promise<FakeModel> {
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
-      calls.push(getPostingOf(body));
-      answerChat(res);
+      const posting = getPostingOf(body);
+      calls.push(posting);
+      answerChat(res, posting);
     });
   });
   return {

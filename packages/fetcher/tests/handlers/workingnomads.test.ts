@@ -15,7 +15,7 @@ async function withExcluded(needles: string[]) {
   const locMod = await import('@jobbot/core/location/location');
   return {
     handler: handlerMod.workingnomadsHandler,
-    locationExcluded: locMod.locationExcluded,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
   };
 }
 

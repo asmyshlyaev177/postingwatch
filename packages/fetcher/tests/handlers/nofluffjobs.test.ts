@@ -71,12 +71,12 @@ describe('nofluffjobsHandler.parseDetailPage', () => {
   });
 
   it('detects work type and the applicant location requirement', () => {
-    expect(nofluffjobsHandler.parseWorkType!(detail)).toBe('remote');
+    expect(nofluffjobsHandler.parseWorkTypes!(detail)).toEqual(['remote']);
     expect(nofluffjobsHandler.parseLocation!(detail)).toBe('Poland');
   });
 });
 
-describe('nofluffjobsHandler.parseWorkType', () => {
+describe('nofluffjobsHandler.parseWorkTypes', () => {
   const pin = (label: string) =>
     `<span data-cy="location_pin" class="tw-flex"><span> ${label} </span><span class="tw-shrink-0"><span> +1 </span></span></span>`;
   const telecommute = `<script type="application/ld+json">${JSON.stringify({
@@ -85,11 +85,11 @@ describe('nofluffjobsHandler.parseWorkType', () => {
   })}</script>`;
 
   it('reads a hybrid offer off its location pin, which the JSON-LD leaves unmarked', () => {
-    expect(nofluffjobsHandler.parseWorkType!(pin('Hybrid'))).toBe('hybrid');
+    expect(nofluffjobsHandler.parseWorkTypes!(pin('Hybrid'))).toEqual(['hybrid']);
   });
 
   it('confirms remote from the JSON-LD', () => {
-    expect(nofluffjobsHandler.parseWorkType!(telecommute + pin('Krakow'))).toBe('remote');
-    expect(nofluffjobsHandler.parseWorkType!(pin('Krakow'))).toBeNull();
+    expect(nofluffjobsHandler.parseWorkTypes!(telecommute + pin('Krakow'))).toEqual(['remote']);
+    expect(nofluffjobsHandler.parseWorkTypes!(pin('Krakow'))).toEqual([]);
   });
 });

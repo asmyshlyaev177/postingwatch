@@ -14,7 +14,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/euremotejobs.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.euremotejobsHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.euremotejobsHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 // ── parseListPageLinks ───────────────────────────────────────────────────────

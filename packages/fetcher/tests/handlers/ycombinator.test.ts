@@ -18,7 +18,10 @@ async function withExcluded(needles: string[]) {
   }));
   const handlerMod = await import('#src/handlers/ycombinator.js');
   const locMod = await import('@jobbot/core/location/location');
-  return { handler: handlerMod.ycombinatorHandler, locationExcluded: locMod.locationExcluded };
+  return {
+    handler: handlerMod.ycombinatorHandler,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
+  };
 }
 
 describe('ycombinatorHandler.parseListPageLinks', () => {
@@ -82,10 +85,12 @@ describe('ycombinatorHandler.parseLocation', () => {
 });
 
 describe('ycombinatorHandler location filtering', () => {
-  it('excludes the London entry when EXCLUDED_LOCATIONS=london', async () => {
+  // "London, UK / PT / Remote": a posting that also hires in Portugal, or remote.
+  it('keeps a posting London is only one place of when EXCLUDED_LOCATIONS=london', async () => {
     const { handler, locationExcluded } = await withExcluded(['london']);
     const loc = handler.parseLocation!(locFixture('ycombinator-detail-3.html'));
-    expect(locationExcluded(loc)).toBe(true);
+    expect(locationExcluded(loc)).toBe(false);
+    expect(locationExcluded('London, UK')).toBe(true);
   });
 
   it('keeps the NY entry when excluding india', async () => {
@@ -96,17 +101,19 @@ describe('ycombinatorHandler location filtering', () => {
 });
 
 // Same YC data as workatastartup, read under its rule.
-describe('ycombinatorHandler.parseWorkType (from the location)', () => {
-  const p = (html: string) => ycombinatorHandler.parseWorkType!(html);
+describe('ycombinatorHandler.parseWorkTypes (from the location)', () => {
+  const p = (html: string) => ycombinatorHandler.parseWorkTypes!(html);
 
-  it('is remote when the location names it, on-site for any other place', () => {
-    expect(p(locFixture('ycombinator-detail-2.html'))).toBe('remote');
-    expect(p(locFixture('ycombinator-detail-3.html'))).toBe('remote');
-    expect(p(locFixture('ycombinator-detail-1.html'))).toBe('on-site');
+  it('offers each place listed: an office, or remote where the entry says so', () => {
+    // "San Francisco, CA, US / Remote (CA)" and "London, UK / PT / Remote"
+    expect(p(locFixture('ycombinator-detail-2.html'))).toEqual(['on-site', 'remote']);
+    expect(p(locFixture('ycombinator-detail-3.html'))).toEqual(['on-site', 'remote']);
+    // "New York, NY"
+    expect(p(locFixture('ycombinator-detail-1.html'))).toEqual(['on-site']);
   });
 
   it('is unknown without the title row', () => {
-    expect(p('<html><body><h1>Title</h1></body></html>')).toBeNull();
+    expect(p('<html><body><h1>Title</h1></body></html>')).toEqual([]);
   });
 });
 

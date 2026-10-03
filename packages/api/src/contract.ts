@@ -17,6 +17,7 @@ export const JOB_STATUSES = [
 export const jobStatus = z.enum(JOB_STATUSES);
 
 const httpUrl = z.string().regex(/^https?:\/\//, 'must be an http(s) URL');
+const workType = z.enum(['remote', 'hybrid', 'on-site']);
 
 /** Mirrors JobFacts in @jobbot/core/types: a new fact goes in both. */
 export const jobFacts = z.object({
@@ -29,7 +30,7 @@ export const jobFacts = z.object({
   description: z.string().optional(),
   text: z.string(),
   location: z.string().optional(),
-  workType: z.enum(['remote', 'hybrid', 'on-site']).optional(),
+  workTypes: z.array(workType).min(1).max(3).optional(),
   workTypeSkipUnknown: z.boolean().optional(),
   skipReason: z.string().optional(),
   skipClassification: z.boolean().optional(),

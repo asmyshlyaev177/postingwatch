@@ -88,23 +88,59 @@ describe('showBlocked', () => {
     expect(labels()).toEqual([]);
   });
 
-  it('covers a hybrid card outside the allowed places, naming the place', () => {
+  describe('a hybrid card and the allowed places', () => {
     const hybridIn = (...allowedLocations: string[]): CoverSettings => ({
       ...only('hybrid', 'remote'),
       allowedLocations,
     });
-    showBlocked(document, hybridIn('tbilisi', 'georgia'));
-    expect(labels()).toEqual(['Blocked · Hybrid in London']);
-    showBlocked(document, hybridIn('london'));
-    expect(labels()).toEqual([]);
-    // Remote cards and the card showing no work type never face the list.
-    showBlocked(document, hybridIn('nowhere'));
-    expect(labels()).toEqual(['Blocked · Hybrid in London']);
+    const placedIn = (place: string) => {
+      document.body.innerHTML = CARDS.replace('>London (Hybrid)<', `>${place} (Hybrid)<`);
+    };
+
+    it('covers one certainly outside them, naming the place', () => {
+      placedIn('London, England, United Kingdom');
+      showBlocked(document, hybridIn('tbilisi', 'georgia'));
+      expect(labels()).toEqual(['Blocked · Hybrid in London, England, United Kingdom']);
+      showBlocked(document, hybridIn('london'));
+      expect(labels()).toEqual([]);
+    });
+
+    // The server's city list knows every London is outside Georgia; the extension cannot
+    // carry it, so the card stays for the classifier and its LLM to judge.
+    it('leaves one it cannot place for the classifier', () => {
+      showBlocked(document, hybridIn('tbilisi', 'georgia'));
+      expect(labels()).toEqual([]);
+    });
+
+    it('covers the US state, never a Tbilisi listed beside United States', () => {
+      placedIn('Atlanta, Georgia, United States');
+      showBlocked(document, hybridIn('tbilisi', 'georgia'));
+      expect(labels()).toEqual(['Blocked · Hybrid in Atlanta, Georgia, United States']);
+      placedIn('Tbilisi, Georgia, United States');
+      showBlocked(document, hybridIn('tbilisi', 'georgia'));
+      expect(labels()).toEqual([]);
+    });
   });
 
   it('covers each card in an excluded place, naming it, whatever its work type', () => {
     showBlocked(document, excluding('prague'));
     expect(labels()).toEqual(['Blocked · Prague']);
+  });
+
+  // The classifier's rule: every place listed must be certainly excluded.
+  it('keeps a card that only shares a word with an excluded country, or lists others too', () => {
+    const placedIn = (place: string) => {
+      document.body.innerHTML = CARDS.replace('>London (Hybrid)<', `>${place} (Hybrid)<`);
+    };
+    placedIn('Rotterdam, South Holland, Netherlands');
+    showBlocked(document, excluding('cameroon'));
+    expect(labels()).toEqual([]);
+    placedIn('Poland - Romania - Ukraine');
+    showBlocked(document, excluding('ukraine'));
+    expect(labels()).toEqual([]);
+    placedIn('Kyiv, Ukraine');
+    showBlocked(document, excluding('ukraine'));
+    expect(labels()).toEqual(['Blocked · Kyiv, Ukraine']);
   });
 
   it('excludes a place spelled another way, by the country both resolve to', () => {

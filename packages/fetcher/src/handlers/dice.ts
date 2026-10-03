@@ -38,7 +38,7 @@ function parseDetailPage(html: string): {
   return parseDetailPageGeneric(html);
 }
 
-// No parseWorkType: the header's "On-site" badge shows on remote postings too.
+// No parseWorkTypes: the header's "On-site" badge shows on remote postings too.
 export const diceHandler: SiteHandler = {
   name: 'dice',
   requiredFields: ['company', 'posted', 'description'],

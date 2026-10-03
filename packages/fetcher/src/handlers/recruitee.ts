@@ -35,19 +35,16 @@ function parseLocation(html: string): string | null {
 
 // The chips under the title carry hashed classes. The place chips may start
 // with "Remote, " too, so only a chip that is wholly an arrangement counts.
-function parseWorkType(html: string): WorkType | null {
+function parseWorkTypes(html: string): WorkType[] {
   const $ = cheerio.load(html);
-  for (const li of $('h1 + ul > li').toArray()) {
-    const workType = normalizeWorkType($(li).text().trim());
-    if (workType) return workType;
-  }
-  return null;
+  const chips = $('h1 + ul > li').map((_, li) => normalizeWorkType($(li).text().trim()));
+  return [...new Set(chips.get().filter((type): type is WorkType => type !== null))];
 }
 
 export const recruiteeHandler: SiteHandler = {
   name: 'recruitee',
   requiredFields: ['location'],
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes,
   parseLocation,
 };

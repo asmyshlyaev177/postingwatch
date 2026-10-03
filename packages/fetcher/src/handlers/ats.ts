@@ -14,6 +14,7 @@ import {
 } from '../ats/registry.js';
 import type { AtsBoard } from '@jobbot/api/contract';
 import type { SiteHandler } from './types.js';
+import { workTypesOf } from './work-type.js';
 
 /**
  * Reads employer job boards straight from their ATS vendor's public JSON.
@@ -352,7 +353,7 @@ export const atsHandler: SiteHandler = {
   fetchDetailContent,
   parseDetailPage,
   // From the payload too: the rendered page's JSON-LD cannot say hybrid or on-site.
-  parseWorkType: (_html, url) => jobAt(url)?.workType ?? null,
+  parseWorkTypes: (_html, url) => workTypesOf(jobAt(url)?.workType ?? null),
   parseLocation: (_html, url) => jobAt(url)?.location || null,
 };
 

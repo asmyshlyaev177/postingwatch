@@ -15,7 +15,7 @@ async function withExcluded(needles: string[]) {
   const locMod = await import('@jobbot/core/location/location');
   return {
     handler: handlerMod.fourDayWeekHandler,
-    locationExcluded: locMod.locationExcluded,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
   };
 }
 
@@ -24,7 +24,9 @@ describe('fourDayWeekHandler.parseLocation', () => {
 
   it('reads the place off the header chip, the arrangement being the work type', () => {
     expect(p(locFixture('4dayweek-detail-1.html'))).toBe('USA');
-    expect(fourDayWeekHandler.parseWorkType!(locFixture('4dayweek-detail-1.html'))).toBe('remote');
+    expect(fourDayWeekHandler.parseWorkTypes!(locFixture('4dayweek-detail-1.html'))).toEqual([
+      'remote',
+    ]);
   });
 
   it('returns null when there is no Location section', () => {
@@ -55,13 +57,13 @@ describe('fourDayWeekHandler header chip', () => {
     '</div></section>';
 
   it('reads the arrangement and the place', () => {
-    expect(fourDayWeekHandler.parseWorkType!(page('Remote · Bulgaria'))).toBe('remote');
+    expect(fourDayWeekHandler.parseWorkTypes!(page('Remote · Bulgaria'))).toEqual(['remote']);
     expect(fourDayWeekHandler.parseLocation!(page('Remote · Bulgaria'))).toBe('Bulgaria');
-    expect(fourDayWeekHandler.parseWorkType!(page('Hybrid · London, UK'))).toBe('hybrid');
+    expect(fourDayWeekHandler.parseWorkTypes!(page('Hybrid · London, UK'))).toEqual(['hybrid']);
     expect(fourDayWeekHandler.parseLocation!(page('Remote · USA or Canada'))).toBe('USA or Canada');
   });
 
   it('is unknown without the chip', () => {
-    expect(fourDayWeekHandler.parseWorkType!(page('Great Place to Work'))).toBeNull();
+    expect(fourDayWeekHandler.parseWorkTypes!(page('Great Place to Work'))).toEqual([]);
   });
 });

@@ -197,6 +197,36 @@ export function hasGlobalHiringClaim(text: string): boolean {
   return GLOBAL_CLAIM_RE.test(text) && !EXPLICIT_RESTRICTION_RE.test(text);
 }
 
+/**
+ * Wider than GLOBAL_CLAIM_RE, from the store's postings (2026-10-03). It only hands a place
+ * field's exclusion to the model, so overmatching costs a model call, never a verdict.
+ */
+const BORDERLESS_CLAIM_RE = new RegExp(
+  [
+    String.raw`\b(?:remote(?:ly)?|work(?:ing)?\s+remotely)\s+from\s+anywhere\b(?!\s+in\s+(?!the\s+world\b))`,
+    String.raw`\b(?:globally|fully|geographically|internationally)[- ]distributed\b`,
+    String.raw`\bdistributed\s+(?:company|workforce|organi[sz]ation)\b`,
+    String.raw`\basync[- ]first\b`,
+    String.raw`\bteam\s+spans?\s+\d+\+?\s+countries\b`,
+    String.raw`\b(?:remote|hire|hiring)\s+(?:talent\s+)?(?:world[- ]?wide|globally)\b`,
+    String.raw`\bworld[- ]?wide\s+remote\b`,
+    String.raw`\b(?:from|in)\s+any\s+country\b`,
+    String.raw`\bany\s+time\s?zones?\b`,
+    String.raw`\bregardless\s+of\s+(?:your\s+)?location\b`,
+    String.raw`\blocation[- ](?:independent|agnostic)\b`,
+    String.raw`\b(?:no\s+matter\s+where|wherever)\s+you\s+(?:live|are\s+based|are\s+located)\b`,
+  ].join('|'),
+  'i',
+);
+
+/**
+ * The text says the job or its team has no borders ("work from anywhere", "globally distributed
+ * team"). No restriction veto, unlike hasGlobalHiringClaim: the model reads the posting next.
+ */
+export function hasBorderlessClaim(text: string): boolean {
+  return GLOBAL_CLAIM_RE.test(text) || BORDERLESS_CLAIM_RE.test(text);
+}
+
 export interface RegionMatch {
   /** Canonical region name, e.g. "EMEA". */
   name: string;

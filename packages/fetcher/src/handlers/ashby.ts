@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
+import { singleWorkType } from './work-type.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
@@ -25,7 +26,7 @@ function parseDetailPage(html: string): {
 
 // No parseWorkTypeJsonLd fallback: Ashby marks hybrid postings TELECOMMUTE as well
 // as remote ones (Sitecore, Mecka and Omni, checked 2026-10-03).
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   const $ = cheerio.load(html);
   const heading = $('.ashby-job-posting-left-pane h2').filter((_, h) =>
     /^location type$/i.test($(h).text().trim()),
@@ -37,6 +38,6 @@ export const ashbyHandler: SiteHandler = {
   name: 'ashby',
   requiredFields: ['company', 'posted', 'description'],
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation: parseLocationGeneric,
 };

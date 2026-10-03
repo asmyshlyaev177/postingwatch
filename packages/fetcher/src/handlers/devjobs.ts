@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import type { WorkType } from '@jobbot/core/types';
+import { singleWorkType } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Austrian board behind Vercel's bot checkpoint, so everything goes through the
@@ -51,7 +52,7 @@ function fact(html: string, label: string): string | null {
 
 // "Arbeitsmodell" lists every model offered; remote wins if present. No text
 // fallback — a guess is worse than unknown here. See CLAUDE.md.
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   const models = fact(html, 'arbeitsmodell')?.toLowerCase();
   if (!models) return null;
   if (models.includes('remote')) return 'remote';
@@ -83,6 +84,6 @@ export const devjobsHandler: SiteHandler = {
   name: 'devjobs',
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation,
 };

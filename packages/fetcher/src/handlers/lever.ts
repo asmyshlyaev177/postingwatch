@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
+import { singleWorkType } from './work-type.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import type { SiteHandler } from './types.js';
 
@@ -40,7 +41,7 @@ const category = (html: string, name: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   return normalizeWorkType(category(html, 'workplaceTypes'));
 }
 
@@ -54,6 +55,6 @@ export const leverHandler: SiteHandler = {
   name: 'lever',
   requiredFields: ['company', 'posted', 'description'],
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation,
 };

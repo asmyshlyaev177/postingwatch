@@ -17,7 +17,7 @@ async function withExcluded(needles: string[]) {
   const locMod = await import('@jobbot/core/location/location');
   return {
     handler: handlerMod.linkedinSearchHandler,
-    locationExcluded: locMod.locationExcluded,
+    locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',
   };
 }
 
@@ -74,34 +74,34 @@ describe('linkedinSearchHandler.shouldSkipDetail', () => {
   });
 });
 
-describe('linkedinSearchHandler.parseWorkType', () => {
+describe('linkedinSearchHandler.parseWorkTypes', () => {
   it('detects on-site from fixture', () => {
     const html = fixture('linkedin-detail-on-site.html');
-    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('on-site');
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual(['on-site']);
   });
 
   it('detects remote from fixture', () => {
     const html = fixture('linkedin-detail-remote-ok.html');
-    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('remote');
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual(['remote']);
   });
 
   // Real SDUI pages captured from Opera — each has hashed CSS classes and no <h1>.
   it('detects remote from real SDUI page (job 4771783933)', () => {
-    expect(linkedinSearchHandler.parseWorkType!(fixture('linkedin-detail-remote.html'))).toBe(
+    expect(linkedinSearchHandler.parseWorkTypes!(fixture('linkedin-detail-remote.html'))).toEqual([
       'remote',
-    );
+    ]);
   });
 
   it('detects hybrid from real SDUI page (job 1646834710)', () => {
-    expect(linkedinSearchHandler.parseWorkType!(fixture('linkedin-detail-hybrid.html'))).toBe(
+    expect(linkedinSearchHandler.parseWorkTypes!(fixture('linkedin-detail-hybrid.html'))).toEqual([
       'hybrid',
-    );
+    ]);
   });
 
   it('detects on-site from real SDUI page (job 2295935828 Topaz Cove)', () => {
-    expect(linkedinSearchHandler.parseWorkType!(fixture('linkedin-detail-on-site-real.html'))).toBe(
-      'on-site',
-    );
+    expect(
+      linkedinSearchHandler.parseWorkTypes!(fixture('linkedin-detail-on-site-real.html')),
+    ).toEqual(['on-site']);
   });
 
   it('detects hybrid from camelCase-joined text', () => {
@@ -113,7 +113,7 @@ describe('linkedinSearchHandler.parseWorkType', () => {
         <p>Join our team.</p>
       </body></html>
     `;
-    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('hybrid');
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual(['hybrid']);
   });
 
   it('detects remote from SDUI plain-text badge (no class selector)', () => {
@@ -129,12 +129,12 @@ describe('linkedinSearchHandler.parseWorkType', () => {
         </div>
       </body></html>
     `;
-    expect(linkedinSearchHandler.parseWorkType!(html)).toBe('remote');
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual(['remote']);
   });
 
   it('returns null when no work type is present', () => {
     const html = `<html><body><p>Full-time position in Berlin.</p></body></html>`;
-    expect(linkedinSearchHandler.parseWorkType!(html)).toBeNull();
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual([]);
   });
 
   it('workTypeSkipUnknown is true', () => {

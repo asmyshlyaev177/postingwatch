@@ -79,34 +79,25 @@ export function matchesBlacklistedCompany(
 }
 
 /**
- * True when `workType` is not among `allowed`, which accepts any when empty. An unknown
- * one mismatches only under `skipUnknown`, for sites always displaying it.
+ * True when none of a posting's `workTypes` is among `allowed`, which accepts any when empty.
+ * An unknown arrangement mismatches only under `skipUnknown`, for sites always displaying it.
  */
 export function isWorkTypeMismatch(
-  workType: WorkType | null,
+  workTypes: readonly WorkType[],
   allowed: readonly WorkType[],
   skipUnknown = false,
 ): boolean {
   if (allowed.length === 0) return false;
-  if (workType === null) return skipUnknown;
-  return !allowed.includes(workType);
+  if (workTypes.length === 0) return skipUnknown;
+  return !workTypes.some((type) => allowed.includes(type));
 }
 
-/**
- * True when a hybrid or on-site posting's location names none of `allowed` (a
- * case-insensitive substring). Remote postings, and an unknown place, pass.
- */
-export function isLocationNotAllowed(
-  location: string | null,
-  workType: WorkType | null,
-  allowed: readonly string[],
-): boolean {
-  if (allowed.length === 0) return false;
-  if (workType !== 'hybrid' && workType !== 'on-site') return false;
-  if (!location) return false;
-  const lc = location.toLowerCase();
-  return !allowed.some((needle) => lc.includes(needle.toLowerCase()));
-}
+/** The arrangements a posting offers that `allowed` accepts; all of them when it accepts any. */
+export const acceptedWorkTypes = (
+  workTypes: readonly WorkType[],
+  allowed: readonly WorkType[],
+): WorkType[] =>
+  allowed.length === 0 ? [...workTypes] : workTypes.filter((type) => allowed.includes(type));
 
 /** Handles "Job Title | Company | Site" and "Job Title | Company". */
 export function companyFromTitle(title: string | undefined): string | null {

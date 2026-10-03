@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
+import { workTypeFromLocationText } from '../handlers/work-type.js';
 
 /**
  * The keyless ATS vendor boards. What earns an entry, and who is excluded and
@@ -109,6 +110,7 @@ const greenhouse: AtsProvider = {
       if (!job) return [];
       const id = str(job.id) || String(job.id ?? '');
       if (!id) return [];
+      const location = str(record(job.location)?.name);
       return {
         // Not absolute_url — that is the employer's careers page, a second URL
         // shape for the same job. Dedup keys on the canonical board URL.
@@ -116,8 +118,9 @@ const greenhouse: AtsProvider = {
         title: str(job.title),
         company: str(job.company_name) || companyFromToken(token),
         postedAt: epoch(job.first_published) || epoch(job.updated_at),
-        location: str(record(job.location)?.name),
-        workType: null,
+        location,
+        // No work-type field: the place's own Remote or Hybrid words, as the board page's handler reads them.
+        workType: workTypeFromLocationText(location),
         // Greenhouse double-escapes the body into an HTML-entity blob.
         descriptionHtml: decodeEntities(str(job.content)),
       };
@@ -200,7 +203,12 @@ const smartrecruiters: AtsProvider = {
         location: [str(loc?.city), str(loc?.region), str(loc?.country).toUpperCase()]
           .filter(Boolean)
           .join(', '),
-        workType: workTypeFromFlags({ remote: loc?.remote, hybrid: loc?.hybrid }),
+        // No on-site flag: its pages say on_site wherever both flags are false (29 of 29, 2026-10-03).
+        workType: workTypeFromFlags({
+          remote: loc?.remote,
+          hybrid: loc?.hybrid,
+          onSite: loc?.remote === false && loc?.hybrid === false,
+        }),
         // The list carries no body; hydrate() fetches it for survivors only.
         descriptionHtml: '',
       };

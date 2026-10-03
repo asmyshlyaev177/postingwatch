@@ -1,6 +1,9 @@
-import { matchesExcludedLocation } from '@jobbot/core/location/excluded';
+// Without the server's city list: fewer places are certain, and an uncertain card stays uncovered.
+import { locationExclusion } from '@jobbot/core/location/excluded';
+import { isLocationNotAllowed } from '@jobbot/core/location/place-resolve';
+import type { WorkType } from '@jobbot/core/types';
 import {
-  isLocationNotAllowed,
+  acceptedWorkTypes,
   isWorkTypeMismatch,
   matchesBlacklistedCompany,
 } from '@jobbot/core/utils';
@@ -31,25 +34,34 @@ export function workTypeShownOn(card: Element): string | undefined {
   return lineOf(card, LOCATION_LINE)?.match(WORK_TYPE_SUFFIX)?.[1];
 }
 
+/** A card names one arrangement, or none LinkedIn's wording maps to one. */
+function workTypesOf(shown: string): WorkType[] {
+  const type = workTypeOfBadge(shown);
+  return type ? [type] : [];
+}
+
 export function placeOf(card: Element): string | undefined {
   return lineOf(card, LOCATION_LINE)?.replace(WORK_TYPE_SUFFIX, '') || undefined;
 }
 
 function workTypeReason(card: Element, settings: CoverSettings): string | null {
   const shown = workTypeShownOn(card);
-  return shown && isWorkTypeMismatch(workTypeOfBadge(shown), settings.workTypes) ? shown : null;
+  return shown && isWorkTypeMismatch(workTypesOf(shown), settings.workTypes) ? shown : null;
 }
 
 function excludedPlaceReason(card: Element, settings: CoverSettings): string | null {
   const place = placeOf(card);
-  return place && matchesExcludedLocation(place, settings.excludedLocations) ? place : null;
+  return place && locationExclusion(place, settings.excludedLocations) === 'excluded'
+    ? place
+    : null;
 }
 
 function notAllowedPlaceReason(card: Element, settings: CoverSettings): string | null {
   const shown = workTypeShownOn(card);
   if (!shown) return null;
   const place = placeOf(card) ?? null;
-  return isLocationNotAllowed(place, workTypeOfBadge(shown), settings.allowedLocations)
+  const workTypes = acceptedWorkTypes(workTypesOf(shown), settings.workTypes);
+  return isLocationNotAllowed(place, workTypes, settings.allowedLocations)
     ? `${shown} in ${place}`
     : null;
 }

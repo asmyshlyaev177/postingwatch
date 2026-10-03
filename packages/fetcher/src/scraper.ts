@@ -317,9 +317,9 @@ export function factsFromPage(
 
   const handler = parserOf(facts, contentOwner);
   const html = meta.html ?? '';
-  if (handler.parseWorkType !== undefined) {
-    const workType = handler.parseWorkType(html, effectiveUrl);
-    if (workType !== null) facts.workType = workType;
+  if (handler.parseWorkTypes !== undefined) {
+    const workTypes = handler.parseWorkTypes(html, effectiveUrl);
+    if (workTypes.length > 0) facts.workTypes = workTypes;
     if (handler.workTypeSkipUnknown) facts.workTypeSkipUnknown = true;
   }
   const location = handler.parseLocation?.(html, effectiveUrl);

@@ -50,19 +50,21 @@ function parseDetailPage(html: string): { date?: string; company?: string; descr
   };
 }
 
-// "Onsite or remote" and "In office - WFH flexibility" name two arrangements
-// each, so they stay unknown until a posting can carry several work types.
-const REMOTE_WORK_POLICY: Record<string, WorkType> = {
-  'remote only': 'remote',
-  'in office': 'on-site',
+// Alex's reading (2026-10-03): "Onsite or remote" offers both, and "WFH flexibility"
+// leaves an office posting hybrid or on-site.
+const REMOTE_WORK_POLICY: Record<string, WorkType[]> = {
+  'remote only': ['remote'],
+  'onsite or remote': ['on-site', 'remote'],
+  'in office - wfh flexibility': ['hybrid', 'on-site'],
+  'in office': ['on-site'],
 };
 
 // The "Remote Work Policy" field. A text scan matched "Remote" in the field's own
 // label and read every posting as remote.
-function parseWorkType(html: string): WorkType | null {
+function parseWorkTypes(html: string): WorkType[] {
   const $ = cheerio.load(html);
   const label = $('span').filter((_, s) => $(s).text().trim() === 'Remote Work Policy');
-  return REMOTE_WORK_POLICY[label.first().next('p').text().trim().toLowerCase()] ?? null;
+  return REMOTE_WORK_POLICY[label.first().next('p').text().trim().toLowerCase()] ?? [];
 }
 
 export const wellfoundHandler: SiteHandler = {
@@ -70,6 +72,6 @@ export const wellfoundHandler: SiteHandler = {
   requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes,
   parseLocation: parseLocationGeneric,
 };

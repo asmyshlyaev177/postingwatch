@@ -94,11 +94,11 @@ export interface SiteHandler {
   shouldSkipDetail?: (html: string) => string | null;
 
   /**
-   * Checked before LLM classification; a result outside config.workTypes drops
-   * the job, and null defers to workTypeSkipUnknown. Prefer a site's own badge
-   * (ladder in CLAUDE.md); `url` serves a handler answering from its payload.
+   * Every arrangement the posting offers ("Onsite or remote" is two): none in config.workTypes
+   * drops the job, none found defers to workTypeSkipUnknown. Prefer a site's own badge (ladder
+   * in CLAUDE.md); `url` serves a handler answering from its payload.
    */
-  parseWorkType?: (html: string, url?: string) => WorkType | null;
+  parseWorkTypes?: (html: string, url?: string) => WorkType[];
 
   /**
    * A match against config.excludedLocations drops the entry. Null means

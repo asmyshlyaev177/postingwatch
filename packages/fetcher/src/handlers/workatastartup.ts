@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, descriptionMarkdown } from './detail-page.js';
 import type { ExtractContext, SiteHandler } from './types.js';
-import { workTypeOfYcLocation } from './work-type.js';
+import { workTypesOfYcLocation } from './work-type.js';
 import type { WorkType } from '@jobbot/core/types';
 
 // The /companies directory is a logged-in SPA with infinite scroll, all filters
@@ -149,8 +149,8 @@ function parseLocation(html: string): string | null {
   return readPosting(html)?.location?.slice(0, 200) ?? null;
 }
 
-function parseWorkType(html: string): WorkType | null {
-  return workTypeOfYcLocation(readPosting(html)?.location);
+function parseWorkTypes(html: string): WorkType[] {
+  return workTypesOfYcLocation(readPosting(html)?.location);
 }
 
 export const workatastartupHandler: SiteHandler = {
@@ -161,7 +161,7 @@ export const workatastartupHandler: SiteHandler = {
   parseListPageLinks,
   parseDetailPage,
   parseLocation,
-  parseWorkType,
+  parseWorkTypes,
   // Every posting states a location; a missing one means the page didn't load.
   workTypeSkipUnknown: true,
 };

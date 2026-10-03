@@ -43,18 +43,18 @@ A confirmed work type outranks the LLM on the in-person question, so the rungs
 are ordered by how much they have earned that:
 
 1. **A site-specific badge selector.** Best, where the board has a stable one.
-2. **`parseWorkTypeJsonLd`.** Reads a structured field and only ever *confirms*
+2. **`parseWorkTypesJsonLd`.** Reads a structured field and only ever *confirms*
    remote — schema.org defines `TELECOMMUTE` and nothing else, so a posting
-   without it is null rather than a guess. Not on Ashby or Workable, which mark hybrid postings `TELECOMMUTE` too; Indeed, Recruitee, nofluffjobs and jaabz mark remote ones only (checked 2026-10-03).
-3. **`parseWorkTypeGeneric`.** A text scan, and the weakest: on a board whose
+   without it is unknown rather than a guess. Not on Ashby or Workable, which mark hybrid postings `TELECOMMUTE` too; Indeed, Recruitee, nofluffjobs and jaabz mark remote ones only (checked 2026-10-03).
+3. **`parseWorkTypesGeneric`.** A text scan, and the weakest: on a board whose
    chrome reads "Remote Jobs" it calls every posting remote, "Head of
    Engineering (Berlin, hybrid)" included. Only for boards with no badge at all. It read every Wellfound posting as remote off its "Remote Work Policy" label, and every jaabz posting off the nav's "Remote" link, so neither uses it now.
 
-Null defers to `workTypeSkipUnknown`.
+An empty list defers to `workTypeSkipUnknown`.
 
 Boards with no work-type field (Greenhouse, Jobvite) read "Remote" or "Hybrid" where employers type it, into the location (`workTypeFromLocationText`); a plain place, or both words, stays unknown (decided 2026-10-03).
 
-A posting carries one work type, so a board's mixed values ("Onsite or remote") stay unknown until postings can carry several, the change planned next.
+A posting carries every arrangement its board states (`parseWorkTypes`, decided 2026-10-03): Wellfound "Onsite or remote" is on-site and remote and "In office - WFH flexibility" hybrid and on-site (Alex's reading), Built In "In-Office or Remote" both, and a YC location lists offices and a "Remote (…)" entry. A board stating one arrangement wraps its reader in `singleWorkType`.
 
 ## Boards that need a browser, and why
 
@@ -156,7 +156,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   instead of the filtered search. `isAuthRedirect` reports that redirect as a
   login wall since 2026-09-27. The public `/jobs` page is no substitute: it
   ignores the directory's remote, role-type and visa filters.
-- **ycombinator** — postings live at `/companies/<slug>/jobs/<id>`; until 2026-10-03 the registry matched only `ycombinator.com/jobs`, so the generic handler parsed every posting. The chip row after `h1.ycdc-section-title` is spans separated by `mx-2` spans; the last non-separator span is the location, and the work type follows workatastartup's rule on that same YC location (`workTypeOfYcLocation`).
+- **ycombinator** — postings live at `/companies/<slug>/jobs/<id>`, outside the `/jobs` listings, so the registry matches both. The chip row after `h1.ycdc-section-title` is spans separated by `mx-2` spans; the last non-separator span is the location, and the work type follows workatastartup's rule on that same YC location (`workTypeOfYcLocation`).
 
 ## The Google sweep
 
@@ -216,7 +216,7 @@ board's result resolves to a LinkedIn URL.
   `"Title | Company | LinkedIn"` (browser), `"Company hiring Title in Location |
   LinkedIn"` (static HTTP), `"Title at Company — Location | LinkedIn Jobs"`
   (guest HTTP). Pinned by [linkedin.test.ts](../../tests/handlers/linkedin.test.ts).
-- **Work type is read off badges, never `parseWorkTypeGeneric`.** SDUI pages have
+- **Work type is read off badges, never `parseWorkTypesGeneric`.** SDUI pages have
   hashed classes and no `<h1>`, so no stable selector reaches the badge — it is
   found by scanning leaf spans whose whole text is the work type. The generic
   text scan is wrong here: it matches "remote" out of titles and descriptions.

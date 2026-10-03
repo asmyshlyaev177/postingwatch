@@ -30,6 +30,6 @@ describe('remotefirstjobsHandler location filtering', () => {
     const handlerMod = await import('#src/handlers/remotefirstjobs.js');
     const locMod = await import('@jobbot/core/location/location');
     const loc = handlerMod.remotefirstjobsHandler.parseLocation!(indiaDetail);
-    expect(locMod.locationExcluded(loc)).toBe(true);
+    expect(locMod.placeExclusion(loc) === 'excluded').toBe(true);
   });
 });

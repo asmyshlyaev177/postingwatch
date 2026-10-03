@@ -726,7 +726,14 @@ export async function classifyIsRemote(
   pageText: string,
 ): Promise<RemoteVerdict | null> {
   if (!config.isRemotePrompt) {
-    return { isRemote: true, geoOk: true, kind: 'unspecified', locations: [], reason: 'disabled' };
+    return {
+      isRemote: true,
+      geoOk: true,
+      kind: 'unspecified',
+      locations: [],
+      reason: 'disabled',
+      modelReaches: false,
+    };
   }
   if (usesMergedPrompt()) {
     return fromMergedFacts(url, pageText, (f) =>

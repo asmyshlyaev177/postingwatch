@@ -9,10 +9,10 @@ vi.mock('#src/debug.js', () => ({ log: vi.fn() }));
 import { linkedinSearchHandler } from '#src/handlers/linkedin.js';
 import { workTypeMismatch } from '@jobbot/core/work-type';
 
-// Simulate exactly what the scraper does for parseWorkType-capable handlers.
+// Simulate exactly what the scraper does for parseWorkTypes-capable handlers.
 const skipWorkType = (html: string) =>
   workTypeMismatch(
-    linkedinSearchHandler.parseWorkType!(html),
+    linkedinSearchHandler.parseWorkTypes!(html),
     linkedinSearchHandler.workTypeSkipUnknown ?? false,
   );
 
@@ -28,7 +28,7 @@ function detailHtml(workplace: string) {
 }
 
 describe('linkedinSearchHandler — workTypes: [remote, hybrid]', () => {
-  describe('parseWorkType + workTypeMismatch', () => {
+  describe('parseWorkTypes + workTypeMismatch', () => {
     it('keeps remote jobs', () => {
       expect(skipWorkType(detailHtml('Remote'))).toBe(false);
     });
@@ -84,7 +84,7 @@ describe('linkedinSearchHandler — badge missing, JSON-LD present', () => {
   `;
 
   it('reads TELECOMMUTE when no badge rendered', () => {
-    expect(linkedinSearchHandler.parseWorkType!(withJsonLd)).toBe('remote');
+    expect(linkedinSearchHandler.parseWorkTypes!(withJsonLd)).toEqual(['remote']);
   });
 
   it('keeps the job, so the badge confirms remote against the classifier', () => {
@@ -93,7 +93,7 @@ describe('linkedinSearchHandler — badge missing, JSON-LD present', () => {
 
   it('stays null without JSON-LD, so workTypeSkipUnknown still drops', () => {
     const html = `<html><body>${officePerks}</body></html>`;
-    expect(linkedinSearchHandler.parseWorkType!(html)).toBeNull();
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual([]);
     expect(skipWorkType(html)).toBe(true);
   });
 });

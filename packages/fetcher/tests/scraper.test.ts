@@ -250,7 +250,11 @@ describe('a handler that fetches its own list and detail content', () => {
     } finally {
       atsTesting.jobsByUrl.clear();
     }
-    expect(submitted()[0]).toMatchObject({ url: job.url, workType: 'hybrid', location: 'Dublin' });
+    expect(submitted()[0]).toMatchObject({
+      url: job.url,
+      workTypes: ['hybrid'],
+      location: 'Dublin',
+    });
   });
 });
 
@@ -513,7 +517,7 @@ describe('factsFromPage', () => {
   it('carries what the handler parsed and flags what it could not', () => {
     const handler: SiteHandler = {
       name: 'test',
-      parseWorkType: () => 'on-site',
+      parseWorkTypes: () => ['on-site'],
       parseLocation: () => 'Pune, India',
       shouldSkipDetail: () => '142 applicants',
       parseDetailPage: () => ({
@@ -528,7 +532,7 @@ describe('factsFromPage', () => {
       url: JOB_URL,
       site: 'example',
       text: BODY,
-      workType: 'on-site',
+      workTypes: ['on-site'],
       workTypeSkipUnknown: true,
       location: 'Pune, India',
       skipReason: '142 applicants',
@@ -542,7 +546,7 @@ describe('factsFromPage', () => {
   it('leaves work type and location out when the handler cannot tell, keeping the skip-unknown trait', () => {
     const handler: SiteHandler = {
       name: 'test',
-      parseWorkType: () => null,
+      parseWorkTypes: () => [],
       parseLocation: () => null,
       workTypeSkipUnknown: true,
     };

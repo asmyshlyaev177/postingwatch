@@ -2,8 +2,9 @@ import * as cheerio from 'cheerio';
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { resolveLocationCountries } from '@jobbot/core/location/country-resolve';
+import { hasBorderlessClaim } from '@jobbot/core/location/regions';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import { parseWorkTypeGeneric } from './work-type.js';
+import { parseWorkTypesGeneric } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Detail pages are /jobs/{id}-{slug}; everything else (/jobs/new, ?category=,
@@ -66,10 +67,15 @@ function regionAllowed(region: string): boolean {
   return false;
 }
 
+const descriptionOf = (html: string): string =>
+  extractDescription(html, ['.prose', 'article']) ?? '';
+
 function shouldSkipDetail(html: string): string | null {
   const region = parseRegion(html);
   if (!region) return null; // unknown region → keep
   if (regionAllowed(region)) return null;
+  // The region is a form field; a body saying "work from anywhere" is the model's to read.
+  if (hasBorderlessClaim(descriptionOf(html))) return null;
   log(`[forcepull] skipping (region="${region}" not allowed)`);
   return `region=${region}`;
 }
@@ -83,7 +89,7 @@ function parseDetailPage(html: string): {
   const generic = parseDetailPageGeneric(html);
   return {
     ...generic,
-    description: extractDescription(html, ['.prose', 'article']) ?? generic.description,
+    description: descriptionOf(html) || generic.description,
   };
 }
 
@@ -92,6 +98,6 @@ export const forcepullHandler: SiteHandler = {
   requiredFields: ['company', 'posted', 'description', 'workType'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeGeneric,
+  parseWorkTypes: parseWorkTypesGeneric,
   shouldSkipDetail,
 };

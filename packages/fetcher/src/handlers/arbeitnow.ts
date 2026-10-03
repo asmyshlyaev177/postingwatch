@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import { parseWorkTypeJsonLd } from './work-type.js';
+import { parseWorkTypesJsonLd } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
 
@@ -54,7 +54,7 @@ export const arbeitnowHandler: SiteHandler = {
   requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeJsonLd,
+  parseWorkTypes: parseWorkTypesJsonLd,
   parseLocation: parseLocationGeneric,
   httpFetchDetail: true,
 };

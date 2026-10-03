@@ -16,8 +16,12 @@ const BOARD = 'kestrel';
 
 export interface AshbyPosting extends Posting {
   city: string;
+  /** A state or province, between the city and the country. */
+  region?: string;
   country: string;
   locationType: 'On-site' | 'Hybrid' | 'Remote';
+  /** A sentence of the employer's own ahead of the description. */
+  lead?: string;
 }
 
 const posting = (
@@ -26,7 +30,16 @@ const posting = (
   city: string,
   country: string,
   locationType: AshbyPosting['locationType'],
-): AshbyPosting => ({ id, title, company: 'Kestrel Robotics', city, country, locationType });
+  region?: string,
+): AshbyPosting => ({
+  id,
+  title,
+  company: 'Kestrel Robotics',
+  city,
+  region,
+  country,
+  locationType,
+});
 
 export const ASHBY_POSTINGS = {
   /** The shape that passed on 2026-10-03: on-site, in a city the place rules leave out. */
@@ -59,6 +72,45 @@ export const ASHBY_POSTINGS = {
     'Germany',
     'Remote',
   ),
+  /** The US state: an allowed "georgia" matched it as text (review, 2026-10-03). */
+  onSiteUsGeorgia: posting(
+    '7b41c0d2-93e5-4a8f-b6c1-0e2d5f9ae2e5',
+    'Frontend Engineer, Depot Scheduling',
+    'Atlanta',
+    'United States',
+    'On-site',
+    'Georgia',
+  ),
+  /** Remote, in a country EXCLUDED_LOCATIONS names; the text keeps to it. */
+  remoteIndia: posting(
+    'e5a1f3c9-6b28-4d07-9c4e-2f8b7a1de2e7',
+    'Frontend Engineer, Telemetry Dashboards',
+    'Bengaluru',
+    'India',
+    'Remote',
+    'Karnataka',
+  ),
+  /** The same board field, while the text says the team hires anywhere. */
+  remoteIndiaAnywhere: {
+    ...posting(
+      'f7c2d4e8-1a39-4b5f-8d6a-3c9e0b2fe2e8',
+      'Senior React Engineer, Mission Planning',
+      'Bengaluru',
+      'India',
+      'Remote',
+      'Karnataka',
+    ),
+    lead: 'We are a globally distributed team, and you can work from anywhere in the world.',
+  },
+  /** Tbilisi as Ashby's JSON-LD geocodes it, the country Georgia as the US (2026-09-28). */
+  onSiteHomeUsCoded: posting(
+    'c3e8a5f1-2d74-4b96-8e0a-51f7d6b2e2e6',
+    'React Engineer, Route Optimisation',
+    'Tbilisi',
+    'United States',
+    'On-site',
+    'Georgia',
+  ),
 };
 
 const section = (heading: string, value: string): string =>
@@ -66,17 +118,24 @@ const section = (heading: string, value: string): string =>
 
 export const ashbyLeftPane = (p: AshbyPosting): string =>
   '<div class="_left_5yu8i_421 ashby-job-posting-left-pane">' +
-  section('Location', `${p.city}, ${p.country}`) +
+  section('Location', [p.city, p.region, p.country].filter(Boolean).join(', ')) +
   section('Employment Type', 'Full time') +
   section('Location Type', p.locationType) +
   section('Department', 'Engineering') +
   '</div>';
 
 export function ashbyPostingPage(p: AshbyPosting): string {
+  const text = [p.lead, description(p)].filter(Boolean).join(' ');
   const head = jobPostingJsonLd(p, {
+    description: `<p>${text}</p>`,
     jobLocation: {
       '@type': 'Place',
-      address: { '@type': 'PostalAddress', addressLocality: p.city, addressCountry: p.country },
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: p.city,
+        addressRegion: p.region,
+        addressCountry: p.country,
+      },
     },
     jobLocationType: p.locationType === 'On-site' ? undefined : 'TELECOMMUTE',
   });
@@ -84,7 +143,7 @@ export function ashbyPostingPage(p: AshbyPosting): string {
     `${p.title} @ ${p.company}`,
     `<h1 class="ashby-job-posting-heading">${p.title}</h1>` +
       `<div class="_details_5yu8i_417">${ashbyLeftPane(p)}` +
-      `<div class="ashby-job-posting-right-pane"><p>${description(p)}</p></div></div>`,
+      `<div class="ashby-job-posting-right-pane"><p>${text}</p></div></div>`,
     head,
   );
 }

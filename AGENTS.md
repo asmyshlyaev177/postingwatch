@@ -86,12 +86,12 @@ explicit `VAR=x` still wins over both. See
 `JobFacts` ([packages/core/src/types.ts](packages/core/src/types.ts)) is what a
 source submits: `url` (the listed link, the dedup key), `site`, `text` (visible
 page text, a line per block), plus whatever the handler parsed — title, company,
-posted, description (markdown), location, work type, skip reason, resolved URL,
+posted, description (markdown), location, work types, skip reason, resolved URL,
 bot wall (a challenge or a block).
 
 **A source states facts; the classifier applies every policy.** The fetcher
 never decides that a work type mismatches or a location is excluded — it sends
-`workType: 'on-site'` and the API drops it, so the dashboard shows the drop and
+`workTypes: ['on-site']` and the API drops it, so the dashboard shows the drop and
 the extension gets the same treatment for free. `skipClassification: true` is the
 one exception, for status-only sites that vouch for their links.
 

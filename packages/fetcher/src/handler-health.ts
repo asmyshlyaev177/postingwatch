@@ -30,14 +30,19 @@ const ANSWERS_FOR: Record<ParsedField, (h: SiteHandler) => boolean> = {
   company: (h) => h.parseDetailPage !== undefined,
   posted: (h) => h.parseDetailPage !== undefined,
   description: (h) => h.parseDetailPage !== undefined,
-  workType: (h) => h.parseWorkType !== undefined,
+  workType: (h) => h.parseWorkTypes !== undefined,
   location: (h) => h.parseLocation !== undefined,
 };
 
-const hasField = (facts: JobFacts, field: ParsedField): boolean =>
-  field === 'description'
-    ? (facts.description?.length ?? 0) >= MIN_PARSED_DESCRIPTION_CHARS
-    : Boolean(facts[field]);
+const FOUND_IN: Record<ParsedField, (facts: JobFacts) => boolean> = {
+  company: (facts) => Boolean(facts.company),
+  posted: (facts) => Boolean(facts.posted),
+  description: (facts) => (facts.description?.length ?? 0) >= MIN_PARSED_DESCRIPTION_CHARS,
+  workType: (facts) => facts.workTypes !== undefined,
+  location: (facts) => Boolean(facts.location),
+};
+
+const hasField = (facts: JobFacts, field: ParsedField): boolean => FOUND_IN[field](facts);
 
 /** Null for a page no one board's markup explains: a wall, a shell, the generic handler's. */
 export function pageParseOf(handler: SiteHandler, facts: JobFacts): PageParse | null {

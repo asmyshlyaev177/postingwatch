@@ -59,8 +59,8 @@ export interface JobFacts {
   text: string;
   /** Handler-parsed location. Absent when the source could not tell. */
   location?: string;
-  /** Handler-parsed work type. Absent when unknown. */
-  workType?: WorkType;
+  /** Every arrangement the posting offers: "Onsite or remote" is both. Absent when unknown. */
+  workTypes?: WorkType[];
   /** The site always shows the arrangement (LinkedIn), so an unknown one is a mismatch. */
   workTypeSkipUnknown?: boolean;
   /** A handler's own reason to skip before classification ("142 applicants"). */

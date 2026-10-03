@@ -59,7 +59,7 @@ describe('landingjobsHandler.parseDetailPage', () => {
   });
 
   it('detects the remote work type', () => {
-    expect(landingjobsHandler.parseWorkType!(detail)).toBe('remote');
+    expect(landingjobsHandler.parseWorkTypes!(detail)).toEqual(['remote']);
   });
 
   it('does not report a location — a global posting lists every country', () => {

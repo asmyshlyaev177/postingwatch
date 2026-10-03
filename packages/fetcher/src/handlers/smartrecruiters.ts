@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { WorkType } from '@jobbot/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
+import { singleWorkType } from './work-type.js';
 import { extractDescription } from './detail-page.js';
 import type { SiteHandler } from './types.js';
 
@@ -38,7 +39,7 @@ function parseLocation(html: string): string | null {
 }
 
 // The same element carries the arrangement: hybrid, on_site or remote.
-function parseWorkType(html: string): WorkType | null {
+function readWorkType(html: string): WorkType | null {
   return normalizeWorkType(
     cheerio.load(html)('spl-job-location').first().attr('workplacetype') ?? '',
   );
@@ -48,6 +49,6 @@ export const smartrecruitersHandler: SiteHandler = {
   name: 'smartrecruiters',
   requiredFields: ['company', 'posted', 'description', 'location'],
   parseDetailPage,
-  parseWorkType,
+  parseWorkTypes: singleWorkType(readWorkType),
   parseLocation,
 };

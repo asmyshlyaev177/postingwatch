@@ -14,7 +14,6 @@ vi.mock('#src/debug.js', () => ({
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb, reclaimFreePages, vacuumDb } from '#src/db.js';
 import { submitJob } from '#src/jobs.js';
-import { computeDescriptionSimhash } from '#src/simhash.js';
 import {
   addUrl,
   findSimhashDuplicate,
@@ -43,12 +42,6 @@ const importUrl = (url: string, simhash: string | null = null): void => {
 };
 const columnsOf = (table: string): string[] =>
   (getDb().pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
-const indexesOf = (table: string): string[] =>
-  (
-    getDb()
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?")
-      .all(table) as Array<{ name: string }>
-  ).map((i) => i.name);
 const flipBits = (hex: string, n: number): string => {
   const v = BigInt(`0x${hex}`) ^ ((1n << BigInt(n)) - 1n);
   return v.toString(16).padStart(32, '0');
@@ -235,230 +228,38 @@ describe('the database file', () => {
     }
   });
 
-  it('carries the seen table of the run-based layout over as urls and drops the rest', () => {
+  // The live store was at v7 when work types became lists (2026-10-03).
+  it('lists the work type of a version-7 file, leaving the other facts as they were', () => {
     const file = path.join(dir, 'jobbot.db');
-    const old = new Database(file);
-    old.exec(`
-      CREATE TABLE seen (url TEXT PRIMARY KEY, host TEXT NOT NULL, job_key TEXT, simhash TEXT,
-        hits INTEGER NOT NULL DEFAULT 1, last_seen_at INTEGER NOT NULL);
-      CREATE TABLE runs (id TEXT PRIMARY KEY, source TEXT NOT NULL, started_at INTEGER NOT NULL,
-        finished_at INTEGER, duration_secs REAL, summary TEXT, reported_at INTEGER);
-      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL REFERENCES runs(id),
-        url TEXT NOT NULL, status TEXT NOT NULL);
-      CREATE TABLE match_hooks (url TEXT PRIMARY KEY, phrase TEXT NOT NULL, ts INTEGER NOT NULL);
-      INSERT INTO seen VALUES ('${A}', 'example.com', 'example.com:1001', '${HASH}', 4, 9);
-      INSERT INTO runs (id, source, started_at) VALUES ('r1', 'fetcher', 1);
-    `);
-    old.close();
+    openDb(file);
+    const insert = getDb().prepare(
+      "INSERT INTO jobs (status, site, url, facts, created_at) VALUES ('passed', 'x', ?, ?, 1)",
+    );
+    insert.run(
+      A,
+      JSON.stringify({ url: A, text: 'React', workType: 'hybrid', location: 'Dublin' }),
+    );
+    insert.run(B, JSON.stringify({ url: B, text: 'React' }));
+    getDb().pragma('user_version = 7');
+    closeDb();
 
     openDb(file);
-    expect(findUrl(A)).toEqual({ url: A, jobId: null });
-    // Its print has no text on record to be taken again from (v7).
-    expect(findSimhashDuplicate(HASH)).toBeNull();
-    const tables = getDb()
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
-      .all() as Array<{ name: string }>;
-    expect(tables.map((t) => t.name)).toEqual(['ats_boards', 'jobs', 'sqlite_sequence', 'urls']);
-    expect(columnsOf('urls')).toEqual(['url', 'simhash', 'last_seen_at', 'job_id']);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
-    expect(queued(B)).toBeGreaterThan(0);
-  });
-
-  it('drops the job_key column and its index of a version-1 file, keeping the rows', () => {
-    const file = path.join(dir, 'jobbot.db');
-    const old = new Database(file);
-    old.exec(`
-      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, reason TEXT,
-        site TEXT NOT NULL, url TEXT NOT NULL, title TEXT, company TEXT, posted TEXT, locations TEXT,
-        facts TEXT NOT NULL, created_at INTEGER NOT NULL, classified_at INTEGER, notified_at INTEGER);
-      CREATE TABLE urls (url TEXT PRIMARY KEY, job_key TEXT, simhash TEXT, last_seen_at INTEGER NOT NULL,
-        job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE);
-      CREATE INDEX urls_job_key ON urls(job_key);
-      INSERT INTO jobs (id, status, site, url, facts, created_at) VALUES (7, 'passed', 'example', '${A}', '{}', 1);
-      INSERT INTO urls VALUES ('${A}', 'example.com:1001', '${HASH}', 9, 7);
-      PRAGMA user_version = 1;
-    `);
-    old.close();
-
-    openDb(file);
-    expect(columnsOf('urls')).toEqual(['url', 'simhash', 'last_seen_at', 'job_id']);
-    expect(indexesOf('urls')).not.toContain('urls_job_key');
-    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
-    expect(findUrl(A)).toEqual({ url: A, jobId: 7 });
-    expect(findSimhashDuplicate(HASH)).toBeNull();
-    expect(queued(B)).toBeGreaterThan(7);
-  });
-
-  // The extension only ever read LinkedIn, and built every URL on www.linkedin.com.
-  it("gives a version-3 file the ghost columns, and the extension's rows LinkedIn's site", () => {
-    const file = path.join(dir, 'jobbot.db');
-    const posting = 'https://www.linkedin.com/jobs/view/4470903584/';
-    const old = new Database(file);
-    old.exec(`
-      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, reason TEXT,
-        site TEXT NOT NULL, url TEXT NOT NULL, title TEXT, company TEXT, posted TEXT, locations TEXT,
-        facts TEXT NOT NULL, created_at INTEGER NOT NULL, classified_at INTEGER, notified_at INTEGER);
-      CREATE TABLE urls (url TEXT PRIMARY KEY, simhash TEXT, last_seen_at INTEGER NOT NULL,
-        job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE);
-      INSERT INTO jobs (id, status, site, url, facts, created_at)
-        VALUES (7, 'passed', 'extension', '${posting}', '{"site":"extension"}', 1),
-               (8, 'passed', 'example', '${A}', '{"site":"example"}', 1);
-      PRAGMA user_version = 3;
-    `);
-    old.close();
-
-    openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
-    expect(columnsOf('jobs').slice(-3)).toEqual(['ghost', 'ghost_signals', 'rechecked_at']);
-    expect(getDb().prepare('SELECT id, site, facts, ghost FROM jobs ORDER BY id').all()).toEqual([
-      { id: 7, site: 'www.linkedin.com', facts: '{"site":"extension"}', ghost: null },
-      { id: 8, site: 'example', facts: '{"site":"example"}', ghost: null },
+    const facts = (
+      getDb().prepare('SELECT facts FROM jobs ORDER BY id').all() as Array<{ facts: string }>
+    ).map((row) => JSON.parse(row.facts) as Record<string, unknown>);
+    expect(facts).toEqual([
+      { url: A, text: 'React', location: 'Dublin', workTypes: ['hybrid'] },
+      { url: B, text: 'React' },
     ]);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(8);
   });
 
-  // The signals changed with the second look, so a verdict read under the old ones is stale.
-  it('gives a version-4 file the second look, and reads every verdict again', () => {
+  it('refuses a file older than version 7 rather than reading it as the current one', () => {
     const file = path.join(dir, 'jobbot.db');
     const old = new Database(file);
-    old.exec(`
-      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, reason TEXT,
-        site TEXT NOT NULL, url TEXT NOT NULL, title TEXT, company TEXT, posted TEXT, locations TEXT,
-        facts TEXT NOT NULL, created_at INTEGER NOT NULL, classified_at INTEGER, notified_at INTEGER,
-        ghost TEXT, ghost_signals TEXT);
-      CREATE TABLE urls (url TEXT PRIMARY KEY, simhash TEXT, last_seen_at INTEGER NOT NULL,
-        job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE);
-      INSERT INTO jobs (id, status, site, url, facts, created_at, ghost, ghost_signals)
-        VALUES (7, 'passed', 'example', '${A}', '{}', 1, 'ghost', '[{"id":"stale"}]');
-      PRAGMA user_version = 4;
-    `);
+    old.pragma('user_version = 6');
     old.close();
-
-    openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
-    expect(columnsOf('jobs').slice(-3)).toEqual(['ghost', 'ghost_signals', 'rechecked_at']);
-    expect(
-      getDb().prepare('SELECT id, ghost, ghost_signals, rechecked_at FROM jobs').all(),
-    ).toEqual([{ id: 7, ghost: null, ghost_signals: null, rechecked_at: null }]);
-  });
-
-  // v5 kept a sibling's earlier listings only in its text, and the job page links them now.
-  // Read back from that text, never assessed again: a second look's closure is kept nowhere else.
-  it("gives a version-5 file's sibling signals their listings, and keeps every other signal", () => {
-    const file = path.join(dir, 'jobbot.db');
-    const signals = (list: object[]) => JSON.stringify(list);
-    const closed = { id: 'closed', detail: 'within 1 hour of posting' };
-    const relisted = {
-      id: 'sibling',
-      detail: '#3 React Developer, #5 React Developer, Senior',
-      count: 2,
-    };
-    // One listing, by its count, that a title holding ", #12 " would split in two.
-    const ambiguous = { id: 'sibling', detail: '#4 Engineer, #12 Team' };
-    const old = new Database(file);
-    old.exec(`
-      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, reason TEXT,
-        site TEXT NOT NULL, url TEXT NOT NULL, title TEXT, company TEXT, posted TEXT, locations TEXT,
-        facts TEXT NOT NULL, created_at INTEGER NOT NULL, classified_at INTEGER, notified_at INTEGER,
-        ghost TEXT, ghost_signals TEXT, rechecked_at INTEGER);
-      CREATE TABLE urls (url TEXT PRIMARY KEY, simhash TEXT, last_seen_at INTEGER NOT NULL,
-        job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE);
-      PRAGMA user_version = 5;
-    `);
-    const insert = old.prepare(
-      `INSERT INTO jobs (id, status, site, url, facts, created_at, ghost, ghost_signals)
-       VALUES (?, 'passed', 'example', ?, '{}', 1, ?, ?)`,
-    );
-    insert.run(7, A, 'ghost', signals([closed, relisted]));
-    insert.run(8, B, 'clear', signals([ambiguous]));
-    insert.run(9, `${A}9`, 'clear', signals([{ id: 'template' }]));
-    old.close();
-
-    openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
-    const rows = getDb()
-      .prepare('SELECT id, ghost, ghost_signals FROM jobs ORDER BY id')
-      .all() as Array<{
-      id: number;
-      ghost: string;
-      ghost_signals: string;
-    }>;
-    expect(
-      rows.map((row) => ({ ...row, ghost_signals: JSON.parse(row.ghost_signals) as unknown })),
-    ).toEqual([
-      {
-        id: 7,
-        ghost: 'ghost',
-        ghost_signals: [
-          closed,
-          {
-            ...relisted,
-            jobs: [
-              { id: 3, title: 'React Developer' },
-              { id: 5, title: 'React Developer, Senior' },
-            ],
-          },
-        ],
-      },
-      { id: 8, ghost: 'clear', ghost_signals: [ambiguous] },
-      { id: 9, ghost: 'clear', ghost_signals: [{ id: 'template' }] },
-    ]);
-  });
-
-  // v6 counted every word, so its prints and v7's measure different things. A print is taken
-  // again from its job's description; one with no text on record goes.
-  it("takes a version-6 file's prints again from each job's description", () => {
-    const file = path.join(dir, 'jobbot.db');
-    const [LANDED, MERGED, IMPORTED, UNTITLED, UNPRINTED] = [1003, 1004, 1005, 1006, 1007].map(
-      (n) => `https://example.com/jobs/${n}`,
-    );
-    const description = `Build the merchant portal in **React** and TypeScript.\n\n${'- Own checkout end to end\n'.repeat(8)}`;
-    const facts = (fields: object) => JSON.stringify({ site: 'example', text: 'x', ...fields });
-    const old = new Database(file);
-    old.exec(`
-      CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, reason TEXT,
-        site TEXT NOT NULL, url TEXT NOT NULL, title TEXT, company TEXT, posted TEXT, locations TEXT,
-        facts TEXT NOT NULL, created_at INTEGER NOT NULL, classified_at INTEGER, notified_at INTEGER,
-        ghost TEXT, ghost_signals TEXT, rechecked_at INTEGER);
-      CREATE TABLE urls (url TEXT PRIMARY KEY, simhash TEXT, last_seen_at INTEGER NOT NULL,
-        job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE);
-      PRAGMA user_version = 6;
-    `);
-    const insertJob = old.prepare(
-      `INSERT INTO jobs (id, status, site, url, facts, created_at) VALUES (?, 'passed', 'example', ?, ?, 1)`,
-    );
-    insertJob.run(
-      7,
-      LANDED,
-      facts({
-        url: A,
-        resolvedUrl: `${LANDED}?utm_source=feed`,
-        title: 'Frontend Engineer',
-        description,
-      }),
-    );
-    insertJob.run(8, UNTITLED, facts({ url: UNTITLED, description }));
-    insertJob.run(9, UNPRINTED, facts({ url: UNPRINTED, title: 'Frontend Engineer', description }));
-    const insertUrl = old.prepare(
-      'INSERT INTO urls (url, simhash, last_seen_at, job_id) VALUES (?, ?, 1, ?)',
-    );
-    insertUrl.run(A, null, 7);
-    insertUrl.run(LANDED, HASH, 7);
-    insertUrl.run(MERGED, HASH, 7);
-    insertUrl.run(IMPORTED, HASH, null);
-    insertUrl.run(UNTITLED, HASH, 8);
-    insertUrl.run(UNPRINTED, null, 9);
-    old.close();
-
-    openDb(file);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(7);
-    expect(getDb().prepare('SELECT url, simhash FROM urls ORDER BY url').all()).toEqual([
-      { url: A, simhash: null },
-      { url: LANDED, simhash: computeDescriptionSimhash('Frontend Engineer', description) },
-      { url: MERGED, simhash: null },
-      { url: IMPORTED, simhash: null },
-      { url: UNTITLED, simhash: computeDescriptionSimhash(UNTITLED, description) },
-      { url: UNPRINTED, simhash: null },
-    ]);
+    expect(() => openDb(file)).toThrow(/schema v6/);
   });
 
   it('creates the ghost columns with a new file', () => {

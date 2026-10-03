@@ -58,7 +58,7 @@ describe('readOpenJob', () => {
       company: 'Visionary Innovative Technology Solutions LLC',
       location: 'Irving, TX',
       posted: 'Reposted 10 hours ago',
-      workType: 'hybrid',
+      workTypes: ['hybrid'],
     });
     // Markdown, from the body under the pane's own "About the job" heading, to its last
     // line: the "… more" button after it is the page's.
@@ -77,7 +77,7 @@ describe('readOpenJob', () => {
     );
     expect(facts).toMatchObject({
       url: `${VIEW}4771783933/`,
-      workType: 'remote',
+      workTypes: ['remote'],
       company: 'Juniper Grove',
     });
     expect(facts?.title).toBe('Back-End Engineer, AI | Growth');
@@ -101,7 +101,7 @@ describe('readOpenJob', () => {
       title: 'Frontend Engineer',
       company: 'Acme',
       location: 'Berlin, Germany',
-      workType: 'remote',
+      workTypes: ['remote'],
       skipReason: '>100 applicants',
     });
     expect(facts?.posted).toBeUndefined();
