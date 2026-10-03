@@ -150,6 +150,8 @@ function parseWorkType(html: string): WorkType | null {
 }
 
 export const levelsfyiHandler: SiteHandler = {
+  name: 'levelsfyi',
+  requiredFields: ['company', 'posted', 'description', 'workType'],
   // parseListPageLinks intentionally omitted — interactiveExtract handles
   // pagination and its returned links are used by the scraper.
   interactiveExtract,

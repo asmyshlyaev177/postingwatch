@@ -1,6 +1,8 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
+import type { WorkType } from '@jobbot/core/types';
 import { stripNoise } from './html-utils.js';
+import { workTypeFromLocationText } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 /**
@@ -91,8 +93,16 @@ function parseDetailPage(
   };
 }
 
+// No work-type field: employers type "Remote" or "Hybrid" into the location.
+function parseWorkType(html: string): WorkType | null {
+  return workTypeFromLocationText(parseLocation(html));
+}
+
 export const greenhouseHandler: SiteHandler = {
+  name: 'greenhouse',
+  requiredFields: ['company', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
+  parseWorkType,
   parseLocation,
 };

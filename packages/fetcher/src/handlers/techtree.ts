@@ -100,6 +100,7 @@ function parseLocation(html: string): string | null {
 }
 
 export const techtreeHandler: SiteHandler = {
+  name: 'techtree',
   parseListPageLinks,
   parseDetailPage,
   parseLocation,

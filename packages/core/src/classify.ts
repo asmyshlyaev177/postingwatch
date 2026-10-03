@@ -20,7 +20,7 @@ import {
   classifyLocationCountry,
   withJobFacts,
 } from './ollama.js';
-import { MIN_PARSED_DESCRIPTION_CHARS } from './health/parse-quality.js';
+import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
 import {
   addUrl,

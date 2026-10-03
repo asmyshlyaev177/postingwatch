@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
 import {
   extractDescription,
   extractProseBlock,
@@ -74,8 +75,20 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
   return { ...generic, description };
 }
 
+// A "Remote" caption over "Yes" when the source post says remote; absent otherwise.
+function parseWorkType(html: string): WorkType | null {
+  const $ = cheerio.load(html);
+  const caption = $('p.caption')
+    .filter((_, p) => $(p).text().trim() === 'Remote')
+    .first();
+  return caption.next('small').text().trim() === 'Yes' ? 'remote' : null;
+}
+
 export const findworkHandler: SiteHandler = {
+  name: 'findwork',
+  requiredFields: ['company', 'posted', 'description'],
   parseListPageLinks,
   parseDetailPage,
+  parseWorkType,
   parseLocation,
 };

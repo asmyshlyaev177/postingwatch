@@ -1,4 +1,5 @@
 import type { SiteConfig } from '@jobbot/core/types';
+import type { PageParse } from './handler-health.js';
 
 /** What one site's fetch produced. Classification happens later, in the API. */
 export interface FetchResult {
@@ -17,4 +18,6 @@ export interface FetchResult {
    * and runs that never reached link parsing.
    */
   linkStats?: { links: number; jobLinks: number };
+  /** Each loaded detail page as its handler read it, feeding handler-health.ts. */
+  parses?: PageParse[];
 }

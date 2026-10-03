@@ -46,6 +46,26 @@ export function parseWorkTypeJsonLd(html: string): WorkType | null {
 }
 
 /**
+ * For boards with no work-type field, where employers type "Remote" or "Hybrid"
+ * into the location. A plain place, or both words, says nothing.
+ */
+export function workTypeFromLocationText(location: string | null): WorkType | null {
+  if (!location) return null;
+  const remote = /\bremote\b/i.test(location);
+  const hybrid = /\bhybrid\b/i.test(location);
+  if (remote === hybrid) return null;
+  return remote ? 'remote' : 'hybrid';
+}
+
+/** YC's location names Remote or Hybrid when offered, so any other place is the office. */
+export function workTypeOfYcLocation(location: string | null | undefined): WorkType | null {
+  if (!location) return null;
+  if (/remote/i.test(location)) return 'remote';
+  if (/hybrid/i.test(location)) return 'hybrid';
+  return 'on-site';
+}
+
+/**
  * Text scan, scoped to before the description body. Weakest rung of the ladder
  * in CLAUDE.md — prefer a badge selector or parseWorkTypeJsonLd.
  */

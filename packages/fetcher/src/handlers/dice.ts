@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric } from './detail-page.js';
+import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
 
 // Dice detail URLs are /job-detail/<uuid>. The search SPA renders them as
@@ -37,7 +38,11 @@ function parseDetailPage(html: string): {
   return parseDetailPageGeneric(html);
 }
 
+// No parseWorkType: the header's "On-site" badge shows on remote postings too.
 export const diceHandler: SiteHandler = {
+  name: 'dice',
+  requiredFields: ['company', 'posted', 'description'],
   parseListPageLinks,
   parseDetailPage,
+  parseLocation: parseLocationGeneric,
 };

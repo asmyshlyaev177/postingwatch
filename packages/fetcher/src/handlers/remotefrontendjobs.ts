@@ -42,6 +42,7 @@ function parseListPageLinks(html: string): string[] {
 }
 
 export const remotefrontendjobsHandler: SiteHandler = {
+  name: 'remotefrontendjobs',
   resolveUrl: () => FEED_URL,
   parseListPageLinks,
   // The feed carries every posting's full description, so the phrase heuristics

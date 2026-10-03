@@ -80,6 +80,8 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
 }
 
 export const euremotejobsHandler: SiteHandler = {
+  name: 'euremotejobs',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   applyFilters,
   parseListPageLinks,
   parseDetailPage,

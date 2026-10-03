@@ -34,6 +34,8 @@ hook exists and the per-board quirks that are not visible from the markup.
   browser's later boards. The scraper dedups across boards, so the overlap is safe.
 - **`clearSessionBeforeFetch`** is scoped to the target's registrable domain so
   other sites' logins survive. Never set it on a handler that needs a session.
+- **`requiredFields`** lists only fields the board shows on every posting page: a miss logs a warning per page and 8 over 2 runs flag markup drift (rule in [core/health/CLAUDE.md](../../../core/src/health/CLAUDE.md)). The 2026-10-03 lists took fields on 97%+ of a handler's loaded pages in the store (10+ pages, outside the Indeed and workatastartup breakages) whose hook had not changed that day; anything else stays optional, watched on a longer streak.
+- **`name`** is the file's name and keys the handler's drift record, so renaming a handler starts its streaks over.
 
 ## The work-type ladder
 
@@ -43,12 +45,16 @@ are ordered by how much they have earned that:
 1. **A site-specific badge selector.** Best, where the board has a stable one.
 2. **`parseWorkTypeJsonLd`.** Reads a structured field and only ever *confirms*
    remote — schema.org defines `TELECOMMUTE` and nothing else, so a posting
-   without it is null rather than a guess.
+   without it is null rather than a guess. Not on Ashby or Workable, which mark hybrid postings `TELECOMMUTE` too; Indeed, Recruitee, nofluffjobs and jaabz mark remote ones only (checked 2026-10-03).
 3. **`parseWorkTypeGeneric`.** A text scan, and the weakest: on a board whose
    chrome reads "Remote Jobs" it calls every posting remote, "Head of
-   Engineering (Berlin, hybrid)" included. Only for boards with no badge at all.
+   Engineering (Berlin, hybrid)" included. Only for boards with no badge at all. It read every Wellfound posting as remote off its "Remote Work Policy" label, and every jaabz posting off the nav's "Remote" link, so neither uses it now.
 
 Null defers to `workTypeSkipUnknown`.
+
+Boards with no work-type field (Greenhouse, Jobvite) read "Remote" or "Hybrid" where employers type it, into the location (`workTypeFromLocationText`); a plain place, or both words, stays unknown (decided 2026-10-03).
+
+A posting carries one work type, so a board's mixed values ("Onsite or remote") stay unknown until postings can carry several, the change planned next.
 
 ## Boards that need a browser, and why
 
@@ -63,6 +69,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
 
 ## Per-board quirks
 
+- **4dayweek** — since its redesign the header chip reads "\<arrangement\> · \<place\>" ("Remote · USA"), giving both facts; the old sidebar "Location" block is only a fallback. Its own board is off the job sites, and its postings arrive through remotefrontendjobs' feed.
 - **arc.dev** — the detail dialog has two columns. `#tab-job-details` is the
   employer's posting; `.details` is Arc's own summary, whose "Not open to
   candidates in \<your country\>" line is derived from the ticked regions and so
@@ -72,6 +79,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   reading "Loading..." and then the nav, so the readiness gate waits on it. A 429
   from its API leaves the page that shell for good, which no wait fixes; one tab
   at a time drew none in 12 postings.
+- **ashby** — the work type is read only off the rendered left pane's "Location Type" row (`.ashby-job-posting-left-pane`; the section classes are hashed). The JSON-LD leaves on-site unmarked and marks hybrid `TELECOMMUTE`, so it gets no rung. Before the row was read, 4 of the 10 Ashby postings the Google sweep passed were on-site or hybrid outside the allowed places, Laelaps in Zürich among them (Ashby's posting API, checked 2026-10-03).
 - **builtin** — the sticky bar's Apply button is matched on
   `aria-label="Not Eligible"`, not visible text, so a description mentioning
   "not eligible" stays out of it. No parent scope: the server ships the button
@@ -81,10 +89,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
 - **devjobs.at** — "Arbeitsmodell" lists every model offered, and remote wins if
   present. No text fallback: a confirmed work type outranks the LLM, so a guess
   is worse than unknown.
-- **dice** — prints a glued "Full TimeOn-site" badge in the header even on fully
-  remote listings, which the isRemote classifier over-trusts into dropping the
-  role. The badge exists only in the header, never in the JSON-LD, so the
-  generic JSON-LD parser is used whole.
+- **dice** — prints a glued "Full TimeOn-site" badge in the header even on fully remote listings, which the isRemote classifier over-trusts into dropping the role, so no work type is read. The badge exists only in the header, never in the JSON-LD, so the generic JSON-LD parser is used whole, the address included.
 - **greenhouse** — `my.greenhouse.io/jobs/<company>/<id>` is an SPA route with no
   description markup at all, behind the account session. It is rewritten to
   `job-boards.greenhouse.io`, which serves the same posting publicly. Those pages
@@ -95,7 +100,8 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   `#jobDescriptionText`, no location `data-testid`. The selector matched nothing
   for 3 days while JSON-LD carried the same description word for word, so JSON-LD
   is read first and the rendered block only for a page without it. All four
-  searches share `/jobs`; why that matters is in [../CLAUDE.md](../CLAUDE.md).
+  searches share `/jobs`; why that matters is in [../CLAUDE.md](../CLAUDE.md). The work type is the "Hybrid work" badge, matched on its whole text, else JSON-LD `TELECOMMUTE`, which Indeed sets on fully remote postings only (3 hybrids checked, 2026-10-03).
+- **jaabz** — the work type is the posting's own `.remote-inline` badge in the hero; the nav links "Remote" on every page.
 - **landing.jobs** — no `parseLocation`: a global-remote posting lists ~250
   countries under `applicantLocationRequirements`, and the generic extractor
   would report whichever sorts first ("Aruba").
@@ -103,10 +109,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   long digit strings before that. The digits-only rule that predated the switch
   dropped every link the board served, and `jobIdKey` in `core/src/url.ts` held
   the same assumption. The id is opaque, so only a length floor rejects nav junk.
-- **lever** — no `parseLocation`: `.posting-categories .location` renders the
-  board's "All" filter label, not the job's city. The JSON-LD can fall past the
-  extraction size cap on long pages, so title and description fall back to
-  Lever's stable DOM classes and company to the URL's first path segment.
+- **lever** — `.posting-headline .posting-categories` holds the place (`.location`) and the arrangement (`.workplaceTypes`). Some postings show the board's "All" filter label as the place (the saved fixture does), which reads as unknown; 136 of 136 store rows named a real place on 2026-10-03. The JSON-LD can fall past the extraction size cap on long pages, so title and description fall back to Lever's stable DOM classes and company to the URL's first path segment.
 - **nodesk** — job and category pages share the `/remote-jobs/` namespace, so
   links come off the job cards (an `<li>` holding both the title link and a
   `/remote-companies/` profile link) rather than a path match.
@@ -121,6 +124,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   `<script>` before a handler sees the HTML.
 - **techtree** — the generic JSON-LD parser sees nothing once scripts are
   stripped, so location comes off the first chip carrying the rendered label class.
+- **wellfound** — the work type is the "Remote Work Policy" field: "Remote only" is remote and "In office" on-site. "Onsite or remote" and "In office - WFH flexibility" stay unknown until postings can carry several work types, and so do postings showing "Hires remotely in" with no policy field.
 - **weworkremotely** — `/remote-jobs/` is also the nav's namespace
   (`find-your-plan`, `post-a-remote-job`), so the readiness selector excludes
   both; matching them reported a ready listing on a category holding no jobs.
@@ -134,7 +138,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   hosts split the body across sibling sections: taking only the first yielded 41%
   of the body on the board and nothing on the careers page, which is what let
   duplicates through. `company-description-parsed-html` is deliberately excluded —
-  that blurb repeats verbatim across every posting.
+  that blurb repeats verbatim across every posting. The work type has no JSON-LD fallback: hybrid postings carry `TELECOMMUTE` too.
 - **workatastartup** — every field but the title comes from the Inertia page
   object in the root's `data-page` attribute, not the markup. The 2026-09-25
   redesign (`JobDetailV2Page`) kept those props and replaced every element the
@@ -152,8 +156,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   instead of the filtered search. `isAuthRedirect` reports that redirect as a
   login wall since 2026-09-27. The public `/jobs` page is no substitute: it
   ignores the directory's remote, role-type and visa filters.
-- **ycombinator** — the chip row after `h1.ycdc-section-title` is spans separated
-  by `mx-2` spans; the last non-separator span is the location.
+- **ycombinator** — postings live at `/companies/<slug>/jobs/<id>`; until 2026-10-03 the registry matched only `ycombinator.com/jobs`, so the generic handler parsed every posting. The chip row after `h1.ycdc-section-title` is spans separated by `mx-2` spans; the last non-separator span is the location, and the work type follows workatastartup's rule on that same YC location (`workTypeOfYcLocation`).
 
 ## The Google sweep
 
@@ -304,3 +307,4 @@ owner parses its own payload.
    before its first commit, because a raw page names the signed-in account and
    every employer on it ([scripts/CLAUDE.md](../../../../scripts/CLAUDE.md)).
    Then add a `parseListPageLinks` test against its mock names and job ids.
+6. Give it a `name` and, once its pages show which fields never go missing, `requiredFields`; `../../tests/handlers/registry.test.ts` checks them against the saved detail page.

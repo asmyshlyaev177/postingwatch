@@ -9,6 +9,8 @@ import { config } from '@jobbot/core/config';
 import { description } from './e2e/scenarios/html.js';
 import type { Posting } from './e2e/scenarios/html.js';
 import { ARC_POSTINGS } from './e2e/scenarios/arc.js';
+import { ASHBY_POSTINGS } from './e2e/scenarios/ashby.js';
+import { driftPostings } from './e2e/scenarios/drift.js';
 import { INDEED_SEARCHES } from './e2e/scenarios/indeed.js';
 import { GOOGLE_RESULTS } from './e2e/scenarios/google.js';
 import * as pitfalls from './e2e/scenarios/pitfalls.js';
@@ -16,6 +18,9 @@ import * as botWalls from './e2e/scenarios/bot-walls.js';
 
 const postings: Posting[] = [
   ...ARC_POSTINGS,
+  ...Object.values(ASHBY_POSTINGS),
+  // The three batches the markup-drift test lists.
+  ...[0, 1, 2].flatMap(driftPostings),
   ...INDEED_SEARCHES.alpha,
   ...INDEED_SEARCHES.beta,
   ...GOOGLE_RESULTS,

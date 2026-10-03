@@ -1,4 +1,6 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
+import { normalizeWorkType } from '../ats/providers.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseWorkTypeJsonLd } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
@@ -49,10 +51,19 @@ function parseDetailPage(html: string): {
   };
 }
 
+// The location pin reads "Hybrid" on a hybrid offer, which the JSON-LD leaves
+// unmarked; TELECOMMUTE marks remote ones only.
+function parseWorkType(html: string): WorkType | null {
+  const pin = cheerio.load(html)('[data-cy="location_pin"] > span').first().text().trim();
+  return normalizeWorkType(pin) ?? parseWorkTypeJsonLd(html);
+}
+
 export const nofluffjobsHandler: SiteHandler = {
+  name: 'nofluffjobs',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeJsonLd,
+  parseWorkType,
   parseLocation: parseLocationGeneric,
   httpFetchDetail: true,
 };

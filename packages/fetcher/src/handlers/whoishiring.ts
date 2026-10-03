@@ -41,6 +41,7 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
 }
 
 export const whoishiringHandler: SiteHandler = {
+  name: 'whoishiring',
   parseListPageLinks,
   parseDetailPage,
   parseWorkType: parseWorkTypeGeneric,

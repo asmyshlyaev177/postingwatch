@@ -1,0 +1,205 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ParsedField } from '@jobbot/core/health/handler-health';
+import type { JobFacts } from '@jobbot/core/types';
+import type { SiteHandler } from '#src/handlers/types.js';
+
+let dataDir: string;
+
+vi.mock('@jobbot/core/config', () => ({
+  config: {
+    get dataDir() {
+      return dataDir;
+    },
+    relevanceMinChars: 800,
+  },
+}));
+
+const fmt = await import('@jobbot/core/log-formats');
+const { driftedHandlers, loadHandlerHealth } = await import('@jobbot/core/health/handler-health');
+const { pageParseOf, recordParses } = await import('#src/handler-health.js');
+const { genericHandler } = await import('#src/handlers/generic.js');
+
+type PageParse = Parameters<typeof recordParses>[0][number];
+
+const KNOWN = new Set(['lever', 'ashby']);
+const RUN_1 = new Date('2026-10-03T08:00:00.000Z');
+const RUN_2 = new Date('2026-10-03T10:00:00.000Z');
+const RUN_3 = new Date('2026-10-03T12:00:00.000Z');
+const RUN_4 = new Date('2026-10-03T14:00:00.000Z');
+
+/** A Lever page that found or missed `field`, which Lever declares or not. */
+const page = (field: ParsedField, isFound: boolean, required = true): PageParse => ({
+  handler: 'lever',
+  found: isFound ? [field] : [],
+  missed: isFound ? [] : [field],
+  required: required ? [field] : [],
+});
+const misses = (n: number, field: ParsedField = 'company', required = true): PageParse[] =>
+  Array.from({ length: n }, () => page(field, false, required));
+const hits = (n: number, field: ParsedField = 'company', required = true): PageParse[] =>
+  Array.from({ length: n }, () => page(field, true, required));
+
+let events: Array<{ event: string; fields: Record<string, unknown> }>;
+const logged = (event: string) => events.filter((e) => e.event === event).map((e) => e.fields);
+
+beforeEach(() => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-handler-health-'));
+  events = [];
+  fmt.setLogEvent((event, fields) => events.push({ event, fields }));
+});
+afterEach(() => {
+  fmt.setLogEvent(() => {});
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe('recordParses', () => {
+  it('flags a required field missing from 8 pages over 2 runs, logging it once', () => {
+    recordParses(misses(4), KNOWN, RUN_1);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+
+    recordParses(misses(4), KNOWN, RUN_2);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([
+      {
+        handler: 'lever',
+        fields: [
+          {
+            field: 'company',
+            required: true,
+            missed: 8,
+            missedRuns: 2,
+            since: RUN_1.toISOString(),
+            hitRate: null,
+          },
+        ],
+      },
+    ]);
+    recordParses(misses(3), KNOWN, RUN_3);
+
+    expect(logged('handlerDriftFlagged')).toEqual([
+      { handler: 'lever', field: 'company', missed: 8, missedRuns: 2, hitRate: null },
+    ]);
+  });
+
+  it('clears the flag on the next page that has the field, and logs that', () => {
+    recordParses(misses(4), KNOWN, RUN_1);
+    recordParses(misses(4), KNOWN, RUN_2);
+    recordParses([...misses(2), ...hits(1)], KNOWN, RUN_3);
+
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+    expect(logged('handlerDriftCleared')).toEqual([{ handler: 'lever', field: 'company' }]);
+    expect(loadHandlerHealth().lever.company).toMatchObject({
+      missed: 0,
+      lastFoundAt: RUN_3.toISOString(),
+    });
+  });
+
+  it('never flags one run, however many pages it missed', () => {
+    recordParses(misses(40), KNOWN, RUN_1);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+  });
+
+  it('carries only the pages after a run’s last hit into the next run’s streak', () => {
+    recordParses([...misses(6), ...hits(1), ...misses(3)], KNOWN, RUN_1);
+    recordParses(misses(4), KNOWN, RUN_2);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+
+    recordParses(misses(1), KNOWN, RUN_3);
+    expect(driftedHandlers(loadHandlerHealth())[0].fields[0]).toMatchObject({
+      missed: 8,
+      missedRuns: 3,
+    });
+  });
+
+  it('never judges an optional field the handler has not found yet', () => {
+    recordParses(misses(30, 'location', false), KNOWN, RUN_1);
+    recordParses(misses(30, 'location', false), KNOWN, RUN_2);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+  });
+
+  it('flags an optional field at the streak its own hit rate makes a 1-in-1,000 chance', () => {
+    // Found on every other page: at 50%, 10 misses in a row.
+    const everyOther = misses(10, 'location', false).flatMap((miss) => [
+      miss,
+      page('location', true, false),
+    ]);
+    recordParses(everyOther, KNOWN, RUN_1);
+    recordParses(misses(5, 'location', false), KNOWN, RUN_2);
+    recordParses(misses(4, 'location', false), KNOWN, RUN_3);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+
+    recordParses(misses(1, 'location', false), KNOWN, RUN_4);
+    expect(driftedHandlers(loadHandlerHealth())[0].fields[0]).toMatchObject({
+      field: 'location',
+      required: false,
+      missed: 10,
+      missedRuns: 3,
+      hitRate: 0.5,
+    });
+  });
+
+  it('weighs recent pages most past 500, so the hit rate follows the board', () => {
+    recordParses(hits(500, 'location', false), KNOWN, RUN_1);
+    recordParses([...misses(499, 'location', false), ...hits(1, 'location', false)], KNOWN, RUN_2);
+
+    expect(loadHandlerHealth().lever.location).toMatchObject({ pages: 500, found: 251 });
+  });
+
+  it('follows the handler’s declaration, so a field dropped from it turns optional', () => {
+    recordParses(misses(1), KNOWN, RUN_1);
+    expect(loadHandlerHealth().lever.company?.required).toBe(true);
+
+    recordParses(misses(1, 'company', false), KNOWN, RUN_2);
+    expect(loadHandlerHealth().lever.company?.required).toBeUndefined();
+  });
+
+  it('drops the record of a handler the registry no longer holds', () => {
+    recordParses([{ ...page('company', true), handler: 'ashby' }], KNOWN, RUN_1);
+    recordParses(hits(1), new Set(['lever']), RUN_2);
+
+    expect(Object.keys(loadHandlerHealth())).toEqual(['lever']);
+  });
+});
+
+describe('pageParseOf', () => {
+  const TEXT = 'Frontend engineer, React and TypeScript. '.repeat(30);
+  const DESCRIPTION = 'Build dashboards in React. '.repeat(10);
+  const facts = (over: Partial<JobFacts> = {}): JobFacts => ({
+    url: 'https://jobs.lever.co/acme/1',
+    site: 'www.google.com',
+    text: TEXT,
+    company: 'Acme',
+    posted: '2026-10-01',
+    description: DESCRIPTION,
+    ...over,
+  });
+  const board: SiteHandler = {
+    name: 'board',
+    requiredFields: ['company', 'description'],
+    parseDetailPage: () => ({}),
+    parseLocation: () => null,
+  };
+
+  it('reads the fields the handler’s own hooks answer for', () => {
+    expect(pageParseOf(board, facts())).toEqual({
+      handler: 'board',
+      found: ['company', 'posted', 'description'],
+      missed: ['location'],
+      required: ['company', 'description'],
+    });
+  });
+
+  it('counts a description under the classifier’s 200-character floor as missing', () => {
+    expect(pageParseOf(board, facts({ description: 'Apply now.' }))?.missed).toContain(
+      'description',
+    );
+  });
+
+  it('skips walls, shells and the generic handler, whose misses no one markup explains', () => {
+    expect(pageParseOf(board, facts({ botWall: 'challenge' }))).toBeNull();
+    expect(pageParseOf(board, facts({ text: 'Sign in to continue' }))).toBeNull();
+    expect(pageParseOf(genericHandler, facts())).toBeNull();
+  });
+});

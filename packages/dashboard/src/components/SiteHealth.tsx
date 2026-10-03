@@ -14,8 +14,11 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import type {
+  FieldDrift,
+  HandlerDrift,
   JobSignals,
   ListingWall,
+  ParsedField,
   SampleKind,
   SiteHealth as Listing,
   SiteProblem,
@@ -23,7 +26,7 @@ import type {
 } from '../api';
 import { DAYS_OF_RANGE, useDashboardState } from '../hooks/useDashboardState';
 import type { Range } from '../hooks/useDashboardState';
-import { useSiteHealth } from '../hooks/useJobs';
+import { useHandlerHealth, useSiteHealth } from '../hooks/useJobs';
 import { percentOf, useSiteHealthRead } from '../hooks/useSiteHealthRead';
 import { cn } from '../lib/utils';
 import { RangeSelect } from './RangeSelect';
@@ -330,15 +333,88 @@ function Walls({ sites, unreadOf }: WallsProps) {
   );
 }
 
+const FIELD_LABEL: Record<ParsedField, string> = {
+  company: 'company',
+  posted: 'date posted',
+  description: 'description',
+  workType: 'work type',
+  location: 'location',
+};
+
+function driftDetail(f: FieldDrift): string {
+  const before =
+    f.hitRate === null ? 'never parsed before' : `on ${Math.round(f.hitRate * 100)}% before`;
+  return `${FIELD_LABEL[f.field]} missing from the last ${f.missed} pages over ${f.missedRuns} fetches (${before})`;
+}
+
+interface DriftLineProps {
+  drift: HandlerDrift;
+  isUnread: (field: ParsedField) => boolean;
+}
+
+function DriftLine({ drift, isUnread }: DriftLineProps) {
+  // ISO times sort as text; the oldest streak dates the change.
+  const since = drift.fields.map((f) => f.since).sort()[0];
+  return (
+    <li>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="font-mono text-foreground">{drift.handler}</span>
+        {drift.fields.map((f) => (
+          <Badge key={f.field} variant={isUnread(f.field) ? 'destructive' : 'secondary'}>
+            {FIELD_LABEL[f.field]}
+          </Badge>
+        ))}
+        <span>since {dayjs(since).fromNow()}</span>
+      </div>
+      <p>{drift.fields.map(driftDetail).join('; ')}.</p>
+    </li>
+  );
+}
+
+interface MarkupDriftProps {
+  drifts: HandlerDrift[];
+  isUnread: (handler: string, field: ParsedField) => boolean;
+}
+
+/** Apart from the rows: a board's markup is the handler's, whichever listings link to it. */
+function MarkupDrift({ drifts, isUnread }: MarkupDriftProps) {
+  const headingId = useId();
+  if (drifts.length === 0) return null;
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground"
+    >
+      <h3 id={headingId} className="font-medium text-foreground">
+        Markup changed
+      </h3>
+      <ul className="mt-1 space-y-1.5">
+        {drifts.map((drift) => (
+          <DriftLine
+            key={drift.handler}
+            drift={drift}
+            isUnread={(field) => isUnread(drift.handler, field)}
+          />
+        ))}
+      </ul>
+      <p className="mt-1.5">
+        These fields stopped parsing fetch after fetch, so the board likely changed its markup and
+        the handler needs a fix.
+      </p>
+    </section>
+  );
+}
+
+/** `rows` counts the site rows and the drifted handlers; undefined while the report loads. */
 function summaryOf(
-  sites: SiteReport[] | undefined,
+  rows: number | undefined,
   failed: number,
   unread: number,
   error: Error | null,
 ): string {
   if (error) return error.message;
-  if (!sites) return 'Loading…';
-  const summary = `${failed} of ${sites.length} handlers with problems`;
+  if (rows === undefined) return 'Loading…';
+  const summary = `${failed} of ${rows} handlers with problems`;
   if (unread === failed) return summary;
   return unread === 0 ? `${summary}, all read` : `${summary}, ${unread} unread`;
 }
@@ -351,9 +427,12 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
   const [picked, setPicked] = useState<Range | null>(null);
   const range = picked ?? state.range;
   const { data: sites, error } = useSiteHealth(DAYS_OF_RANGE[range]);
-  const { readAt, unreadOf, markRead } = useSiteHealthRead(range, sites);
-  const failed = sites?.filter((s) => s.problems.length > 0).length ?? 0;
-  const unread = sites?.filter((s) => unreadOf(s).length > 0).length ?? 0;
+  const { data: drifts } = useHandlerHealth();
+  const { readAt, unreadOf, isDriftUnread, markRead } = useSiteHealthRead(range, sites, drifts);
+  const failed = (sites?.filter((s) => s.problems.length > 0).length ?? 0) + (drifts?.length ?? 0);
+  const unread =
+    (sites?.filter((s) => unreadOf(s).length > 0).length ?? 0) +
+    (drifts?.filter((h) => h.fields.some((f) => isDriftUnread(h.handler, f.field))).length ?? 0);
 
   return (
     <>
@@ -396,7 +475,7 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
                 label="Site health window"
               />
               <span className="text-xs text-muted-foreground">
-                {summaryOf(sites, failed, unread, error)}
+                {summaryOf(sites && sites.length + (drifts?.length ?? 0), failed, unread, error)}
               </span>
               {/* Disabled with nothing unread: marking again would only lower the percents. */}
               {failed > 0 && (
@@ -417,6 +496,7 @@ export function SiteHealth({ maxAgeDays }: { maxAgeDays: number | null }) {
           </div>
 
           <div className="max-h-[70vh] overflow-auto">
+            {drifts && <MarkupDrift drifts={drifts} isUnread={isDriftUnread} />}
             {sites && <Walls sites={sites} unreadOf={unreadOf} />}
             {sites?.length === 0 && (
               <p className="px-4 py-6 text-center text-xs text-muted-foreground">

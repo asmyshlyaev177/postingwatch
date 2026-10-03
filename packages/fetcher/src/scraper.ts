@@ -21,6 +21,8 @@ import { log, logEvent, withSite } from '@jobbot/core/debug';
 import * as fmt from '@jobbot/core/log-formats';
 import { canonicalUrl } from '@jobbot/core/url';
 import type { BotWallKind, JobFacts, SiteConfig } from '@jobbot/core/types';
+import { pageParseOf } from './handler-health.js';
+import type { PageParse } from './handler-health.js';
 import type { FetchResult } from './types.js';
 
 fmt.setLogEvent(logEvent);
@@ -289,6 +291,10 @@ function blockedPageResult(
   return null;
 }
 
+/** The handler reading a detail page: the payload's owner, else the board the fetch landed on. */
+const parserOf = (facts: JobFacts, contentOwner?: SiteHandler): SiteHandler =>
+  contentOwner ?? getHandler(facts.resolvedUrl ?? facts.url);
+
 /**
  * Facts only — a mismatch or an excluded location is the classifier's verdict,
  * not this one's. Read by the content owner, or the handler for the landed URL.
@@ -309,44 +315,22 @@ export function factsFromPage(
   if (meta.networkIdleTimedOut) facts.networkIdleTimedOut = true;
   if (meta.botWall || !pageText) return facts;
 
-  const handler = contentOwner ?? getHandler(effectiveUrl);
+  const handler = parserOf(facts, contentOwner);
   const html = meta.html ?? '';
   if (handler.parseWorkType !== undefined) {
-    const workType = handler.parseWorkType(html);
-    if (workType === null) {
-      fmt.scraperWarnWorkTypeNotParsed.log({
-        url: listedUrl,
-        htmlLen: html.length,
-        hasDetailsRow: html.includes('detailsRow'),
-        hasAboutContainer: html.includes('aboutContainer'),
-      });
-    } else {
-      facts.workType = workType;
-    }
+    const workType = handler.parseWorkType(html, effectiveUrl);
+    if (workType !== null) facts.workType = workType;
     if (handler.workTypeSkipUnknown) facts.workTypeSkipUnknown = true;
   }
-  if (handler.parseLocation !== undefined) {
-    const location = handler.parseLocation(html);
-    if (location === null) fmt.scraperWarnLocationNotParsed.log({ url: listedUrl });
-    else facts.location = location;
-  }
+  const location = handler.parseLocation?.(html, effectiveUrl);
+  if (location) facts.location = location;
   const skipReason = handler.shouldSkipDetail?.(html);
   if (skipReason) facts.skipReason = skipReason;
 
   const parsed = handler.parseDetailPage?.(html, effectiveUrl);
-  if (handler.parseDetailPage && !parsed?.description) {
-    fmt.scraperWarnDescriptionNotParsed.log({
-      siteName: site.name,
-      url: effectiveUrl,
-      htmlLen: html.length,
-      hasDetailsRow: html.includes('detailsRow'),
-      hasAboutContainer: html.includes('aboutContainer'),
-    });
-  }
   const title = parsed?.title || meta.title;
   if (title) facts.title = title;
   if (parsed?.company) facts.company = parsed.company;
-  else fmt.scraperWarnCompanyNotParsed.log({ url: effectiveUrl });
   const posted = parsed?.date || meta.date;
   if (posted) facts.posted = posted;
   if (parsed?.description) facts.description = parsed.description;
@@ -363,6 +347,7 @@ export function scrapeSite(site: SiteConfig): Promise<FetchResult> {
 
 async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
   fmt.scraperChecking.log({ siteName: site.name, url: site.url });
+  const parses: PageParse[] = [];
 
   try {
     const handler = getHandler(site.url);
@@ -492,7 +477,15 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       // A load that said nothing of the posting: unsubmitted, its link is the next fetch's.
       if (meta.retryReason)
         return void fmt.scraperRetryNextFetch.log({ url, reason: meta.retryReason });
-      await submit(factsFromPage(site, url, pageText, meta, contentOwner));
+      const facts = factsFromPage(site, url, pageText, meta, contentOwner);
+      const parse = pageParseOf(parserOf(facts, contentOwner), facts);
+      if (parse) {
+        parses.push(parse);
+        for (const field of parse.missed.filter((f) => parse.required.includes(f))) {
+          fmt.scraperWarnFieldNotParsed.log({ handler: parse.handler, field, url: facts.url });
+        }
+      }
+      await submit(facts);
     };
 
     // By default every detail page uses the LIST handler's profile; an
@@ -600,14 +593,15 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     }
 
     fmt.scraperEntriesSubmitted.log({ siteName: site.name, count: submitted });
-    return { site, submitted, landedUrl, linkStats };
+    return { site, submitted, landedUrl, linkStats, parses };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     fmt.scraperSiteError.log({ siteName: site.name, message });
     if (/WebSocket is not open|readyState 3|Target closed|server response: 5\d\d/i.test(message)) {
       clearCdpEndpointCache();
     }
-    return { site, submitted: 0, error: message };
+    // The pages read before the error were read all the same.
+    return { site, submitted: 0, error: message, parses };
   }
 }
 

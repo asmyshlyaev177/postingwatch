@@ -132,21 +132,30 @@ describe('provider payload parsing', () => {
     expect(job.postedAt).toBe(Date.parse('2026-09-02T03:00:00'));
   });
 
-  it('takes the breezy work type from the location, not a top-level field', () => {
-    const [job] = parse(
+  it("takes the breezy work type from the location's remote_details, not is_remote", () => {
+    const position = (name: string, remote_details: { value: string; label: string }) => ({
+      name,
+      url: `https://census.breezy.hr/p/05c93e26908b01-${name.toLowerCase().replace(/ /g, '-')}`,
+      published_date: '2026-07-30T12:40:43.951Z',
+      location: { name: 'Worldwide', is_remote: true, remote_details },
+      description: '<p>body</p>',
+    });
+    const [remote, hybrid] = parse(
       'breezy',
       [
-        {
-          name: 'Application Security Lead',
-          url: 'https://census.breezy.hr/p/05c93e26908b01-application-security-lead',
-          published_date: '2026-07-30T12:40:43.951Z',
-          location: { name: 'Worldwide', is_remote: true },
-          description: '<p>body</p>',
-        },
+        position('Application Security Lead', {
+          value: 'remote',
+          label: 'Fully remote, no location restrictions',
+        }),
+        position('Platform Lead', {
+          value: 'hybrid',
+          label: 'Hybrid (Some remote, some in person)',
+        }),
       ],
       'census',
     );
-    expect(job).toMatchObject({ company: 'Census', location: 'Worldwide', workType: 'remote' });
+    expect(remote).toMatchObject({ company: 'Census', location: 'Worldwide', workType: 'remote' });
+    expect(hybrid.workType).toBe('hybrid');
   });
 
   it('reads the teamtailor place out of the embedded JobPosting', () => {
@@ -254,7 +263,7 @@ describe('provider payload parsing', () => {
     });
   });
 
-  it('falls back to ashby isRemote when workplaceType is missing', () => {
+  it('leaves the ashby work type unknown without workplaceType, isRemote notwithstanding', () => {
     const [job] = parse(
       'ashby',
       {
@@ -272,7 +281,7 @@ describe('provider payload parsing', () => {
       },
       'ramp',
     );
-    expect(job.workType).toBe('remote');
+    expect(job.workType).toBeNull();
     expect(job.location).toBe('New York, Berlin');
   });
 
@@ -471,6 +480,7 @@ describe('normalizeWorkType', () => {
   it.each([
     ['Remote', 'remote'],
     ['fully remote', 'remote'],
+    ['remote-location', 'remote'],
     ['Hybrid', 'hybrid'],
     ['On-site', 'on-site'],
     ['Onsite', 'on-site'],

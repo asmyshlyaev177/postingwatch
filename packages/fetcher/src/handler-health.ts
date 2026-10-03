@@ -1,0 +1,165 @@
+import fs from 'node:fs';
+import { config } from '@jobbot/core/config';
+import {
+  PARSED_FIELDS,
+  handlerHealthPath,
+  hitRateOf,
+  isDrifted,
+  loadHandlerHealth,
+} from '@jobbot/core/health/handler-health';
+import type {
+  FieldHealth,
+  HandlerHealthState,
+  ParsedField,
+} from '@jobbot/core/health/handler-health';
+import { MIN_PARSED_DESCRIPTION_CHARS, isLoaded, pageKindOf } from '@jobbot/core/health/page-kind';
+import * as fmt from '@jobbot/core/log-formats';
+import type { JobFacts } from '@jobbot/core/types';
+import { genericHandler } from './handlers/generic.js';
+import type { SiteHandler } from './handlers/types.js';
+
+/** One loaded detail page as its handler read it. */
+export interface PageParse {
+  handler: string;
+  found: ParsedField[];
+  missed: ParsedField[];
+  required: readonly ParsedField[];
+}
+
+const ANSWERS_FOR: Record<ParsedField, (h: SiteHandler) => boolean> = {
+  company: (h) => h.parseDetailPage !== undefined,
+  posted: (h) => h.parseDetailPage !== undefined,
+  description: (h) => h.parseDetailPage !== undefined,
+  workType: (h) => h.parseWorkType !== undefined,
+  location: (h) => h.parseLocation !== undefined,
+};
+
+const hasField = (facts: JobFacts, field: ParsedField): boolean =>
+  field === 'description'
+    ? (facts.description?.length ?? 0) >= MIN_PARSED_DESCRIPTION_CHARS
+    : Boolean(facts[field]);
+
+/** Null for a page no one board's markup explains: a wall, a shell, the generic handler's. */
+export function pageParseOf(handler: SiteHandler, facts: JobFacts): PageParse | null {
+  // It reads hundreds of unrelated boards, so a field it misses says nothing of one markup.
+  if (handler === genericHandler) return null;
+  const kind = pageKindOf({
+    statusOnly: false,
+    botBlocked: facts.botWall !== undefined,
+    textChars: facts.text.length,
+    descriptionChars: facts.description?.length ?? 0,
+  });
+  if (!isLoaded(kind)) return null;
+  const fields = PARSED_FIELDS.filter((field) => ANSWERS_FOR[field](handler));
+  if (fields.length === 0) return null;
+  return {
+    handler: handler.name,
+    found: fields.filter((field) => hasField(facts, field)),
+    missed: fields.filter((field) => !hasField(facts, field)),
+    required: handler.requiredFields ?? [],
+  };
+}
+
+interface RunTally {
+  pages: number;
+  found: number;
+  /** Pages after the run's last hit, which carry the streak into the next run. */
+  trailing: number;
+  required: boolean;
+}
+
+function tallyRun(parses: PageParse[]): Map<string, Map<ParsedField, RunTally>> {
+  const byHandler = new Map<string, Map<ParsedField, RunTally>>();
+  for (const parse of parses) {
+    const fields = byHandler.get(parse.handler) ?? new Map<ParsedField, RunTally>();
+    byHandler.set(parse.handler, fields);
+    for (const field of [...parse.found, ...parse.missed]) {
+      const tally = fields.get(field) ?? { pages: 0, found: 0, trailing: 0, required: false };
+      const isFound = parse.found.includes(field);
+      fields.set(field, {
+        pages: tally.pages + 1,
+        found: tally.found + Number(isFound),
+        trailing: isFound ? 0 : tally.trailing + 1,
+        required: parse.required.includes(field),
+      });
+    }
+  }
+  return byHandler;
+}
+
+// The hit rate follows the board's present mix of postings: past this many pages, older ones weigh less.
+const MAX_HISTORY_PAGES = 500;
+
+function foldRun(prev: FieldHealth | undefined, run: RunTally, now: string): FieldHealth {
+  // The handler's declaration as of this run, so dropping a field from it takes effect.
+  const { required: _declared, ...f } = prev ?? { pages: 0, found: 0, missed: 0, missedRuns: 0 };
+  const required = run.required ? { required: true } : {};
+  if (run.found === 0) {
+    return {
+      ...f,
+      ...required,
+      missed: f.missed + run.pages,
+      missedRuns: f.missedRuns + 1,
+      missedSince: f.missed > 0 ? f.missedSince : now,
+    };
+  }
+  // The streak a hit broke joins the history, so the hit rate counts its misses.
+  const pages = f.pages + f.missed + run.pages - run.trailing;
+  const scale = Math.min(1, MAX_HISTORY_PAGES / pages);
+  return {
+    ...required,
+    pages: Math.round(pages * scale),
+    found: Math.round((f.found + run.found) * scale),
+    missed: run.trailing,
+    missedRuns: run.trailing > 0 ? 1 : 0,
+    missedSince: run.trailing > 0 ? now : undefined,
+    lastFoundAt: now,
+  };
+}
+
+function logChange(
+  handler: string,
+  field: ParsedField,
+  before: FieldHealth | undefined,
+  after: FieldHealth,
+): void {
+  const wasDrifted = before !== undefined && isDrifted(before);
+  if (isDrifted(after) && !wasDrifted) {
+    fmt.handlerDriftFlagged.log({
+      handler,
+      field,
+      missed: after.missed,
+      missedRuns: after.missedRuns,
+      hitRate: hitRateOf(after),
+    });
+  } else if (wasDrifted && !isDrifted(after)) {
+    fmt.handlerDriftCleared.log({ handler, field });
+  }
+}
+
+/**
+ * Fold one run's page parses into each handler's miss streaks, keeping only the
+ * handlers in `known`, and log each field that drifted or recovered.
+ */
+export function recordParses(
+  parses: PageParse[],
+  known: ReadonlySet<string>,
+  now = new Date(),
+): HandlerHealthState {
+  const at = now.toISOString();
+  const state: HandlerHealthState = Object.fromEntries(
+    Object.entries(loadHandlerHealth()).filter(([handler]) => known.has(handler)),
+  );
+  for (const [handler, fields] of tallyRun(parses)) {
+    const health = { ...state[handler] };
+    for (const [field, run] of fields) {
+      const after = foldRun(health[field], run, at);
+      logChange(handler, field, health[field], after);
+      health[field] = after;
+    }
+    state[handler] = health;
+  }
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(handlerHealthPath(), JSON.stringify(state, null, 2));
+  return state;
+}

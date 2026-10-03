@@ -81,6 +81,8 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
 }
 
 export const builtinHandler: SiteHandler = {
+  name: 'builtin',
+  requiredFields: ['company', 'posted', 'description', 'workType', 'location'],
   parseListPageLinks,
   shouldSkipDetail,
   parseDetailPage,

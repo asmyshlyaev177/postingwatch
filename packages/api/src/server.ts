@@ -18,6 +18,7 @@ import {
 import { degradedSites } from '@jobbot/core/health/site-health';
 import { getModelOutage } from '@jobbot/core/model-health';
 import { testModelConnection } from '@jobbot/core/ollama';
+import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
 import { siteReport } from '@jobbot/core/health/site-report';
 import {
   readOptions,
@@ -49,6 +50,7 @@ import type {
   AtsBoard,
   FetchRunState,
   FetchStateRequest,
+  HandlerDrift,
   Health,
   JobCounts,
   JobDetail,
@@ -289,6 +291,13 @@ export function createApp(hooks: ServerHooks = {}): App {
     const query = parse(siteHealthQuery, req.query, res);
     if (!query) return;
     const report: SiteReport[] = siteReport(sinceOf(query.days) ?? 0);
+    res.json(report);
+  });
+
+  // Handlers whose fields stopped parsing. The fetcher writes the streaks at each run's
+  // end and core decides what counts as drift, so the dashboard only names it.
+  app.get('/api/handler-health', (_req, res) => {
+    const report: HandlerDrift[] = driftedHandlers(loadHandlerHealth());
     res.json(report);
   });
 

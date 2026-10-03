@@ -4,7 +4,6 @@ import {
   extractDescription,
   extractDescriptionSections,
 } from './detail-page.js';
-import { parseWorkTypeJsonLd } from './work-type.js';
 import { stripNoise } from './html-utils.js';
 import type { SiteHandler } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
@@ -98,15 +97,15 @@ function parseDetailPage(html: string): {
   };
 }
 
-// Workable always renders the arrangement as its own badge ("Remote",
-// "Hybrid", "On-site"), so trust it and fall back to JSON-LD TELECOMMUTE.
+// Workable renders the arrangement as its own badge. No JSON-LD fallback:
+// Workable marks hybrid postings TELECOMMUTE too (checked 2026-10-03).
 function parseWorkType(html: string): WorkType | null {
   if (!html) return null;
   const badge = text(cheerio.load(html), WORKPLACE_SELECTOR).toLowerCase();
   if (badge.startsWith('remote')) return 'remote';
   if (badge.startsWith('hybrid')) return 'hybrid';
   if (/^on[- ]?site/.test(badge)) return 'on-site';
-  return parseWorkTypeJsonLd(html);
+  return null;
 }
 
 // The overview cell holds the location on both hosts. Values look like "Chile",
@@ -120,6 +119,8 @@ function parseLocation(html: string): string | null {
 }
 
 export const workableHandler: SiteHandler = {
+  name: 'workable',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
   parseWorkType,

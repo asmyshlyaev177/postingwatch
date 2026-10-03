@@ -9,9 +9,11 @@ fetcher's own `site-health.ts` writes the streak file this folder reads.
 | per-posting detail-parse signals and their per-site counts, off `jobs.facts` | [parse-quality.ts](./parse-quality.ts) |
 | the per-site verdict: both of the above, the thresholds, the sample postings | [site-report.ts](./site-report.ts) |
 | the problem names, `SITE_PROBLEMS`; imports nothing, since the dashboard bundles it | [site-problems.ts](./site-problems.ts) |
+| what counts as a loaded page, shared with the fetcher, which has no store open | [page-kind.ts](./page-kind.ts) |
+| per-handler field streaks (`data/handler-health.json`, written by the fetcher's `handler-health.ts`) and the drift rule | [handler-health.ts](./handler-health.ts) |
 
 `GET /api/site-health?days=` serves the report to the dashboard's Site health
-dialog. `pnpm handler-quality [--days N] [--site <name>]` prints it: N defaults
+dialog, and `GET /api/handler-health` its "Markup changed" section. `pnpm handler-quality [--days N] [--site <name>]` prints it: N defaults
 to `MAX_AGE_DAYS`, the dashboard's window, 0 is all time, and `--site` lists
 the loaded pages behind a row.
 
@@ -76,3 +78,29 @@ behind each count travel with the report, so the dialog can open them.
 Each parse problem carries its share in `shares`, the number its threshold was
 read on. The dashboard's Mark read compares it rather than a count, and taking
 it from here keeps the formulas in one place.
+
+## Markup drift
+
+A board's markup change leaves its pages loading and one field missing, page after page, while the site report's per-site shares dilute it: the Google and ATS listings feed a dozen handlers each. So drift is kept per handler and per field, from the facts each loaded page gave its handler (generic left out: it reads hundreds of unrelated boards).
+
+| rule | value |
+| --- | --- |
+| watched fields | company, posted, description (200+ chars), work type, location, each only where the handler has the hook |
+| required field (`SiteHandler.requiredFields`) | flagged at 8 loaded pages in a row without it, from 2+ fetch runs; each such page also logs `scraperWarnFieldNotParsed` |
+| optional field | no per-page warning; flagged at max(8, the streak its own hit rate makes a 1-in-1,000 chance), once it has 20+ pages of history with a hit among them |
+| hit rate | pages before the current streak, scaled down past 500 so the board's present mix weighs most |
+| verdict | read at each run's end, logged once as `handlerDriftFlagged` and `handlerDriftCleared`; cleared by the next page with the field |
+
+Decided with Alex 2026-10-03: field streaks, not declared selectors (anchors would need ~35 lists kept in step with the parsers); the dashboard dialog only, no banner or Telegram; per-page warnings only for required fields; optional fields still flag once unparsed long enough.
+
+Backtested 2026-10-03 on the store's 10,497 postings (2026-09-19..10-03, runs approximated by 20-minute gaps, 155 of them), verdicts read at run ends:
+
+| setting | flagged |
+| --- | --- |
+| 8 pages, 1 in 1,000 (shipped) | workatastartup 09-20 and 09-26, Indeed's description and location 09-21; nothing else |
+| 5 pages | also a weworkremotely batch without dates (09-30) |
+| 12 pages | missed workatastartup's two-day breakage (09-25..27) |
+| 1 in 20 | also LinkedIn work type and weworkremotely company batches; 1 in 100 was the first clean level |
+
+The scripts and the row dump behind it are in `developer/jobbot-markup-drift-research/` (outside this repo).
+

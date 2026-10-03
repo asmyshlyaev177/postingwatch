@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
-import { parseWorkTypeGeneric } from './work-type.js';
+import type { WorkType } from '@jobbot/core/types';
 import type { SiteHandler } from './types.js';
 
 // DataDome captcha on unauthenticated traffic, so no site-specific selector is
@@ -50,9 +50,26 @@ function parseDetailPage(html: string): { date?: string; company?: string; descr
   };
 }
 
+// "Onsite or remote" and "In office - WFH flexibility" name two arrangements
+// each, so they stay unknown until a posting can carry several work types.
+const REMOTE_WORK_POLICY: Record<string, WorkType> = {
+  'remote only': 'remote',
+  'in office': 'on-site',
+};
+
+// The "Remote Work Policy" field. A text scan matched "Remote" in the field's own
+// label and read every posting as remote.
+function parseWorkType(html: string): WorkType | null {
+  const $ = cheerio.load(html);
+  const label = $('span').filter((_, s) => $(s).text().trim() === 'Remote Work Policy');
+  return REMOTE_WORK_POLICY[label.first().next('p').text().trim().toLowerCase()] ?? null;
+}
+
 export const wellfoundHandler: SiteHandler = {
+  name: 'wellfound',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeGeneric,
+  parseWorkType,
   parseLocation: parseLocationGeneric,
 };

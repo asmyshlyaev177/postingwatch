@@ -50,6 +50,7 @@ function parseDetailPage(html: string): {
 }
 
 export const landingjobsHandler: SiteHandler = {
+  name: 'landingjobs',
   parseListPageLinks,
   parseDetailPage,
   parseWorkType: parseWorkTypeJsonLd,

@@ -51,6 +51,7 @@ vi.mock('#src/api.js', () => ({
   fetchCounts: vi.fn().mockResolvedValue({}),
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
+  fetchHandlerHealth: vi.fn().mockResolvedValue([]),
   fetchJob: (...args: unknown[]) => fetchJob(...args) as unknown,
   subscribe: (onEvent: (event: JobEvent) => void) => {
     subscribers.push(onEvent);

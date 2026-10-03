@@ -113,7 +113,10 @@ const PAGES = [
     name: 'a search page in the search browser',
     path: '/search/results',
     open: (url: string) =>
-      browser.extractPageContent(url, 'body', WAIT_MS, { useSearchBrowser: true }),
+      browser.extractPageContent(url, 'body', WAIT_MS, {
+        name: 'search',
+        useSearchBrowser: true,
+      }),
   },
 ];
 

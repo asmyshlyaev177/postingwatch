@@ -22,9 +22,9 @@ async function withExcluded(needles: string[]) {
 describe('fourDayWeekHandler.parseLocation', () => {
   const p = (html: string) => fourDayWeekHandler.parseLocation!(html);
 
-  it('joins the rows under the Location section', () => {
-    expect(p(locFixture('4dayweek-detail-1.html'))).toMatch(/Remote/);
-    expect(p(locFixture('4dayweek-detail-1.html'))).toMatch(/USA/);
+  it('reads the place off the header chip, the arrangement being the work type', () => {
+    expect(p(locFixture('4dayweek-detail-1.html'))).toBe('USA');
+    expect(fourDayWeekHandler.parseWorkType!(locFixture('4dayweek-detail-1.html'))).toBe('remote');
   });
 
   it('returns null when there is no Location section', () => {
@@ -43,5 +43,25 @@ describe('fourDayWeekHandler location filtering', () => {
     const { handler, locationExcluded } = await withExcluded(['india']);
     const loc = handler.parseLocation!(locFixture('4dayweek-detail-1.html'));
     expect(locationExcluded(loc)).toBe(false);
+  });
+});
+
+// Since the redesign the header chip reads "<arrangement> · <place>".
+describe('fourDayWeekHandler header chip', () => {
+  const page = (chip: string) =>
+    '<section><h1>Sr. Software Engineer</h1><div>' +
+    '<span class="inline-flex"><span aria-hidden="true"></span><span class="inline-flex">5 day week</span></span>' +
+    `<span class="inline-flex"><span aria-hidden="true"></span><span class="inline-flex items-center gap-1.5">${chip}</span></span>` +
+    '</div></section>';
+
+  it('reads the arrangement and the place', () => {
+    expect(fourDayWeekHandler.parseWorkType!(page('Remote · Bulgaria'))).toBe('remote');
+    expect(fourDayWeekHandler.parseLocation!(page('Remote · Bulgaria'))).toBe('Bulgaria');
+    expect(fourDayWeekHandler.parseWorkType!(page('Hybrid · London, UK'))).toBe('hybrid');
+    expect(fourDayWeekHandler.parseLocation!(page('Remote · USA or Canada'))).toBe('USA or Canada');
+  });
+
+  it('is unknown without the chip', () => {
+    expect(fourDayWeekHandler.parseWorkType!(page('Great Place to Work'))).toBeNull();
   });
 });

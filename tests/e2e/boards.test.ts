@@ -6,8 +6,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { healthOf, runFetch, useSuite } from './harness.js';
+import type { HandlerDrift } from '@jobbot/api/contract';
+import { fetchLog, healthOf, runFetch, useSuite } from './harness.js';
 import { ARC_HOST, ARC_POSTINGS } from './scenarios/arc.js';
+import { ASHBY_POSTINGS } from './scenarios/ashby.js';
+import { driftPostings, resetDriftScenario, showDriftBatch } from './scenarios/drift.js';
 import {
   INDEED_HOST,
   INDEED_SEARCHES,
@@ -17,10 +20,15 @@ import {
 } from './scenarios/indeed.js';
 import { googleSearchUrl, googleSiteUrl, resetGoogleScenario } from './scenarios/google.js';
 
-const suite = useSuite(() => {
-  resetIndeedScenario();
-  resetGoogleScenario();
-});
+// The live place rules, so a board's parsed work type and place decide as in a real run.
+const suite = useSuite(
+  () => {
+    resetIndeedScenario();
+    resetGoogleScenario();
+    resetDriftScenario();
+  },
+  { WORK_TYPES: 'remote,hybrid,on-site', ALLOWED_LOCATIONS: 'tbilisi,georgia' },
+);
 
 const at = (host: string, pathAndQuery: string) =>
   `http://${host}:${new URL(suite.server.url).port}${pathAndQuery}`;
@@ -38,6 +46,29 @@ describe('arc.dev, whose dashboard renders the posting after its shell', () => {
     const health = healthOf(outcome, ARC_HOST);
     expect(health.unloaded).toBe(0);
     expect(health.unparsed).toBe(0);
+  });
+});
+
+describe('Ashby, which states the arrangement only in its rendered "Location Type" row', () => {
+  // 2026-10-03: an on-site posting in Zürich passed. No work type was parsed, and
+  // the place rules bind only a hybrid or on-site posting.
+  it('drops on-site and hybrid postings outside the allowed places, keeps the rest', async () => {
+    const { jobs } = await runFetch(suite.api, [`${suite.server.url}/ashby/jobs`]);
+    const find = (p: { title: string }) => jobs.find((j) => j.title === p.title);
+
+    // Every posting was read off the Ashby host, or the verdicts below say nothing.
+    for (const p of Object.values(ASHBY_POSTINGS)) {
+      expect(find(p)?.url, `${p.title} missing from ${JSON.stringify(jobs)}`).toContain(
+        `/kestrel/${p.id}`,
+      );
+    }
+    for (const p of [ASHBY_POSTINGS.onSiteAway, ASHBY_POSTINGS.hybridAway]) {
+      const job = find(p);
+      expect(job?.status, JSON.stringify(job)).toBe('dropped');
+      expect(job?.reason).toBe('not-allowed-location');
+    }
+    expect(find(ASHBY_POSTINGS.onSiteHome)?.status).toBe('passed');
+    expect(find(ASHBY_POSTINGS.remote)?.status).toBe('passed');
   });
 });
 
@@ -83,5 +114,39 @@ describe('the search browser meeting a /sorry wall on its first page', () => {
     expect(outcome.events).toContain('scraperSiteBotBlocked');
     expect(outcome.events).toContain('schedulerDone');
     expect(outcome.exitCode).toBe(0);
+  });
+});
+
+describe('a board that changes its markup under its handler', () => {
+  const warned = (events: Array<{ event?: string; field?: unknown }>) =>
+    events.filter((l) => l.event === 'scraperWarnFieldNotParsed').map((l) => l.field);
+
+  it('flags the fields it stopped finding after two runs, and clears them once they parse', async () => {
+    const list = `${suite.server.url}/drift/jobs`;
+    const drift = () => suite.api.json<HandlerDrift[]>('/api/handler-health');
+
+    showDriftBatch(0, true);
+    await runFetch(suite.api, [list]);
+    // One run can be one employer's template: no verdict yet.
+    expect(await drift()).toEqual([]);
+
+    showDriftBatch(1, true);
+    const second = await runFetch(suite.api, [list]);
+    expect(second.jobs.map((j) => j.url)).toEqual(
+      expect.arrayContaining(driftPostings(1).map((p) => expect.stringContaining(p.id))),
+    );
+    const flagged = (field: string) =>
+      expect.objectContaining({ field, required: true, missed: 8, missedRuns: 2 });
+    expect(await drift()).toEqual([
+      { handler: 'ashby', fields: [flagged('company'), flagged('posted')] },
+    ]);
+    expect(second.events.filter((e) => e === 'handlerDriftFlagged')).toHaveLength(2);
+    // The redesign took the place too, but Ashby postings may name none: no warning per page.
+    expect(new Set(warned(fetchLog(suite.api.dataDir)))).toEqual(new Set(['company', 'posted']));
+
+    showDriftBatch(2, false);
+    const third = await runFetch(suite.api, [list]);
+    expect(await drift()).toEqual([]);
+    expect(third.events.filter((e) => e === 'handlerDriftCleared')).toHaveLength(2);
   });
 });

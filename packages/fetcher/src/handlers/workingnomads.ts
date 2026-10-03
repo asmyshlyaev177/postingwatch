@@ -68,6 +68,8 @@ function parseLocation(html: string): string | null {
 }
 
 export const workingnomadsHandler: SiteHandler = {
+  name: 'workingnomads',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
   parseLocation,

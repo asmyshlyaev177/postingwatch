@@ -328,12 +328,14 @@ async function fetchDetailContent(url: string): Promise<{ html: string; text: st
   return renderJobPage(job);
 }
 
+const jobAt = (url?: string): AtsJob | undefined => (url ? jobsByUrl.get(url) : undefined);
+
 /**
  * Reads the posting the list call returned, not the rendered page — each vendor's
  * own handler insists on a DOM the synthesized page does not have.
  */
 function parseDetailPage(_html: string, url?: string) {
-  const job = url ? jobsByUrl.get(url) : undefined;
+  const job = jobAt(url);
   if (!job) return {};
   return {
     title: job.title,
@@ -344,9 +346,14 @@ function parseDetailPage(_html: string, url?: string) {
 }
 
 export const atsHandler: SiteHandler = {
+  name: 'ats',
+  requiredFields: ['company', 'posted', 'description'],
   fetchListLinks,
   fetchDetailContent,
   parseDetailPage,
+  // From the payload too: the rendered page's JSON-LD cannot say hybrid or on-site.
+  parseWorkType: (_html, url) => jobAt(url)?.workType ?? null,
+  parseLocation: (_html, url) => jobAt(url)?.location || null,
 };
 
 export const __testing = {

@@ -58,6 +58,7 @@ function parseDetailPage(
 }
 
 export const remoteokHandler: SiteHandler = {
+  name: 'remoteok',
   applyFilters,
   parseListPageLinks,
   parseDetailPage,

@@ -131,3 +131,23 @@ describe('indeedHandler location filtering', () => {
     expect(locationExcluded(loc)).toBe(false);
   });
 });
+
+// Every class is hashed, so the badge is matched on its whole text. Indeed marks
+// fully remote postings TELECOMMUTE and leaves hybrid ones unmarked.
+describe('indeedHandler.parseWorkType', () => {
+  const page = (badges: string[], jobLocationType?: string) =>
+    `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Business Analyst',
+      ...(jobLocationType ? { jobLocationType } : {}),
+    })}</script>` + badges.map((b) => `<div dir="ltr" class="css-1x">${b}</div>`).join('');
+
+  it('reads the "Hybrid work" badge', () => {
+    expect(indeedHandler.parseWorkType!(page(['Remote', 'Hybrid work']))).toBe('hybrid');
+  });
+
+  it('takes remote from the JSON-LD, not from a "Remote" location line', () => {
+    expect(indeedHandler.parseWorkType!(page(['Remote'], 'TELECOMMUTE'))).toBe('remote');
+    expect(indeedHandler.parseWorkType!(page(['Remote']))).toBeNull();
+  });
+});

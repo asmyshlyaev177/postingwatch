@@ -21,9 +21,6 @@ describe('leverHandler.parseDetailPage (JSON-LD in <body>)', () => {
     expect(m.date).toBe('2026-06-23');
     expect(m.description!.length).toBeGreaterThan(500);
   });
-  it('does not report a location (unreliable "All" filter node)', () => {
-    expect(leverHandler.parseLocation).toBeUndefined();
-  });
 });
 
 describe('ashbyHandler.parseDetailPage (JSON-LD in <head>)', () => {
@@ -40,6 +37,27 @@ describe('ashbyHandler.parseDetailPage (JSON-LD in <head>)', () => {
   });
 });
 
+describe('ashbyHandler.parseWorkType (the rendered "Location Type" row)', () => {
+  // The left pane as Ashby's app renders it: hashed classes around one stable hook.
+  const pane = (locationType: string) =>
+    '<div class="_left_5yu8i_421 ashby-job-posting-left-pane">' +
+    '<div class="_section_f7cvd_36"><h2 class="_heading_f7cvd_52">Location</h2><p>Dublin</p></div>' +
+    `<div class="_section_f7cvd_36"><h2 class="_heading_f7cvd_52">Location Type</h2><p>${locationType}</p></div>` +
+    '</div>';
+
+  it.each([
+    ['On-site', 'on-site'],
+    ['Hybrid', 'hybrid'],
+    ['Remote', 'remote'],
+  ])('reads %s', (label, workType) => {
+    expect(ashbyHandler.parseWorkType!(pane(label))).toBe(workType);
+  });
+
+  it('is unknown without the pane, though the JSON-LD reads TELECOMMUTE', () => {
+    expect(ashbyHandler.parseWorkType!(fixture('ashby-detail.html'))).toBeNull();
+  });
+});
+
 describe('smartrecruitersHandler.parseDetailPage (Microdata)', () => {
   const html = fixture('smartrecruiters-detail.html');
   const m = smartrecruitersHandler.parseDetailPage!(html);
@@ -51,6 +69,17 @@ describe('smartrecruitersHandler.parseDetailPage (Microdata)', () => {
   });
   it('parses the formattedAddress location', () => {
     expect(smartrecruitersHandler.parseLocation!(html)).toBe('Valencia, Valencia, Spain');
+  });
+  it('reads the workplaceType attribute beside it', () => {
+    expect(smartrecruitersHandler.parseWorkType!(html)).toBe('hybrid');
+    expect(
+      smartrecruitersHandler.parseWorkType!(
+        '<spl-job-location formattedaddress="London, United Kingdom" workplacetype="on_site"></spl-job-location>',
+      ),
+    ).toBe('on-site');
+    expect(
+      smartrecruitersHandler.parseWorkType!('<spl-job-location></spl-job-location>'),
+    ).toBeNull();
   });
 });
 
@@ -66,6 +95,50 @@ describe('recruiteeHandler.parseDetailPage (JSON-LD in <head>)', () => {
   it('parses a location', () => {
     expect(recruiteeHandler.parseLocation!(html)).toContain('Brazil');
   });
+  // The arrangement chip leads the list under the title; the place chips after
+  // it may start with "Remote, " too, so only a whole chip counts.
+  it('reads the arrangement chip under the title', () => {
+    expect(recruiteeHandler.parseWorkType!(html)).toBe('remote');
+    const chips = (first: string) =>
+      `<h1>Mixed-Methods Researcher</h1><ul><li><span></span><span>${first}</span></li>` +
+      '<li><span>Philadelphia, Pennsylvania, United States</span></li></ul>';
+    expect(recruiteeHandler.parseWorkType!(chips('Hybrid'))).toBe('hybrid');
+    expect(recruiteeHandler.parseWorkType!(chips('On-site'))).toBe('on-site');
+    expect(recruiteeHandler.parseWorkType!(chips('Apeldoorn, GE, NL'))).toBeNull();
+  });
+});
+
+describe('leverHandler work type and place (the posting headline categories)', () => {
+  const headline = (place: string, workplace?: string) =>
+    '<div class="posting-headline"><h2>Lead Engineer</h2><div class="posting-categories">' +
+    `<div class="sort-by-time posting-category medium-category-label width-full capitalize-labels location">${place}</div>` +
+    '<div class="sort-by-team posting-category medium-category-label capitalize-labels department">Engineering /</div>' +
+    '<div class="sort-by-commitment posting-category medium-category-label capitalize-labels commitment">Full-time /</div>' +
+    (workplace
+      ? `<div class="sort-by-time posting-category medium-category-label capitalize-labels workplaceTypes">${workplace}</div>`
+      : '') +
+    '</div></div>';
+
+  it.each([
+    ['Hybrid', 'hybrid'],
+    ['Remote', 'remote'],
+    ['On-site', 'on-site'],
+  ])('reads %s', (label, workType) => {
+    expect(leverHandler.parseWorkType!(headline('Hyderabad', label))).toBe(workType);
+  });
+
+  it('is unknown when the posting names no arrangement', () => {
+    expect(leverHandler.parseWorkType!(headline('Bangalore, Karnataka, India'))).toBeNull();
+  });
+
+  it('reads the place, but not the "All" some postings show there', () => {
+    expect(leverHandler.parseLocation!(headline('Bangalore, Karnataka, India', 'Hybrid'))).toBe(
+      'Bangalore, Karnataka, India',
+    );
+    const html = fixture('lever-detail.html');
+    expect(leverHandler.parseLocation!(html)).toBeNull();
+    expect(leverHandler.parseWorkType!(html)).toBe('remote');
+  });
 });
 
 describe('jobviteHandler.parseDetailPage (JSON-LD in <body>)', () => {
@@ -78,5 +151,22 @@ describe('jobviteHandler.parseDetailPage (JSON-LD in <body>)', () => {
     expect(m.company).toBe('zinc-falcon');
     expect(m.date).toBe('2026-06-22');
     expect(m.description!.length).toBeGreaterThan(500);
+  });
+});
+
+describe('jobviteHandler place and work type (the meta line under the title)', () => {
+  const meta = (category: string, place: string) =>
+    `<p class="jv-job-detail-meta"> ${category}<span class="jv-inline-separator"></span> ${place} </p>`;
+
+  it('reads the place after the category', () => {
+    expect(jobviteHandler.parseLocation!(fixture('jobvite-detail.html'))).toBe('Poznań, Poland');
+    expect(jobviteHandler.parseLocation!(meta('Modern Javascript FS', 'Bangalore, India'))).toBe(
+      'Bangalore, India',
+    );
+  });
+
+  it('takes the work type from the words in the place, as the employer typed it', () => {
+    expect(jobviteHandler.parseWorkType!(meta('Technology', 'Remote'))).toBe('remote');
+    expect(jobviteHandler.parseWorkType!(meta('Java', 'Kosice, Slovakia'))).toBeNull();
   });
 });

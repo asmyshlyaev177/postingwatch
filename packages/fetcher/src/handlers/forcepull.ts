@@ -88,6 +88,8 @@ function parseDetailPage(html: string): {
 }
 
 export const forcepullHandler: SiteHandler = {
+  name: 'forcepull',
+  requiredFields: ['company', 'posted', 'description', 'workType'],
   parseListPageLinks,
   parseDetailPage,
   parseWorkType: parseWorkTypeGeneric,

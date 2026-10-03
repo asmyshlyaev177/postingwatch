@@ -34,6 +34,9 @@ vi.mock('@jobbot/core/debug', () => ({
   closeLog: vi.fn(),
 }));
 
+import fs from 'node:fs';
+import path from 'node:path';
+import * as fmt from '@jobbot/core/log-formats';
 import { factsFromPage, scrapeSite } from '#src/scraper.js';
 import * as api from '#src/client.js';
 import { config } from '@jobbot/core/config';
@@ -42,7 +45,8 @@ import * as httpPage from '#src/http-page.js';
 import { getHandler } from '#src/handlers/index.js';
 import type { SiteHandler } from '#src/handlers/index.js';
 import { linkedinSearchHandler } from '#src/handlers/linkedin.js';
-import { atsHandler } from '#src/handlers/ats.js';
+import { atsHandler, __testing as atsTesting } from '#src/handlers/ats.js';
+import { providerByName } from '#src/ats/providers.js';
 import { wttjHandler } from '#src/handlers/welcometothejungle.js';
 import type { JobFacts, SiteConfig } from '@jobbot/core/types';
 
@@ -218,6 +222,35 @@ describe('a handler that fetches its own list and detail content', () => {
     const result = await scrapeSite(site());
     expect(result.error).toBeUndefined();
     expect(result.submitted).toBe(0);
+  });
+
+  // 2026-10-03: no ATS posting carried either, so the place rules never applied
+  // and hybrid postings in Hamburg and Berlin passed.
+  it("submits the vendor's work type and place, which the rendered page cannot carry", async () => {
+    const [job] = providerByName('ashby')!.parse(
+      {
+        jobs: [
+          {
+            title: 'Senior Product Engineer',
+            jobUrl: 'https://jobs.ashbyhq.com/acme/1',
+            workplaceType: 'Hybrid',
+            isRemote: true,
+            location: 'Dublin',
+            publishedAt: '2026-09-26T09:00:00.000+00:00',
+            descriptionHtml: `<p>${BODY}</p>`,
+          },
+        ],
+      },
+      'acme',
+    );
+    atsTesting.jobsByUrl.set(job.url, job);
+    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([job.url]);
+    try {
+      await scrapeSite(site());
+    } finally {
+      atsTesting.jobsByUrl.clear();
+    }
+    expect(submitted()[0]).toMatchObject({ url: job.url, workType: 'hybrid', location: 'Dublin' });
   });
 });
 
@@ -479,6 +512,7 @@ describe('factsFromPage', () => {
 
   it('carries what the handler parsed and flags what it could not', () => {
     const handler: SiteHandler = {
+      name: 'test',
       parseWorkType: () => 'on-site',
       parseLocation: () => 'Pune, India',
       shouldSkipDetail: () => '142 applicants',
@@ -507,6 +541,7 @@ describe('factsFromPage', () => {
 
   it('leaves work type and location out when the handler cannot tell, keeping the skip-unknown trait', () => {
     const handler: SiteHandler = {
+      name: 'test',
       parseWorkType: () => null,
       parseLocation: () => null,
       workTypeSkipUnknown: true,
@@ -527,7 +562,7 @@ describe('factsFromPage', () => {
       JOB_URL,
       BODY,
       { ...meta(''), resolvedUrl: 'https://example.com/jobs/final' },
-      {},
+      { name: 'test' },
     );
     expect(facts.resolvedUrl).toBe('https://example.com/jobs/final');
   });
@@ -537,14 +572,23 @@ describe('factsFromPage', () => {
   it.each(['about:blank', 'chrome-error://chromewebdata/', ''])(
     'falls back to the listed URL when the tab reports %j',
     (resolvedUrl) => {
-      const facts = factsFromPage(site, JOB_URL, BODY, { ...meta(''), resolvedUrl }, {});
+      const facts = factsFromPage(
+        site,
+        JOB_URL,
+        BODY,
+        { ...meta(''), resolvedUrl },
+        { name: 'test' },
+      );
       expect(facts.resolvedUrl).toBeUndefined();
       expect(facts.url).toBe(JOB_URL);
     },
   );
 
   it('parses nothing on a bot-blocked or empty page', () => {
-    const handler: SiteHandler = { parseDetailPage: () => ({ title: 'Should not run' }) };
+    const handler: SiteHandler = {
+      name: 'test',
+      parseDetailPage: () => ({ title: 'Should not run' }),
+    };
     expect(
       factsFromPage(site, JOB_URL, '', { ...meta('<html/>'), botWall: 'challenge' }, handler),
     ).toEqual({
@@ -569,6 +613,58 @@ describe('factsFromPage', () => {
     expect(getHandler(url).parseDetailPage).toBeDefined();
     expect(facts.description).toContain('Merchant Portal MVP'.length > 0 ? 'React' : '');
     expect(facts.title).toBe('Senior Frontend Engineer');
+  });
+});
+
+describe('a registered board’s pages feed handler health', () => {
+  const POSTING = 'https://jobs.lever.co/hazel-marsh/0af577f3-813d-4763-9733-c6aaeb5211e7';
+  const REDESIGNED = 'https://jobs.lever.co/hazel-marsh/5d1e0c2a-6b7f-4e1a-9c3d-2f8b7a6e5d4c';
+  const REQUIRED = ['company', 'posted', 'description'];
+
+  it('warns per page only for a field the board always shows, and hands each parse to the run', async () => {
+    const events: Array<{ event: string; fields: Record<string, unknown> }> = [];
+    fmt.setLogEvent((event, fields) => events.push({ event, fields }));
+    extractPageContent.mockResolvedValue({
+      text: 'Jobs',
+      html: `<html><body><a href="${POSTING}">Job</a><a href="${REDESIGNED}">Job</a></body></html>`,
+      currentUrl: 'https://example.com/jobs',
+      links: [POSTING, REDESIGNED],
+      wall: null,
+    });
+    servePages({
+      [POSTING]: {
+        text: BODY,
+        html: fs.readFileSync(path.join(import.meta.dirname, 'fixtures/lever-detail.html'), 'utf8'),
+      },
+      // The markup moved on: no JSON-LD, none of the classes Lever's handler reads.
+      [REDESIGNED]: {
+        text: BODY,
+        date: '2 days ago',
+        html: '<html><body><main><h1>Lead Engineer</h1><p>Apply</p></main></body></html>',
+      },
+    });
+
+    const result = await scrapeSite(makeSite());
+    fmt.setLogEvent(() => {});
+
+    expect(result.parses).toEqual([
+      {
+        handler: 'lever',
+        found: ['company', 'posted', 'description', 'workType'],
+        missed: ['location'],
+        required: REQUIRED,
+      },
+      {
+        handler: 'lever',
+        found: ['company', 'posted'],
+        missed: ['description', 'workType', 'location'],
+        required: REQUIRED,
+      },
+    ]);
+    // Location and work type went missing too, but Lever postings may name neither.
+    expect(
+      events.filter((e) => e.event === 'scraperWarnFieldNotParsed').map((e) => e.fields),
+    ).toEqual([{ handler: 'lever', field: 'description', url: REDESIGNED }]);
   });
 });
 

@@ -54,6 +54,8 @@ function parseDetailPage(html: string): {
 }
 
 export const nodeskHandler: SiteHandler = {
+  name: 'nodesk',
+  requiredFields: ['company', 'posted', 'description', 'workType', 'location'],
   parseListPageLinks,
   parseDetailPage,
   shouldSkipDetail,

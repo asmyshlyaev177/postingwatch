@@ -66,7 +66,11 @@ const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }>
   { match: (url) => url.includes('greenhouse.io'), handler: greenhouseHandler },
   { match: (url) => url.includes('indeed.com'), handler: indeedHandler },
   { match: (url) => url.includes('workable.com'), handler: workableHandler },
-  { match: (url) => url.includes('ycombinator.com/jobs'), handler: ycombinatorHandler },
+  {
+    // Postings live under /companies/<slug>/jobs/<id>, outside the /jobs listings.
+    match: (url) => /ycombinator\.com\/(jobs|companies\/[^/]+\/jobs\/)/.test(url),
+    handler: ycombinatorHandler,
+  },
   { match: (url) => url.includes('wellfound.com'), handler: wellfoundHandler },
   { match: (url) => url.includes('workingnomads.com'), handler: workingnomadsHandler },
   { match: (url) => url.includes('startup.jobs'), handler: startupHandler },
@@ -110,5 +114,10 @@ const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }>
 export function getHandler(url: string): SiteHandler {
   return registry.find((entry) => entry.match(url))?.handler ?? genericHandler;
 }
+
+/** Every handler a URL can resolve to, the generic one included. */
+export const allHandlers = (): SiteHandler[] => [
+  ...new Set([...registry.map((entry) => entry.handler), genericHandler]),
+];
 
 export type { SiteHandler };

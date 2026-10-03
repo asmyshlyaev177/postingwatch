@@ -346,52 +346,38 @@ export const scraperNoEnabledSites = entry0(
 
 // ── Scraper — parse warnings ──────────────────────────────────────────────────
 
-export const scraperWarnWorkTypeNotParsed = entry(
-  'scraperWarnWorkTypeNotParsed',
+/** A field the handler declares on every posting page of its board, missing from a loaded one. */
+export const scraperWarnFieldNotParsed = entry(
+  'scraperWarnFieldNotParsed',
+  ({ handler, field, url }: { handler: string; field: string; url: string }) =>
+    `[scraper]   warn[${field}-not-parsed] ${handler} ${url}`,
+  'warn',
+);
+
+export const handlerDriftFlagged = entry(
+  'handlerDriftFlagged',
   ({
-    url,
-    htmlLen,
-    hasDetailsRow,
-    hasAboutContainer,
+    handler,
+    field,
+    missed,
+    missedRuns,
+    hitRate,
   }: {
-    url: string;
-    htmlLen: number;
-    hasDetailsRow: boolean;
-    hasAboutContainer: boolean;
+    handler: string;
+    field: string;
+    missed: number;
+    missedRuns: number;
+    hitRate: number | null;
   }) =>
-    `[scraper]   warn[workType-not-parsed] ${url} html=${htmlLen} detailsRow=${hasDetailsRow} aboutContainer=${hasAboutContainer}`,
+    `[health] markup drift: ${handler} ${field} missing on the last ${missed} pages over ${missedRuns} runs` +
+    (hitRate === null ? '' : ` (found on ${Math.round(hitRate * 100)}% before)`),
   'warn',
 );
 
-export const scraperWarnDescriptionNotParsed = entry(
-  'scraperWarnDescriptionNotParsed',
-  ({
-    siteName,
-    url,
-    htmlLen,
-    hasDetailsRow,
-    hasAboutContainer,
-  }: {
-    siteName: string;
-    url: string;
-    htmlLen: number;
-    hasDetailsRow: boolean;
-    hasAboutContainer: boolean;
-  }) =>
-    `[scraper]   warn[description-not-parsed] site=${siteName} ${url} html=${htmlLen} detailsRow=${hasDetailsRow} aboutContainer=${hasAboutContainer}`,
-  'warn',
-);
-
-export const scraperWarnLocationNotParsed = entry(
-  'scraperWarnLocationNotParsed',
-  ({ url }: { url: string }) => `[scraper]   warn[location-not-parsed] ${url}`,
-  'warn',
-);
-
-export const scraperWarnCompanyNotParsed = entry(
-  'scraperWarnCompanyNotParsed',
-  ({ url }: { url: string }) => `[scraper]   warn[company-not-parsed] ${url}`,
-  'warn',
+export const handlerDriftCleared = entry(
+  'handlerDriftCleared',
+  ({ handler, field }: { handler: string; field: string }) =>
+    `[health] markup drift cleared: ${handler} ${field} parsed again`,
 );
 
 export const scraperWarnNetworkIdleTimeout = entry(

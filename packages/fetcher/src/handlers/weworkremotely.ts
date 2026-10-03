@@ -54,6 +54,8 @@ function parseDetailPage(html: string): {
 }
 
 export const weworkremotelyHandler: SiteHandler = {
+  name: 'weworkremotely',
+  requiredFields: ['description'],
   applyFilters,
   parseListPageLinks,
   parseDetailPage,

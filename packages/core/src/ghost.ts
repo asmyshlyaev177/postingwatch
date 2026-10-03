@@ -5,7 +5,7 @@
 import { config } from './config.js';
 import { getDb } from './db.js';
 import { daysSincePosted, postedAt } from './format-date.js';
-import { MIN_PARSED_DESCRIPTION_CHARS } from './health/parse-quality.js';
+import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import * as fmt from './log-formats.js';
 import { CLOSED_SKIP_REASON, JOB_STATUS } from './types.js';
 import type { JobFacts } from './types.js';

@@ -1,4 +1,6 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
+import { normalizeWorkType } from '../ats/providers.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { stripNoise } from './html-utils.js';
 import type { SiteHandler } from './types.js';
@@ -28,10 +30,28 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
-// The location sits in a sidebar block headed by a div reading exactly
-// "Location", whose next sibling holds "Remote" plus "Must be based in: <x>".
+// Since the redesign a header chip reads "<arrangement> · <place>" ("Remote · USA");
+// its siblings hold the salary, the week and awards.
+function arrangementChip(html: string): { workType: WorkType; place: string } | null {
+  const $ = cheerio.load(html);
+  for (const el of $('section span').toArray()) {
+    const [arrangement = '', ...place] = $(el).text().split(' · ');
+    const workType = normalizeWorkType(arrangement);
+    if (workType && place.length > 0) return { workType, place: place.join(' · ').trim() };
+  }
+  return null;
+}
+
+function parseWorkType(html: string): WorkType | null {
+  return arrangementChip(html)?.workType ?? null;
+}
+
+// Before the redesign the location sat in a sidebar block headed by a div reading
+// exactly "Location", whose next sibling held "Remote" plus "Must be based in: <x>".
 function parseLocation(html: string): string | null {
   if (!html) return null;
+  const chip = arrangementChip(html);
+  if (chip) return chip.place.slice(0, 200);
   const $ = cheerio.load(html);
   stripNoise($);
   let result: string | null = null;
@@ -63,7 +83,9 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
 }
 
 export const fourDayWeekHandler: SiteHandler = {
+  name: '4dayweek',
   parseListPageLinks,
   parseDetailPage,
+  parseWorkType,
   parseLocation,
 };

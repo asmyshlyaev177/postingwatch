@@ -46,6 +46,8 @@ function parseDetailPage(html: string): {
 }
 
 export const remotefirstjobsHandler: SiteHandler = {
+  name: 'remotefirstjobs',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   applyFilters,
   parseListPageLinks,
   parseDetailPage,

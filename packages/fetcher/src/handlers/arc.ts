@@ -53,6 +53,8 @@ function parseDetailPage(html: string): {
 }
 
 export const arcHandler: SiteHandler = {
+  name: 'arc',
+  requiredFields: ['company', 'description'],
   parseListPageLinks,
   parseDetailPage,
   // The dashboard renders the posting ~1.5 s after a shell reading "Loading..." or

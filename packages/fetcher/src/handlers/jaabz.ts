@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
 import { markdownOf, parseDetailPageGeneric } from './detail-page.js';
-import { parseWorkTypeGeneric } from './work-type.js';
 import { stripNoise } from './html-utils.js';
 import type { SiteHandler } from './types.js';
 
@@ -63,8 +63,9 @@ function parseDetailPage(html: string): {
   return { title, company, date, description };
 }
 
-function parseWorkType(html: string) {
-  return parseWorkTypeGeneric(html);
+// The posting's own badge. A text scan read the nav's "Remote" link on every page.
+function parseWorkType(html: string): WorkType | null {
+  return cheerio.load(html)('.hero-benefits-line .remote-inline').length > 0 ? 'remote' : null;
 }
 
 function parseLocation(html: string): string | null {
@@ -75,6 +76,8 @@ function parseLocation(html: string): string | null {
 }
 
 export const jaabzHandler: SiteHandler = {
+  name: 'jaabz',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
   parseWorkType,

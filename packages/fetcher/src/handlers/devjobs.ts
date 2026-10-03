@@ -80,6 +80,7 @@ function parseDetailPage(html: string): {
 }
 
 export const devjobsHandler: SiteHandler = {
+  name: 'devjobs',
   parseListPageLinks,
   parseDetailPage,
   parseWorkType,

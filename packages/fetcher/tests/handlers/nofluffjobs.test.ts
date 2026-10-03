@@ -75,3 +75,21 @@ describe('nofluffjobsHandler.parseDetailPage', () => {
     expect(nofluffjobsHandler.parseLocation!(detail)).toBe('Poland');
   });
 });
+
+describe('nofluffjobsHandler.parseWorkType', () => {
+  const pin = (label: string) =>
+    `<span data-cy="location_pin" class="tw-flex"><span> ${label} </span><span class="tw-shrink-0"><span> +1 </span></span></span>`;
+  const telecommute = `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'JobPosting',
+    jobLocationType: 'TELECOMMUTE',
+  })}</script>`;
+
+  it('reads a hybrid offer off its location pin, which the JSON-LD leaves unmarked', () => {
+    expect(nofluffjobsHandler.parseWorkType!(pin('Hybrid'))).toBe('hybrid');
+  });
+
+  it('confirms remote from the JSON-LD', () => {
+    expect(nofluffjobsHandler.parseWorkType!(telecommute + pin('Krakow'))).toBe('remote');
+    expect(nofluffjobsHandler.parseWorkType!(pin('Krakow'))).toBeNull();
+  });
+});

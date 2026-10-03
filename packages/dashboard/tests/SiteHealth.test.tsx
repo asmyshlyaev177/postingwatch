@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import React from 'react';
-import type { JobSignals, SiteReport } from '@jobbot/api/contract';
+import type { HandlerDrift, JobSignals, SiteReport } from '@jobbot/api/contract';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 
-const api = vi.hoisted(() => ({ fetchSiteHealth: vi.fn() }));
-vi.mock('#src/api.js', () => ({ fetchSiteHealth: api.fetchSiteHealth }));
+const api = vi.hoisted(() => ({ fetchSiteHealth: vi.fn(), fetchHandlerHealth: vi.fn() }));
+vi.mock('#src/api.js', () => ({
+  fetchSiteHealth: api.fetchSiteHealth,
+  fetchHandlerHealth: api.fetchHandlerHealth,
+}));
 
 import { SiteHealth } from '#src/components/SiteHealth.js';
 
@@ -80,6 +83,10 @@ function mount(path = '/') {
   );
   return client;
 }
+
+beforeEach(() => {
+  api.fetchHandlerHealth.mockResolvedValue([]);
+});
 
 afterEach(() => {
   cleanup();
@@ -336,5 +343,71 @@ describe('marking site health read', () => {
     api.fetchSiteHealth.mockResolvedValue([indeed(7, 10)]);
     mount();
     expect(await screen.findByRole('button', { name: /^Site health\s*1$/ })).toBeTruthy();
+  });
+});
+
+describe('markup drift', () => {
+  const lever = (missed: number): HandlerDrift => ({
+    handler: 'lever',
+    fields: [
+      {
+        field: 'company',
+        required: true,
+        missed,
+        missedRuns: 2,
+        since: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        hitRate: 1,
+      },
+    ],
+  });
+  const healthButton = () => screen.getByRole('button', { name: /^Site health/ });
+  const unreadCount = () => healthButton().textContent?.replace('Site health', '').trim();
+
+  async function answer(client: QueryClient, drifts: HandlerDrift[]) {
+    api.fetchHandlerHealth.mockResolvedValue(drifts);
+    await act(() => client.invalidateQueries({ queryKey: ['handler-health'] }));
+  }
+
+  it('names each handler whose fields stopped parsing, and counts it on the button', async () => {
+    api.fetchSiteHealth.mockResolvedValue([site()]);
+    api.fetchHandlerHealth.mockResolvedValue([lever(9)]);
+    mount();
+    const button = await screen.findByRole('button', { name: /^Site health\s*1$/ });
+    expect(button.className).toContain('bg-destructive');
+
+    fireEvent.click(button);
+    const section = screen.getByRole('region', { name: 'Markup changed' });
+    const line = within(section).getByRole('listitem');
+    expect(line.textContent).toContain('lever');
+    expect(within(line).getByText('company').className).toContain('bg-destructive');
+    expect(line.textContent).toContain('since 2 hours ago');
+    expect(line.textContent).toContain(
+      'company missing from the last 9 pages over 2 fetches (on 100% before)',
+    );
+    expect(screen.getByText('1 of 2 handlers with problems')).toBeTruthy();
+  });
+
+  it('leaves no section while every handler parses its fields', async () => {
+    api.fetchSiteHealth.mockResolvedValue(REPORT);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*2$/ }));
+    expect(screen.queryByRole('region', { name: 'Markup changed' })).toBeNull();
+  });
+
+  it('marks read with the rest, stays read while the streak grows, and warns when it returns', async () => {
+    api.fetchSiteHealth.mockResolvedValue([site()]);
+    api.fetchHandlerHealth.mockResolvedValue([lever(9)]);
+    const client = mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close site health' }));
+    expect(unreadCount()).toBe('');
+
+    await answer(client, [lever(30)]);
+    expect(unreadCount()).toBe('');
+
+    await answer(client, []);
+    await answer(client, [lever(8)]);
+    expect(unreadCount()).toBe('1');
   });
 });

@@ -315,7 +315,11 @@ export type ModelTestRequest = z.infer<typeof modelTestRequest>;
 export type ModelTestResult = z.infer<typeof modelTestResult>;
 
 /** What `/api/site-health` answers, typed off core so the dashboard keeps one import. */
-export type { JobSignals, PageKind } from '@jobbot/core/health/parse-quality';
+export type { JobSignals } from '@jobbot/core/health/parse-quality';
+export type { PageKind } from '@jobbot/core/health/page-kind';
 export type { ListingWall, SiteHealth } from '@jobbot/core/health/site-health';
 export type { SampleKind, SiteReport } from '@jobbot/core/health/site-report';
 export type { SiteProblem } from '@jobbot/core/health/site-problems';
+
+/** What `/api/handler-health` answers. */
+export type { FieldDrift, HandlerDrift, ParsedField } from '@jobbot/core/health/handler-health';

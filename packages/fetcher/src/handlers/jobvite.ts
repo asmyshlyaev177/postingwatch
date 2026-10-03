@@ -1,4 +1,7 @@
+import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
+import { workTypeFromLocationText } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 // Postings at jobs.jobvite.com/{company}/job/{id} embed a JobPosting JSON-LD in
@@ -25,6 +28,27 @@ function parseDetailPage(
   };
 }
 
+// "<category> | <place> [| <place>…] [| (Req. #n)]" under the title.
+function parseLocation(html: string): string | null {
+  const meta = cheerio.load(html)('.jv-job-detail-meta').first();
+  meta.find('.jv-inline-separator').replaceWith('|');
+  const [, ...parts] = meta.text().split('|');
+  const place = parts
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter((s) => s && !/^\(Req\b/i.test(s))
+    .join(', ');
+  return place ? place.slice(0, 300) : null;
+}
+
+// No work-type field: employers type "Remote" into the place.
+function parseWorkType(html: string): WorkType | null {
+  return workTypeFromLocationText(parseLocation(html));
+}
+
 export const jobviteHandler: SiteHandler = {
+  name: 'jobvite',
+  requiredFields: ['company', 'posted', 'description'],
   parseDetailPage,
+  parseWorkType,
+  parseLocation,
 };

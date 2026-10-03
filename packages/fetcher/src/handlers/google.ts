@@ -379,6 +379,7 @@ async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
 }
 
 export const googleHandler: SiteHandler = {
+  name: 'google',
   // Lands on the first board's first page; interactiveExtract sweeps the rest.
   resolveUrl: () => buildBoardSearchUrl(SITE_TARGETS[0], config.maxAgeDays),
   interactiveExtract,

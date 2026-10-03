@@ -12,6 +12,7 @@ vi.mock('#src/api.js', () => ({
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
   fetchJob: vi.fn().mockResolvedValue(null),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
+  fetchHandlerHealth: vi.fn().mockResolvedValue([]),
   fetchSettings: vi.fn().mockResolvedValue({
     maxAgeDays: 7,
     workTypes: ['remote'],

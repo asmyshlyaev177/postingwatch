@@ -1,7 +1,8 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
+import type { WorkType } from '@jobbot/core/types';
 import { stripNoise } from './html-utils.js';
-import { parseWorkTypeGeneric } from './work-type.js';
+import { workTypeOfYcLocation } from './work-type.js';
 import type { SiteHandler } from './types.js';
 
 /**
@@ -62,9 +63,15 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
   };
 }
 
+// The same YC data workatastartup reads, so the same rule.
+function parseWorkType(html: string): WorkType | null {
+  return workTypeOfYcLocation(parseLocation(html));
+}
+
 export const ycombinatorHandler: SiteHandler = {
+  name: 'ycombinator',
   parseListPageLinks,
   parseDetailPage,
-  parseWorkType: parseWorkTypeGeneric,
+  parseWorkType,
   parseLocation,
 };

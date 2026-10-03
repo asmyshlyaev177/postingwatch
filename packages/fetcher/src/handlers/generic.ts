@@ -82,6 +82,7 @@ function parseDetailPage(html: string): {
 }
 
 export const genericHandler: SiteHandler = {
+  name: 'generic',
   parseListPageLinks,
   parseDetailPage,
   parseLocation: parseLocationGeneric,

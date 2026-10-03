@@ -1,6 +1,7 @@
 import ReconnectingWebSocket from 'partysocket/ws';
 import type {
   FetchRunState,
+  HandlerDrift,
   Health,
   JobCounts,
   JobDetail,
@@ -37,8 +38,11 @@ export type {
   SettingsView,
 } from '@jobbot/api/contract';
 export type {
+  FieldDrift,
+  HandlerDrift,
   JobSignals,
   ListingWall,
+  ParsedField,
   SampleKind,
   SiteHealth,
   SiteProblem,
@@ -111,6 +115,11 @@ export function fetchHealth(): Promise<Health> {
 /** Every site's report under the same window as the list. */
 export function fetchSiteHealth(days?: number): Promise<SiteReport[]> {
   return getJson(`/api/site-health?${windowParams({ q: '', days })}`);
+}
+
+/** Handlers whose fields stopped parsing: no window, it is the state the last runs left. */
+export function fetchHandlerHealth(): Promise<HandlerDrift[]> {
+  return getJson('/api/handler-health');
 }
 
 export function fetchSettings(): Promise<SettingsView> {

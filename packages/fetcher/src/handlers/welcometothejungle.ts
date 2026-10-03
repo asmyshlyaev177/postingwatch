@@ -41,6 +41,7 @@ function entryTitle(_url: string): string {
 }
 
 export const wttjHandler: SiteHandler = {
+  name: 'welcometothejungle',
   interactiveExtract,
   skipDetailFetch: true,
   entryTitle,

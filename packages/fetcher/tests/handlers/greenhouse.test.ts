@@ -203,3 +203,18 @@ describe('greenhouseHandler location filtering', () => {
     expect(locationExcluded(loc)).toBe(false);
   });
 });
+
+// No work-type field on Greenhouse: employers type it into the location.
+describe('greenhouseHandler.parseWorkType (words in the location)', () => {
+  const location = (text: string) => `<div class="job__location"><div>${text}</div></div>`;
+
+  it.each([
+    ['Remote', 'remote'],
+    ['Remote - US', 'remote'],
+    ['Hybrid - New York', 'hybrid'],
+    ['San Francisco, Palo Alto, Los Angeles, Toronto', null],
+    ['New York (Hybrid) or Remote', null],
+  ])('reads %j as %s', (text, workType) => {
+    expect(greenhouseHandler.parseWorkType!(location(text))).toBe(workType);
+  });
+});

@@ -274,9 +274,13 @@ export interface Suite {
 
 /**
  * A file's fixture server and browser, and a fresh API per test on a scratch DATA_DIR, so
- * neither the record nor a link claim carries across tests. `resetScenarios` runs before each.
+ * neither the record nor a link claim carries across tests. `resetScenarios` runs before each,
+ * and `apiEnv` goes over each API's quiet environment.
  */
-export function useSuite(resetScenarios: () => void = () => {}): Suite {
+export function useSuite(
+  resetScenarios: () => void = () => {},
+  apiEnv: Record<string, string> = {},
+): Suite {
   const suite = {} as Suite;
   beforeAll(async () => {
     [suite.server, suite.browser] = await Promise.all([createTestServer(), startSuiteBrowser()]);
@@ -287,7 +291,7 @@ export function useSuite(resetScenarios: () => void = () => {}): Suite {
   });
   beforeEach(async () => {
     resetScenarios();
-    suite.api = await startApi(suite.browser);
+    suite.api = await startApi(suite.browser, apiEnv);
   }, 60_000);
   afterEach(() => suite.api?.stop());
   return suite;

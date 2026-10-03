@@ -156,9 +156,12 @@ describe('workableHandler.parseWorkType', () => {
     expect(workableHandler.parseWorkType!(fixture(JOBS))).toBe('remote');
   });
 
-  it('falls back to JSON-LD TELECOMMUTE when the badge is gone', () => {
+  // Workable marks hybrid postings TELECOMMUTE too, so the JSON-LD cannot stand
+  // in for a badge the page did not render.
+  it('is unknown when the badge is gone, though the JSON-LD reads TELECOMMUTE', () => {
     const noBadge = fixture(JOBS).replace(/data-ui="overview-workplace"/g, 'data-ui="x"');
-    expect(workableHandler.parseWorkType!(noBadge)).toBe('remote');
+    expect(noBadge).toContain('TELECOMMUTE');
+    expect(workableHandler.parseWorkType!(noBadge)).toBeNull();
   });
 
   it('returns null for HTML with neither signal', () => {

@@ -1,3 +1,4 @@
+import type { ParsedField } from '@jobbot/core/health/handler-health';
 import type { WorkType } from '@jobbot/core/types';
 
 export interface ExtractContext {
@@ -40,6 +41,15 @@ export interface ExtractContext {
 }
 
 export interface SiteHandler {
+  /** Its file's name: logs and site health report a markup change per handler. */
+  name: string;
+
+  /**
+   * Fields every posting page of the board shows. A loaded page missing one logs a
+   * warning, and 8 such pages over 2 runs flag markup drift in site health.
+   */
+  requiredFields?: readonly ParsedField[];
+
   /**
    * Rewrite the raw `site.url` from the job sites before navigation, for handlers
    * that build their target at run time (Google injects `after:<today −
@@ -85,16 +95,16 @@ export interface SiteHandler {
 
   /**
    * Checked before LLM classification; a result outside config.workTypes drops
-   * the job, and null defers to workTypeSkipUnknown. Use site-specific selectors
-   * here, or parseWorkTypeGeneric for sites without a known badge element.
+   * the job, and null defers to workTypeSkipUnknown. Prefer a site's own badge
+   * (ladder in CLAUDE.md); `url` serves a handler answering from its payload.
    */
-  parseWorkType?: (html: string) => WorkType | null;
+  parseWorkType?: (html: string, url?: string) => WorkType | null;
 
   /**
    * A match against config.excludedLocations drops the entry. Null means
    * unknown, and the entry is kept.
    */
-  parseLocation?: (html: string) => string | null;
+  parseLocation?: (html: string, url?: string) => string | null;
 
   /**
    * Treat an undetectable work type as a mismatch. For sites that always display

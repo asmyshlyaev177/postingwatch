@@ -50,6 +50,8 @@ function parseDetailPage(html: string): {
 }
 
 export const arbeitnowHandler: SiteHandler = {
+  name: 'arbeitnow',
+  requiredFields: ['company', 'posted', 'description', 'location'],
   parseListPageLinks,
   parseDetailPage,
   parseWorkType: parseWorkTypeJsonLd,

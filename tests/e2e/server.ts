@@ -19,6 +19,8 @@ import { createServer as createViteServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 import { JOBS } from './fixture-app/src/fixtures.js';
 import { registerArc } from './scenarios/arc.js';
+import { registerAshby } from './scenarios/ashby.js';
+import { registerDrift } from './scenarios/drift.js';
 import { registerGoogle } from './scenarios/google.js';
 import { registerIndeed } from './scenarios/indeed.js';
 import { registerPitfalls } from './scenarios/pitfalls.js';
@@ -157,6 +159,8 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   registerHangingScenario(app);
   // Board-shaped scenarios in ./scenarios/, some answering only their own host.
   registerArc(app);
+  registerAshby(app);
+  registerDrift(app);
   registerIndeed(app);
   registerGoogle(app);
   registerPitfalls(app);

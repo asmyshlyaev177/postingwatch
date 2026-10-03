@@ -198,3 +198,23 @@ describe('workdayHandler.interactiveExtract', () => {
     expect(await workdayHandler.interactiveExtract!(ctxReturning('undefined'))).toEqual([]);
   });
 });
+
+describe('workdayHandler.parseWorkType (the "remote type" field)', () => {
+  const field = (value: string) =>
+    '<div data-automation-id="remoteType"><div aria-hidden="true"><span></span></div>' +
+    `<dl><dt>remote type</dt><dd>${value}</dd></dl></div>`;
+
+  it.each([
+    ['Hybrid', 'hybrid'],
+    ['Remote', 'remote'],
+    ['On-site', 'on-site'],
+  ])('reads %s', (value, workType) => {
+    expect(workdayHandler.parseWorkType!(field(value))).toBe(workType);
+  });
+
+  it('is unknown where the employer set no remote type', () => {
+    expect(
+      workdayHandler.parseWorkType!('<dl><dt>locations</dt><dd>US - GA - Atlanta</dd></dl>'),
+    ).toBeNull();
+  });
+});

@@ -74,7 +74,7 @@ function workTypeFromFlags(flags: {
 /** Vendor workplace labels vary in case and spelling; anything else is unknown. */
 export function normalizeWorkType(raw: string): WorkType | null {
   const key = raw.toLowerCase().replace(/[^a-z]/g, '');
-  if (key === 'remote' || key === 'fullyremote') return 'remote';
+  if (key === 'remote' || key === 'fullyremote' || key === 'remotelocation') return 'remote';
   if (key === 'hybrid') return 'hybrid';
   if (key === 'onsite' || key === 'inoffice' || key === 'inperson') return 'on-site';
   return null;
@@ -172,7 +172,8 @@ const ashby: AtsProvider = {
         company: companyFromToken(token),
         postedAt: epoch(job.publishedAt),
         location: [str(job.location), ...secondary].filter(Boolean).join(', '),
-        workType: normalizeWorkType(str(job.workplaceType)) ?? (job.isRemote ? 'remote' : null),
+        // isRemote is no fallback: it is set on hybrid postings too (37 of 37, 2026-10-03).
+        workType: normalizeWorkType(str(job.workplaceType)),
         descriptionHtml: str(job.descriptionHtml),
       };
     }),
@@ -368,7 +369,8 @@ const breezy: AtsProvider = {
         company: str(job.company) || str(record(job.company)?.name) || companyFromToken(token),
         postedAt: epoch(job.published_date),
         location: str(location?.name),
-        workType: location?.is_remote === true ? 'remote' : null,
+        // Not is_remote, which hybrid positions set too (15 of 16, 2026-10-03).
+        workType: normalizeWorkType(str(record(location?.remote_details)?.value)),
         descriptionHtml: str(job.description),
       };
     }),

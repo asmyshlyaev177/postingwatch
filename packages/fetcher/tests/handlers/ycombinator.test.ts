@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ycombinatorHandler } from '#src/handlers/ycombinator.js';
+import { getHandler } from '#src/handlers/index.js';
 
 const fixture = (name: string) =>
   fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
@@ -91,5 +92,35 @@ describe('ycombinatorHandler location filtering', () => {
     const { handler, locationExcluded } = await withExcluded(['india']);
     const loc = handler.parseLocation!(locFixture('ycombinator-detail-1.html'));
     expect(locationExcluded(loc)).toBe(false);
+  });
+});
+
+// Same YC data as workatastartup, read under its rule.
+describe('ycombinatorHandler.parseWorkType (from the location)', () => {
+  const p = (html: string) => ycombinatorHandler.parseWorkType!(html);
+
+  it('is remote when the location names it, on-site for any other place', () => {
+    expect(p(locFixture('ycombinator-detail-2.html'))).toBe('remote');
+    expect(p(locFixture('ycombinator-detail-3.html'))).toBe('remote');
+    expect(p(locFixture('ycombinator-detail-1.html'))).toBe('on-site');
+  });
+
+  it('is unknown without the title row', () => {
+    expect(p('<html><body><h1>Title</h1></body></html>')).toBeNull();
+  });
+});
+
+describe('YC postings reach the YC handler', () => {
+  // 2026-10-03: the registry matched ycombinator.com/jobs only, so every posting
+  // was parsed by the generic handler.
+  it('routes /companies/<slug>/jobs/<id> as well as the listings', () => {
+    expect(
+      getHandler(
+        'https://www.ycombinator.com/companies/artie/jobs/7KTFRRy-senior-software-engineer',
+      ),
+    ).toBe(ycombinatorHandler);
+    expect(getHandler('https://www.ycombinator.com/jobs/role/software-engineer')).toBe(
+      ycombinatorHandler,
+    );
   });
 });

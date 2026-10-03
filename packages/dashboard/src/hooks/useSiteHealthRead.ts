@@ -1,31 +1,33 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { SiteProblem, SiteReport } from '../api';
+import type { HandlerDrift, ParsedField, SiteProblem, SiteReport } from '../api';
 import type { Range } from './useDashboardState';
 
 const READ_KEY = 'jobbot:site-health-read';
 
-/** The percent each problem was marked read at, keyed by `markOf`. */
+/** The percent each problem was marked read at, keyed by `markOf` or `driftMarkOf`. */
 type ReadMarks = Record<string, number>;
 /** Per window: one site reads at different shares over three days and over a month. */
 type ReadState = Partial<Record<Range, ReadMarks>>;
 
 // Site names are hostnames, which never hold a space.
 const markOf = (site: string, problem: SiteProblem): string => `${site} ${problem}`;
+// The leading word keeps a handler's marks apart from a site's.
+const driftMarkOf = (handler: string, field: ParsedField): string => `handler ${handler} ${field}`;
 
 /** The whole percent the badge shows. A listing problem has no share, so it never reads worse. */
 export const percentOf = (site: SiteReport, problem: SiteProblem): number =>
   Math.round((site.shares[problem] ?? 0) * 100);
 
-const marksOf = (sites: SiteReport[]): ReadMarks =>
-  Object.fromEntries(
-    sites.flatMap((s) => s.problems.map((p) => [markOf(s.site, p), percentOf(s, p)])),
-  );
+/** Every mark the reports raise, at the percent each shows; drift has no share, as a listing problem. */
+const flagsOf = (sites: SiteReport[], drifts: HandlerDrift[]): ReadMarks =>
+  Object.fromEntries([
+    ...sites.flatMap((s) => s.problems.map((p) => [markOf(s.site, p), percentOf(s, p)])),
+    ...drifts.flatMap((h) => h.fields.map((f) => [driftMarkOf(h.handler, f.field), 0])),
+  ]);
 
-/** The marks whose problem the report still flags. */
-function stillFlagged(marks: ReadMarks, sites: SiteReport[]): ReadMarks {
-  const flagged = new Set(sites.flatMap((s) => s.problems.map((p) => markOf(s.site, p))));
-  return Object.fromEntries(Object.entries(marks).filter(([mark]) => flagged.has(mark)));
-}
+/** The marks the reports still raise. */
+const stillFlagged = (marks: ReadMarks, flags: ReadMarks): ReadMarks =>
+  Object.fromEntries(Object.entries(marks).filter(([mark]) => Object.hasOwn(flags, mark)));
 
 function loadRead(): ReadState {
   try {
@@ -37,7 +39,11 @@ function loadRead(): ReadState {
 }
 
 /** This browser's read marks on one window's report; the server never sees them. */
-export function useSiteHealthRead(range: Range, sites: SiteReport[] | undefined) {
+export function useSiteHealthRead(
+  range: Range,
+  sites: SiteReport[] | undefined,
+  drifts: HandlerDrift[] | undefined,
+) {
   const [state, setState] = useState<ReadState>(loadRead);
   const marks = state[range];
 
@@ -50,12 +56,13 @@ export function useSiteHealthRead(range: Range, sites: SiteReport[] | undefined)
     setState(next);
   }, []);
 
-  // A cleared problem loses its mark, so if it comes back it warns at any share.
+  // A cleared problem loses its mark, so if it comes back it warns at any share. Both
+  // reports must be in: a failed drift request would otherwise unread every drift.
   useEffect(() => {
-    if (!sites || !marks) return;
-    const kept = stillFlagged(marks, sites);
+    if (!sites || !drifts || !marks) return;
+    const kept = stillFlagged(marks, flagsOf(sites, drifts));
     if (Object.keys(kept).length < Object.keys(marks).length) save({ ...state, [range]: kept });
-  }, [sites, marks, state, range, save]);
+  }, [sites, drifts, marks, state, range, save]);
 
   const readAt = (site: SiteReport, problem: SiteProblem): number | undefined =>
     marks?.[markOf(site.site, problem)];
@@ -67,9 +74,13 @@ export function useSiteHealthRead(range: Range, sites: SiteReport[] | undefined)
       return at === undefined || percentOf(site, p) > at;
     });
 
+  /** Unread until marked; a growing streak is the same breakage, so it stays read. */
+  const isDriftUnread = (handler: string, field: ParsedField): boolean =>
+    marks?.[driftMarkOf(handler, field)] === undefined;
+
   const markRead = () => {
-    if (sites) save({ ...state, [range]: marksOf(sites) });
+    if (sites) save({ ...state, [range]: flagsOf(sites, drifts ?? []) });
   };
 
-  return { readAt, unreadOf, markRead };
+  return { readAt, unreadOf, isDriftUnread, markRead };
 }

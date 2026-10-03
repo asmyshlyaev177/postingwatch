@@ -424,6 +424,7 @@ async function waitForDetailContent(
 }
 
 export const linkedinSearchHandler: SiteHandler = {
+  name: 'linkedin-search',
   // `humanInput: true` is deliberately absent — see googleHandler.
   interactiveExtract,
   shouldSkipDetail,
@@ -550,6 +551,8 @@ async function interactiveExtractPublic(ctx: ExtractContext): Promise<string[]> 
 // Detail parser for /jobs/view/ID/ pages. No badge re-verification: an unhydrated
 // page may not render one, and the search URL's f_WT=2 already filters remote.
 export const linkedinDetailHttpHandler: SiteHandler = {
+  name: 'linkedin-detail',
+  requiredFields: ['description', 'location'],
   shouldSkipDetail,
   parseDetailPage,
   parseLocation,
@@ -562,6 +565,7 @@ export const linkedinDetailHttpHandler: SiteHandler = {
 };
 
 export const linkedinPublicSearchHandler: SiteHandler = {
+  name: 'linkedin-public-search',
   // Guest pages are server-rendered, but bulk unauthenticated fetches get
   // throttled into empty bodies — the browser is not. See CLAUDE.md.
   isAuthRedirect: (currentUrl) =>

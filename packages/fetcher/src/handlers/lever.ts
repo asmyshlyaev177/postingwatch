@@ -1,9 +1,11 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
+import { normalizeWorkType } from '../ats/providers.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import type { SiteHandler } from './types.js';
 
-// No parseLocation, and title/description/company all have DOM fallbacks
-// because the JSON-LD can fall past the extraction size cap. See CLAUDE.md.
+// Title, description and company all have DOM fallbacks because the JSON-LD can
+// fall past the extraction size cap. See CLAUDE.md.
 function companyFromUrl(url?: string): string | undefined {
   if (!url) return undefined;
   try {
@@ -30,6 +32,28 @@ function parseDetailPage(
   };
 }
 
+const category = (html: string, name: string): string =>
+  cheerio
+    .load(html)(`.posting-headline .posting-categories .${name}`)
+    .first()
+    .text()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+function parseWorkType(html: string): WorkType | null {
+  return normalizeWorkType(category(html, 'workplaceTypes'));
+}
+
+// Some postings show "All" there; 136 of 136 store rows on 2026-10-03 named a place.
+function parseLocation(html: string): string | null {
+  const place = category(html, 'location');
+  return place && place.toLowerCase() !== 'all' ? place : null;
+}
+
 export const leverHandler: SiteHandler = {
+  name: 'lever',
+  requiredFields: ['company', 'posted', 'description'],
   parseDetailPage,
+  parseWorkType,
+  parseLocation,
 };

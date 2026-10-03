@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pageParseOf } from '#src/handler-health.js';
+import { allHandlers } from '#src/handlers/index.js';
+import type { SiteHandler } from '#src/handlers/index.js';
+import { factsFromPage } from '#src/scraper.js';
+
+const byName = new Map(allHandlers().map((h) => [h.name, h]));
+const handler = (name: string): SiteHandler => {
+  const h = byName.get(name);
+  if (!h) throw new Error(`no handler named ${name}`);
+  return h;
+};
+
+describe('the handler registry', () => {
+  it('names every handler once, since site health keeps one record per name', () => {
+    const names = allHandlers().map((h) => h.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('declares a field required only where a hook of the handler parses it', () => {
+    for (const h of allHandlers()) {
+      for (const field of h.requiredFields ?? []) {
+        const hook =
+          field === 'workType'
+            ? h.parseWorkType
+            : field === 'location'
+              ? h.parseLocation
+              : h.parseDetailPage;
+        expect(hook, `${h.name} requires ${field}`).toBeDefined();
+      }
+    }
+  });
+});
+
+describe('required fields against the saved pages', () => {
+  // A long enough text to count as loaded; the fixture's own text is not under test.
+  const TEXT = 'Frontend engineer, React and TypeScript. '.repeat(30);
+  const site = { key: 'test', name: 'test', url: 'https://example.com', enabled: true };
+
+  // Not builtin: its saved page predates the JSON-LD its company and date come from, which
+  // 6 of 6 live pages carried on 2026-09-29..10-03.
+  it.each([
+    ['arbeitnow', 'arbeitnow-detail.html', 'https://www.arbeitnow.com/jobs/companies/acme/x-123'],
+    ['arc', 'arc-detail.html', 'https://arc.dev/remote-jobs/j/acme-frontend-engineer-abc'],
+    ['ashby', 'ashby-detail.html', 'https://jobs.ashbyhq.com/pine-otter/1'],
+    ['dice', 'dice-detail.html', 'https://www.dice.com/job-detail/1'],
+    ['forcepull', 'forcepull-detail.html', 'https://forcepull.com/jobs/1'],
+    ['greenhouse', 'greenhouse-detail.html', 'https://job-boards.greenhouse.io/acme/jobs/1'],
+    ['indeed', 'indeed-detail.html', 'https://www.indeed.com/viewjob?jk=1'],
+    ['jobvite', 'jobvite-detail.html', 'https://jobs.jobvite.com/zinc-falcon/job/q61kPdtG'],
+    ['levelsfyi', 'levelsfyi-detail.html', 'https://www.levels.fyi/jobs?jobId=1'],
+    [
+      'lever',
+      'lever-detail.html',
+      'https://jobs.lever.co/hazel-marsh/0af577f3-813d-4763-9733-c6aaeb5211e7',
+    ],
+    ['linkedin-detail', 'linkedin-detail-remote.html', 'https://www.linkedin.com/jobs/view/1'],
+    ['nodesk', 'nodesk-detail.html', 'https://nodesk.co/remote-jobs/acme-frontend/'],
+    ['nofluffjobs', 'nofluffjobs-detail.html', 'https://nofluffjobs.com/job/frontend-acme'],
+    ['recruitee', 'recruitee-detail.html', 'https://cinderatlas.recruitee.com/o/engineer'],
+    ['remotefirstjobs', 'remotefirstjobs-detail-india.html', 'https://remotefirstjobs.com/jobs/1'],
+    ['smartrecruiters', 'smartrecruiters-detail.html', 'https://jobs.smartrecruiters.com/Acme/1'],
+    ['workable', 'workable-detail.html', 'https://apply.workable.com/acme/j/1/'],
+    ['workatastartup', 'workatastartup-detail.html', 'https://www.workatastartup.com/jobs/1'],
+    ['workday', 'workday-detail.html', 'https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/1'],
+  ])('%s finds every field it requires on %s', (name, fixture, url) => {
+    const html = fs.readFileSync(path.join(import.meta.dirname, '../fixtures', fixture), 'utf8');
+    const meta = { title: '', date: '', resolvedUrl: url, html };
+    const parse = pageParseOf(handler(name), factsFromPage(site, url, TEXT, meta, handler(name)));
+    expect(parse?.missed.filter((f) => parse.required.includes(f))).toEqual([]);
+  });
+});

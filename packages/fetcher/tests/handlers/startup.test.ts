@@ -63,3 +63,32 @@ describe('startupHandler.parseDetailPage', () => {
     }
   });
 });
+
+describe('startupHandler.parseWorkType (the chip row under the title)', () => {
+  const page = (chips: string[]) =>
+    '<div class="flex gap-3 items-center"><div><a href="/company/weekday">Weekday</a>' +
+    '<h1 class="font-semibold text-4xl">Agentic AI Engineer</h1></div></div>' +
+    '<div class="flex flex-wrap gap-x-6 gap-y-2 mt-3 pb-4 mb-4">' +
+    '<div class="flex items-center gap-1.5"><span><a class="hover:underline" href="/locations/india">India</a></span></div>' +
+    // The employment type links to /remote-full-time-jobs on remote postings.
+    '<div class="flex items-center gap-1.5"><a class="hover:underline" href="/remote-full-time-jobs">Full-Time</a></div>' +
+    chips
+      .map(
+        (c) =>
+          `<div class="flex items-center gap-1.5"><a class="hover:underline" href="/">${c}</a></div>`,
+      )
+      .join('') +
+    '</div>';
+
+  it.each([
+    ['Remote', 'remote'],
+    ['Hybrid', 'hybrid'],
+    ['On-site', 'on-site'],
+  ])('reads the %s chip', (chip, workType) => {
+    expect(startupHandler.parseWorkType!(page([chip]))).toBe(workType);
+  });
+
+  it('is unknown without an arrangement chip, whatever the links point at', () => {
+    expect(startupHandler.parseWorkType!(page([]))).toBeNull();
+  });
+});

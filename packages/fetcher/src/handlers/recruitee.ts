@@ -1,4 +1,6 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@jobbot/core/types';
+import { normalizeWorkType } from '../ats/providers.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
@@ -31,7 +33,21 @@ function parseLocation(html: string): string | null {
   return loc || parseLocationGeneric(html);
 }
 
+// The chips under the title carry hashed classes. The place chips may start
+// with "Remote, " too, so only a chip that is wholly an arrangement counts.
+function parseWorkType(html: string): WorkType | null {
+  const $ = cheerio.load(html);
+  for (const li of $('h1 + ul > li').toArray()) {
+    const workType = normalizeWorkType($(li).text().trim());
+    if (workType) return workType;
+  }
+  return null;
+}
+
 export const recruiteeHandler: SiteHandler = {
+  name: 'recruitee',
+  requiredFields: ['location'],
   parseDetailPage,
+  parseWorkType,
   parseLocation,
 };

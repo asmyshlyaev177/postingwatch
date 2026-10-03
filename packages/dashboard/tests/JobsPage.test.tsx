@@ -57,6 +57,7 @@ vi.mock('#src/api.js', () => ({
   }),
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
+  fetchHandlerHealth: vi.fn().mockResolvedValue([]),
   subscribe: () => () => {},
   subscribeRun: () => () => {},
   startFetchRun: vi.fn(),

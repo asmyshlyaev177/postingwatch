@@ -49,6 +49,7 @@ function rotatingSweep(hooks: {
   afterRotation?: () => Promise<void>;
 }): SiteHandler {
   return {
+    name: 'rotating-sweep',
     useSearchBrowser: true,
     interactiveExtract: async (ctx) => {
       await hooks.beforeRotation?.();

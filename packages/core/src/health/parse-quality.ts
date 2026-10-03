@@ -3,11 +3,10 @@
  * starts returning the company blurb, or nothing, shows up per site.
  * The bands a broken handler measured against healthy ones are in ./CLAUDE.md.
  */
-import { config } from '../config.js';
 import { getDb } from '../db.js';
+import { isLoaded, pageKindOf } from './page-kind.js';
+import type { PageKind } from './page-kind.js';
 
-/** Below this a description is unparsed: the classifier reads page text instead. */
-export const MIN_PARSED_DESCRIPTION_CHARS = 200;
 const MIN_WORD_CHARS = 4;
 // Most titles carry these, so finding one in a description proves nothing.
 const GENERIC_TITLE_WORDS = new Set([
@@ -35,28 +34,6 @@ const GENERIC_TITLE_WORDS = new Set([
   'the',
   'and',
 ]);
-
-/**
- * How a stored posting's page read. `status`: vouched for, never parsed.
- * `unloaded`: a wall, shell or not-found page, site health's matter, not the handler's.
- */
-export type PageKind = 'status' | 'unloaded' | 'unparsed' | 'parsed';
-
-interface PageShape {
-  statusOnly: boolean;
-  botBlocked: boolean;
-  textChars: number;
-  descriptionChars: number;
-}
-
-export function pageKindOf(page: PageShape): PageKind {
-  if (page.statusOnly) return 'status';
-  // Under the classifier's own unhydrated-page floor nothing loaded to parse.
-  if (page.botBlocked || page.textChars < config.relevanceMinChars) return 'unloaded';
-  return page.descriptionChars < MIN_PARSED_DESCRIPTION_CHARS ? 'unparsed' : 'parsed';
-}
-
-export const isLoaded = (kind: PageKind): boolean => kind === 'unparsed' || kind === 'parsed';
 
 export interface JobSignals {
   id: number;

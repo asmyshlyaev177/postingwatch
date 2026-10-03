@@ -4,6 +4,8 @@ import * as api from './client.js';
 import { recheckClosures } from './recheck.js';
 import { loadSiteConfigs } from './sites.js';
 import { runAllSites } from './scraper.js';
+import { recordParses } from './handler-health.js';
+import { allHandlers } from './handlers/index.js';
 import { recordRun } from './site-health.js';
 import type { FetchResult } from './types.js';
 import { RUN_STARTED_AT_ENV, type SiteWall } from '@jobbot/api/contract';
@@ -81,6 +83,10 @@ export async function runOnce(): Promise<FetchResult[]> {
     throw err;
   }
   recordRun(results);
+  recordParses(
+    results.flatMap((r) => r.parses ?? []),
+    new Set(allHandlers().map((h) => h.name)),
+  );
   await recheckOrLog();
   await declareFetchState(false, startedAt, collectWalls(results));
 

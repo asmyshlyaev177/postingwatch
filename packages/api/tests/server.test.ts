@@ -36,6 +36,24 @@ vi.mock('@jobbot/core/health/site-health', () => ({
   degradedSites: () => [],
   loadHealth: () => ({ 'quiet.test': { zeroRuns: 5, lastLinks: 40 } }),
 }));
+// The fetcher's streaks as one run left them: Lever's company gone from 9 pages over 2 runs.
+vi.mock('@jobbot/core/health/handler-health', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@jobbot/core/health/handler-health')>()),
+  loadHandlerHealth: () => ({
+    lever: {
+      company: {
+        required: true,
+        pages: 40,
+        found: 40,
+        missed: 9,
+        missedRuns: 2,
+        missedSince: '2026-10-03T08:00:00.000Z',
+      },
+      location: { pages: 40, found: 30, missed: 2, missedRuns: 1 },
+    },
+    ashby: { posted: { required: true, pages: 10, found: 10, missed: 0, missedRuns: 0 } },
+  }),
+}));
 // A source's own skip reason is the one gate this stub honours, so a test can
 // ask for a dropped row.
 vi.mock('@jobbot/core/classify', () => ({
@@ -486,6 +504,24 @@ describe('site health', () => {
       listing: null,
     });
     expect((await call('GET', '/api/site-health?days=abc')).status).toBe(400);
+  });
+
+  it('names the handlers whose fields stopped parsing, and only the drifted fields', async () => {
+    expect((await call('GET', '/api/handler-health')).json).toEqual([
+      {
+        handler: 'lever',
+        fields: [
+          {
+            field: 'company',
+            required: true,
+            missed: 9,
+            missedRuns: 2,
+            since: '2026-10-03T08:00:00.000Z',
+            hitRate: 1,
+          },
+        ],
+      },
+    ]);
   });
 });
 

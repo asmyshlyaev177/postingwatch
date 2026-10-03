@@ -38,3 +38,23 @@ describe('diceHandler.parseDetailPage', () => {
     expect(diceHandler.parseDetailPage!('<html><body>no ld</body></html>', '')).toEqual({});
   });
 });
+
+// The header badge reads "On-site" on remote postings too, so no work type is read.
+describe('diceHandler.parseLocation (the JSON-LD address)', () => {
+  it('reads the place', () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting',
+      jobLocation: {
+        '@type': 'Place',
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Omaha',
+          addressRegion: 'NE',
+          addressCountry: 'US',
+        },
+      },
+    })}</script>`;
+    expect(diceHandler.parseLocation!(html)).toBe('Omaha, NE, US');
+    expect(diceHandler.parseWorkType).toBeUndefined();
+  });
+});

@@ -82,3 +82,18 @@ describe('findworkHandler.parseDetailPage — a split posting', () => {
     expect(body).not.toContain('Date listed');
   });
 });
+
+describe('findworkHandler.parseWorkType (the "Remote" field)', () => {
+  const field = (caption: string, value: string) =>
+    `<div class="mr-4 mb-2"><p class="caption gray-800 mb-0">${caption}</p><small> ${value} </small></div>`;
+
+  it('reads "Remote: Yes"', () => {
+    expect(
+      findworkHandler.parseWorkType!(field('Date listed', '1 day ago') + field('Remote', 'Yes')),
+    ).toBe('remote');
+  });
+
+  it('is unknown without the field', () => {
+    expect(findworkHandler.parseWorkType!(field('Date listed', '1 day ago'))).toBeNull();
+  });
+});

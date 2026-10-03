@@ -6,7 +6,15 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useInView } from 'react-intersection-observer';
-import { fetchCounts, fetchHealth, fetchJob, fetchJobs, fetchSiteHealth, subscribe } from '../api';
+import {
+  fetchCounts,
+  fetchHandlerHealth,
+  fetchHealth,
+  fetchJob,
+  fetchJobs,
+  fetchSiteHealth,
+  subscribe,
+} from '../api';
 import type { Job, JobEvent } from '../api';
 import { applyEvent, eventJobId, FILTER_SPEC, type JobChange, type JobPages } from '../list';
 import type { Filter } from './useDashboardState';
@@ -27,7 +35,14 @@ const jobsKey = ({ filter, q, days }: JobQuery) => ['jobs', filter, q, days] as 
 const countsKey = (q: string, days?: number) => ['counts', q, days] as const;
 const jobKey = (id: number) => ['job', id] as const;
 /** Every query an event on the stream refreshes; the settings form is not among them. */
-const STREAMED_KEYS = [['jobs'], ['job'], ['counts'], ['site-health'], ['health']];
+const STREAMED_KEYS = [
+  ['jobs'],
+  ['job'],
+  ['counts'],
+  ['site-health'],
+  ['handler-health'],
+  ['health'],
+];
 
 /**
  * The job list, paged on the id of its oldest row. Returns a `sentinelRef` to
@@ -91,6 +106,15 @@ export function useSiteHealth(days?: number) {
   });
 }
 
+/** The handlers whose fields stopped parsing, refreshed beside the site report. */
+export function useHandlerHealth() {
+  return useQuery({
+    queryKey: ['handler-health'],
+    queryFn: fetchHandlerHealth,
+    staleTime: STALE_MS,
+  });
+}
+
 /** Every cached list the event belongs in, patched where it sits. */
 function patchLists(client: QueryClient, event: JobChange, q: string): void {
   const lists = client.getQueryCache().findAll({ queryKey: ['jobs'] });
@@ -125,6 +149,7 @@ export function useJobStream(q: string): void {
       timer = setTimeout(() => {
         void client.invalidateQueries({ queryKey: ['counts'] });
         void client.invalidateQueries({ queryKey: ['site-health'] });
+        void client.invalidateQueries({ queryKey: ['handler-health'] });
       }, COUNTS_DEBOUNCE_MS);
     };
     // Health is read on every opening: the model may have gone down while nothing listened,
