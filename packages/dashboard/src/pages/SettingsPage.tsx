@@ -360,7 +360,7 @@ export function SettingsPage() {
             <Section title="Classifier">
               <Field
                 label="OpenRouter API key"
-                hint="Blank disables the paid route; the classifier falls back to local."
+                hint="Needed while the merged prompt is set; without it, postings wait in the queue."
               >
                 <Input
                   type="password"

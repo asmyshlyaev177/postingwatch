@@ -9,4 +9,4 @@ export const TESTED_MODELS = [
 ] as const;
 
 /** Beside the model setting, in settings.jsonc and on the Settings page alike. */
-export const PAID_MODEL_NOTE = `The paid route's model, as OpenRouter names it. Tested, best first: ${TESTED_MODELS.join(', ')} (weakest).`;
+export const PAID_MODEL_NOTE = `The model every gate asks, as OpenRouter (or the API at OPENROUTER_URL) names it. Tested, best first: ${TESTED_MODELS.join(', ')} (weakest).`;

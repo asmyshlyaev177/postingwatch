@@ -1,27 +1,16 @@
 /**
- * The MERGED prompt — the single call answering every gate on the paid route
- * (src/merged-prompt.ts). The local route keeps its six prompts and their own
- * benches, since an 8b measurably loses accuracy asked all seven facts at once.
+ * The MERGED prompt — the single call answering every gate (src/merged-prompt.ts).
  *
  * The prompt under test comes from buildMergedPrompt(), so it is exactly what
  * production sends and editing MERGED_PROMPT needs no code change.
  *
- *   pnpm eval:merged                                 # production's paid model
+ *   pnpm eval:merged                                 # production's model
  *   EVAL_MODELS=a,b,c pnpm eval:merged               # head-to-head, one table
- *   EVAL_PROVIDER=ollama EVAL_MODELS=granite4.1:8b \
- *     pnpm eval:merged                               # merging's local cost
  *
  * OpenRouter needs OPENROUTER_API_KEY.
  */
 import { evalite } from 'evalite';
-import {
-  loadCases,
-  makeProgress,
-  classifyJson,
-  trialCount,
-  resolveProvider,
-} from './eval-harness.js';
-import { config } from '@jobbot/core/config';
+import { loadCases, makeProgress, classifyJson, model, trialCount } from './eval-harness.js';
 import { buildMergedPrompt, hasMergedFacts } from '@jobbot/core/merged-prompt';
 import { scoreRemote } from '@jobbot/core/remote-scope';
 import { scoreRelevance } from '@jobbot/core/relevance-score';
@@ -48,13 +37,11 @@ interface Case {
 const ALLOWED = ['georgia', 'tbilisi'];
 const MIN_LOCATIONS = 3;
 
-// Defaults to OpenRouter, the paid route's provider. Comma-separated models
-// give a head-to-head in one table; EVAL_MODEL stays valid for a single one.
-const MODELS = (process.env.EVAL_MODELS ?? process.env.EVAL_MODEL ?? config.openrouter.paidModel)
+// Comma-separated models give a head-to-head in one table; EVAL_MODEL stays valid for one.
+const MODELS = (process.env.EVAL_MODELS ?? model)
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);
-const PROVIDER = resolveProvider('openrouter');
 
 const cases = loadCases<Case>('merged-cases.json');
 const variants = MODELS.map((model) => ({ name: model, input: { name: model, model } }));
@@ -107,7 +94,6 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
       text: input.body,
       truncate: true,
       model: variant.model,
-      provider: PROVIDER,
     });
     // A well-formed but EMPTY object is a non-answer, not a set of false verdicts
     // — grading it as such would credit the model for fields it never emitted.

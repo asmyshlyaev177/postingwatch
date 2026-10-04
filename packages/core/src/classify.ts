@@ -17,7 +17,7 @@ import {
   classifyJobSalary,
   classifyLocationCountry,
   withJobFacts,
-} from './ollama.js';
+} from './llm.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
 import {
@@ -93,7 +93,7 @@ function duplicate(job: JobRef, url: string, dup: SimhashMatch, meta: Meta): Cla
 
 /**
  * Every gate, in the order the scraper has always run them (./CLAUDE.md).
- * withJobFacts scopes the merged route to ONE model call; locally it is inert.
+ * withJobFacts scopes the job to ONE merged-prompt call.
  */
 export function classifyJob(job: JobRef, facts: JobFacts): Promise<ClassifyOutcome> {
   return withJobFacts(() => classifyInner(job, facts));
@@ -212,8 +212,8 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   }
 
   const classification = await classifyJobPage(url, llmText);
-  // Null is a call that failed, not a "no". On the merged route it is every gate's
-  // answer at once, so keeping the job would pass it unread; the worker retries it.
+  // Null is a call that failed, not a "no". It is every gate's answer at once, so
+  // keeping the job would pass it unread; the worker retries it.
   if (!classification) throw new NoModelAnswerError(getLastModelError());
   if (!classification.isJob) return drop(fmt.scraperDropIsJobFalse, { url }, meta);
 
@@ -237,8 +237,8 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   if (remote && !remote.isRemote && !workTypeConfirmed) {
     return drop(fmt.scraperDropIsRemoteFalse, { url }, meta);
   }
-  // Too sparse to classify (partial LinkedIn hydration): the small model guesses
-  // "backend" for half of these. A parsed description is the posting: always asked.
+  // Too sparse to classify (partial LinkedIn hydration): a model guessed "backend"
+  // for half of these. A parsed description is the posting: always asked.
   if (hasParsedDescription || llmText.length >= config.relevanceMinChars) {
     const relevance = await classifyJobRelevance(url, llmText);
     if (!relevance?.isRelevant) return drop(fmt.scraperDropIsRelevantFalse, { url }, meta);

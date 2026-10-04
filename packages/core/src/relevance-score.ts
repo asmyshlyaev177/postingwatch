@@ -1,8 +1,8 @@
 /**
- * Relevance scoring for the RELEVANCE_PROMPT verdict.
+ * Relevance scoring for MERGED_PROMPT's relevance facts.
  *
- * The prompt asks for facts only; every judgement happens here, because benching
- * showed the small model cannot weigh proportions (scripts/llm-bench/).
+ * The prompt asks for facts only and every judgement happens here, so the policy
+ * moves without re-benching the prompt.
  *
  * Policy below: a fullstack role survives on a Node/TypeScript server side with
  * no advertised backend tilt; a JVM/Go/.NET/Python/Ruby core takes it out.
@@ -50,14 +50,13 @@ export interface RelevanceScore {
 }
 
 /**
- * Scores the v19 shape ({area, mainBackendLang, mainFrontendFw, cloudHeavy});
- * callers fall back to a plain `isRelevant` boolean when no `area` is emitted.
+ * Scores {area, mainBackendLang, mainFrontendFw, cloudHeavy, workSplit}.
  *
  * A fullstack role starts at 2 and has to survive its own stack; relevant at
  * >= 2. Every adjustment below is pinned by tests/relevance-score.test.ts.
  */
 export function scoreRelevance(parsed: Record<string, unknown>, body: string): RelevanceScore {
-  const area = String(parsed.area ?? parsed.primaryActivity ?? '')
+  const area = String(parsed.area ?? '')
     .toLowerCase()
     .trim();
   const backend = String(parsed.mainBackendLang ?? '');
@@ -66,8 +65,7 @@ export function scoreRelevance(parsed: Record<string, unknown>, body: string): R
   // Out of scope whatever the title claims ("Senior AWS Full Stack Developer").
   if (parsed.cloudHeavy === true) return { isRelevant: false, reason: 'devops[cloud]' };
 
-  // Only the merged prompt emits workSplit; on the per-gate local route it is
-  // absent, both shares read 0, and this gate is a no-op.
+  // An answer without workSplit reads both shares as 0, which leaves this gate a no-op.
   const split = parsed.workSplit as Record<string, unknown> | undefined;
   const devopsShare = Number(split?.devops ?? 0);
   const frontendShare = Number(split?.frontend ?? 0);

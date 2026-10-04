@@ -43,7 +43,7 @@ Two things are deliberately not drops. A job whose employer hires only in places
 out of reach is withheld from the email but shown in the dashboard under a "geo"
 badge, since those are the ones worth eyeballing. And every gate fails open: a
 model that times out or answers nothing keeps the job rather than losing it.
-With no LLM endpoint reachable at all, postings wait in the queue instead.
+With no model set, or none answering, postings wait in the queue instead.
 
 Every posting also gets a "likely ghost" verdict, which guesses that no live
 vacancy stands behind it. The verdict is read off cheap signals:
@@ -73,9 +73,7 @@ domains and feeds the results back through the same pipeline.
 - **Node.js 24+** and **pnpm**
 - **Brave**, visible rather than headless — the fetcher launches it if none is
   running. `BROWSER_PATH` in `.env` names another Chromium browser instead
-- **An LLM endpoint**: either the sibling `llm-queue serve` package holding a
-  local model, or an OpenRouter key. With neither reachable, submitted postings
-  stay queued instead of being mailed unfiltered.
+- **An OpenRouter API key**, or a key for any OpenAI-compatible API that `OPENROUTER_URL` points at. Without one, submitted postings stay queued instead of being mailed unfiltered.
 - **An SMTP account** for the email (a Gmail App Password works), or a Telegram
   bot token
 
@@ -156,9 +154,9 @@ knowing about:
 | `GHOST_AS_DROPPED` | `false` | Show likely ghost jobs as dropped and keep them out of the email and Telegram. Nothing stored changes, so `false` brings them back |
 | `MAX_DETAIL_FETCHES` | `50` | Detail pages per site per fetch, newest listed first |
 | `NOTIFY_DEBOUNCE_MS` | `90000` | Quiet period before the digest goes out |
-| `LLMQ_URL` | `http://localhost:11500` | The local llm-queue service |
-| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `google/gemini-3.1-flash-lite` | The paid route, primary when both are set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
-| `MERGED_PROMPT` | — | The paid route's single prompt; required for it |
+| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `google/gemini-3.1-flash-lite` | The model every gate asks; both are needed while `MERGED_PROMPT` is set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
+| `OPENROUTER_URL` | `https://openrouter.ai/api` | OpenRouter, or the base URL of any OpenAI-compatible API |
+| `MERGED_PROMPT` | — | The one prompt per job that answers every model gate; blank turns them off |
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
 | `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
 | `SEARCH_PROFILE_COUNT` | `1` | Aged Google-sweep profiles to rotate between |
@@ -272,7 +270,7 @@ logs, no healthy site ever went two runs without a job link.
 
 A job the model gives no answer for (a timeout, an error) is tried three times,
 30 s apart (`LLM_RETRY_MS`), then marked failed. When two jobs in a row get no answer, or OpenRouter refuses
-the model outright (a mistyped model name, a rejected key), the model counts as
+the model outright (a mistyped model name, a rejected key, no credit left), the model counts as
 down: the fetch run started from the dashboard stops, those jobs go back to the
 queue, and the dashboard shows an alert with the last error. Pick another model
 in Settings, check it with Test connection (one request of a few tokens, nothing

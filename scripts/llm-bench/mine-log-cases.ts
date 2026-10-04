@@ -1,8 +1,7 @@
 /**
- * Mines data/debug-*.log (NDJSON) for real postings behind geo/remote drops,
- * joining each drop to the scraperPositionText record carrying its body.
- * Surfaces the phrasings the merged prompt was just changed for, so new fixture
- * cases come from production instead of being invented. Delete after use.
+ * Mines data/debug-*.log (NDJSON) for the real postings behind geo/remote drops, each joined
+ * to the scraperPositionText record holding its body, so new fixture cases come from
+ * production instead of being invented. Delete after use.
  */
 import fs from 'node:fs';
 import path from 'node:path';

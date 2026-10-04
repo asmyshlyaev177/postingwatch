@@ -13,8 +13,6 @@ const env: Record<string, string> = {
   WORK_TYPES: 'remote,hybrid,on-site',
   ALLOWED_LOCATIONS: 'tbilisi,georgia',
   EXCLUDED_LOCATIONS: 'india',
-  // Unset, the remote gate answers for the model without asking it.
-  IS_REMOTE_PROMPT: 'Is the job remote, and where may the applicant live?',
 };
 const suite = useSuite(() => {}, env);
 let model: FakeModel;
@@ -29,6 +27,8 @@ const SCOPES: Array<[{ id: string }, Record<string, unknown>]> = [
 beforeAll(async () => {
   model = await startFakeModel((posting) => ({
     isJob: true,
+    // The relevance gate reads it on every posting with a parsed description.
+    area: 'frontend',
     isRemote: true,
     ...(SCOPES.find(([p]) => posting?.includes(p.id))?.[1] ?? WORLDWIDE),
   }));

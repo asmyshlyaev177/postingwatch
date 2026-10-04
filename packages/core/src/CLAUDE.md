@@ -15,7 +15,7 @@ bot-blocked → empty page → keywords → work type → location → handler s
 The order and the drop events are the ones the old scraper ran; only the phase
 boundary moved.
 
-**The worker runs `CLASSIFY_WORKERS` loops, 5 by default.** At 3, a fetch run's postings waited in the queue behind the model. In the 2026-10-02 run, 37 postings were dropped for missing keywords, a check made before any model call, yet they waited 347 s on average and 969 s at most between submission and verdict. Re-check with `sqlite3 -readonly data/jobbot.db "SELECT COUNT(*), AVG(classified_at - created_at) / 1000, MAX(classified_at - created_at) / 1000 FROM jobs WHERE reason = 'no-keywords' AND datetime(created_at / 1000, 'unixepoch') BETWEEN '2026-10-02 07:06' AND '2026-10-02 07:15'"`. The local llm-queue answers one request at a time, so there the extra loops only wait in its queue, and that wait counts toward the 120 s timeout.
+**The worker runs `CLASSIFY_WORKERS` loops, 5 by default.** At 3, a fetch run's postings waited in the queue behind the model. In the 2026-10-02 run, 37 postings were dropped for missing keywords, a check made before any model call, yet they waited 347 s on average and 969 s at most between submission and verdict. Re-check with `sqlite3 -readonly data/jobbot.db "SELECT COUNT(*), AVG(classified_at - created_at) / 1000, MAX(classified_at - created_at) / 1000 FROM jobs WHERE reason = 'no-keywords' AND datetime(created_at / 1000, 'unixepoch') BETWEEN '2026-10-02 07:06' AND '2026-10-02 07:15'"`.
 
 ## The digest restarts on submissions, not only on verdicts
 
@@ -40,9 +40,7 @@ dies before it reports the end; `tests/e2e/notifications.test.ts` covers both.
 
 ## The remote gate answers two questions
 
-`classifyIsRemote` (IS_REMOTE_PROMPT) emits facts — `{isRemote, hiringScope,
-locations}` — and [remote-scope.ts](./remote-scope.ts) scores them, the same
-facts/policy split as RELEVANCE_PROMPT:
+`classifyIsRemote` reads facts off the merged answer — `{isRemote, hiringScope, locations}` — and [remote-scope.ts](./remote-scope.ts) scores them, the same facts/policy split as relevance:
 
 - **`isRemote: false`** (in-person attendance required after hire) → ordinary drop.
   A handler-confirmed remote work type (`workTypeConfirmed`) outranks the model
@@ -66,160 +64,29 @@ facts/policy split as RELEVANCE_PROMPT:
   off-the-shelf continent dataset answers the wrong question here. That's why the
   map is hand-written; the transcontinental members are listed explicitly.
 
-Bench: `pnpm --filter @jobbot/llm-bench eval:isremote`
-(`scripts/llm-bench/isremote.eval.ts`) scores both halves against
-`fixtures/isremote-cases.json`; the ACTIVE prompt there is the source of truth
-and is mirrored verbatim into `.env`.
+Bench: `pnpm --filter @jobbot/llm-bench eval:merged` scores both halves, with every other fact, against `fixtures/merged-cases.json`, reading `MERGED_PROMPT` itself.
 
-## LLM access goes through the shared llm-queue service
+## The model: one OpenAI-compatible call per job
 
-All text classification in [ollama.ts](./ollama.ts) is a **plain `fetch` to the
-shared llm-queue service**, a sibling repo (`POST
-config.llmqUrl/v1/chat/completions`, default `http://localhost:11500`), not
-Ollama directly. The request is OpenAI-shaped (`messages` + `response_format`),
-with `priority`/`numCtx` as llm-queue body extensions. jobbot does **not**
-depend on the llm-queue package — it is purely an HTTP client of the running
-service (`llm-queue serve`, a sibling pkg). The service owns the single loaded
-model + context window and already serializes, retries, and times out every
-request from jobbot **and** the li-slop-filter extension through one queue, so
-this side has no local queue — just `serviceChat()` + `jsonrepair` + local
-`truncate()`.
+[llm.ts](./llm.ts) sends every model call as a plain `fetch` to `OPENROUTER_URL` (`POST …/v1/chat/completions`, Bearer `OPENROUTER_API_KEY`, model `OPENROUTER_PAID_MODEL`, JSON mode). OpenRouter is the default, and any OpenAI-compatible API works by pointing `OPENROUTER_URL` at it. There is no other route: the local llm-queue/Ollama route, its six per-gate prompts and the free-model rotation were removed on 2026-10-04, because local models needed a prompt per gate and still fell short (Alex).
 
-Why a shared service: hitting Ollama directly with a different model — or the
-same model at a different `num_ctx` — makes Ollama unload/reload the runner on
-every alternating call (model thrash). Every request sends our `numCtx`
-(`config.ollama.numCtx`); the service runs the model at the **high-water max**
-across all clients and never drops below it, so it loads up at most once. So
-`config.ollama.{model,url}` no longer drive classification (the service does);
-jobbot's `numCtx`/`maxPageChars` only size the `numCtx` request + local input
-truncation.
+- **One prompt per job.** `MERGED_PROMPT` asks every gate's facts at once; [merged-prompt.ts](./merged-prompt.ts) only fills its `{{langs}}`/`{{minMonthly}}`/`{{minAnnual}}`/`{{minHourly}}` placeholders (`{{}}`, not `${}`, so nothing downstream tries to expand them). Bench an edit with `pnpm --filter @jobbot/llm-bench eval:merged`, which reads the same value and defaults to `OPENROUTER_PAID_MODEL`, so it measures what production sends.
+- **A blank `MERGED_PROMPT` turns every model gate off**: each answers its keep-the-job default without a call. Salary and the language requirement also need their own switch (`MIN_MONTHLY_SALARY_USD` > 0, `CHECK_LANGUAGE_REQUIREMENTS`). A fact the answer leaves out keeps the job, except relevance: no `area` scores as not relevant.
+- **One call per job, not per gate.** `classifyJob` ([classify.ts](./classify.ts)) runs under `withJobFacts()`, an `AsyncLocalStorage` scope holding one memoized promise: the first gate to run issues the call and the others read fields off it, so the gates keep their signatures and drop order. `classifyLocationCountry` is a separate short call, made only when the gazetteer cannot place a location and `EXCLUDED_LOCATIONS` names a country.
+- **Nothing retries inside a call.** A 429, a 5xx or a timeout is an unanswered try like any other, and the worker asks again after `LLM_RETRY_MS`. The in-call 429 retry the free tier needed never fired on the paid model: no 429 in 807 merged calls over 25 API logs (2026-10-04). Re-check with `grep -h 'failed (.* 429:' data/api-*.log | wc -l`.
+- **A gate needs the model and none is set: the queue holds.** Before classifying a claimed job the worker checks `llmInUse()` (`MERGED_PROMPT` set, or `EXCLUDED_LOCATIONS` with `LOCATION_LLM_FALLBACK`), then `getLlmConn()`, which throws without `OPENROUTER_API_KEY` or `OPENROUTER_PAID_MODEL`. The job goes back to pending and the worker waits `LLM_RETRY_MS`. With every gate off no model is needed, which keeps the structure-only e2e run green.
 
-Setup: `OLLAMA_MODEL=granite4.1:30b llm-queue serve` (one instance, shared with
-the extension; `num_ctx` auto-raises to the largest client, so setting
-`OLLAMA_NUM_CTX` on the service is optional). Nothing in a run talks to Ollama
-**directly** any more: the last caller that did was the Turnstile vision solver,
-since deleted. `config.ollama.*` now only sizes the service request and the
-local truncation, plus the llm-bench scripts.
+**A parsed answer is not automatically an answer.** Models sometimes return a well-formed but EMPTY `{}`. `JSON.parse` accepts it, every field reads `undefined`, and `isRemote: undefined` scores as "not remote", which DROPPED the job instead of failing open. `hasMergedFacts()` rejects a response carrying none of `MERGED_FIELDS`, and `classifyIsRemote` rejects one with no `isRemote`; both map to `null`. `classify()`'s `build` callback may return `null` to say so. Roughly 7% of gpt-oss-120b calls came back factless in benching, so this is not a rare path.
 
-### Two routes: paid+merged → local+per-gate → free rotation → hard-fail
+**No answer is not a verdict.** A merged call that fails is `null` to every gate at once, so the isJob gate throws `NoModelAnswerError` and the worker tries the job again, `LLM_RETRY_MS` apart, instead of dropping it or passing it unread. Read as `isJob=false`, those nulls were 18 of 54 `isJob=false` drops on 2026-09-27/28, all 120 s timeouts of `z-ai/glm-5.3-flash`, real postings among them. Re-check with `grep -h 'classifyMerged failed' data/api-*.log | wc -l`.
 
-There are **two prompt strategies**, and which one runs is a property of the
-endpoint, not of the caller:
+**The model is down after two jobs in a row, not two calls.** A refusal (an unknown model name, a rejected key, no credit, no key or model set) counts at the first job: on 2026-09-28 a mistyped model name failed every call, yet only one posting reached the model in a whole run, so a rule of two never fired. The next fetch run to declare itself active (`/api/fetch/state`) is the go-ahead, so there is no resume button (Alex's call). A run started from a terminal is not stopped, since the API does not own it; its postings wait in the queue.
 
-- **Paid OpenRouter → ONE merged prompt per job.** The text is `MERGED_PROMPT` in
-  `.env` like every other prompt; [merged-prompt.ts](./merged-prompt.ts) only
-  fills its `{{langs}}`/`{{minMonthly}}`/`{{minAnnual}}`/`{{minHourly}}` placeholders
-  (`{{}}`, not `${}`, so nothing downstream tries to expand them). All seven facts in
-  a single call, ~2.2× fewer input tokens than the split calls. Blank it and the paid
-  route is skipped.
-- **Local llm-queue / free OpenRouter → the six per-gate prompts.** An 8b measurably
-  loses accuracy when asked all seven at once; a capable paid model does not
-  (`pnpm --filter @jobbot/llm-bench eval:merged`: 99% at gemini-3.1-flash-lite
-  over 35 tricky postings). That bench defaults to `OPENROUTER_PAID_MODEL`, so it
-  always measures what production sends — it used to hardcode a model the scraper
-  had stopped using.
+**Running out of credit is a refusal, and the desktop hears it once.** A `402`, or a body naming it (OpenRouter sends some as a 200, OpenAI's quota error is a 429), raises a desktop notification ([notifier.tsx](./notifier.tsx) `notifyDesktop`), and the refusal stops the run at the first job. The notification re-arms after the next answer, so five workers failing together raise one.
 
-**`resolveLlmConn()`** picks the endpoint every `serviceChat()` uses and caches it
-in the `activeConn` module state. The cascade:
+Only a run launched after the outage began is the go-ahead, and its report says when (`startedAt`). The run the outage stops declares itself active as it starts, and in 1 e2e run of 4 on 2026-09-29 that report reached the API after the refusal, so the held posting was asked again. The Run button hands its child the press time in `JOBBOT_RUN_STARTED_AT`: the fetcher's own process starts 0.25 s later on an idle machine (2026-09-29), time enough for an outage that stops it. A run from a terminal reports its own process start.
 
-1. **Paid OpenRouter** — `OPENROUTER_PAID_MODEL` + `OPENROUTER_API_KEY` + a non-blank
-   `MERGED_PROMPT`, with `/v1/models` reachable → use it, `merged: true`. This is the DEFAULT route
-   (`paidModel` defaults to `google/gemini-3.1-flash-lite`) and it **outranks a healthy local
-   llm-queue**. The `/v1/models` probe is what stops an unreachable provider from
-   shadowing a working local service.
-2. **Local llm-queue** — `pingLlmService()` (`GET /health`) answers → use it (no
-   auth, no `model` field, `priority`/`numCtx` extensions sent).
-3. **Free OpenRouter rotation** — `OPENROUTER_API_KEY` set and its `/v1/models`
-   reachable → `config.openrouter.{url,apiKey,model}` (Bearer auth + a `model`
-   field, no llm-queue extensions). A **blank** `OPENROUTER_MODEL` seeds free-model
-   rotation from the provider's free `/v1/models` (`pricing` 0 + `response_format`
-   support + **text output only** — audio/image models like Lyria are dropped),
-   advancing after two consecutive *non-429* failures — the same third-party
-   mechanism as the li-slop-filter extension's service-worker.
-4. **None** → `resolveLlmConn()` **throws**.
-
-**Running out of credit demotes the run, loudly.** A `402` (or an explicit
-`insufficient credits` message, which OpenRouter also returns as a 200 with an
-error body) triggers `demoteFromPaid()`: a desktop notification via
-`notifyDesktop` ([notifier.tsx](./notifier.tsx)), an `error` log line, then
-`activeConn` switches to the local llm-queue and the failed call is **retried**
-there.
-Latched, so parallel scrape workers notify once. If llm-queue is also down it
-notifies and lets the call fail open rather than looping.
-
-**One merged call per job, not per gate.** `classifyCandidate` wraps its body in
-`withJobFacts()` ([ollama.ts](./ollama.ts)), an `AsyncLocalStorage` scope
-holding one memoized promise. On the merged route the first gate to run issues the
-call and the other five read fields off it; on the local route the scope is inert.
-That's why the gate functions keep their signatures and `classifyCandidate` reads
-identically on both routes — same drop order, same NDJSON events. `classifyLocationCountry`
-and `generateMatchPhrase` stay separate calls on both routes: one maps a short
-location string, the other is generative.
-
-**A parsed answer is not automatically an answer.** Models sometimes return a
-well-formed but EMPTY `{}`. `JSON.parse` accepts it, every field reads `undefined`,
-and `isRemote: undefined` scores as "not remote" — which DROPPED the job instead of
-failing open. `hasMergedFacts()` rejects a response carrying none of `MERGED_FIELDS`,
-and `classifyIsRemote` rejects one with no `isRemote` on **either** route; both map to
-`null`. `classify()`'s `build` callback may return `null` to say so. Roughly
-7% of gpt-oss-120b calls came back factless in benching, so this is not a rare path.
-
-**No answer is not a verdict.** A merged call that fails is `null` to every gate at
-once, so the isJob gate throws `NoModelAnswerError` and the worker tries the job
-again, `LLM_RETRY_MS` apart, instead of dropping it or passing it unread. Read as
-`isJob=false`, those nulls were 18 of 54 `isJob=false` drops on 2026-09-27/28, all
-120 s timeouts of `z-ai/glm-5.3-flash`, real postings among them. Re-check with
-`grep -h 'classifyMerged failed' data/api-*.log | wc -l`.
-
-**The model is down after two jobs in a row, not two calls.** A refusal (an unknown
-model name, a rejected key) counts at the first job: on 2026-09-28 a mistyped model
-name failed every call, yet only one posting reached the model in a whole run, so a
-rule of two never fired. The next fetch run to declare itself active
-(`/api/fetch/state`) is the go-ahead, so there is no resume button (Alex's call). A
-run started from a terminal is not stopped, since the API does not own it; its
-postings wait in the queue.
-
-Only a run launched after the outage began is the go-ahead, and its report says when
-(`startedAt`). The run the outage stops declares itself active as it starts, and in
-1 e2e run of 4 on 2026-09-29 that report reached the API after the refusal, so the
-held posting was asked again. The Run button hands its child the press time in
-`JOBBOT_RUN_STARTED_AT`: the fetcher's own process starts 0.25 s later on an idle
-machine (2026-09-29), time enough for an outage that stops it. A run from a terminal
-reports its own process start.
-
-**One API per store.** The model's streak and the link claims live in the API's
-memory, and its start re-queues whatever a dead process left mid-classification, so a
-second API on the store would take the first one's jobs in flight and split its counts
-(on 2026-09-28 two did, and neither stopped the run). `claimStore`
-([store-lock.ts](./store-lock.ts)) takes `data/api.lock` before anything touches the
-store; a second API exits naming the first one's pid. The lock is SQLite's exclusive
-locking mode, an OS file lock, rather than a pid file: the OS lets go of it however the
-process ends, `kill -9` included, so nothing goes stale and no reused pid can hold it.
-
-**Rate limits (OpenRouter free tier).** The free tier caps **20 req/min across ALL
-free models account-wide** (`free-models-per-min`) + 50/day (1000/day at ≥$10 lifetime
-credit); jobbot fires ~7 calls/job so it's hit fast. Rotating free models can't beat
-an account-wide 429, so `serviceChat` doesn't rotate on 429 — it reads `X-RateLimit-Reset`
-into a module-global cooldown (shared across scrape workers) and then, on the next call:
-
-- **`OPENROUTER_PAID_MODEL` set** → `resolveModel` routes to it for the cooldown window
-  (paid isn't free-rate-limited), no wait — you pay only for the per-minute overflow.
-  Only reachable when the run is on route 3, i.e. the paid endpoint failed its probe.
-- **else** → wait out the window if it resets within `OPENROUTER_RATE_LIMIT_WAIT_MS`
-  (per-minute cap, ≤60s), else fail open to `null` (the per-day cap resets at UTC
-  midnight, far beyond the wait). Bounded by `MAX_LLM_ATTEMPTS` so it can't spin.
-
-It runs on **two entry points**, so *every* LLM action gets the fallback:
-
-- **The worker** — before classifying a claimed job, but only when
-  **`llmInUse()`** (some `*Prompt`/salary/language/location gate is enabled). A
-  throw puts the job back to pending and the worker waits 30s before trying
-  again, so nothing is ever classified with every gate failing open — the queue
-  simply holds until an endpoint answers. With every gate disabled no model is
-  needed and resolution is skipped (keeps the structure-only E2E green).
-- **Everything else** — `serviceChat` **lazily** resolves when `activeConn` is unset:
-  ad-hoc scripts and the benches. Here the throw maps to `null` (fail-open) so a
-  missing model doesn't crash the caller.
+**One API per store.** The model's streak and the link claims live in the API's memory, and its start re-queues whatever a dead process left mid-classification, so a second API on the store would take the first one's jobs in flight and split its counts (on 2026-09-28 two did, and neither stopped the run). `claimStore` ([store-lock.ts](./store-lock.ts)) takes `data/api.lock` before anything touches the store; a second API exits naming the first one's pid. The lock is SQLite's exclusive locking mode, an OS file lock, rather than a pid file: the OS lets go of it however the process ends, `kill -9` included, so nothing goes stale and no reused pid can hold it.
 
 ## Settings: two files, one order of precedence
 
@@ -266,16 +133,10 @@ shell, so without the reload it walked the list the API started with; and a form
 seeded from that copy wrote it back over the edit on save. The reload never
 reads `.env` and never touches a key set in the shell (`reloadSettingsFile` in
 config.ts), a key the file drops falls back to `.env` or its default, and a
-file that does not parse is skipped with a warning. It drops the LLM route only
-when the route's inputs changed: resolving one probes the provider, and the
-extension reads the settings every minute. What it cannot catch is a hand edit
+file that does not parse is skipped with a warning. What it cannot catch is a hand edit
 made while the Settings page is open, which that page's save still overwrites.
 
-A change reaches a running worker because nothing captures `config` at import
-time — every read is `config.x` at call time. The one exception was the LLM
-route: `resolveLlmConn()` caches its choice in `activeConn`, so a new API key
-would have been invisible until a restart. `writeSettings` calls
-`resetLlmConn()` for exactly that reason.
+A change reaches a running worker because nothing captures `config` at import time — every read is `config.x` at call time, the model's key and name included.
 
 ### The job sites
 

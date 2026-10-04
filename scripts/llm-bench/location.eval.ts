@@ -1,21 +1,18 @@
 /**
- * Evalite bench: LOCATION → COUNTRY resolver (the hybrid filter's LLM fallback).
- * Variants are the two prompt styles (default / xml). In production the offline
- * gazetteer (resolveLocationCountries) runs first and the LLM only fires when it
- * returns nothing — the `offline` column shows what the gazetteer resolved, so
- * the cases that matter are the ones where offline is empty.
+ * Bench for the location → country fallback, over two prompt styles (default / xml). The
+ * gazetteer runs first in production and the model only where it finds nothing, so the cases
+ * that matter are the ones whose `offline` column is empty.
  *
- *   pnpm exec evalite run location
- *   OLLAMA_MODEL=granite4.1:8b pnpm exec evalite run location
+ *   pnpm eval:location                               # production's model
+ *   EVAL_MODEL=vendor/model pnpm eval:location
  *
- * Keep these prompts in sync with LOCATION_COUNTRY_PROMPT in src/ollama.ts.
+ * Keep these prompts in sync with LOCATION_COUNTRY_PROMPT in src/llm.ts.
  * Output JSON contract: {"countryCode":"XX"} or {"countryCode":null}.
  */
 import { jsonrepair } from 'jsonrepair';
 import { evalite } from 'evalite';
-import { llmChat } from './llm-client.js';
 import { resolveLocationCountries } from '@jobbot/core/location/country-resolve';
-import { loadCases, model, numCtx, trialCount, makeProgress, resolveProvider } from './eval-harness.js';
+import { loadCases, makeProgress, runPrompt, trialCount } from './eval-harness.js';
 
 interface Case {
   location: string;
@@ -76,7 +73,7 @@ function offlineCode(location: string): string | null {
 }
 
 async function llmCode(prompt: string, location: string): Promise<string | null> {
-  const content = await llmChat({ provider: resolveProvider('ollama'), model, numCtx, systemPrompt: prompt, userContent: `URL: test\n\n${location}` });
+  const content = await runPrompt(prompt, location);
   try {
     const raw = String((JSON.parse(jsonrepair(content)) as Record<string, unknown>).countryCode ?? '')
       .trim()

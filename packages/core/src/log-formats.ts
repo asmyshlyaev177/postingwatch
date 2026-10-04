@@ -187,7 +187,7 @@ export const queueModelDown = entry(
 export const queueLlmUnavailable = entry(
   'queueLlmUnavailable',
   ({ error }: { error: string }) =>
-    `[queue] no LLM endpoint — jobs stay queued until one answers: ${error}`,
+    `[queue] no model set — jobs stay queued until one is: ${error}`,
   'warn',
 );
 

@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { scoreRelevance } from '#src/relevance-score.js';
 
-// Every case here is a real posting the bench fixture also covers
-// (scripts/llm-bench/fixtures/relevance-cases.json). The bench measures whether
-// the model extracts these fields correctly; these tests pin what the scoring
-// does with them once extracted, without needing a model.
+// Every case here is a real posting. The merged bench (scripts/llm-bench/merged.eval.ts)
+// measures whether the model extracts these fields correctly; these tests pin what
+// the scoring does with them once extracted, without needing a model.
 
 describe('scoreRelevance', () => {
   describe('area gate', () => {
@@ -119,7 +118,7 @@ describe('scoreRelevance', () => {
       expect(r).toEqual({ isRelevant: true, reason: 'fullstack[js] 3' });
     });
 
-    it('leaves the gate untouched on the local route, which emits no workSplit', () => {
+    it('leaves the gate untouched when the answer carries no workSplit', () => {
       const r = scoreRelevance(
         { area: 'fullstack', mainBackendLang: 'Node.js', mainFrontendFw: 'React' },
         'build features end to end with Node and React',

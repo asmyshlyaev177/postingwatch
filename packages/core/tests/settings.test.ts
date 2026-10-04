@@ -17,12 +17,11 @@ const files = vi.hoisted(() => {
 });
 
 vi.mock('#src/debug.js', () => ({ log: vi.fn(), logEvent: vi.fn() }));
-vi.mock('#src/ollama.js', () => ({ resetLlmConn: vi.fn() }));
 
 const { config, rebuildConfig } = await import('#src/config.js');
 const { DEFAULT_JOB_SITES } = await import('#src/default-job-sites.js');
 const { getSiteLines } = await import('#src/job-site-lines.js');
-const { resetLlmConn } = await import('#src/ollama.js');
+const { getLlmConn } = await import('#src/llm.js');
 const { log } = await import('#src/debug.js');
 const { ensureSettingsFile, readSettings, reloadSettings, writeSettings } =
   await import('#src/settings.js');
@@ -86,14 +85,15 @@ describe('writeSettings', () => {
   });
 
   // The model-down dialog sends the reader here to swap the model, then to Run.
-  it('switches the AI model without a restart', async () => {
-    const { resetLlmConn } = await import('#src/ollama.js');
-    const view = writeSettings({ openrouterPaidModel: 'deepseek/deepseek-v4-flash' });
+  it('switches the AI model without a restart', () => {
+    const view = writeSettings({
+      openrouterApiKey: 'sk-or-test',
+      openrouterPaidModel: 'deepseek/deepseek-v4-flash',
+    });
 
     expect(view.openrouterPaidModel).toBe('deepseek/deepseek-v4-flash');
-    expect(config.openrouter.paidModel).toBe('deepseek/deepseek-v4-flash');
     expect(read().OPENROUTER_PAID_MODEL).toBe('deepseek/deepseek-v4-flash');
-    expect(resetLlmConn).toHaveBeenCalled();
+    expect(getLlmConn().model).toBe('deepseek/deepseek-v4-flash');
   });
 
   it('keeps a secret the update leaves out, and stores one it sends', () => {
@@ -242,7 +242,6 @@ describe('reloadSettings', () => {
     delete process.env.JOB_SITES;
     delete process.env.MAX_AGE_DAYS;
     rebuildConfig();
-    vi.mocked(resetLlmConn).mockClear();
   });
 
   it('takes a hand edit to the file without a restart', () => {
@@ -283,18 +282,11 @@ describe('reloadSettings', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('does not parse'), 'warn');
   });
 
-  // Resolving a route probes the provider, and the extension reads the settings every minute.
-  it('drops the model route only when what it is built from changed', () => {
-    handEdit({ OPENROUTER_PAID_MODEL: 'vendor/model-a' });
+  it('hands a hand-edited model to the next model call', () => {
+    handEdit({ OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_PAID_MODEL: 'vendor/model-b' });
     reloadSettings();
-    expect(resetLlmConn).toHaveBeenCalledTimes(1);
 
-    reloadSettings();
-    expect(resetLlmConn).toHaveBeenCalledTimes(1);
-
-    handEdit({ OPENROUTER_PAID_MODEL: 'vendor/model-b' });
-    reloadSettings();
-    expect(resetLlmConn).toHaveBeenCalledTimes(2);
+    expect(getLlmConn().model).toBe('vendor/model-b');
   });
 });
 

@@ -22,10 +22,9 @@ vi.mock('@jobbot/core/notifier', () => ({
   isTelegramEnabled: () => false,
   isEmailEnabled: () => false,
 }));
-vi.mock('@jobbot/core/ollama', () => ({
+vi.mock('@jobbot/core/llm', () => ({
   llmInUse: () => false,
-  resolveLlmConn: vi.fn(),
-  resetLlmConn: vi.fn(),
+  getLlmConn: vi.fn(),
   testModelConnection: vi.fn(async (model: string) =>
     model === 'bad/model'
       ? { ok: false, ms: 4, error: '400: bad/model is not a valid model ID' }
@@ -71,7 +70,7 @@ import { config, settingsFile } from '@jobbot/core/config';
 import { closeDb, getDb, openDb } from '@jobbot/core/db';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import { sendEntryTelegram } from '@jobbot/core/notifier';
-import { testModelConnection } from '@jobbot/core/ollama';
+import { testModelConnection } from '@jobbot/core/llm';
 import { clearModelOutage, noteModelError, noteUnansweredJob } from '@jobbot/core/model-health';
 import { startWorker } from '@jobbot/core/queue';
 import type { Worker } from '@jobbot/core/queue';

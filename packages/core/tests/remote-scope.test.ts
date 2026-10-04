@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { scoreRemote, matchesAllowedLocation } from '#src/remote-scope.js';
 
-// The bench (scripts/llm-bench/isremote.eval.ts) measures whether the model
+// The merged bench (scripts/llm-bench/merged.eval.ts) measures whether the model
 // extracts {isRemote, hiringScope, locations} correctly; these tests pin what
 // the policy does with them once extracted, without needing a model.
 //

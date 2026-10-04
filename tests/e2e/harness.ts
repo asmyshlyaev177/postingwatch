@@ -34,10 +34,6 @@ export function quietEnv(dataDir: string): Record<string, string> {
     DATA_DIR: dataDir,
     KEYWORDS: '',
     MAX_AGE_DAYS: '3',
-    RELEVANCE_PROMPT: '',
-    IS_REMOTE_PROMPT: '',
-    ELIGIBILITY_PROMPT: '',
-    JOB_PROMPT: '',
     MERGED_PROMPT: '',
     OPENROUTER_API_KEY: '',
     MIN_MONTHLY_SALARY_USD: '0',
@@ -446,8 +442,8 @@ function getPostingOf(body: string): string | null {
 }
 
 /**
- * OpenRouter as the paid route calls it: the model list it probes, and chat, answered
- * with the facts `answerFor` gives the posting or never answered, so the classifier's own timeout gives up.
+ * OpenRouter as the classifier calls it: chat, answered with the facts `answerFor` gives
+ * the posting or never answered, so the classifier's own timeout gives up.
  */
 export async function startFakeModel(
   answerFor: (posting: string | null) => Record<string, unknown> = () => ({ isJob: true }),
@@ -472,12 +468,6 @@ export async function startFakeModel(
     res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   };
   const server = http.createServer((req, res) => {
-    if (req.url?.endsWith('/models')) {
-      req.resume();
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ data: [] }));
-      return;
-    }
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
@@ -507,20 +497,15 @@ export async function startFakeModel(
   };
 }
 
-/** The paid route pointed at the stand-in, with a timeout short enough to wait out in a test. */
+/** The model pointed at the stand-in, with a timeout short enough to wait out in a test. */
 export const modelEnv = (model: FakeModel): Record<string, string> => ({
   OPENROUTER_URL: model.url,
   OPENROUTER_API_KEY: 'sk-stand-in',
   OPENROUTER_PAID_MODEL: 'stand-in/model',
   MERGED_PROMPT: 'Answer with the facts as one JSON object.',
-  // The worker resolves a route only when a per-gate prompt is set; the merged call answers it.
-  JOB_PROMPT: 'Is this a job posting?',
-  OLLAMA_TIMEOUT_MS: '1500',
+  LLM_TIMEOUT_MS: '1500',
   // A job's three tries in seconds rather than a minute.
   LLM_RETRY_MS: '2000',
-  // Should the stand-in's model list fail, the next routes are the user's own services.
-  LLMQ_URL: 'http://127.0.0.1:1',
-  OLLAMA_URL: 'http://127.0.0.1:1',
 });
 
 export interface Dashboard {

@@ -1,12 +1,8 @@
 /**
- * The ONE prompt for the paid OpenRouter route, read from MERGED_PROMPT in .env
- * like every other prompt here.
+ * The ONE prompt every model gate reads, from MERGED_PROMPT; blank, no gate asks.
  *
- * The local route keeps six gate prompts because an 8b model loses accuracy
- * asked all seven facts at once. A paid model does not, so it asks once.
- *
- * Facts only, like the per-gate prompts, so a threshold moves in the policy
- * modules without re-benchmarking a prompt.
+ * Facts only, so a threshold moves in the policy modules without re-benchmarking
+ * the prompt.
  *
  * Placeholders are {{name}}, not ${name} — a dotenv value is a plain string, and
  * ${...} invites dotenv-expand interpolation at the wrong layer.
@@ -43,10 +39,7 @@ export function hasMergedFacts(parsed: Record<string, unknown>): boolean {
   return MERGED_FIELDS.some((field) => parsed[field] !== undefined);
 }
 
-/**
- * MERGED_PROMPT with its thresholds filled in, interpolated the way the inline
- * per-gate prompts do it so both routes ask about the same policy.
- */
+/** MERGED_PROMPT with the applicant's thresholds filled in. */
 export function buildMergedPrompt(): string {
   const minMonthly = config.minMonthlySalaryUsd;
   const values: Record<string, string> = {

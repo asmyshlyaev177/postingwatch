@@ -1190,7 +1190,7 @@ export async function forEachPageParallel(
             const value = await withTimeout(
               evaluateIsolated<{ text?: string }>(
                 client,
-                `(${pageExtractor.toString()})('body', null, true, ${config.ollama.maxExtractChars})`,
+                `(${pageExtractor.toString()})('body', null, true, ${config.maxExtractChars})`,
               ),
               5_000,
               'extract text',
@@ -1262,7 +1262,7 @@ export async function forEachPageParallel(
               const html = await withTimeout(
                 evaluateIsolated<string>(
                   client,
-                  `(${htmlExtractor.toString()})(${config.ollama.maxExtractChars * 4})`,
+                  `(${htmlExtractor.toString()})(${config.maxExtractChars * 4})`,
                 ),
                 5_000,
                 'extract html',

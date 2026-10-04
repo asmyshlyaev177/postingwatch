@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// The merged prompt interpolates the same thresholds the per-gate prompts do, so
-// both routes ask about the same numbers. If these drift, the paid route silently
-// filters on a different salary/language policy than the local one.
+// The merged prompt carries the applicant's thresholds. If these drift, the model
+// silently filters on a different salary/language policy than the settings say.
 //
 // TEMPLATE is a trimmed stand-in for MERGED_PROMPT: the real one lives in .env and
 // asserting its wording here would just duplicate the file. What matters is that

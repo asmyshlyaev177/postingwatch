@@ -15,7 +15,7 @@ vi.mock('#src/notifier.js', () => ({
   sendEntryTelegram: vi.fn(async () => undefined),
 }));
 // Deterministic verdicts, no model. Every gate opens unless a test closes it.
-vi.mock('#src/ollama.js', () => ({
+vi.mock('#src/llm.js', () => ({
   classifyJobPage: vi.fn(),
   classifyJobRelevance: vi.fn(),
   classifyJobEligibility: vi.fn(),
@@ -24,9 +24,9 @@ vi.mock('#src/ollama.js', () => ({
   classifyJobLanguageReq: vi.fn(),
   classifyLocationCountry: vi.fn(),
   withJobFacts: <T>(fn: () => Promise<T>) => fn(),
-  // The worker's endpoint probe: nothing to resolve with the gates mocked.
+  // The worker's model check: nothing to check with the gates mocked.
   llmInUse: () => false,
-  resolveLlmConn: vi.fn(),
+  getLlmConn: vi.fn(),
 }));
 
 import { classifyJob } from '#src/classify.js';
@@ -34,7 +34,7 @@ import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
 import { filterLinks, getJob, submitJob } from '#src/jobs.js';
 import type { JobRow } from '#src/jobs.js';
-import * as ollama from '#src/ollama.js';
+import * as llm from '#src/llm.js';
 import * as fmt from '#src/log-formats.js';
 import {
   clearModelOutage,
@@ -70,19 +70,19 @@ beforeEach(() => {
   openDb(':memory:');
   clearModelOutage();
   vi.clearAllMocks();
-  vi.mocked(ollama.classifyJobPage).mockResolvedValue({ isJob: true });
-  vi.mocked(ollama.classifyJobRelevance).mockResolvedValue({ isRelevant: true });
-  vi.mocked(ollama.classifyJobEligibility).mockResolvedValue({ requiresGovEligibility: false });
-  vi.mocked(ollama.classifyJobSalary).mockResolvedValue({ belowMinSalary: false });
-  vi.mocked(ollama.classifyIsRemote).mockResolvedValue({
+  vi.mocked(llm.classifyJobPage).mockResolvedValue({ isJob: true });
+  vi.mocked(llm.classifyJobRelevance).mockResolvedValue({ isRelevant: true });
+  vi.mocked(llm.classifyJobEligibility).mockResolvedValue({ requiresGovEligibility: false });
+  vi.mocked(llm.classifyJobSalary).mockResolvedValue({ belowMinSalary: false });
+  vi.mocked(llm.classifyIsRemote).mockResolvedValue({
     isRemote: true,
     geoOk: true,
     kind: 'unspecified',
     locations: [],
     reason: 'test',
   });
-  vi.mocked(ollama.classifyJobLanguageReq).mockResolvedValue(null);
-  vi.mocked(ollama.classifyLocationCountry).mockResolvedValue(null);
+  vi.mocked(llm.classifyJobLanguageReq).mockResolvedValue(null);
+  vi.mocked(llm.classifyLocationCountry).mockResolvedValue(null);
   Object.assign(config, {
     keywords: ['react', 'typescript'],
     minKeywords: 1,
@@ -160,7 +160,7 @@ describe('the gates, in order', () => {
   it('drops a page with no keyword in text or title', async () => {
     const out = await classify({ text: 'Plumber wanted in Denver', title: 'Plumber' });
     expect(out).toMatchObject({ status: 'dropped', reason: 'no-keywords' });
-    expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
   });
 
   it('asks for MIN_KEYWORDS distinct keywords, the title and the page counted together', async () => {
@@ -254,7 +254,7 @@ describe('the gates, in order', () => {
       expect((await classify({ location: 'Bengaluru, Karnataka, India' })).reason).toBe(
         'excluded-location',
       );
-      expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+      expect(llm.classifyJobPage).not.toHaveBeenCalled();
     });
 
     // The old rule read "South" as Cameroon's region, and dropped a list for one excluded country.
@@ -268,11 +268,11 @@ describe('the gates, in order', () => {
 
     it('asks the model the country of an uncertain place, and of no other', async () => {
       config.locationLlmFallback = true;
-      vi.mocked(ollama.classifyLocationCountry).mockResolvedValue({ countryCode: 'IN' });
+      vi.mocked(llm.classifyLocationCountry).mockResolvedValue({ countryCode: 'IN' });
       expect((await classify({ location: 'Kochi' })).reason).toBe('excluded-location');
       await classify({ url: 'https://example.com/jobs/2', location: 'Remote' });
       await classify({ url: 'https://example.com/jobs/3', location: 'Berlin, Germany' });
-      expect(ollama.classifyLocationCountry).toHaveBeenCalledTimes(1);
+      expect(llm.classifyLocationCountry).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -293,14 +293,14 @@ describe('the gates, in order', () => {
 
     it('drops at the screen even when its text says it hires from anywhere', async () => {
       expect((await inIndia()).reason).toBe('excluded-location');
-      expect(ollama.classifyJobPage).not.toHaveBeenCalled();
-      expect(ollama.classifyIsRemote).not.toHaveBeenCalled();
+      expect(llm.classifyJobPage).not.toHaveBeenCalled();
+      expect(llm.classifyIsRemote).not.toHaveBeenCalled();
     });
 
     it('drops a posting of unknown work type the same way', async () => {
       config.workTypes = ['remote', 'hybrid', 'on-site'];
       expect((await inIndia({ workTypes: undefined })).reason).toBe('excluded-location');
-      expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+      expect(llm.classifyJobPage).not.toHaveBeenCalled();
     });
   });
 
@@ -317,7 +317,7 @@ describe('the gates, in order', () => {
 
   it('drops a title with a stop-word before any LLM call, whole words only', async () => {
     expect((await classify({ title: 'Senior Angular Developer' })).status).toBe('dropped');
-    expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
     expect(
       (
         await classify({
@@ -329,7 +329,7 @@ describe('the gates, in order', () => {
   });
 
   it('drops isJob=false', async () => {
-    vi.mocked(ollama.classifyJobPage).mockResolvedValue({ isJob: false });
+    vi.mocked(llm.classifyJobPage).mockResolvedValue({ isJob: false });
     expect((await classify()).reason).toBe('isJob=false');
   });
 
@@ -345,7 +345,7 @@ describe('the gates, in order', () => {
   });
 
   it('drops isRemote=false unless the source confirmed the work type', async () => {
-    vi.mocked(ollama.classifyIsRemote).mockResolvedValue({
+    vi.mocked(llm.classifyIsRemote).mockResolvedValue({
       isRemote: false,
       geoOk: true,
       kind: 'unspecified',
@@ -359,7 +359,7 @@ describe('the gates, in order', () => {
   });
 
   it('drops isRelevant=false, but only asks on a body long enough to judge', async () => {
-    vi.mocked(ollama.classifyJobRelevance).mockResolvedValue({ isRelevant: false });
+    vi.mocked(llm.classifyJobRelevance).mockResolvedValue({ isRelevant: false });
     expect((await classify()).status).toBe('dropped');
     // Unhydrated page text under the floor: kept unread.
     expect(
@@ -379,17 +379,17 @@ describe('the gates, in order', () => {
   });
 
   it('drops requiresGovEligibility=true and belowMinSalary=true', async () => {
-    vi.mocked(ollama.classifyJobEligibility).mockResolvedValue({ requiresGovEligibility: true });
+    vi.mocked(llm.classifyJobEligibility).mockResolvedValue({ requiresGovEligibility: true });
     expect((await classify()).status).toBe('dropped');
-    vi.mocked(ollama.classifyJobEligibility).mockResolvedValue({ requiresGovEligibility: false });
-    vi.mocked(ollama.classifyJobSalary).mockResolvedValue({ belowMinSalary: true });
+    vi.mocked(llm.classifyJobEligibility).mockResolvedValue({ requiresGovEligibility: false });
+    vi.mocked(llm.classifyJobSalary).mockResolvedValue({ belowMinSalary: true });
     expect((await classify({ url: 'https://example.com/jobs/2' })).reason).toBe(
       'belowMinSalary=true',
     );
   });
 
   it('withholds a job the employer will not hire here instead of dropping it', async () => {
-    vi.mocked(ollama.classifyIsRemote).mockResolvedValue({
+    vi.mocked(llm.classifyIsRemote).mockResolvedValue({
       isRemote: true,
       geoOk: false,
       kind: 'limited',
@@ -404,7 +404,7 @@ describe('the gates, in order', () => {
   });
 
   it('keeps a job when the remote gate answers nothing (fail-open)', async () => {
-    vi.mocked(ollama.classifyIsRemote).mockResolvedValue(null);
+    vi.mocked(llm.classifyIsRemote).mockResolvedValue(null);
     expect((await classify()).status).toBe('passed');
   });
 
@@ -469,7 +469,7 @@ describe('the gates, in order', () => {
     // LinkedIn posting as isJob=false; 18 of 54 such drops in two days were timeouts.
     it('tries it again rather than dropping it as isJob=false, saying why', async () => {
       // As the model layer does: it reports the failure, then answers null.
-      vi.mocked(ollama.classifyJobPage).mockImplementationOnce(async () => {
+      vi.mocked(llm.classifyJobPage).mockImplementationOnce(async () => {
         noteModelError('OpenRouter timed out after 120s (model z-ai/glm-5.3-flash) — no response');
         return null;
       });
@@ -482,7 +482,7 @@ describe('the gates, in order', () => {
       fmt.setLogEvent(() => {});
 
       expect(stored(id).status).toBe('passed');
-      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(2);
+      expect(llm.classifyJobPage).toHaveBeenCalledTimes(2);
       // The cause travels with the retry, so the run's log can say why.
       expect(events.find((e) => e.event === 'queueNoModelAnswer')?.fields).toEqual({
         url: URL_A,
@@ -497,7 +497,7 @@ describe('the gates, in order', () => {
     // posting's kick ended the wait: three tries could come within 100 ms of each other.
     it('waits the whole wait before the next try, whatever else wakes the queue', async () => {
       const asked: Array<{ url: string; at: number }> = [];
-      vi.mocked(ollama.classifyJobPage).mockImplementation(async (url) => {
+      vi.mocked(llm.classifyJobPage).mockImplementation(async (url) => {
         asked.push({ url, at: Date.now() });
         if (url === URL_A && asked.length === 1) return null;
         noteModelAnswered();
@@ -519,7 +519,7 @@ describe('the gates, in order', () => {
     });
 
     it('marks the model down at the first job the provider refuses outright', async () => {
-      vi.mocked(ollama.classifyJobPage).mockImplementation(async () => {
+      vi.mocked(llm.classifyJobPage).mockImplementation(async () => {
         noteModelError('OpenRouter 400: z-ai/glm-5.3-flash1 is not a valid model ID', true);
         return null;
       });
@@ -530,7 +530,7 @@ describe('the gates, in order', () => {
 
       // The same answer every time: no second try, and no second job to wait for.
       expect(run.held).toEqual([[ids[0]]]);
-      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(1);
+      expect(llm.classifyJobPage).toHaveBeenCalledTimes(1);
       expect(getModelOutage()).toMatchObject({
         jobs: 1,
         lastError: 'OpenRouter 400: z-ai/glm-5.3-flash1 is not a valid model ID',
@@ -540,7 +540,7 @@ describe('the gates, in order', () => {
     // Refusals from jobs other loops were already asking about re-declared the outage, and a
     // new `since` opened the dashboard's alert again after it was closed.
     it('marks the model down once, whatever the other loops were asking at the time', async () => {
-      vi.mocked(ollama.classifyJobPage).mockImplementation(async () => {
+      vi.mocked(llm.classifyJobPage).mockImplementation(async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         noteModelError('OpenRouter 401: No auth credentials found', true);
         return null;
@@ -553,13 +553,13 @@ describe('the gates, in order', () => {
       );
       await run.worker.stop();
 
-      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(3);
+      expect(llm.classifyJobPage).toHaveBeenCalledTimes(3);
       expect(run.held).toEqual([[ids[0]]]);
       expect(getModelOutage()).toMatchObject({ jobs: 1 });
     });
 
     it('marks one it never answers failed after three tries, saying why', async () => {
-      vi.mocked(ollama.classifyJobPage).mockResolvedValue(null);
+      vi.mocked(llm.classifyJobPage).mockResolvedValue(null);
       const id = queue(URL_A);
       const run = runWorker();
       await run.until(() => run.settled.length === 1);
@@ -567,11 +567,11 @@ describe('the gates, in order', () => {
       expect(stored(id)).toEqual({ status: 'failed', reason: 'no answer from the model' });
       expect(run.settled).toEqual([{ id, status: null }]);
       expect(run.held).toEqual([]);
-      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(3);
+      expect(llm.classifyJobPage).toHaveBeenCalledTimes(3);
     });
 
     it('holds the queue after two jobs in a row, until a fetch run clears it', async () => {
-      vi.mocked(ollama.classifyJobPage).mockResolvedValue(null);
+      vi.mocked(llm.classifyJobPage).mockResolvedValue(null);
       const ids = [1, 2, 3].map((n) => queue(`https://example.com/jobs/${n}`));
       const run = runWorker();
       await run.until(() => run.held.length === 1);
@@ -582,9 +582,9 @@ describe('the gates, in order', () => {
       expect(ids.map(stored)).toEqual(ids.map(() => ({ status: 'pending', reason: null })));
       // Held: the third job never reaches the model.
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(ollama.classifyJobPage).toHaveBeenCalledTimes(6);
+      expect(llm.classifyJobPage).toHaveBeenCalledTimes(6);
 
-      vi.mocked(ollama.classifyJobPage).mockResolvedValue({ isJob: true });
+      vi.mocked(llm.classifyJobPage).mockResolvedValue({ isJob: true });
       clearModelOutage();
       run.worker.kick();
       await run.until(() => ids.every((id) => stored(id).status === 'passed'));
@@ -593,7 +593,7 @@ describe('the gates, in order', () => {
 
     it('starts the count again after a job the model answers', async () => {
       // As the model layer does: a usable answer ends the streak.
-      vi.mocked(ollama.classifyJobPage).mockImplementation(async (url) => {
+      vi.mocked(llm.classifyJobPage).mockImplementation(async (url) => {
         if (url.includes('/down-')) return null;
         noteModelAnswered();
         return { isJob: true };
@@ -614,7 +614,7 @@ describe('the gates, in order', () => {
     });
 
     it('keeps the count across a job dropped before the model is asked', async () => {
-      vi.mocked(ollama.classifyJobPage).mockResolvedValue(null);
+      vi.mocked(llm.classifyJobPage).mockResolvedValue(null);
       const ids = [
         queue('https://example.com/jobs/1'),
         queue('https://example.com/jobs/2', { title: 'Senior Angular Developer' }),
@@ -631,7 +631,7 @@ describe('the gates, in order', () => {
   it('passes a vouched-for entry without looking at it', async () => {
     const out = await classify({ text: '', title: 'WTTJ listing', skipClassification: true });
     expect(out).toMatchObject({ status: 'passed', title: 'WTTJ listing' });
-    expect(ollama.classifyJobPage).not.toHaveBeenCalled();
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
   });
 });
 

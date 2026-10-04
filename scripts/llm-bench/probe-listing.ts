@@ -1,8 +1,7 @@
 /**
- * Runs the MERGED prompt over ONE listing across several models and prints the
- * raw facts next to the scored verdicts. For triaging a specific posting the
- * pipeline got wrong — the bench fixtures answer "how good is this model", this
- * answers "what did each model actually say about THIS page".
+ * Runs the MERGED prompt over ONE listing across several models, raw facts beside the scored
+ * verdicts: the bench says how good a model is, this says what each model made of THIS page,
+ * for triaging a posting the pipeline got wrong.
  *
  *   pnpm probe-listing https://example.com/jobs/123
  *   pnpm probe-listing --file /tmp/page.txt
@@ -11,7 +10,7 @@
  * URL input is fetched with a plain GET and reduced to text with cheerio, so a
  * JS-rendered board needs --file with text captured from the live browser.
  */
-import '@jobbot/core/config';
+import { config } from '@jobbot/core/config';
 import fs from 'node:fs';
 import * as cheerio from 'cheerio';
 import { jsonrepair } from 'jsonrepair';
@@ -30,7 +29,7 @@ const allowed = (process.env.ALLOWED_LOCATIONS ?? 'Georgia,Tbilisi')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 const minLocations = Number(process.env.REMOTE_SCOPE_MIN_LOCATIONS ?? 3);
-const maxChars = Number(process.env.OLLAMA_MAX_PAGE_CHARS ?? 8000);
+const maxChars = config.llm.maxPageChars;
 
 /** Strips a fetched page down to the text the classifier would see. */
 function toText(html: string): string {
@@ -64,12 +63,10 @@ console.log(`body: ${body.length} chars (cap ${maxChars})   allowed: [${allowed}
 
 for (const model of MODELS) {
   const t0 = Date.now();
-  let raw = '';
+  let raw: string;
   try {
     raw = await llmChat({
-      provider: 'openrouter',
       model,
-      numCtx: Number(process.env.OLLAMA_NUM_CTX ?? 8192),
       systemPrompt: prompt,
       userContent: `URL: ${fileMode ? 'test' : target}\n\n${body}`,
     });

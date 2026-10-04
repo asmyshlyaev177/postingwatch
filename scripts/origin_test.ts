@@ -4,18 +4,11 @@
  *
  *   MODELS=z-ai/glm-5.3-flash RUNS=3 npx tsx -r dotenv/config scripts/origin_test.ts
  *
- * Cases are 25 Reddit comments (5 each India/Israel/China/USA/Russia) in
- * scripts/llm-bench/fixtures/origin-cases.json, each author's origin proven from
- * their own comment history (Han/Hebrew/Cyrillic script, or home-country subs and nothing
- * else) and each text filtered so it never names a country, currency or culture.
+ * Cases: 25 Reddit comments, 5 each from India, Israel, China, the USA and Russia
+ * (llm-bench/fixtures/origin-cases.json). Best: z-ai/glm-5.3-flash at 0.4, 41/60 over 3 runs.
  *
- * Best result: z-ai/glm-5.3-flash at temperature 0.4, 41/60 over three runs.
- * Two prompt sections carry that score and should not be trimmed: the
- * fluent-bilingual transfer tier (7.a2), without which Israeli English is
- * invisible at 0/5, and the anti-default rule, without which every fluent text
- * is answered "United States". Kaplan's 1966 shapes were tried in full and
- * trimmed; both scored worse — a 90-word comment has no paragraph movement to
- * read, and the "Oriental gyre" framing alone cost China 9/15 -> 6/15.
+ * Keep the fluent-bilingual tier (7.a2) and the anti-default rule: each carries part of
+ * that score, measured in scripts/CLAUDE.md.
  */
 import fs from 'node:fs';
 import { llmChat } from './llm-bench/llm-client.js';
@@ -348,9 +341,8 @@ interface OriginCase {
   text: string;
 }
 
-// Harvested from Reddit with the author's own comment history as the origin
-// proof (Han/Hebrew script, or home-country subs and nothing else), then
-// filtered for texts that never name a country, currency or culture.
+// Origin proven from the author's own comment history (Han, Hebrew or Cyrillic script, or
+// home-country subs and nothing else); texts naming a country, currency or culture were dropped.
 const CASES: OriginCase[] = JSON.parse(
   fs.readFileSync('scripts/llm-bench/fixtures/origin-cases.json', 'utf8'),
 );
@@ -410,9 +402,7 @@ async function trial(model: string, temperature: number, testCase: OriginCase) {
   const t0 = Date.now();
   try {
     const out = await llmChat({
-      provider: 'openrouter',
       model,
-      numCtx: 17000,
       systemPrompt: PROMPT,
       userContent: `TEXT: -----\n\n${testCase.text}\n-----`,
       temperature,

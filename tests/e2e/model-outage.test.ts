@@ -266,7 +266,7 @@ describe('a model that is down', () => {
     expect(stopped.lines).toEqual(
       expect.arrayContaining([
         expect.stringMatching(
-          /^\[queue\] no answer from the model for https:\/\/example\.com\/jobs\/1 — trying again in 2 s \(try 1 of 3\): OpenRouter timed out/,
+          /^\[queue\] no answer from the model for https:\/\/example\.com\/jobs\/1 — trying again in 2 s \(try 1 of 3\): 127\.0\.0\.1:\d+ timed out/,
         ),
         expect.stringMatching(/^\[queue\] no answer from the model for the last 2 jobs/),
       ]),

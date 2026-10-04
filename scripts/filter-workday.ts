@@ -7,26 +7,13 @@
  *   pnpm tsx scripts/filter-workday.ts [--query "react typescript" ...]
  *                                      [--sample N] [--limit N] [--emit-sites FILE]
  *
- * Two stages, both against the same unauthenticated CXS API the handler uses:
+ * Two stages against the unauthenticated CXS API the handler uses. First, a multi-word
+ * `searchText` per tenant: Workday ANDs the terms over the description, and only a
+ * conjunction tells a real match from a coincidence (single terms match store roles).
  *
- * 1. POST .../jobs with a multi-word `searchText`. Workday full-texts the
- *    description and ANDs the terms — "visa"=72 and "sponsorship"=1 give
- *    "visa sponsorship"=0 on NVIDIA — so a conjunction is what separates a
- *    real match from a coincidence. Single-term probes do not: "react" alone
- *    returns 9,217 of CVS's 19,546 openings, led by Pharmacy Technician, and
- *    "front-end" returns 1,086 Dollar Tree store roles (a retail checkout IS
- *    the front end). "react typescript" returns 4, 1 and 0 respectively.
- *
- * 2. GET .../jobs<externalPath> for the matches, which returns the posting as
- *    JSON — description, `location`, `additionalLocations`, `country`. The
- *    list response cannot answer this: it collapses locations to "6 Locations"
- *    and carries no description at all, and a doc-level AND of "react remote"
- *    only proves both words appear somewhere in the same posting.
- *
- * Facets were the other candidate and do not work: they are configured per
- * tenant. NVIDIA exposes locationHierarchy2 "Location Type" [Office/Remote],
- * but Watts Water calls it `remoteType`, Motorola `locationCountry`, and Baker
- * Tilly publishes neither.
+ * Then each match's own posting (GET .../jobs<externalPath>), since the list collapses
+ * locations to "6 Locations" and carries no description. Facets cannot stand in for either:
+ * each tenant names its own or publishes none. The counts are in scripts/CLAUDE.md.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,10 +27,8 @@ const DEFAULT_QUERIES = ['react typescript', 'react javascript', 'frontend types
 const DEFAULT_SAMPLE = 8;
 
 const REMOTE = /\b(remote|work from home|wfh|anywhere|virtual|home[- ]?based|telecommut\w*)\b/i;
-// A denial reads either way round: "no relocation assistance" before the match,
-// "Relocation Assistance Provided: No" / "Relocation Assistance: N/A" /
-// "Relocation support is not offered" after it. Missing the second shape kept
-// three tenants whose every hit was an explicit refusal.
+// A denial reads either way round ("no relocation assistance", "Relocation Assistance: N/A");
+// missing the second shape kept three tenants whose every hit was an explicit refusal.
 const DENIED_BEFORE = /\b(no|not|without|ineligible|unable to)\b[^.]{0,60}$/i;
 const DENIED_AFTER = /\b(no|not|n\/?a|none|unavailable|ineligible)\b/i;
 // The clause the denial can live in: up to the next comma, so "is available,
@@ -51,23 +36,18 @@ const DENIED_AFTER = /\b(no|not|n\/?a|none|unavailable|ineligible)\b/i;
 const CLAUSE_AFTER = /^[^,;.]{0,40}/;
 const RELOCATION =
   /relocation\s+(assistance|package|support|benefits?|allowance)|will\s+relocate|relocation\s+is\s+(available|offered|provided)/i;
-// A bare "work permit" is the inverse claim — "must own a valid work permit to
-// legally work in Portugal" is a closed door, and it was what kept Accenture.
-// Every branch here needs the employer to be the one doing something.
+// Every branch needs the employer to act: a bare "work permit" is the inverse claim ("must own
+// a valid work permit to legally work in Portugal"), and it was what kept Accenture.
 const SPONSORSHIP =
   /visa\s+sponsor\w*|sponsor\w*\s+(?:a\s+)?(?:work\s+)?visa|sponsorship\s*(?::\s*yes|(?:is\s+)?(?:available|offered|provided))|(?:provide|offer|support|assist\w*\s+with|obtain|arrange)\w*\s+(?:\w+\s+){0,2}?(?:work\s+permit|work\s+visa|immigration)|immigration\s+support|right\s+to\s+work\s+sponsor\w*/i;
 // Says the role is remote, which is not the same as saying where from.
 const REMOTE_PROSE = /fully\s+remote|remote[- ]first|100%\s+remote|entirely\s+remote/i;
-// Says the location is unbounded. "globally distributed teams" is deliberately
-// absent: it describes the colleagues, not where the job may be done, and it was
-// the only thing keeping a Bengaluru-and-Madrid tenant in the results.
+// "globally distributed teams" is left out on purpose: it describes the colleagues, not where
+// the job may be done, and it alone kept a Bengaluru-and-Madrid tenant in the results.
 const WORLDWIDE =
   /work\s+from\s+anywhere|anywhere\s+in\s+the\s+world|from\s+any\s+(country|location)|globally\s+remote/i;
-// Almost every "work from anywhere" in the wild is a travel perk or a
-// within-country policy, not a hiring boundary: "anywhere within the EU for up
-// to 20 days", "work from anywhere for up to 8 weeks per year", "remotely from
-// any location within their country of employment". Four of the five worldwide
-// tenants in the first run were this.
+// Most "work from anywhere" is a travel perk or a within-country policy ("for up to 8 weeks
+// per year"), not a hiring boundary: four of the five worldwide tenants in the first run.
 const BOUNDED =
   /\b(?:for\s+)?up\s+to\s+\d+\s*(?:days?|weeks?|months?)|per\s+(?:year|annum)|within\s+(?:the\s+)?(?:their|your|his|her|its)?\s*\w*\s*(?:country|EU|region|state|province)|workation|temporar\w+/i;
 // A clearance is a citizenship gate, so its relocation offer is not open to
@@ -235,10 +215,8 @@ async function inspect(t: Tenant, queries: string[], sample: number): Promise<Re
   const relocation = signals.filter((s) => s.relocation);
   const sponsorship = signals.filter((s) => s.sponsorship);
 
-  // Internationally remote: remote postings that either say so outright or are
-  // spread across more than one country. A US-only remote role is neither, and
-  // multi-country is the weaker of the two — two country-local remote programs
-  // look the same from here — so which test held is recorded, not just that one did.
+  // Multi-country is the weaker test (two country-local remote programs look the same from
+  // here), so which test held is recorded, not just that one did.
   const criteria: Array<string | false> = [
     remote.some((s) => s.worldwide) && KEPT_BY.worldwide,
     remote.length > 0 &&

@@ -69,7 +69,6 @@ export function parseBotBypassMode(raw: string | undefined): BotBypassMode {
 }
 
 function buildConfig() {
-  const _ollamaModel = process.env.OLLAMA_MODEL ?? 'gemma3-UNCENSORED:4b';
   const _apiHost = process.env.API_HOST ?? '127.0.0.1';
   const _apiPort = Number(process.env.DASHBOARD_PORT ?? DEFAULT_API_PORT);
 
@@ -150,44 +149,26 @@ function buildConfig() {
       focusTab: envFlag(process.env.BOT_FOCUS_TAB, true),
     },
 
-    /**
-     * Shared `llm-queue serve`: jobbot and li-slop-filter share ONE serialized
-     * queue against ONE model, rather than forcing an unload/reload each turn.
-     */
-    llmqUrl: process.env.LLMQ_URL ?? 'http://localhost:11500',
-
-    /**
-     * Any OpenAI-compatible provider. `paidModel` + `apiKey` make this the
-     * PRIMARY route; blank `paidModel` restores local → free rotation → hard-fail.
-     */
+    /** The model every gate asks: OpenRouter, or any OpenAI-compatible API at `url`. */
     openrouter: {
       /** Bare base (gets `/v1/chat/completions` appended) or a full endpoint. */
       url: process.env.OPENROUTER_URL ?? 'https://openrouter.ai/api',
-      /** Blank → no OpenRouter at all, so a local-down run hard-fails. */
+      /** Blank holds the queue while a gate needs the model. */
       apiKey: process.env.OPENROUTER_API_KEY ?? '',
-      /** Explicit FREE model id. Blank + a key set → free models are fetched from
-       *  `/v1/models` and rotated through on repeated failures. */
-      model: process.env.OPENROUTER_MODEL ?? '',
-      /** One merged prompt per job instead of six gate calls, and no per-min cap.
-       *  Credit exhaustion notifies the desktop and demotes to local llm-queue. */
       paidModel: process.env.OPENROUTER_PAID_MODEL ?? 'google/gemini-3.1-flash-lite',
-      /** Waits out a rate-limit window before failing open. The free per-minute
-       *  cap resets within ~60s; the per-DAY cap fails open immediately. */
-      rateLimitWaitMs: Number(process.env.OPENROUTER_RATE_LIMIT_WAIT_MS ?? 70_000),
     },
 
-    ollama: {
-      url: process.env.OLLAMA_URL ?? 'http://localhost:11434',
-      model: _ollamaModel,
-      numCtx: Number(process.env.OLLAMA_NUM_CTX ?? 8192),
-      /** Wider than maxPageChars so keyword checks cover more of the page. */
-      maxExtractChars: Number(process.env.MAX_EXTRACT_CHARS ?? 60_000),
-      /** Page text per LLM request (~4 chars/token, leaving room for output). */
-      maxPageChars: Number(process.env.OLLAMA_MAX_PAGE_CHARS ?? 20_000),
-      /** Headers AND body, every endpoint. Node's fetch has no usable default,
-       *  so this is all that stops a silent provider wedging a scrape worker. */
-      timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 120_000),
+    llm: {
+      /** Page text per model call, URL line included. */
+      maxPageChars: Number(process.env.LLM_MAX_PAGE_CHARS ?? 20_000),
+      /** Headers AND body. Node's fetch has no usable default, so this is all
+       *  that stops a silent provider wedging a classify worker. */
+      timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 120_000),
     },
+
+    /** Page text the fetcher extracts. Wider than what the model reads, so the
+     *  keyword checks cover more of the page. */
+    maxExtractChars: Number(process.env.MAX_EXTRACT_CHARS ?? 60_000),
 
     /** Ignore entries posted more than this many days ago (0 = no limit). */
     maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? 7),
@@ -309,23 +290,16 @@ function buildConfig() {
     languageMinChars: Number(process.env.LANGUAGE_MIN_CHARS ?? 1000),
 
     /**
-     * An unhydrated LinkedIn page is ~500 chars of chrome, too sparse for the
-     * small model. Page text below this is kept unread and the other filters
-     * still apply; a parsed description is always asked, whatever its length.
+     * An unhydrated LinkedIn page is ~500 chars of chrome, too sparse to classify.
+     * Page text below this is kept unread and the other filters still apply; a
+     * parsed description is always asked, whatever its length.
      */
     relevanceMinChars: Number(process.env.RELEVANCE_MIN_CHARS ?? 800),
 
-    /** Must answer {"isJob": bool}. Empty skips the check. */
-    jobPrompt: process.env.JOB_PROMPT ?? '',
-
-    /**
-     * Must answer {"isRemote", "hiringScope", "locations"}; src/remote-scope.ts
-     * scores that into a drop, a withheld "geo" job, or a pass.
-     */
-    isRemotePrompt: process.env.IS_REMOTE_PROMPT ?? '',
     /**
      * One prompt per job answering every gate (src/merged-prompt.ts). Supports
-     * {{langs}} / {{minMonthly}} / {{minAnnual}} / {{minHourly}}; blank = local.
+     * {{langs}} / {{minMonthly}} / {{minAnnual}} / {{minHourly}}; blank turns the
+     * model gates off.
      */
     mergedPrompt: process.env.MERGED_PROMPT ?? '',
 
@@ -338,12 +312,6 @@ function buildConfig() {
     /** A likely ghost that passed or was held for geography reads as dropped, so it
      *  is never notified. Read at query time: the stored status never changes. */
     ghostAsDropped: envFlag(process.env.GHOST_AS_DROPPED, false),
-
-    /** Must answer {"requiresGovEligibility": bool}. Empty skips the check. */
-    eligibilityPrompt: process.env.ELIGIBILITY_PROMPT ?? '',
-
-    /** Must answer {"isRelevant": bool}. Empty skips the check. */
-    relevancePrompt: process.env.RELEVANCE_PROMPT ?? '',
 
     /**
      * MONTHLY USD floor (annual ÷ 12, hourly × ~173 first). Only drops a stated

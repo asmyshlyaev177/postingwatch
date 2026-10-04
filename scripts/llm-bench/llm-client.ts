@@ -1,35 +1,20 @@
 /**
- * Thin chat wrapper for the bench scripts, talking to Ollama or to OpenRouter —
- * which is what lets the merged bench measure the paid route on the same
- * fixtures and scorers as the local ones.
- *
- * The provider is passed in, never inferred from the model id: Ollama tags are
- * namespaced too (`hf.co/user/repo`), so a slash proves nothing. eval-harness.ts
- * owns that resolution.
+ * Thin chat wrapper for the bench scripts: one OpenRouter call at a pinned
+ * temperature, which production leaves to the provider.
  */
-import { Ollama } from 'ollama';
 
-export const llmUrl = process.env.OLLAMA_URL ?? 'http://localhost:11434';
-
-const _ollama = new Ollama({ host: llmUrl });
-
-// Greedy by default. Ollama's own 0.8 makes these evals stochastic: on the
-// eligibility fixture one prompt+model spanned 79.2%–95.8% across runs, and
-// occasionally produced a false positive that drops a valid worldwide job. That
-// noise is larger than most prompt deltas being measured. EVAL_TEMPERATURE
-// overrides it for studying sampling deliberately.
+// Greedy unless EVAL_TEMPERATURE says otherwise: sampled, one prompt+model spanned 79.2%–95.8%
+// across runs, noise larger than most prompt deltas being measured.
 const TEMPERATURE = Number(process.env.EVAL_TEMPERATURE ?? 0);
-
-/** Where a bench sends its requests. */
-export type LlmProvider = 'ollama' | 'openrouter';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-async function openrouterChat(opts: {
+export async function llmChat(opts: {
   model: string;
   systemPrompt: string;
   userContent: string;
   temperature?: number;
+  /** Ask the provider for strict JSON. Default true; free-form prose needs false. */
   json?: boolean;
   timeoutMs?: number;
 }): Promise<string> {
@@ -55,33 +40,8 @@ async function openrouterChat(opts: {
     error?: { message?: string };
   };
   if (data.error) throw new Error(`OpenRouter: ${data.error.message ?? 'provider error'}`);
-  // Some reasoning models (z-ai/glm-4.7) return the whole answer in `reasoning`
-  // and leave `content` null. Reading only `content` scores every one of those
-  // as an unparseable non-answer, which reads as a capability failure and isn't.
+  // Some reasoning models (z-ai/glm-4.7) answer in `reasoning` and leave `content` null;
+  // reading only `content` scores each as a capability failure, which it isn't.
   const msg = data.choices?.[0]?.message;
   return (msg?.content || msg?.reasoning || '').trim();
-}
-
-export async function llmChat(opts: {
-  provider: LlmProvider;
-  model: string;
-  numCtx: number;
-  systemPrompt: string;
-  userContent: string;
-  temperature?: number;
-  /** Ask the provider for strict JSON. Default true; free-form prose needs false. */
-  json?: boolean;
-  timeoutMs?: number;
-}): Promise<string> {
-  if (opts.provider === 'openrouter') return openrouterChat(opts);
-  const response = await _ollama.chat({
-    model: opts.model,
-    format: opts.json === false ? undefined : 'json',
-    options: { num_ctx: opts.numCtx, temperature: opts.temperature ?? TEMPERATURE },
-    messages: [
-      { role: 'system', content: opts.systemPrompt },
-      { role: 'user', content: opts.userContent },
-    ],
-  });
-  return response.message.content.trim();
 }

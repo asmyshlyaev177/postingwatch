@@ -1,29 +1,21 @@
 {
   "name": "@jobbot/llm-bench",
   "version": "0.1.0",
-  "description": "evalite benches for the classifier prompts — run with pnpm --filter @jobbot/llm-bench <script>",
+  "description": "evalite benches for the merged prompt and the location fallback — run with pnpm --filter @jobbot/llm-bench <script>",
   "type": "module",
   "private": true,
   "scripts": {
     "eval": "evalite watch",
     "eval:run": "evalite run",
-    "eval:eligibility": "evalite run eligibility.eval.ts",
-    "eval:isremote": "evalite run isremote.eval.ts",
-    "eval:lang-detect": "evalite run lang-detect.eval.ts",
-    "eval:lang-req": "evalite run lang-req.eval.ts",
     "eval:location": "evalite run location.eval.ts",
     "eval:merged": "evalite run merged.eval.ts",
-    "eval:relevance": "evalite run relevance.eval.ts",
-    "eval:salary": "evalite run salary.eval.ts",
     "probe-listing": "tsx probe-listing.ts"
   },
   "devDependencies": {
     "@jobbot/core": "workspace:*",
-    "@jobbot/fetcher": "workspace:*",
     "cheerio": "^1.2.0",
     "evalite": "^0.19.0",
     "jsonrepair": "^3.14.0",
-    "ollama": "^0.5.9",
     "tsx": "^4.15.5",
     "vitest": "^4.1.6"
   }

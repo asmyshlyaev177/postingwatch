@@ -1,5 +1,5 @@
 /**
- * Scoring for the IS_REMOTE_PROMPT verdict — both halves of "can I actually
+ * Scoring for MERGED_PROMPT's remote facts — both halves of "can I actually
  * take this job?":
  *
  *   1. isRemote — no in-person attendance required after hire.

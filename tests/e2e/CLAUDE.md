@@ -4,7 +4,7 @@
 
 ## The model, when a test needs one
 
-- [model-outage.test.ts](model-outage.test.ts) points the paid route at `startFakeModel()`, a stand-in on localhost that answers `{"isJob": true}`, holds a call open until `OLLAMA_TIMEOUT_MS` (1.5 s in `modelEnv`) gives up, or answers 400 "not a valid model ID" as OpenRouter does for a mistyped name. `LLMQ_URL` and `OLLAMA_URL` point nowhere, so no fallback reaches a service of the user's.
+- [model-outage.test.ts](model-outage.test.ts) points the model at `startFakeModel()`, a stand-in on localhost that answers `{"isJob": true}`, holds a call open until `LLM_TIMEOUT_MS` (1.5 s in `modelEnv`) gives up, or answers 400 "not a valid model ID" as OpenRouter does for a mistyped name.
 - A run started from the dashboard (`POST /api/fetch/run`) is kept in flight by the walled posting of `/pitfalls/challenge/jobs` with `BOT_MANUAL_TIMEOUT_MS` raised: the model has to count as down while it runs.
 - The dashboard is read from source (`startDashboard`, Vite, `/api` proxied to the scratch API), never from `dist`, which the live APIs serve. It is read in a second suite browser: every run closes every tab in the browser it fetches with, at its start and its end.
 - `modelEnv` sets `LLM_RETRY_MS` to 2 s. A job waits out the whole wait between tries whatever wakes the queue, so at the 30 s default the down-model test alone would take a minute longer. The file ran in 41 s on 2026-09-28.

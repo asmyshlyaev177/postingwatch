@@ -19,7 +19,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 - `packages/core` (`@jobbot/core`): the classifier and its store. No browser,
   no handlers. `config`, `db`, `urls`, `jobs`, `queue`, `classify`, `digest`,
   `health/` (the listing streak's read side, the detail-parse signals, the
-  per-site report), `ollama`, `notifier`, `debug`/`log-formats`.
+  per-site report), `llm`, `notifier`, `debug`/`log-formats`.
 - `packages/fetcher` (`@jobbot/fetcher`): browser (CDP), site handlers, ATS
   readers, `scraper.ts` (list → fetch → parse → submit), `client.ts` (HTTP to
   the API), `site-health.ts` (write side), `run.ts`. Run by hand:
@@ -70,11 +70,11 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    them. The API never hears about a fetch as a whole.
 4. Worker (`CLASSIFY_WORKERS`, default 5): `claimNextJob` (one
    `UPDATE … RETURNING`) → `classifyJob` → `completeJob`, or `mergeJob` when
-   the page fingerprints like a job on record. No LLM endpoint reachable → the
-   job goes back to pending and the loop waits 30 s. No answer for the job (a
+   the page fingerprints like a job on record. A gate needs the model and no
+   key or model is set → the job goes back to pending and the loop waits 30 s. No answer for the job (a
    timed-out or factless merged call) → the job stays claimed and is tried again
    `LLM_RETRY_MS` (30 s) later, up to three tries, then `failed`. Two jobs in a row with no answer, or one refused outright (an
-   unknown model, a rejected key) → the model is down
+   unknown model, a rejected key, no credit) → the model is down
    (`model-health.ts`): those jobs go back to pending, the queue holds, the
    API stops the dashboard's fetch run and pushes `{type:'model'}`, and
    `/api/health` carries the outage. The next run to declare itself active

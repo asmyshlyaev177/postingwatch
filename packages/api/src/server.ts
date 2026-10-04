@@ -17,7 +17,7 @@ import {
 } from '@jobbot/core/jobs';
 import { degradedSites } from '@jobbot/core/health/site-health';
 import { getModelOutage } from '@jobbot/core/model-health';
-import { testModelConnection } from '@jobbot/core/ollama';
+import { testModelConnection } from '@jobbot/core/llm';
 import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
 import { siteReport } from '@jobbot/core/health/site-report';
 import {

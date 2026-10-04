@@ -1,6 +1,6 @@
 # scripts
 
-Dev tooling. Each script states its purpose in its header comment; this file holds what spans files.
+Dev tooling. Each script states its purpose in its header comment; this file holds what spans files and the measurements behind a script's choices.
 
 ## Scrubbing fixtures
 
@@ -46,3 +46,17 @@ A job id leads back to the real posting, company and all, so every id in a posti
 ### llm-bench cases
 
 `llm-bench/mine-log-cases.ts` surfaces real postings, and a case copied from it still needs the scrub. Bench bodies glue page text together ("Skip to main contentAcmeBackend Engineer"), so replace each case's employer and people by hand as well.
+
+## Workday discovery and filtering
+
+- Every tenant is `<tenant>.wd<N>.myworkdayjobs.com/<locale?>/<site>`, and the CXS API needs both halves. Certificate transparency lists 93 wildcards (`*.wd5.myworkdayjobs.com`) and no tenant, so `discover-workday.ts` reads Common Crawl's index, whose crawled pages pair the host with the site slug.
+- Workday full-texts the description and ANDs a multi-word `searchText`. On NVIDIA "visa" hits 72 and "sponsorship" 1, yet "visa sponsorship" hits 0, so `filter-workday.ts` searches conjunctions.
+- Single terms match store roles: "react" alone returns 9,217 of CVS's 19,546 openings, led by Pharmacy Technician, and "front-end" returns 1,086 Dollar Tree store roles. "react typescript" returns 4, 1 and 0.
+- The list response collapses locations to "6 Locations" and carries no description, and a document-level AND of "react remote" proves only that both words appear somewhere, so each match's own posting is fetched (description, `location`, `additionalLocations`, `country`).
+- Facets are set per tenant: NVIDIA exposes locationHierarchy2 "Location Type" [Office/Remote], Watts Water calls it `remoteType`, Motorola `locationCountry`, and Baker Tilly publishes neither.
+
+## origin_test.ts
+
+- Best result: z-ai/glm-5.3-flash at temperature 0.4, 41/60 over three runs.
+- Without the fluent-bilingual transfer tier (7.a2), Israeli English scores 0/5. Without the anti-default rule, every fluent text is answered "United States".
+- Kaplan's 1966 shapes were tried in full and trimmed, and both scored worse: a 90-word comment has no paragraph movement to read, and the "Oriental gyre" framing alone cost China 9/15 -> 6/15.

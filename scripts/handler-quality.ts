@@ -1,8 +1,13 @@
-// The site-health report in the terminal, off the facts every job keeps:
-// `pnpm handler-quality [--days N] [--site <name>]` (default MAX_AGE_DAYS, the
-// dashboard's window; 0: all time). A handler returning the company blurb shows
-// as a high title-missing share, one returning nothing as a high no-desc share;
-// --site lists the loaded pages behind a row. Bands: packages/core/src/health/CLAUDE.md.
+/**
+ * The site-health report in the terminal, off the facts every job keeps. A handler returning
+ * the company blurb shows as a high title-missing share, one returning nothing as a high
+ * no-desc share; packages/core/src/health/CLAUDE.md has the bands.
+ *
+ * --days defaults to MAX_AGE_DAYS, the dashboard's window (0: all time); --site lists the
+ * loaded pages behind a row.
+ *
+ * @example pnpm handler-quality [--days N] [--site <name>]
+ */
 import { config } from '@jobbot/core/config';
 import { jobParseSignals } from '@jobbot/core/health/parse-quality';
 import type { JobSignals } from '@jobbot/core/health/parse-quality';

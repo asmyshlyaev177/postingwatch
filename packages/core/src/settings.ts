@@ -5,7 +5,6 @@ import { log } from './debug.js';
 import { knownCompanies, knownLocations } from './jobs.js';
 import { supportedLanguages } from './language.js';
 import { gazetteerNames } from './location/gazetteer-names.js';
-import { resetLlmConn } from './ollama.js';
 import { MULTILINE_KEYS, settingsUpdate } from './settings-schema.js';
 import { PAID_MODEL_NOTE } from './tested-models.js';
 import type {
@@ -142,11 +141,11 @@ const NOTES: Record<string, string> = {
   REMOTE_SCOPE_MIN_LOCATIONS: 'Regions a limited posting must name to count as cross-border.',
   GHOST_AS_DROPPED:
     'Show likely ghost jobs as dropped and never notify them. Nothing stored changes.',
-  MERGED_PROMPT: 'One prompt per job answering every gate. Blank = the local per-gate route.',
+  MERGED_PROMPT: 'One prompt per job answering every gate. Blank turns the model gates off.',
   HUMAN_INPUT: 'Bezier mouse moves and real key events. Costs 1-3s per page.',
   JOB_SITES:
     'Listing pages the fetcher walks, one per line. A line starting with // is a comment it skips.',
-  OPENROUTER_API_KEY: 'Blank disables the paid route.',
+  OPENROUTER_API_KEY: 'Needed while MERGED_PROMPT is set; without it, postings wait in the queue.',
   OPENROUTER_PAID_MODEL: PAID_MODEL_NOTE,
   TELEGRAM_ENABLED: 'Unset follows the credentials below.',
   TELEGRAM_BOT_TOKEN: '',
@@ -194,20 +193,11 @@ function saveFile(text: string): void {
   fs.renameSync(temp, settingsFile);
 }
 
-/** What resolveLlmConn builds its route from: while none of it changes, the route holds. */
-const getLlmRouteInputs = (): string =>
-  JSON.stringify([config.openrouter, config.llmqUrl, config.mergedPrompt]);
-
 /** A hand edit to settings.jsonc applied to the running process, so the next fetch run and
  *  the form both see the file as it stands; .env and keys set in the shell stay as they are. */
 export function reloadSettings(): void {
-  const routeInputs = getLlmRouteInputs();
-  if (!reloadSettingsFile()) {
-    log(`[settings] ${settingsFile} does not parse; keeping the settings in use`, 'warn');
-    return;
-  }
-  // Resolving a route probes the provider, so only a change to what it is built from drops it.
-  if (getLlmRouteInputs() !== routeInputs) resetLlmConn();
+  if (reloadSettingsFile()) return;
+  log(`[settings] ${settingsFile} does not parse; keeping the settings in use`, 'warn');
 }
 
 /** Seeds settings.jsonc when it is missing, so a fresh install has every key, the job
@@ -240,7 +230,6 @@ export function writeSettings(update: SettingsUpdate): SettingsView {
 
   for (const [envKey, envValue] of applied) process.env[envKey] = envValue;
   rebuildConfig();
-  resetLlmConn();
   log(`[settings] updated ${applied.map(([k]) => k).join(', ')}`);
   return readSettings();
 }

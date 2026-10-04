@@ -1,7 +1,6 @@
-// Reuses resolveCdpEndpoint(), so this is the scraper's own launch path —
-// identical binary, profile and flags — and the logins you set up here are
-// exactly what it reuses. The browser belongs to the SeleniumBase sidecar, which
-// is a child of this script, so it has to stay in the foreground to hold it open.
+// The scraper's own launch path (resolveCdpEndpoint: same binary, profile and flags), so the
+// logins set up here are exactly what it reuses. The browser belongs to the SeleniumBase
+// sidecar, a child of this script, so the script stays in the foreground to hold it open.
 import { resolveCdpEndpoint } from '@jobbot/fetcher/browser';
 import { findBrowserBinary } from '@jobbot/fetcher/browser-binary';
 import { keepSidecarAlive } from '@jobbot/fetcher/sidecar';

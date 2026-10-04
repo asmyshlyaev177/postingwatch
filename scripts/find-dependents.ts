@@ -5,12 +5,12 @@
  *
  * Two sources, neither sufficient alone:
  *
- * 1. The dependency graph (`/network/dependents`) — the real list, 20k+ repos
- *    for react-horizontal-scrolling-menu. Scraped from HTML, there being no API,
- *    and cheap to filter: each row carries the owner's hovercard type and star
- *    count inline, so separating organizations from people costs no API calls.
- * 2. Code search for the package name inside `package.json` — narrower (1000
- *    results per query, indexed repos only) but catches repos the graph misses.
+ * 1. The dependency graph (`/network/dependents`), scraped from HTML for want of an API: the
+ *    real list (20k+ repos for react-horizontal-scrolling-menu), each row with the owner's
+ *    type and star count, so sorting organizations from people costs no API call.
+ *
+ * 2. Code search for the package name inside `package.json`: narrower (1000 results per
+ *    query, indexed repos only), but it catches repos the graph misses.
  *
  * Both feed one filter: keep Organization-owned repositories. A rough proxy for
  * "might hire", and it drops the tail of bootcamp exercises and side projects.
@@ -337,9 +337,8 @@ async function main() {
     console.log('');
   }
 
-  // The graph already told us each repo's star count, so drop the ones below
-  // the threshold before spending an API call on them. On a library with 20k
-  // dependents this is the difference between minutes and hours.
+  // The graph already gave each repo's stars, so the threshold applies before any API call:
+  // on a library with 20k dependents, minutes instead of hours.
   const candidates = [...byRepo.keys()].filter((name) => {
     const stars = graphStars.get(name);
     return stars === undefined || stars >= minStars;
@@ -378,9 +377,8 @@ async function main() {
   const hits: Hit[] = orgRepos
     .map((repo) => {
       const org = orgs.get(repo.owner.login);
-      // Display name and description, not just the login: a university club
-      // registers as `UW-IUGA`, where only the profile name ("University of
-      // Washington Informatics Undergraduate Association") gives it away.
+      // Not just the login: a university club registers as `UW-IUGA`, and only its profile
+      // name ("University of Washington Informatics Undergraduate Association") gives it away.
       const haystack = [
         repo.owner.login,
         repo.full_name,

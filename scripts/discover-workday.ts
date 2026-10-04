@@ -2,12 +2,9 @@
 /**
  * Enumerates public Workday career sites and writes data/workday-tenants.json.
  *
- * Every tenant is `<tenant>.wd<N>.myworkdayjobs.com/<locale?>/<site>`, and the
- * CXS API needs both halves. Neither is discoverable from DNS: Workday serves
- * all tenants behind wildcard certificates (`*.wd5.myworkdayjobs.com`), so
- * certificate transparency lists 93 wildcards and no tenant. Common Crawl's
- * index does have them, because it crawled the pages themselves — one query
- * returns the host and the site slug together, already paired.
+ * Tenants come from Common Crawl's index, which pairs each host with its site slug. DNS and
+ * certificate transparency cannot list them: Workday serves every tenant behind wildcard
+ * certificates (scripts/CLAUDE.md).
  *
  *   pnpm tsx scripts/discover-workday.ts [--no-verify] [--limit N] [--index ID]
  *

@@ -39,20 +39,23 @@ const BODY = [
   'takes about two hours, and a final conversation with the people you would work with each day.',
 ].join('\n');
 
-/** OpenRouter as the classifier sees it: a model list, and chat calls held open until released. */
+/** OpenRouter as the classifier sees it: chat calls held open until released. */
 function createProvider() {
   const held: ServerResponse[] = [];
   let isReleased = false;
+  // Every gate reads these facts, so each posting passes once its call is answered.
+  const content = JSON.stringify({
+    isJob: true,
+    isRemote: true,
+    hiringScope: 'worldwide',
+    locations: [],
+    area: 'frontend',
+  });
   const answer = (res: ServerResponse) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ choices: [{ message: { content: '{"isJob": true}' } }] }));
+    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   };
   const server = createServer((req, res) => {
-    if (req.url?.endsWith('/models')) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ data: [] }));
-      return;
-    }
     req.resume();
     req.on('end', () => {
       if (isReleased) answer(res);
@@ -71,13 +74,11 @@ const provider = createProvider();
 beforeAll(async () => {
   await new Promise<void>((resolve) => provider.server.listen(0, '127.0.0.1', resolve));
   const { port } = provider.server.address() as AddressInfo;
-  // The paid route, one merged call per posting, as production runs it. A gate prompt
-  // puts the model in use, so the worker resolves that route before its first posting.
+  // One merged call per posting, as production runs it.
   vi.stubEnv('OPENROUTER_URL', `http://127.0.0.1:${port}/api`);
   vi.stubEnv('OPENROUTER_API_KEY', 'sk-or-test');
   vi.stubEnv('OPENROUTER_PAID_MODEL', 'test/paid-model');
   vi.stubEnv('MERGED_PROMPT', 'Report every fact as JSON.');
-  vi.stubEnv('JOB_PROMPT', 'Is this a job? Reply {"isJob": true/false}');
   rebuildConfig();
 });
 

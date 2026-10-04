@@ -60,7 +60,7 @@ packages/extension @jobbot/extension — Bedframe (Vite + crxjs) + Preact: a con
                    holds the API URL and a tally.
 scripts/           dev tooling; imports the packages. llm-bench/ is its own
                    workspace package (@jobbot/llm-bench) holding the evalite
-                   benches, so its evalite/ollama deps stay out of the root.
+                   benches, so its evalite deps stay out of the root.
 tests/e2e/         the whole pipeline against a fixture server (needs a browser).
 ```
 

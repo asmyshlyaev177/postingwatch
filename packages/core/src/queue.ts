@@ -6,7 +6,7 @@ import { mergeGhost } from './ghost.js';
 import { getJob } from './jobs.js';
 import * as fmt from './log-formats.js';
 import { getModelOutage, noteUnansweredJob, type ModelOutage } from './model-health.js';
-import { llmInUse, resolveLlmConn } from './ollama.js';
+import { getLlmConn, llmInUse } from './llm.js';
 import { sendEntryTelegram } from './notifier.js';
 import { moveUrls } from './urls.js';
 import { jobIdKey } from './url.js';
@@ -91,7 +91,7 @@ export interface WorkerOptions {
   onSettled?: (job: JobRow, outcome: ClassifyOutcome | null) => void;
   /** How long an idle worker sleeps before re-checking the queue without a kick. */
   idlePollMs?: number;
-  /** How long to wait before trying again when no LLM endpoint answers, or the model did not. */
+  /** How long to wait before trying again when no model is set, or the model did not answer. */
   llmRetryMs?: number;
   /** The model left jobs in a row unanswered: `held` are queued again, and the queue waits for a fetch run. */
   onModelDown?: (outage: ModelOutage, held: number[]) => void;
@@ -176,20 +176,9 @@ function createAlarm() {
   };
 }
 
-/** One probe shared by every loop, re-run only after it failed. */
-function createLlmProbe(): () => Promise<void> {
-  let probe: Promise<void> | null = null;
-  return () => {
-    if (!llmInUse()) return Promise.resolve();
-    probe ??= resolveLlmConn().then(
-      () => undefined,
-      (err: unknown) => {
-        probe = null;
-        throw err;
-      },
-    );
-    return probe;
-  };
+/** Throws while a gate needs the model and none is set, so the job waits rather than pass unread. */
+function ensureModelSet(): void {
+  if (llmInUse()) getLlmConn();
 }
 
 /** What becomes of a job the model gave no answer, once the try is over. */
@@ -246,7 +235,6 @@ export function startWorker(opts: WorkerOptions = {}): Worker {
   const idlePollMs = opts.idlePollMs ?? 10_000;
   const llmRetryMs = opts.llmRetryMs ?? config.llmRetryMs;
   const alarm = createAlarm();
-  const ensureLlm = createLlmProbe();
   const handleUnanswered = createUnansweredHandler(opts, llmRetryMs);
   let stopped = false;
   // A sleep begun after stop() woke everyone would hold it up for the whole wait.
@@ -280,7 +268,7 @@ export function startWorker(opts: WorkerOptions = {}): Worker {
         continue;
       }
       try {
-        await ensureLlm();
+        ensureModelSet();
       } catch (err) {
         requeueJob(job.id);
         fmt.queueLlmUnavailable.log({ error: err instanceof Error ? err.message : String(err) });

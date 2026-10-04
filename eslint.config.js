@@ -32,6 +32,7 @@ export default [
     rules: { 'local/comment-budget': 'off' },
   },
   {
-    ignores: ['**/dist/', '**/node_modules/', 'tests/e2e/fixture-app/'],
+    // data/ is runtime state, browser profiles and their extensions' bundles among it.
+    ignores: ['**/dist/', '**/node_modules/', 'tests/e2e/fixture-app/', 'data/'],
   },
 ];
