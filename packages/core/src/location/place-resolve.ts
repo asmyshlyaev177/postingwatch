@@ -205,17 +205,21 @@ export function locationVerdict(
 }
 
 /**
- * True when a posting attended in person is certainly outside `allowed`. `workTypes` are the ones
- * the settings accept: with remote among them, or none known, the place binds nothing.
+ * Whether the allowed places bind a posting the settings take with these work types: with remote
+ * among them, none known, or an empty list, nothing binds it.
  */
+export const isBoundByPlace = (
+  workTypes: readonly WorkType[],
+  allowed: readonly string[],
+): boolean => allowed.length > 0 && workTypes.length > 0 && !workTypes.includes('remote');
+
+/** True when a posting the allowed places bind is certainly outside them; `workTypes` as accepted. */
 export function isLocationNotAllowed(
   location: string | null,
   workTypes: readonly WorkType[],
   allowed: readonly string[],
   cities?: CityReadings,
 ): boolean {
-  if (allowed.length === 0) return false;
-  if (workTypes.length === 0 || workTypes.includes('remote')) return false;
-  if (!location) return false;
+  if (!location || !isBoundByPlace(workTypes, allowed)) return false;
   return locationVerdict(location, allowed, cities) === 'not-allowed';
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiKey } from '@jobbot/core/settings-schema';
+import { apiKey, settings } from '@jobbot/core/settings-schema';
 
 /**
  * The API's surface, once: the server validates requests against these
@@ -235,6 +235,17 @@ export {
   type SettingsView,
 } from '@jobbot/core/settings-schema';
 
+/** The extension's question: how the city list, which it cannot carry, reads each card's place. */
+export const placesRequest = settings
+  .pick({ allowedLocations: true, excludedLocations: true })
+  .extend({ places: z.array(z.string().max(500)).max(500) });
+export const placeVerdicts = z.object({
+  place: z.string(),
+  allowed: z.enum(['allowed', 'not-allowed', 'uncertain']),
+  excluded: z.enum(['excluded', 'not-excluded', 'uncertain']),
+});
+export const placesResponse = z.object({ verdicts: z.array(placeVerdicts) });
+
 /** What the settings form suggests: values it did not invent, so a typo is a
  *  choice rather than a silent mismatch against what the classifier detects. */
 export const settingsOptions = z.object({
@@ -314,6 +325,9 @@ export type Health = z.infer<typeof health>;
 export type ModelOutage = z.infer<typeof modelOutage>;
 export type ModelTestRequest = z.infer<typeof modelTestRequest>;
 export type ModelTestResult = z.infer<typeof modelTestResult>;
+export type PlacesRequest = z.infer<typeof placesRequest>;
+export type PlaceVerdicts = z.infer<typeof placeVerdicts>;
+export type PlacesResponse = z.infer<typeof placesResponse>;
 
 /** What `/api/site-health` answers, typed off core so the dashboard keeps one import. */
 export type { JobSignals } from '@jobbot/core/health/parse-quality';

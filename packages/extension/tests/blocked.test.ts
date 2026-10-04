@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { PlaceVerdicts } from '@jobbot/api/contract';
 import {
   COVER_CLASS,
   companyOf,
@@ -9,6 +10,7 @@ import {
   showBlocked,
   workTypeShownOn,
 } from '#src/scripts/blocked.js';
+import type { JudgedPlaces } from '#src/scripts/blocked.js';
 import { NO_COVER_SETTINGS } from '#src/scripts/shared.js';
 import type { CoverSettings } from '#src/scripts/shared.js';
 
@@ -39,6 +41,9 @@ const excluding = (...excludedLocations: string[]): CoverSettings => ({
   ...NO_COVER_SETTINGS,
   excludedLocations,
 });
+/** How the API's city list read each place. */
+const judged = (...verdicts: PlaceVerdicts[]): JudgedPlaces =>
+  new Map(verdicts.map((verdict) => [verdict.place, verdict]));
 
 beforeEach(() => {
   document.body.innerHTML = CARDS;
@@ -120,6 +125,55 @@ describe('showBlocked', () => {
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
       expect(labels()).toEqual([]);
     });
+
+    // LinkedIn often shows the city alone, which only the API's city list can place.
+    it('covers one the API placed certainly outside them', () => {
+      placedIn('Ramat Gan');
+      showBlocked(document, hybridIn('tbilisi', 'georgia'));
+      expect(labels()).toEqual([]);
+      showBlocked(
+        document,
+        hybridIn('tbilisi', 'georgia'),
+        judged({ place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' }),
+      );
+      expect(labels()).toEqual(['Blocked · Hybrid in Ramat Gan']);
+    });
+
+    it('goes by the API once it answers, over the gazetteer', () => {
+      placedIn('London, England, United Kingdom');
+      showBlocked(
+        document,
+        hybridIn('tbilisi', 'georgia'),
+        judged({
+          place: 'London, England, United Kingdom',
+          allowed: 'uncertain',
+          excluded: 'not-excluded',
+        }),
+      );
+      expect(labels()).toEqual([]);
+    });
+
+    it('binds a card that may be remote to no place, whatever the API says', () => {
+      document.body.innerHTML = CARDS.replace('>London (Hybrid)<', '>Ramat Gan (Remote)<');
+      showBlocked(
+        document,
+        hybridIn('tbilisi', 'georgia'),
+        judged({ place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' }),
+      );
+      expect(labels()).toEqual([]);
+    });
+  });
+
+  it('covers a card the API placed in an excluded country, whatever its work type', () => {
+    document.body.innerHTML = CARDS.replace('>Prague<', '>Bengaluru<');
+    showBlocked(document, excluding('india'));
+    expect(labels()).toEqual([]);
+    showBlocked(
+      document,
+      excluding('india'),
+      judged({ place: 'Bengaluru', allowed: 'not-allowed', excluded: 'excluded' }),
+    );
+    expect(labels()).toEqual(['Blocked · Bengaluru']);
   });
 
   it('covers each card in an excluded place, naming it, whatever its work type', () => {

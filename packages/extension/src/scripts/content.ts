@@ -1,10 +1,17 @@
-import type { GhostAssessment } from '@jobbot/api/contract';
-import { showBlocked } from './blocked';
+import type { GhostAssessment, PlaceVerdicts } from '@jobbot/api/contract';
+import { placesShown, showBlocked } from './blocked';
 import { showMarker } from './marker';
 import { findOpenPosting, readPosting } from './pane';
 import { showSent } from './sent';
 import { getCoverSettings, getSentPostings, NO_COVER_SETTINGS } from './shared';
-import type { CoverSettings, JobMessage, JobReply, SentPostings } from './shared';
+import type {
+  CoverSettings,
+  JobMessage,
+  JobReply,
+  PlacesMessage,
+  PlacesReply,
+  SentPostings,
+} from './shared';
 
 const SETTLE_MS = 500;
 
@@ -12,6 +19,10 @@ const SETTLE_MS = 500;
 // stays out, so the next change on the page sends it again.
 const verdicts = new Map<string, GhostAssessment | null>();
 let coverSettings: CoverSettings = NO_COVER_SETTINGS;
+// How the API's city list read each card's place, under the cover settings in force.
+const judgedPlaces = new Map<string, PlaceVerdicts>();
+// The places of questions still out, so a pass meanwhile does not ask them again.
+const askedPlaces = new Set<string>();
 let sentPostings: SentPostings = {};
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sending = false;
@@ -46,10 +57,37 @@ async function sendOpenJob(): Promise<void> {
   }
 }
 
+const hasPlaceLists = (settings: CoverSettings): boolean =>
+  settings.allowedLocations.length > 0 || settings.excludedLocations.length > 0;
+
+/** Asks the API, through the service worker, how its city list reads the places not yet asked. */
+async function judgeShownPlaces(): Promise<void> {
+  const settings = coverSettings;
+  if (!hasPlaceLists(settings)) return;
+  const places = placesShown(document).filter((p) => !judgedPlaces.has(p) && !askedPlaces.has(p));
+  if (places.length === 0) return;
+  for (const place of places) askedPlaces.add(place);
+  try {
+    const { allowedLocations, excludedLocations } = settings;
+    const message: PlacesMessage = { type: 'places', places, allowedLocations, excludedLocations };
+    const reply = (await chrome.runtime.sendMessage(message)) as PlacesReply | undefined;
+    // The API is down or restarting: the next change on the page asks again.
+    if (!reply?.ok) return;
+    // Read under settings since replaced: dropped, and asked again on the pass this schedules.
+    if (settings === coverSettings) reply.verdicts.forEach((v) => judgedPlaces.set(v.place, v));
+    schedule();
+  } catch {
+    // The extension was reloaded under this page: the next change asks again.
+  } finally {
+    for (const place of places) askedPlaces.delete(place);
+  }
+}
+
 // Covers and checkmarks are drawn in a hidden tab too, so the list is right the moment it shows.
 function onSettled(): void {
-  showBlocked(document, coverSettings);
+  showBlocked(document, coverSettings, judgedPlaces);
   showSent(document, sentPostings);
+  void judgeShownPlaces();
   void sendOpenJob();
 }
 
@@ -60,6 +98,8 @@ function schedule(): void {
 
 async function loadCoverSettings(): Promise<void> {
   coverSettings = await getCoverSettings();
+  // Read against the old lists: each place is asked again.
+  judgedPlaces.clear();
   schedule();
 }
 

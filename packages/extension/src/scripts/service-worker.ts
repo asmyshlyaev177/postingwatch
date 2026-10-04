@@ -1,4 +1,10 @@
-import type { JobFacts, SettingsView, SubmitResult } from '@jobbot/api/contract';
+import type {
+  JobFacts,
+  PlacesRequest,
+  PlacesResponse,
+  SettingsView,
+  SubmitResult,
+} from '@jobbot/api/contract';
 import {
   EMPTY_STATS,
   getApiUrl,
@@ -7,7 +13,14 @@ import {
   pickCoverSettings,
   tallySend,
 } from './shared';
-import type { JobMessage, JobReply, SentPostings, Stats } from './shared';
+import type {
+  JobMessage,
+  JobReply,
+  PlacesMessage,
+  PlacesReply,
+  SentPostings,
+  Stats,
+} from './shared';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const POLL_ALARM = 'poll';
@@ -55,6 +68,30 @@ async function refreshCoverSettings(): Promise<void> {
     if (coverSettings) await chrome.storage.local.set({ coverSettings });
   } catch {
     // The API is down or restarting: the next poll tries again.
+  }
+}
+
+/**
+ * How the API's city list reads each place. The page asks through here: its own requests carry
+ * LinkedIn's origin, which the API's CORS turns away.
+ */
+async function judgePlaces({
+  places,
+  allowedLocations,
+  excludedLocations,
+}: PlacesRequest): Promise<PlacesReply> {
+  try {
+    const res = await fetch(`${await getApiUrl()}/api/places`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ places, allowedLocations, excludedLocations }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) return { ok: false };
+    const { verdicts } = (await res.json()) as PlacesResponse;
+    return { ok: true, verdicts };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -172,10 +209,20 @@ async function resendUnsent(): Promise<void> {
 const restored = restore();
 
 chrome.runtime.onMessage.addListener(
-  (message: JobMessage, _sender, reply: (reply: JobReply) => void) => {
-    if (message?.type !== 'job') return false;
-    void restored.then(() => sendJob(message.facts)).then(reply);
-    return true;
+  (
+    message: JobMessage | PlacesMessage,
+    _sender,
+    reply: (reply: JobReply | PlacesReply) => void,
+  ) => {
+    if (message?.type === 'job') {
+      void restored.then(() => sendJob(message.facts)).then(reply);
+      return true;
+    }
+    if (message?.type === 'places') {
+      void judgePlaces(message).then(reply);
+      return true;
+    }
+    return false;
   },
 );
 

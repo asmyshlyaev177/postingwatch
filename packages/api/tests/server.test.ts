@@ -765,3 +765,39 @@ describe('the settings form options', () => {
     expect(body.companies).not.toContain('');
   });
 });
+
+// The extension cannot carry the city list, so it asks how the classifier reads each card's place.
+describe('place verdicts', () => {
+  const judge = (places: string[], allowedLocations: string[], excludedLocations: string[] = []) =>
+    call('POST', '/api/places', { places, allowedLocations, excludedLocations });
+
+  it('reads each place by the city list, against the lists the caller sends', async () => {
+    const { status, json } = await judge(
+      ['Ramat Gan', 'Batumi', 'Bengaluru', 'Remote'],
+      ['tbilisi', 'georgia'],
+      ['india', 'ukraine'],
+    );
+    expect(status).toBe(200);
+    expect(json).toEqual({
+      verdicts: [
+        { place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' },
+        { place: 'Batumi', allowed: 'allowed', excluded: 'not-excluded' },
+        { place: 'Bengaluru', allowed: 'not-allowed', excluded: 'excluded' },
+        { place: 'Remote', allowed: 'uncertain', excluded: 'not-excluded' },
+      ],
+    });
+
+    expect((await judge(['Ramat Gan', 'Batumi'], ['israel'])).json).toEqual({
+      verdicts: [
+        { place: 'Ramat Gan', allowed: 'allowed', excluded: 'not-excluded' },
+        { place: 'Batumi', allowed: 'not-allowed', excluded: 'not-excluded' },
+      ],
+    });
+  });
+
+  it('answers 400 for a body that lists no places', async () => {
+    const bad = await call('POST', '/api/places', { allowedLocations: [], excludedLocations: [] });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatch(/^places: /);
+  });
+});

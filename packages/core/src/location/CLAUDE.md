@@ -16,7 +16,7 @@
 - City plus state only breaks a tie, never removes the last candidate: "San Francisco, CA" is the US because El Salvador's San Francisco is not in its CA region, while GeoNames and ISO spell regions differently ("North Holland", "Noord-Holland").
 - Not allowed means no reading of the place is allowed: "Paris" (FR, US) drops, while "Georgia", "EMEA" and "Tbilisi, Georgia, United States" never do.
 - With an allowed town (tbilisi), a place certain only of the town's country stays uncertain.
-- The extension runs the same rule without the city list, which costs the API 53 MB of heap; it is certain less often, so it covers fewer cards and the classifier judges the rest.
+- The extension cannot carry the city list, which costs the API 53 MB of heap, so it asks the API (`POST /api/places`) how the list reads each card's place and covers by that answer. Until the API answers, or while it is down, it runs the rule on the gazetteer alone, which leaves a bare city ("Ramat Gan (Hybrid)", as LinkedIn often words a card) uncertain and its card uncovered: Alex found such cards uncovered on 2026-10-04.
 - A posting that may be remote is bound by no place: "remote worldwide, or on-site in London" passes whatever London is.
 
 ## The excluded-place rule
@@ -31,7 +31,7 @@
 
 On the store's 8,822 rows (2,618 distinct locations, 2026-09-19..10-03) and the cases in `../../tests/location/place-cases.ts`:
 
-| | Server (city list) | Extension |
+| | Server (city list) | Gazetteer alone |
 | --- | --- | --- |
 | wrong certain answers on the labeled cases | 0 | 0 |
 | rows resolved with certainty | 87.8% | 75.5% |

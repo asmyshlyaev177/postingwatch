@@ -1,6 +1,8 @@
 import type {
   GhostAssessment,
   JobFacts,
+  PlacesRequest,
+  PlaceVerdicts,
   Settings,
   SettingsView,
   SubmitResult,
@@ -22,6 +24,14 @@ export interface JobReply {
   /** What the page marks the posting with. */
   ghost?: GhostAssessment | null;
 }
+
+/** Content script → service worker: how the API's city list reads the places the cards show. */
+export interface PlacesMessage extends PlacesRequest {
+  type: 'places';
+}
+
+/** Not ok while the API is down, or older than the question: the page asks again later. */
+export type PlacesReply = { ok: true; verdicts: PlaceVerdicts[] } | { ok: false };
 
 /** This browser session's tally and the last failure. */
 export interface Stats {

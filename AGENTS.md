@@ -55,9 +55,10 @@ packages/extension @jobbot/extension — Bedframe (Vite + crxjs) + Preact: a con
                    service worker posts it to /api/jobs as site www.linkedin.com,
                    the pane gets a marker when the answer says likely ghost, the
                    search list covers the cards the classifier would drop for
-                   work type, place or company (settings from /api/settings),
-                   ticks the cards whose posting the API took, and the popup
-                   holds the API URL and a tally.
+                   work type, place or company (settings from /api/settings,
+                   each card's place read by the API's city list over
+                   /api/places), ticks the cards whose posting the API took,
+                   and the popup holds the API URL and a tally.
 scripts/           dev tooling; imports the packages. llm-bench/ is its own
                    workspace package (@jobbot/llm-bench) holding the evalite
                    benches, so its evalite deps stay out of the root.
@@ -71,7 +72,7 @@ build step). The fetcher, the dashboard and the extension import only types from
 with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`
 (type imports only) and `@jobbot/core/location/excluded` (the country gazetteer,
 no config) to cover LinkedIn's cards by the classifier's own work-type, location
-and blacklist rules, and the dashboard bundles
+and blacklist rules, asking the API (`POST /api/places`) how the city list it cannot carry reads each card's place, and the dashboard bundles
 `@jobbot/core/health/site-problems` for the site-health problem names. Inside a
 package, tests import `#src/<module>.js`.
 `.env`, `settings.jsonc` and `data/` live at the repo root —

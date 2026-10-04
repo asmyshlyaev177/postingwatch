@@ -16,6 +16,9 @@ import {
   submitJob,
 } from '@jobbot/core/jobs';
 import { degradedSites } from '@jobbot/core/health/site-health';
+import { cityReadings } from '@jobbot/core/location/cities';
+import { locationExclusion } from '@jobbot/core/location/excluded';
+import { locationVerdict } from '@jobbot/core/location/place-resolve';
 import { getModelOutage } from '@jobbot/core/model-health';
 import { testModelConnection } from '@jobbot/core/llm';
 import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
@@ -37,6 +40,7 @@ import {
   jobsQuery,
   linksRequest,
   modelTestRequest,
+  placesRequest,
   recheckQuery,
   recheckResult,
   recordPollsRequest,
@@ -57,6 +61,7 @@ import type {
   JobsPage,
   LinksResponse,
   ModelTestResult,
+  PlacesResponse,
   RecheckCandidate,
   RegisterBoardsResponse,
   SettingsOptions,
@@ -299,6 +304,23 @@ export function createApp(hooks: ServerHooks = {}): App {
   app.get('/api/handler-health', (_req, res) => {
     const report: HandlerDrift[] = driftedHandlers(loadHandlerHealth());
     res.json(report);
+  });
+
+  // ── Places: the extension's covers ──────────────────────────────────────────
+
+  // The city list costs 53 MB of heap, more than a LinkedIn tab should carry, so the extension
+  // asks how it reads each card's place, against the lists its covers already go by.
+  app.post('/api/places', (req, res) => {
+    const body = parse(placesRequest, req.body, res);
+    if (!body) return;
+    const answer: PlacesResponse = {
+      verdicts: body.places.map((place) => ({
+        place,
+        allowed: locationVerdict(place, body.allowedLocations, cityReadings),
+        excluded: locationExclusion(place, body.excludedLocations, cityReadings),
+      })),
+    };
+    res.json(answer);
   });
 
   // ── Settings ───────────────────────────────────────────────────────────────

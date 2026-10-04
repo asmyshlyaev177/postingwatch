@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobFacts, SubmitResult } from '@jobbot/api/contract';
-import type { JobMessage, JobReply } from '#src/scripts/shared.js';
+import type { JobFacts, PlacesRequest, PlaceVerdicts, SubmitResult } from '@jobbot/api/contract';
+import type { JobMessage, JobReply, PlacesMessage, PlacesReply } from '#src/scripts/shared.js';
 
 // The real service worker, run against a fake Chrome and a fake jobbot API.
 
-type Listener = (message: JobMessage, sender: unknown, reply: (reply: JobReply) => void) => boolean;
+type Listener = (
+  message: JobMessage | PlacesMessage,
+  sender: unknown,
+  reply: (reply: JobReply | PlacesReply) => void,
+) => boolean;
 type AlarmListener = (alarm: { name: string }) => void;
 
 function posting(id: string): JobFacts {
@@ -77,16 +81,28 @@ function fakeChrome() {
     badge: () => badge,
     /** What the content script does with the posting open on the page. */
     send: (facts: JobFacts) =>
-      new Promise<JobReply>((reply) => onMessage!({ type: 'job', facts }, {}, reply)),
+      new Promise<JobReply>((reply) =>
+        onMessage!({ type: 'job', facts }, {}, reply as (reply: JobReply | PlacesReply) => void),
+      ),
+    /** What the content script asks of the places its cards show. */
+    judge: (request: PlacesRequest) =>
+      new Promise<PlacesReply>((reply) =>
+        onMessage!(
+          { type: 'places', ...request },
+          {},
+          reply as (reply: JobReply | PlacesReply) => void,
+        ),
+      ),
     /** Chrome firing the worker's minute alarm, which also starts a stopped worker. */
     poll: () => onAlarm!({ name: POLL_ALARM }),
   };
 }
 
-/** Each POST /api/jobs waits for the test to answer it, oldest first. */
+/** Each POST /api/jobs and /api/places waits for the test to answer it, oldest first. */
 function fakeApi() {
   const requests: string[] = [];
   const posted: string[] = [];
+  const judged: unknown[] = [];
   const held: { resolve: (res: Response) => void; reject: (err: Error) => void }[] = [];
   const next = () => {
     const request = held.shift();
@@ -105,8 +121,17 @@ function fakeApi() {
         posted.push((JSON.parse(String(init?.body)) as JobFacts).url);
         return new Promise((resolve, reject) => held.push({ resolve, reject }));
       }
+      if (method === 'POST' && pathname === '/api/places') {
+        judged.push(JSON.parse(String(init?.body)));
+        return new Promise((resolve, reject) => held.push({ resolve, reject }));
+      }
       return Promise.resolve(Response.json({}));
     },
+    /** The body of each POST /api/places, in order. */
+    judged,
+    answerPlaces: (verdicts: PlaceVerdicts[]) => next().resolve(Response.json({ verdicts })),
+    /** An API started before the route existed. */
+    lackRoute: () => next().resolve(new Response('Cannot POST /api/places', { status: 404 })),
     answer: (result: SubmitResult = QUEUED) =>
       next().resolve(Response.json(result, { status: 202 })),
     refuse: () => next().resolve(new Response('title: expected string', { status: 400 })),
@@ -330,5 +355,47 @@ describe('the sent record', () => {
     await startWorker();
     await sendAnswered(P2);
     expect(sentUrls()).toEqual([P1.url, P2.url]);
+  });
+});
+
+// The page cannot reach the API itself: CORS lets in extension origins, and a content script's
+// requests carry LinkedIn's.
+describe('how the places on a page read', () => {
+  const ASKED: PlacesRequest = {
+    places: ['Ramat Gan', 'Prague'],
+    allowedLocations: ['tbilisi', 'georgia'],
+    excludedLocations: ['india'],
+  };
+  const VERDICTS: PlaceVerdicts[] = [
+    { place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' },
+    { place: 'Prague', allowed: 'not-allowed', excluded: 'not-excluded' },
+  ];
+
+  it('asks the API under the lists the page sent, and hands its verdicts back', async () => {
+    const reply = browser.judge(ASKED);
+    await settle();
+    expect(api.judged).toEqual([ASKED]);
+
+    api.answerPlaces(VERDICTS);
+    await settle();
+    expect(await reply).toEqual({ ok: true, verdicts: VERDICTS });
+    // A question about places counts as no posting sent.
+    expect(browser.badge()).toBe('');
+  });
+
+  it('answers not ok while the API is down or predates the question', async () => {
+    const down = browser.judge(ASKED);
+    await settle();
+    api.fail();
+    await settle();
+    expect(await down).toEqual({ ok: false });
+
+    const older = browser.judge(ASKED);
+    await settle();
+    api.lackRoute();
+    await settle();
+    expect(await older).toEqual({ ok: false });
+    // The badge reports sending postings: "!" waits for one that failed.
+    expect(browser.badge()).toBe('');
   });
 });
