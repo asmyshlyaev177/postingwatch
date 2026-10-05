@@ -37,7 +37,7 @@ export interface GhostSignal {
   detail?: string;
   /** How many times the evidence came, when more than once: earlier listings, later addresses. */
   count?: number;
-  /** The jobs the evidence names, which the job page links: a sibling's earlier listings. */
+  /** The jobs the evidence names, which the job page links: a sibling's other listings. */
   jobs?: GhostJob[];
 }
 
@@ -126,7 +126,9 @@ const SENIORITY = /\b(?:senior|sr|junior|jr|lead|staff|principal|mid|middle)\b/g
 
 /** One role however a board spells it: "Senior Front End Developer" is "frontend engineer". */
 export function titleKey(title: string): string {
+  // Bold and other styled letters (𝗙𝗿𝗼𝗻𝘁) fold to plain ones; [^a-z0-9] would erase them.
   return title
+    .normalize('NFKC')
     .toLowerCase()
     .replace(/\([^)]*\)/g, ' ')
     .replace(/\bfront[\s-]*end\b/g, 'frontend')
@@ -234,7 +236,11 @@ function sibling(job: GhostSubject): GhostSignal | null {
   const jobs = earlier.filter(
     (row): row is GhostJob => row.title !== null && titleKey(row.title) === key,
   );
-  if (jobs.length === 0) return null;
+  return jobs.length === 0 ? null : siblingSignal(jobs);
+}
+
+/** The signal naming `jobs` as the posting's other listings, each counted. */
+function siblingSignal(jobs: GhostJob[]): GhostSignal {
   const detail = jobs.map((job) => `#${job.id} ${job.title}`).join(', ');
   return jobs.length > 1
     ? { id: 'sibling', detail, count: jobs.length, jobs }
@@ -371,6 +377,37 @@ export function mergeGhost(fromId: number, intoId: number): void {
   );
   writeGhost(intoId, assessment);
   noteGhost(into.url, assessment);
+}
+
+/** Job `id` names `otherId` among its siblings, once, and is judged again with it. */
+function addSibling(id: number, otherId: number): void {
+  const row = subjectRow(id);
+  const other = subjectRow(otherId);
+  if (!row || !other) return;
+  const subject = subjectOf(row);
+  const own = readGhost(row) ?? assessGhost(subject);
+  const prior = own.signals.find((signal) => signal.id === 'sibling');
+  if (prior?.jobs?.some((job) => job.id === otherId)) return;
+  const jobs = [...(prior?.jobs ?? []), { id: otherId, title: other.title ?? other.url }];
+  const others = own.signals.filter((signal) => signal !== prior);
+  const assessment = judge(subject.facts, [...others, siblingSignal(jobs)]);
+  writeGhost(id, assessment);
+  noteGhost(row.url, assessment);
+}
+
+/**
+ * Jobs kept apart whose text fingerprints alike are one posting listed for another place,
+ * arrangement or channel: each names the other as a sibling. Returns the jobs named.
+ */
+export function recordSiblings(jobId: number, otherIds: Iterable<number>): number[] {
+  const others = [...new Set(otherIds)].filter((id) => id !== jobId);
+  getDb().transaction(() => {
+    for (const otherId of others) {
+      addSibling(jobId, otherId);
+      addSibling(otherId, jobId);
+    }
+  })();
+  return others;
 }
 
 /**

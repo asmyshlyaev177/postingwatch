@@ -10,10 +10,10 @@ The worker in [queue.ts](./queue.ts): `claimNextJob` → `classifyJob`
 ([classify.ts](./classify.ts)) → `completeJob`, or `mergeJob` when the simhash
 matched a job on record. The gates run in this order:
 
-bot-blocked → empty page → keywords → work type → location → handler skip reason → blacklist → simhash → stop-word → language → `classifyJobLanguageReq` → `classifyJobPage` → age → `classifyIsRemote` → `classifyJobRelevance` → `classifyJobEligibility` → `classifyJobSalary` → geo hold-back.
+bot-blocked → empty page → keywords → work type → location → handler skip reason → blacklist → simhash merge → stop-word → language → `classifyJobLanguageReq` → `classifyJobPage` → age → `classifyIsRemote` → `classifyJobRelevance` → `classifyJobEligibility` → `classifyJobSalary` → geo hold-back.
 
 The order and the drop events are the ones the old scraper ran; only the phase
-boundary moved.
+boundary moved. The fingerprint itself is taken before the first check (Storage / dedup below).
 
 **The worker runs `CLASSIFY_WORKERS` loops, 5 by default.** At 3, a fetch run's postings waited in the queue behind the model. In the 2026-10-02 run, 37 postings were dropped for missing keywords, a check made before any model call, yet they waited 347 s on average and 969 s at most between submission and verdict. Re-check with `sqlite3 -readonly data/jobbot.db "SELECT COUNT(*), AVG(classified_at - created_at) / 1000, MAX(classified_at - created_at) / 1000 FROM jobs WHERE reason = 'no-keywords' AND datetime(created_at / 1000, 'unixepoch') BETWEEN '2026-10-02 07:06' AND '2026-10-02 07:15'"`.
 
@@ -193,7 +193,7 @@ drop a job.
 | `stale` | 2 | posted 30+ days before `created_at`, not before today: the backfill is months late |
 | `evergreen` | 2 | the posting says it is no live vacancy |
 | `template` | 1 | LinkedIn's generator headings: Company Description, Role Description, Qualifications |
-| `sibling` | 1 per earlier listing, 2 at most | same site, company and `titleKey`, created 1-60 days earlier, with a parsed body |
+| `sibling` | 1 per listing named, 2 at most | same site, company and `titleKey`, created 1-60 days earlier, with a parsed body; or a job whose text fingerprints alike, kept as its own row, from any site on any day (each names the other) |
 | `newUrl` | 1 per relisting, 2 at most | a merge from the same `site` 3+ days after the job |
 
 - A score of 2 is a ghost. Below it, a page too thin for the relevance gate is `unknown`. A status-only entry or a bot wall is always `unknown`.
@@ -270,15 +270,19 @@ detail fetch before simhash merges it. The rules:
 - `submitJob` puts the listed and the landed URL on record with the new job in
   one transaction, and answers `known` instead of queueing when either already
   is. Nothing is classified twice.
-- At classification the page's fingerprint is compared against every URL
-  fingerprint (`findSimhashDuplicate`: a query, no cache; the job's own URLs
+- At classification, before any check, the page's fingerprint is compared against every URL
+  fingerprint (`findSimhashMatches`: a query, no cache; the job's own URLs
   are skipped so a requeued job never matches itself). A hit on a URL with a
   job is a `duplicate` outcome: `mergeJob` moves the URLs over and deletes the
   row. A hit on an imported URL (no job) is a drop, and the URL joins the job.
-  Only a parsed description (200+ chars) is stored as a fingerprint, on the URL.
+  Only a parsed description (200+ chars) is stored as a fingerprint, on the URL, whatever the verdict.
   The fingerprint is taken from the description's plain text (`markdownToText`),
   never the markdown: a board that numbers a 12-item list and one that bullets it
   would otherwise sit 24 bits apart on a short posting, past the threshold of 16.
+- A posting the free checks drop (the ones before the merge: place, work type, skip reason, keywords, blacklist) keeps its fingerprint, with no model call. On 2026-10-05 the extension sent a posting on site in Dubai, and the fetcher then read it from LinkedIn's guest page, which shows no workplace type: with no fingerprint on record, that copy passed. A copy stating no work type or place is now screened with those of the nearest copy that states them.
+- A copy merges only into one that got past the free checks. A copy a free check dropped from its own facts may be another listing of the same text, posted for another place or arrangement or reposted by a blacklisted agency, so a copy that passes is classified on its own and can still be sent (Alex, 2026-10-05). `isFreeCheckReason` tells those drops apart by their stored reason; `log-formats.test.ts` fails when a drop's reason moves.
+- The other order keeps the first verdict: a guest-page copy classified before the extension's copy is sent on what it states, and the later on-site copy is dropped without demoting it (Alex, 2026-10-05). Both name each other as siblings, as every copy kept apart from a match does, so the sent job's page links the dropped one; the outcome names the twin, and the API sends the dashboards its row.
+- A copy kept apart counts like any sibling (Alex, 2026-10-05), from any site and on any day, unlike the title rule's same site and 1-60 days. With today's weights a sent copy with two such siblings, or one plus LinkedIn's generator headings, reads as a likely ghost; the weights are due a retune.
 - A fingerprint gives each distinct word one md5 vote and matches within 16
   bits. On a copy of the store (2026-09-27, 4,519 postings, pairs labelled by
   shared 3-word runs), a vote per occurrence let common words set most bits:

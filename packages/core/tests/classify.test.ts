@@ -32,6 +32,7 @@ vi.mock('#src/llm.js', () => ({
 import { classifyJob } from '#src/classify.js';
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
+import { ghostOf } from '#src/ghost.js';
 import { filterLinks, getJob, submitJob } from '#src/jobs.js';
 import type { JobRow } from '#src/jobs.js';
 import * as llm from '#src/llm.js';
@@ -733,5 +734,124 @@ describe('simhash storage is gated on parsed prose', () => {
     const row = claimNextJob()!;
     const again = await classifyJob(row, JSON.parse(row.facts) as JobFacts);
     expect(again.status).toBe('passed');
+  });
+});
+
+describe('copies of one text, where a free check dropped one', () => {
+  const description =
+    'Own the dispatch console our fleet operators use all day, in React and TypeScript. '.repeat(
+      10,
+    );
+  const onSiteInDubai: Partial<JobFacts> = {
+    description,
+    workTypes: ['on-site'],
+    location: 'Dubai, Dubai, United Arab Emirates',
+  };
+  const COPY_URL = 'https://other.test/jobs/view/2';
+  const classifyCopy = (extra: Partial<JobFacts>) =>
+    classify({ url: COPY_URL, description, ...extra }, 'other');
+  const shown = (out: ClassifyOutcome) => JSON.stringify(out, ['status', 'reason', 'duplicateOf']);
+  /** The jobs a job's `sibling` signal names: the same text kept as another listing among them. */
+  const siblingsOf = (id: number) =>
+    ghostOf(id)
+      ?.signals.find((signal) => signal.id === 'sibling')
+      ?.jobs?.map((job) => job.id) ?? [];
+
+  beforeEach(() => {
+    Object.assign(config, {
+      workTypes: ['remote', 'hybrid', 'on-site'],
+      allowedLocations: ['tbilisi', 'georgia'],
+    });
+  });
+
+  it('fingerprints a posting the place rules drop, without asking the model', async () => {
+    const out = await classify(onSiteInDubai);
+    expect(out).toMatchObject({ status: 'dropped', reason: 'not-allowed-location' });
+    expect(storedSimhash(URL_A)).toMatch(/^[0-9a-f]{32}$/);
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
+  });
+
+  // 2026-10-05: the extension sent a posting on site in Dubai, then the fetcher read it from
+  // LinkedIn's guest page, which shows no workplace type and names the city in Arabic. It passed.
+  it('drops a copy that states no work type as its twin was dropped', async () => {
+    const twin = await classify(onSiteInDubai);
+    const copy = await classifyCopy({ location: 'دبي' });
+    expect(copy, shown(copy)).toMatchObject({
+      status: 'dropped',
+      reason: 'not-allowed-location',
+    });
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
+    expect(siblingsOf(copy.row.id)).toEqual([twin.row.id]);
+    expect(siblingsOf(twin.row.id)).toEqual([copy.row.id]);
+  });
+
+  it('reads the place off its twin when the copy names none', async () => {
+    await classify(onSiteInDubai);
+    const copy = await classifyCopy({ workTypes: ['on-site'] });
+    expect(copy, shown(copy)).toMatchObject({
+      status: 'dropped',
+      reason: 'not-allowed-location',
+    });
+  });
+
+  it.each<[string, Partial<JobFacts>]>([
+    ['remote in the same country', { workTypes: ['remote'], location: 'United Arab Emirates' }],
+    ['on site in an allowed city', { workTypes: ['on-site'], location: 'Tbilisi, Georgia' }],
+  ])('classifies a copy %s on its own, and passes it', async (_case, facts) => {
+    const twin = await classify(onSiteInDubai);
+    const copy = await classifyCopy(facts);
+    expect(copy, shown(copy)).toMatchObject({ status: 'passed' });
+    expect(getJob(twin.row.id)?.status).toBe('dropped');
+    expect(llm.classifyJobPage).toHaveBeenCalledTimes(1);
+    expect(siblingsOf(copy.row.id)).toEqual([twin.row.id]);
+    expect(siblingsOf(twin.row.id)).toEqual([copy.row.id]);
+  });
+
+  // The other order: the copy stating less came first and was sent. The one on site in Dubai
+  // comes after and is dropped, and the sent one stays sent; each names the other.
+  it('records a copy the place rules drop beside a twin already sent, which stays sent', async () => {
+    const twin = await classify({ description, location: 'دبي' });
+    expect(twin.status).toBe('passed');
+    const copy = await classifyCopy(onSiteInDubai);
+    expect(copy).toMatchObject({ status: 'dropped', reason: 'not-allowed-location' });
+    expect(getJob(twin.row.id)?.status).toBe('passed');
+    expect(siblingsOf(copy.row.id)).toEqual([twin.row.id]);
+    expect(siblingsOf(twin.row.id)).toEqual([copy.row.id]);
+    // The twin's row changed with it, so the outcome names it for the dashboards.
+    expect(copy.siblings).toEqual([twin.row.id]);
+  });
+
+  it('counts each copy kept apart as a sibling, like any other listing', async () => {
+    const twin = await classify(onSiteInDubai);
+    const board = await classifyCopy({ location: 'دبي' });
+    const remote = await classify(
+      { url: 'https://third.test/jobs/3', description, workTypes: ['remote'], location: 'Qatar' },
+      'third',
+    );
+    expect(remote.status).toBe('passed');
+    expect(ghostOf(remote.row.id)?.signals).toContainEqual(
+      expect.objectContaining({ id: 'sibling', count: 2 }),
+    );
+    expect(siblingsOf(remote.row.id)).toEqual([twin.row.id, board.row.id]);
+    expect(siblingsOf(twin.row.id)).toEqual([board.row.id, remote.row.id]);
+  });
+
+  it("passes an employer's posting whose text a blacklisted agency reposted", async () => {
+    config.blacklistedCompanies = ['Repost Agency'];
+    await classify({ description, company: 'Repost Agency' });
+    expect(storedSimhash(URL_A)).toMatch(/^[0-9a-f]{32}$/);
+    const original = await classifyCopy({ company: 'Acme' });
+    expect(original, shown(original)).toMatchObject({ status: 'passed' });
+  });
+
+  it('merges a copy into a twin the model dropped, without asking the model again', async () => {
+    vi.mocked(llm.classifyJobRelevance).mockResolvedValueOnce({ isRelevant: false });
+    const twin = await classify({ description });
+    expect(twin).toMatchObject({ status: 'dropped', reason: 'isRelevant=false' });
+    const copy = await classifyCopy({});
+    expect(copy).toMatchObject({ status: 'duplicate', duplicateOf: twin.row.id });
+    expect(copy).not.toHaveProperty('siblings');
+    expect(llm.classifyJobPage).toHaveBeenCalledTimes(1);
+    expect(siblingsOf(twin.row.id)).toEqual([]);
   });
 });

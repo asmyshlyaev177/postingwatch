@@ -408,6 +408,13 @@ describe('a title', () => {
     expect(titleKey('Back end engineer, Payments')).toBe('backend engineer payments');
   });
 
+  // 2026-10-05: a posting relisted four times set its title in bold letters (U+1D5D4 and on),
+  // which read as no letters at all, so none of its listings named the others as siblings.
+  it('reads a title set in styled letters as the plain one', () => {
+    expect(titleKey('𝗙𝗿𝗼𝗻𝘁-𝗘𝗻𝗱 𝗥𝗲𝗮𝗰𝘁.𝗷𝘀 𝗘𝗻𝗴𝗶𝗻𝗲𝗲𝗿')).toBe(titleKey('Front-End React.js Engineer'));
+    expect(titleKey('𝗙𝗿𝗼𝗻𝘁-𝗘𝗻𝗱 𝗘𝗻𝗴𝗶𝗻𝗲𝗲𝗿')).toBe('frontend engineer');
+  });
+
   it('keeps what makes two roles different', () => {
     expect(titleKey('Frontend Engineer')).not.toBe(titleKey('Backend Engineer'));
     expect(titleKey('Engineering Manager')).not.toBe(titleKey('Engineer'));

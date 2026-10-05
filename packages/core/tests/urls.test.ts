@@ -16,7 +16,7 @@ import { closeDb, getDb, openDb, reclaimFreePages, vacuumDb } from '#src/db.js';
 import { submitJob } from '#src/jobs.js';
 import {
   addUrl,
-  findSimhashDuplicate,
+  findSimhashMatches,
   findUrl,
   knownUrls,
   moveUrls,
@@ -94,8 +94,15 @@ describe('addUrl', () => {
 });
 
 describe('simhash dedup', () => {
+  const nearest = (exceptJobId?: number) =>
+    findSimhashMatches(HASH, exceptJobId).map(({ url, jobId, distance }) => ({
+      url,
+      jobId,
+      distance,
+    }));
+
   it('finds nothing in an empty record', () => {
-    expect(findSimhashDuplicate(HASH)).toBeNull();
+    expect(findSimhashMatches(HASH)).toEqual([]);
   });
 
   it('matches within the threshold, nearest first, and not beyond it', () => {
@@ -104,17 +111,33 @@ describe('simhash dedup', () => {
     const b = queued(B);
     rememberSimhash(A, flipBits(HASH, 4));
     rememberSimhash(B, flipBits(HASH, 2));
-    expect(findSimhashDuplicate(HASH)).toEqual({ url: B, jobId: b, distance: 2 });
+    expect(nearest()).toEqual([
+      { url: B, jobId: b, distance: 2 },
+      { url: A, jobId: a, distance: 4 },
+    ]);
     rememberSimhash(B, flipBits(HASH, 7));
-    expect(findSimhashDuplicate(HASH)).toEqual({ url: A, jobId: a, distance: 4 });
+    expect(nearest()).toEqual([{ url: A, jobId: a, distance: 4 }]);
   });
 
   it("skips the job's own addresses and reports no job for an imported one", () => {
     const a = queued(A);
     rememberSimhash(A, HASH);
-    expect(findSimhashDuplicate(HASH, a)).toBeNull();
+    expect(nearest(a)).toEqual([]);
     importUrl(B, HASH);
-    expect(findSimhashDuplicate(HASH, a)).toEqual({ url: B, jobId: null, distance: 0 });
+    expect(findSimhashMatches(HASH, a)).toEqual([
+      { url: B, jobId: null, distance: 0, status: null, reason: null },
+    ]);
+  });
+
+  it('carries the verdict of the job behind each address', () => {
+    const a = queued(A);
+    rememberSimhash(A, HASH);
+    getDb()
+      .prepare('UPDATE jobs SET status = ?, reason = ? WHERE id = ?')
+      .run('dropped', 'not-allowed-location', a);
+    expect(findSimhashMatches(HASH)).toMatchObject([
+      { url: A, status: 'dropped', reason: 'not-allowed-location' },
+    ]);
   });
 
   it('puts a URL on record when fingerprinting one that was not', () => {

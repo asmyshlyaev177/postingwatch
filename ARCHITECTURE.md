@@ -125,7 +125,7 @@ block, so the dashboard can show a posting as it was laid out. Every gate reads
 them as stored except simhash, which fingerprints the description's plain text
 (`markdownToText` in core): a numbered list's numbers are words to its tokenizer.
 
-Sources never decide. `classify.ts` applies, in this order: bot-blocked, empty page, keywords (`MIN_KEYWORDS` distinct), work type, location (+ LLM country fallback), handler skip reason, blacklist, simhash (a hit is a merge, or a drop when the match is an imported URL with no job), stop-word, language, language requirement, isJob, age, isRemote, relevance, eligibility, salary, geo hold-back (status `geo`, withheld not dropped).
+Sources never decide. `classify.ts` applies, in this order: bot-blocked, empty page, keywords (`MIN_KEYWORDS` distinct), work type, location (+ LLM country fallback), handler skip reason, blacklist, simhash (a hit on a copy that got past the free checks is a merge, or a drop when the match is an imported URL with no job; the fingerprint is taken and stored before the first check, and a copy stating no work type or place is screened with its copies'), stop-word, language, language requirement, isJob, age, isRemote, relevance, eligibility, salary, geo hold-back (status `geo`, withheld not dropped).
 
 The likely-ghost verdict (`ghost.ts`) is not a gate. It is read off cheap
 signals at submit and stored on the row, and one signal comes later: the
@@ -202,9 +202,10 @@ ghost as dropped at query time, and nothing stored changes.
   failed is the next fetch's. Only a fetch that dies unreported leaves them the
   6 h. The fetcher never marks anything known; `submitJob` does, for the listed
   and the landed URL, in one transaction.
-- `findSimhashDuplicate` skips the job's own URLs, so a requeued job never
+- `findSimhashMatches` skips the job's own URLs, so a requeued job never
   matches itself. `rememberSimhash` stores only a parsed description (200+
-  chars), fingerprinted from its plain text, on the URL row. No fingerprint
+  chars), fingerprinted from its plain text, on the URL row, whatever the
+  verdict. A copy merges only into one no free check dropped. No fingerprint
   cache: the scan is a query. Each distinct word gets one vote, so the words
   every posting uses cannot outvote a posting's own (core notes).
 - A merge moves URLs first, then deletes the job; the dashboard gets `remove`

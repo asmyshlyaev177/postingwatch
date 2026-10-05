@@ -20,6 +20,7 @@ import type { ViteDevServer } from 'vite';
 import { JOBS } from './fixture-app/src/fixtures.js';
 import { registerArc } from './scenarios/arc.js';
 import { registerAshby } from './scenarios/ashby.js';
+import { registerCopies } from './scenarios/copies.js';
 import { registerDrift } from './scenarios/drift.js';
 import { registerGoogle } from './scenarios/google.js';
 import { registerIndeed } from './scenarios/indeed.js';
@@ -164,6 +165,7 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   registerIndeed(app);
   registerGoogle(app);
   registerPitfalls(app);
+  registerCopies(app);
   registerBotWalls(app);
   registerOutage(app);
   app.use(vite.middlewares); // static assets (JS, CSS, HMR)

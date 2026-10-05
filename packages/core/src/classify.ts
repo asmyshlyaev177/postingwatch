@@ -19,12 +19,14 @@ import {
   withJobFacts,
 } from './llm.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
+import { recordSiblings } from './ghost.js';
+import { getJobDetail } from './jobs.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
 import {
   addUrl,
   computeDescriptionSimhash,
   computeSimhash,
-  findSimhashDuplicate,
+  findSimhashMatches,
   rememberSimhash,
 } from './urls.js';
 import type { SimhashMatch } from './urls.js';
@@ -36,7 +38,7 @@ import {
   matchesStopWord,
 } from './utils.js';
 import { workTypeMismatch } from './work-type.js';
-import type { ClassifyOutcome, JobFacts } from './types.js';
+import { JOB_STATUS, type ClassifyOutcome, type JobFacts } from './types.js';
 
 /** The row being classified; only its identity matters here. */
 export interface JobRef {
@@ -140,6 +142,57 @@ async function screenPlace(url: string, facts: JobFacts): Promise<ClassifyOutcom
   return null;
 }
 
+/** The parsed description, or null when the page gave too little to be one. */
+function parsedDescription(facts: JobFacts): string | null {
+  const description = facts.description ?? '';
+  return description.length >= MIN_PARSED_DESCRIPTION_CHARS ? description : null;
+}
+
+/**
+ * The page's copies on record, nearest first. Its own fingerprint is kept before any check
+ * runs, so a posting the free checks drop still names its later copies.
+ */
+function findCopies(job: JobRef, url: string, title: string, facts: JobFacts): SimhashMatch[] {
+  // The description is the strongest signal, but a partially-hydrated LinkedIn
+  // page has only chrome + title, where title+pageText still catches reposts.
+  const description = parsedDescription(facts);
+  const simhash = description
+    ? computeDescriptionSimhash(title, description)
+    : computeSimhash(`${title}\n${facts.text}`);
+  const copies = findSimhashMatches(simhash, job.id);
+  // Matching on page text is fine; STORING it is not — it carries per-board
+  // chrome that would poison dedup for every later copy of the job.
+  if (description) rememberSimhash(url, simhash);
+  else fmt.scraperSkipSimhashStore.log({ url });
+  return copies;
+}
+
+/**
+ * A copy stating no work type or place is screened with those of the nearest copy that states
+ * them: LinkedIn's guest page shows no workplace type where the signed-in page says on site.
+ */
+function withCopiesFacts(url: string, facts: JobFacts, copies: SimhashMatch[]): JobFacts {
+  const needsWorkTypes = !facts.workTypes?.length;
+  if (!needsWorkTypes && facts.location) return facts;
+  const stated = copies.flatMap(({ jobId }) => {
+    const copyFacts = jobId === null ? undefined : getJobDetail(jobId)?.facts;
+    return copyFacts ? [copyFacts] : [];
+  });
+  const workTypes = needsWorkTypes ? stated.find((f) => f.workTypes?.length)?.workTypes : undefined;
+  const location = facts.location ? undefined : stated.find((f) => f.location)?.location;
+  if (!workTypes && !location) return facts;
+  fmt.scraperCopiesFacts.log({ url, workTypes: workTypes ?? [], location: location ?? '' });
+  return {
+    ...facts,
+    workTypes: workTypes ?? facts.workTypes,
+    location: location ?? facts.location,
+  };
+}
+
+/** A free check dropped it from its own facts, so a copy that passes them is another listing. */
+const isFreeCheckDrop = (copy: SimhashMatch): boolean =>
+  copy.status === JOB_STATUS.dropped && fmt.isFreeCheckReason(copy.reason);
+
 async function screen(facts: JobFacts): Promise<ClassifyOutcome | null> {
   const url = facts.resolvedUrl || facts.url;
   const dropped = screenPage(url, facts) ?? (await screenPlace(url, facts));
@@ -155,11 +208,27 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   if (facts.skipClassification) {
     return { status: 'passed', title: facts.title || job.site };
   }
-  const screened = await screen(facts);
+  const title = facts.title || url;
+  const copies = findCopies(job, url, title, facts);
+  const outcome = await classifyListing(job, facts, url, title, copies);
+  if (outcome.status === 'duplicate') return outcome;
+  // Kept as its own row, the posting is another listing of each job its text matched.
+  const copyJobs = copies.flatMap(({ jobId }) => (jobId === null ? [] : [jobId]));
+  const siblings = recordSiblings(job.id, copyJobs);
+  return siblings.length > 0 ? { ...outcome, siblings } : outcome;
+}
+
+async function classifyListing(
+  job: JobRef,
+  facts: JobFacts,
+  url: string,
+  title: string,
+  copies: SimhashMatch[],
+): Promise<ClassifyOutcome> {
+  const screened = await screen(withCopiesFacts(url, facts, copies));
   if (screened) return screened;
 
   const workTypeConfirmed = (facts.workTypes?.length ?? 0) > 0;
-  const title = facts.title || url;
   const date = facts.posted ?? '';
   const company = facts.company || companyFromTitle(title) || undefined;
   const meta: Meta = { title, company, posted: date || undefined };
@@ -173,19 +242,8 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
     );
   }
 
-  // The description is the strongest signal, but a partially-hydrated LinkedIn
-  // page has only chrome + title, where title+pageText still catches reposts.
-  const description = facts.description ?? '';
-  const hasParsedDescription = description.length >= MIN_PARSED_DESCRIPTION_CHARS;
-  const simhash = hasParsedDescription
-    ? computeDescriptionSimhash(title, description)
-    : computeSimhash(`${title}\n${facts.text}`);
-  const simhashDup = findSimhashDuplicate(simhash, job.id);
-  // Matching on page text is fine; STORING it is not — it carries per-board
-  // chrome that would poison dedup for every later copy of the job.
-  if (hasParsedDescription) rememberSimhash(url, simhash);
-  else fmt.scraperSkipSimhashStore.log({ url });
-  if (simhashDup) return duplicate(job, url, simhashDup, meta);
+  const twin = copies.find((copy) => !isFreeCheckDrop(copy));
+  if (twin) return duplicate(job, url, twin, meta);
 
   const stop = matchesStopWord(title, config.stopWords);
   if (stop)
@@ -198,8 +256,9 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
 
   // The parsed description excludes site chrome (nav, sidebar, country lists)
   // that dilutes the signal and wastes LLM context; full page text is fallback.
-  const llmSource = hasParsedDescription ? 'description' : 'pageText';
-  const llmText = hasParsedDescription ? description : facts.text;
+  const description = parsedDescription(facts);
+  const llmSource = description ? 'description' : 'pageText';
+  const llmText = description ?? facts.text;
   fmt.scraperDebugLangInput.log({ langSource: llmSource, langText: llmText });
 
   const langCheck = await isAllowedLanguage(llmText, url);
@@ -239,7 +298,7 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   }
   // Too sparse to classify (partial LinkedIn hydration): a model guessed "backend"
   // for half of these. A parsed description is the posting: always asked.
-  if (hasParsedDescription || llmText.length >= config.relevanceMinChars) {
+  if (description || llmText.length >= config.relevanceMinChars) {
     const relevance = await classifyJobRelevance(url, llmText);
     if (!relevance?.isRelevant) return drop(fmt.scraperDropIsRelevantFalse, { url }, meta);
   }

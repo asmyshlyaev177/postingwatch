@@ -10,6 +10,7 @@ import { description } from './e2e/scenarios/html.js';
 import type { Posting } from './e2e/scenarios/html.js';
 import { ARC_POSTINGS } from './e2e/scenarios/arc.js';
 import { ASHBY_POSTINGS } from './e2e/scenarios/ashby.js';
+import { COPIED_POSTING } from './e2e/scenarios/copies.js';
 import { driftPostings } from './e2e/scenarios/drift.js';
 import { INDEED_SEARCHES } from './e2e/scenarios/indeed.js';
 import { GOOGLE_RESULTS } from './e2e/scenarios/google.js';
@@ -19,6 +20,7 @@ import * as botWalls from './e2e/scenarios/bot-walls.js';
 const postings: Posting[] = [
   ...ARC_POSTINGS,
   ...Object.values(ASHBY_POSTINGS),
+  COPIED_POSTING,
   // The three batches the markup-drift test lists.
   ...[0, 1, 2].flatMap(driftPostings),
   ...INDEED_SEARCHES.alpha,

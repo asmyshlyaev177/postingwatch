@@ -124,7 +124,7 @@ export const ghostAssessment = z.object({
       detail: z.string().optional(),
       /** How many times the evidence came, when more than once. */
       count: z.number().int().min(2).optional(),
-      /** The jobs the evidence names: a sibling's earlier listings. */
+      /** The jobs the evidence names: a sibling's other listings. */
       jobs: z.array(z.object({ id: z.number().int(), title: z.string() })).optional(),
     }),
   ),

@@ -122,7 +122,8 @@ function settledEvents(job: JobRow, outcome: ClassifyOutcome | null): JobEvent[]
   if (outcome?.status === 'duplicate') {
     return [{ type: 'remove', id: job.id }, ...upsert(outcome.duplicateOf)];
   }
-  return upsert(job.id);
+  // A sibling the job named names it back, so its ghost verdict may have changed too.
+  return [job.id, ...(outcome?.siblings ?? [])].flatMap(upsert);
 }
 
 const worker = startWorker({

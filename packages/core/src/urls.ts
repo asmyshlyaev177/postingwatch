@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { getDb } from './db.js';
 import { computeDescriptionSimhash, computeSimhash, hammingDistance } from './simhash.js';
 import { canonicalUrl } from './url.js';
+import type { JobStatus } from './types.js';
 
 export { computeDescriptionSimhash, computeSimhash };
 
@@ -63,26 +64,32 @@ export function rememberSimhash(url: string, simhash: string, now = Date.now()):
 
 export interface SimhashMatch extends KnownUrl {
   distance: number;
+  /** The verdict of the job behind the address; null for an imported one. */
+  status: JobStatus | null;
+  reason: string | null;
 }
 
+type MatchRow = UrlRow & { simhash: string; status: JobStatus | null; reason: string | null };
+
 /**
- * The nearest fingerprint within SIMHASH_THRESHOLD, or null; `exceptJobId` is
+ * Every fingerprint within SIMHASH_THRESHOLD, nearest first; `exceptJobId` is
  * skipped so a requeue never matches itself. Linear: SQLite cannot index Hamming.
  */
-export function findSimhashDuplicate(simhash: string, exceptJobId?: number): SimhashMatch | null {
+export function findSimhashMatches(simhash: string, exceptJobId?: number): SimhashMatch[] {
   const rows = getDb()
     .prepare(
-      `SELECT url, simhash, job_id FROM urls
-       WHERE simhash IS NOT NULL AND (job_id IS NULL OR job_id != ?)`,
+      `SELECT u.url, u.simhash, u.job_id, j.status, j.reason FROM urls u
+       LEFT JOIN jobs j ON j.id = u.job_id
+       WHERE u.simhash IS NOT NULL AND (u.job_id IS NULL OR u.job_id != ?)`,
     )
-    .all(exceptJobId ?? -1) as Array<UrlRow & { simhash: string }>;
-  let best: SimhashMatch | null = null;
+    .all(exceptJobId ?? -1) as MatchRow[];
+  const matches: SimhashMatch[] = [];
   for (const r of rows) {
     const distance = hammingDistance(simhash, r.simhash);
     if (distance > config.simhashTreshold) continue;
-    if (!best || distance < best.distance) best = { ...toKnown(r), distance };
+    matches.push({ ...toKnown(r), distance, status: r.status, reason: r.reason });
   }
-  return best;
+  return matches.sort((a, b) => a.distance - b.distance);
 }
 
 /** Every address of one job becomes an address of another: a merge. */

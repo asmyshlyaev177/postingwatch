@@ -97,6 +97,8 @@ interface Verdict {
   company?: string;
   posted?: string;
   locations?: string[];
+  /** Jobs whose text matched, now naming this one as a sibling: their rows changed too. */
+  siblings?: number[];
 }
 
 /** Where classification left a job: settled, or found to be another address of a job on record. */

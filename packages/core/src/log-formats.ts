@@ -488,6 +488,34 @@ export const scraperDropHandlerFilter = dropEntry(
   ({ filter }: { url: string; filter: string }) => `filter=${filter}`,
 );
 
+// How the reason of every drop above starts, and the blacklist's: the checks made before the
+// fingerprint gate, from the listing's own facts.
+const FREE_CHECK_REASONS = [
+  'bot-challenge',
+  'bot-block',
+  'empty-page-text',
+  'no-keywords',
+  'keywords=',
+  'workTypeMismatch',
+  'excluded-location',
+  'not-allowed-location',
+  'filter=',
+  'blacklisted-company=',
+];
+
+/** A stored reason one of those checks gave, with no model asked. */
+export function isFreeCheckReason(reason: string | null): boolean {
+  return reason !== null && FREE_CHECK_REASONS.some((head) => reason.startsWith(head));
+}
+
+/** Not a drop: a copy stating no work type or place is screened with what its copies state. */
+export const scraperCopiesFacts = entry(
+  'scraperCopiesFacts',
+  ({ url, workTypes, location }: { url: string; workTypes: string[]; location: string }) =>
+    `[scraper]   screened as its copies state: ${url} → ${[workTypes.join('/'), location].filter(Boolean).join(', ')}`,
+  'debug',
+);
+
 // ── Scraper — phase-2 drops (post-classification) ────────────────────────────
 
 export const scraperDropSimhashDup = dropEntry(

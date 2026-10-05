@@ -141,6 +141,37 @@ describe('drop events', () => {
     );
   });
 
+  it('tells the drops made from the listing alone from those the text or the model decide', () => {
+    const url = URL;
+    const freeCheck = [
+      fmt.scraperDropBotChallenge.reason({ url }),
+      fmt.scraperDropBotBlock.reason({ url }),
+      fmt.scraperDropEmptyPage.reason({ url }),
+      fmt.scraperDropNoKeywords.reason({ url, title: 't', found: [], min: 1 }),
+      fmt.scraperDropNoKeywords.reason({ url, title: 't', found: ['react'], min: 2 }),
+      fmt.scraperDropWorkTypeMismatch.reason({ url }),
+      fmt.scraperDropExcludedLocation.reason({ url, location: 'Pune' }),
+      fmt.scraperDropNotAllowedLocation.reason({ url, location: 'Dubai' }),
+      fmt.scraperDropHandlerFilter.reason({ url, filter: '>200 applicants' }),
+      fmt.scraperDropBlacklistedCompany.reason({ url, company: 'Repost Agency', title: 't' }),
+    ];
+    const later = [
+      fmt.scraperDropSimhashDup.reason({ url, matchedUrl: url, distance: 3 }),
+      fmt.scraperDropStopWord.reason({ url, stopWord: 'Java', title: 't' }),
+      fmt.scraperDropLang.reason({ url, langSource: 'description', lang: 'de' }),
+      fmt.scraperDropLang.reason({ url, langSource: 'required' }),
+      fmt.scraperDropIsJobFalse.reason({ url }),
+      fmt.scraperDropAge.reason({ url, maxDays: 3, posted: '', daysAgo: 9 }),
+      fmt.scraperDropIsRemoteFalse.reason({ url }),
+      fmt.scraperDropIsRelevantFalse.reason({ url }),
+      fmt.scraperDropUsEligibility.reason({ url }),
+      fmt.scraperDropBelowSalary.reason({ url }),
+    ];
+    expect(freeCheck.filter((r) => !fmt.isFreeCheckReason(r))).toEqual([]);
+    expect(later.filter((r) => fmt.isFreeCheckReason(r))).toEqual([]);
+    expect(fmt.isFreeCheckReason(null)).toBe(false);
+  });
+
   it('registers every drop event in DROP_EVENTS', () => {
     const drops = Object.entries(fmt)
       .filter(([name]) => name.startsWith('scraperDrop'))
