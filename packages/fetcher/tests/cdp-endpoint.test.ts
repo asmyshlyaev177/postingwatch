@@ -7,6 +7,8 @@ import path from 'node:path';
 // record is written into this dir rather than the real profile.
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-cdp-'));
 process.env.CHROME_USER_DATA_DIR = profileDir;
+// The window records too.
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-cdp-data-'));
 
 // resolveCdpEndpoint launches a real browser through the sidecar, so the
 // sidecar and the /json/list probe are stubbed; only the resolve is under test.
@@ -20,6 +22,7 @@ const launches: Array<{
   host?: string;
   port?: number;
   args?: string[];
+  windowFile?: string;
   /** A saved session on disk at launch is what the browser reopens as tabs. */
   sessionOnDisk?: boolean;
 }> = [];
@@ -40,12 +43,15 @@ vi.mock('chrome-remote-interface', () => {
 const lookup = vi.hoisted(() => ({ binary: '/usr/bin/brave-browser' as string | null }));
 vi.mock('#src/browser-binary.js', () => ({ findBrowserBinary: () => lookup.binary }));
 
-// The monitor showing the terminal jobbot runs in, as the Windows or macOS lookup reports it; null is none.
-const terminal = vi.hoisted(() => ({
-  area: null as null | { device: string; x: number; y: number; width: number; height: number },
+type Area = { device: string; x: number; y: number; width: number; height: number };
+
+// Every monitor and the one showing the terminal jobbot runs in, as the Windows or macOS lookup
+// reports them; null is a lookup that failed.
+const screens = vi.hoisted(() => ({
+  layout: null as null | { terminal: Area | null; screens: Area[] },
 }));
 vi.mock('#src/terminal-monitor.js', () => ({
-  findTerminalWorkArea: vi.fn(() => Promise.resolve(terminal.area)),
+  findScreenLayout: vi.fn(() => Promise.resolve(screens.layout)),
 }));
 
 vi.mock('#src/sidecar.js', () => ({
@@ -67,7 +73,8 @@ beforeEach(() => {
   launches.length = 0;
   fs.rmSync(path.join(profileDir, '.jobbot-cdp'), { force: true });
   clearCdpEndpointCache();
-  terminal.area = null;
+  screens.layout = null;
+  fs.rmSync(path.join(config.dataDir, 'window-main.json'), { force: true });
 });
 
 afterAll(() => fs.rmSync(profileDir, { recursive: true, force: true }));
@@ -136,14 +143,31 @@ describe.each(['win32', 'darwin'] as const)('a main-browser launch on %s', (targ
   beforeEach(() => Object.defineProperty(process, 'platform', { value: target }));
   afterEach(() => Object.defineProperty(process, 'platform', { value: platform }));
 
+  const primary: Area = { device: '\\\\.\\DISPLAY1', x: 0, y: 0, width: 1280, height: 1040 };
+  const second: Area = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1920, height: 1040 };
+
   // SeleniumBase passes --window-position=20,54 of its own, which is always the primary monitor.
-  it('opens on the monitor showing the terminal jobbot runs in, filling its work area', async () => {
-    terminal.area = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1280, height: 752 };
+  it('opens on the left half of the monitor showing the terminal jobbot runs in', async () => {
+    screens.layout = { terminal: second, screens: [primary, second] };
 
     await resolveCdpEndpoint();
 
     expect(launches[0]?.args).toEqual(
-      expect.arrayContaining(['--window-position=1280,0', '--window-size=1280,752']),
+      expect.arrayContaining(['--window-position=1280,0', '--window-size=960,1040']),
+    );
+    // The sidecar records the window there for the next launch.
+    expect(launches[0]?.windowFile).toBe(path.join(config.dataDir, 'window-main.json'));
+  });
+
+  it('reopens where the user left it, on another monitor than the terminal', async () => {
+    screens.layout = { terminal: second, screens: [primary, second] };
+    const left = { x: 40, y: 60, width: 1100, height: 900 };
+    fs.writeFileSync(path.join(config.dataDir, 'window-main.json'), JSON.stringify(left));
+
+    await resolveCdpEndpoint();
+
+    expect(launches[0]?.args).toEqual(
+      expect.arrayContaining(['--window-position=40,60', '--window-size=1100,900']),
     );
   });
 

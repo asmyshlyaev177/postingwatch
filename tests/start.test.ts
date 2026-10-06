@@ -5,7 +5,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { ensureEnvFile, isStale } from '../scripts/start.js';
+import { RUNDLL32 } from '@jobbot/core/windows-programs';
+import { ensureEnvFile, getUrlOpener, isStale } from '../scripts/start.js';
 
 // config.ts reads .env when it loads, so start.ts must load it only after creating .env. A
 // static import of config there would run this factory while the import above resolves.
@@ -56,9 +57,12 @@ async function startFakeApi(): Promise<number> {
 }
 
 /** `pnpm start` as a child process, with its output. */
-function runStart(env: Record<string, string>): Promise<{ code: number | null; out: string }> {
+function runStart(
+  env: Record<string, string>,
+  args: string[] = [],
+): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/start.ts'], {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/start.ts', ...args], {
       cwd: REPO_ROOT,
       env: { ...process.env, PORTLESS: '', JOBBOT_API_URL: '', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -98,6 +102,37 @@ describe('pnpm start', () => {
     expect(fs.existsSync(path.join(dir, 'data'))).toBe(false);
   }, 30_000);
 
+  // Only Linux finds its opener on PATH, where a stand-in can take its place.
+  it.runIf(process.platform === 'linux')(
+    'opens the dashboard in the default browser when the shortcut asks, even with jobbot running',
+    async () => {
+      const dir = makeTempDir();
+      const port = await startFakeApi();
+      const opened = path.join(dir, 'opened');
+      fs.writeFileSync(path.join(dir, 'xdg-open'), `#!/bin/sh\necho "$*" > '${opened}'\n`, {
+        mode: 0o755,
+      });
+
+      await runStart(
+        {
+          ENV_FILE: path.join(dir, '.env'),
+          SETTINGS_FILE: path.join(dir, 'settings.jsonc'),
+          DATA_DIR: path.join(dir, 'data'),
+          JOBBOT_SHORTCUT_DIR: makeTempDir(),
+          API_HOST: '127.0.0.1',
+          DASHBOARD_PORT: String(port),
+          PATH: `${dir}:${process.env.PATH}`,
+        },
+        ['--open'],
+      );
+
+      await vi.waitFor(() =>
+        expect(fs.readFileSync(opened, 'utf8')).toBe(`http://127.0.0.1:${port}\n`),
+      );
+    },
+    30_000,
+  );
+
   describe.runIf(SHORTCUT_FILES[process.platform])('on Windows and macOS', () => {
     /** A start against its own .env and desktop folder, beside a fake API, which it leaves be. */
     async function startWithDesktop(envFile: string): Promise<string> {
@@ -128,6 +163,15 @@ describe('pnpm start', () => {
 
       expect(fs.readdirSync(desktop)).toEqual([]);
     }, 60_000);
+  });
+});
+
+describe('getUrlOpener', () => {
+  const url = 'http://127.0.0.1:1356';
+
+  it('hands the URL to the system with no shell between, where & or ^ would mean something', () => {
+    expect(getUrlOpener(url, 'win32')).toEqual([RUNDLL32, ['url.dll,FileProtocolHandler', url]]);
+    expect(getUrlOpener(url, 'darwin')).toEqual(['/usr/bin/open', [url]]);
   });
 });
 

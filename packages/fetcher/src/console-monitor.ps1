@@ -1,8 +1,9 @@
-# Prints, as one JSON line, the work area of the monitor showing the console a process runs in,
-# and nothing when no window shows that console. terminal-monitor.ts runs it, on Windows only.
+# Prints, as one JSON line, the work area of every monitor and of the one showing the console a
+# process runs in, null when no window shows that console. terminal-monitor.ts runs it, on Windows only.
 param([Parameter(Mandatory = $true)][int]$ProcessId)
 Add-Type -TypeDefinition @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 public static class ConsoleMonitor {
   [DllImport("kernel32.dll")] static extern bool FreeConsole();
@@ -16,10 +17,21 @@ public static class ConsoleMonitor {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
   }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFOEX info);
+  delegate bool MonitorEnumProc(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
   const uint GA_ROOTOWNER = 3;
   const uint MONITOR_DEFAULTTONULL = 0;
 
-  public static string Find(uint pid) {
+  static string DescribeWorkArea(IntPtr monitor) {
+    MONITORINFOEX info = new MONITORINFOEX();
+    info.cbSize = Marshal.SizeOf(typeof(MONITORINFOEX));
+    if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info)) return null;
+    RECT work = info.rcWork;
+    return "{\"device\":\"" + info.szDevice.Replace("\\", "\\\\") + "\",\"x\":" + work.Left + ",\"y\":" + work.Top +
+      ",\"width\":" + (work.Right - work.Left) + ",\"height\":" + (work.Bottom - work.Top) + "}";
+  }
+
+  static string FindConsoleMonitor(uint pid) {
     // A process holds one console at a time, so this one lets go of its own to look at the target's.
     FreeConsole();
     if (!AttachConsole(pid)) return null;
@@ -28,16 +40,19 @@ public static class ConsoleMonitor {
     if (console == IntPtr.Zero) return null;
     // Under Windows Terminal the console window is a hidden pseudo window owned by the terminal's own.
     IntPtr owner = GetAncestor(console, GA_ROOTOWNER);
-    IntPtr monitor = MonitorFromWindow(owner == IntPtr.Zero ? console : owner, MONITOR_DEFAULTTONULL);
-    MONITORINFOEX info = new MONITORINFOEX();
-    info.cbSize = Marshal.SizeOf(typeof(MONITORINFOEX));
-    if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info)) return null;
-    RECT work = info.rcWork;
-    return "{\"device\":\"" + info.szDevice.Replace("\\", "\\\\") + "\",\"x\":" + work.Left + ",\"y\":" + work.Top +
-      ",\"width\":" + (work.Right - work.Left) + ",\"height\":" + (work.Bottom - work.Top) + "}";
+    return DescribeWorkArea(MonitorFromWindow(owner == IntPtr.Zero ? console : owner, MONITOR_DEFAULTTONULL));
+  }
+
+  public static string Find(uint pid) {
+    List<string> screens = new List<string>();
+    EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (monitor, dc, rect, data) => {
+      string area = DescribeWorkArea(monitor);
+      if (area != null) screens.Add(area);
+      return true;
+    }, IntPtr.Zero);
+    return "{\"terminal\":" + (FindConsoleMonitor(pid) ?? "null") + ",\"screens\":[" + string.Join(",", screens) + "]}";
   }
 }
 "@
-$area = [ConsoleMonitor]::Find($ProcessId)
 # Straight to stdout: PowerShell's own output wraps long lines when redirected.
-if ($area) { [Console]::Out.WriteLine($area) }
+[Console]::Out.WriteLine([ConsoleMonitor]::Find($ProcessId))

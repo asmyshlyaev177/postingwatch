@@ -1,0 +1,17 @@
+// Closes the Terminal window whose tab has the tty given, once nothing runs in it. The macOS launcher
+// starts it in the background on a clean exit, as Terminal keeps a finished window open by default.
+// Terminal lets a process it started script it with no prompt.
+function run(argv) {
+  const terminal = Application('com.apple.Terminal');
+  const window = terminal.windows().find((w) => w.tabs().some((t) => t.tty() === argv[0]));
+  if (!window) return;
+  // By id, since a window's index changes as others come to the front.
+  const id = window.id();
+  // About 10 s for the launcher's shell to end; a window still busy after that stays open.
+  for (let attempt = 0; attempt < 50; attempt++) {
+    delay(0.2);
+    const current = terminal.windows.byId(id);
+    if (!current.exists()) return;
+    if (current.tabs().every((t) => t.processes().length === 0)) return current.close();
+  }
+}

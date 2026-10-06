@@ -1,12 +1,13 @@
 // `pnpm start`: from a fresh clone to a running API in one command, on any OS. Creates .env (and on
-// Windows and macOS the desktop shortcut), installs uv and the sidecar's packages, rebuilds a stale
-// dashboard or extension, then runs the API in this process, unless one already answers on its address.
-import { spawnSync } from 'node:child_process';
+// Windows and macOS the desktop shortcut), installs uv and the sidecar's packages, rebuilds stale
+// bundles, runs the API here unless one already answers, and with `--open` shows the dashboard.
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { getLocalApiUrl, isApiAnswering } from '@jobbot/core/api-address';
 import { envFile, repoRoot } from '@jobbot/core/paths';
+import { RUNDLL32 } from '@jobbot/core/windows-programs';
 import { findUv, installUv, syncSidecar } from '@jobbot/fetcher/uv';
 import { createDesktopShortcut } from './desktop-shortcut.js';
 import { isMainModule } from './is-main-module.js';
@@ -130,6 +131,15 @@ function registerPortless(url: string, port: number): string | null {
   return env.PORTLESS_PORT;
 }
 
+/** Polls `check` every half second, and gives up after `attempts`. */
+async function waitUntil(check: () => Promise<boolean>, attempts: number): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (await check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
+}
+
 /** Asks the proxy for this API's health by name, over 127.0.0.1: Node resolves no .localhost
  *  name on Windows or macOS. */
 function isRoutedByProxy(proxyPort: string): Promise<boolean> {
@@ -156,24 +166,55 @@ function isRoutedByProxy(proxyPort: string): Promise<boolean> {
  *  once a request through it reaches this API. */
 async function announcePortlessName(proxyPort: string): Promise<void> {
   const named = `http://jobbot.localhost:${proxyPort}`;
-  for (let attempt = 0; attempt < 10; attempt++) {
-    if (await isRoutedByProxy(proxyPort)) return say(`the dashboard is also at ${named}`);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  if (await waitUntil(() => isRoutedByProxy(proxyPort), 10)) {
+    return say(`the dashboard is also at ${named}`);
   }
   say(`WARNING: ${named} does not reach this API; is something else holding port ${proxyPort}?`);
 }
 
+// With no shell between, no character in the URL is special to one.
+const URL_OPENERS: Partial<Record<NodeJS.Platform, (url: string) => [string, string[]]>> = {
+  darwin: (url) => ['/usr/bin/open', [url]],
+  win32: (url) => [RUNDLL32, ['url.dll,FileProtocolHandler', url]],
+  linux: (url) => ['xdg-open', [url]],
+};
+
+export function getUrlOpener(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+): [string, string[]] | null {
+  return URL_OPENERS[platform]?.(url) ?? null;
+}
+
+/** The default browser, never jobbot's own Brave, which the sidecar closes after every run. */
+function openInDefaultBrowser(url: string): void {
+  const opener = getUrlOpener(url);
+  if (!opener) return say(`open ${url} in a browser to see the dashboard`);
+  const [command, args] = opener;
+  const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+  child.on('error', (err) => say(`WARNING: could not open ${url}: ${err.message}`));
+  child.unref();
+}
+
+/** The API listens a moment after its module loads, and a browser sent there sooner shows an error. */
+async function openDashboardWhenUp(url: string): Promise<void> {
+  if (await waitUntil(() => isApiAnswering(url), 60)) return openInDefaultBrowser(url);
+  say(`WARNING: no API answered at ${url}, so the dashboard was not opened`);
+}
+
 async function main(): Promise<void> {
+  const shouldOpenDashboard = process.argv.includes('--open');
   // The run that creates .env is the install, so Windows and macOS get the desktop shortcut once, here.
   const isFirstRun = ensureEnvFile();
   if (isFirstRun) say(`created ${envFile} from .env.example`);
   const shortcut = isFirstRun ? createDesktopShortcut() : null;
-  if (shortcut) say(`added ${shortcut}: it opens a terminal that runs pnpm start`);
+  if (shortcut) say(`added ${shortcut}: it starts jobbot and opens the dashboard`);
   // Only now: config.ts reads .env when it loads.
   const { config } = await import('@jobbot/core/config');
   const url = getLocalApiUrl(config.api.host, config.api.port);
   if (await isApiAnswering(url)) {
     say(`an API already answers at ${url}; leaving it running`);
+    if (shouldOpenDashboard) openInDefaultBrowser(url);
     return;
   }
   await prepareSidecar();
@@ -182,6 +223,7 @@ async function main(): Promise<void> {
   say(`starting the API: the dashboard is at ${url}`);
   await import('@jobbot/api/index');
   if (proxyPort) void announcePortlessName(proxyPort);
+  if (shouldOpenDashboard) void openDashboardWhenUp(url);
 }
 
 if (isMainModule(import.meta.url)) await main();

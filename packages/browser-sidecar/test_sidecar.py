@@ -13,6 +13,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import types
 
@@ -365,6 +366,78 @@ def test_a_browser_with_its_own_window_gets_no_other():
 
     assert start_with_a_window(browser) == []
     assert browser.connection.sent == []
+
+
+class MovingWindowBrowser:
+    """Answers each bounds read with the next of `moves`, and stops running once they run out."""
+
+    def __init__(self, moves, tabs, record):
+        self.moves = list(moves)
+        self.tabs = tabs
+        self.record = record
+        self.asked = []
+        self.seen_on_disk = []
+        self.connection = self
+
+    def is_running(self):
+        return bool(self.moves)
+
+    async def send(self, command):
+        target_id = next(command)["params"]["targetId"]
+        self.asked.append(target_id)
+        if target_id == "closed":
+            raise RuntimeError("No target with given id found")
+        self.seen_on_disk.append(self.record.read_text() if self.record.exists() else None)
+        return "window-1", self.moves.pop(0)
+
+
+def bounds(x, state="normal"):
+    return sidecar.cdp.browser.Bounds(
+        left=x, top=25, width=960, height=775, window_state=sidecar.cdp.browser.WindowState(state)
+    )
+
+
+def record_window(moves, tabs, tmp):
+    record = pathlib.Path(tmp) / "window-main.json"
+    browser = MovingWindowBrowser(moves, tabs, record)
+    real_poll = sidecar.WINDOW_POLL_SECONDS
+    sidecar.WINDOW_POLL_SECONDS = 0
+    try:
+        # Bounded, so a recorder that stops reading the window fails here instead of hanging.
+        asyncio.run(asyncio.wait_for(sidecar._record_window(browser, record), 5))
+    finally:
+        sidecar.WINDOW_POLL_SECONDS = real_poll
+    return browser, record
+
+
+def test_the_window_is_recorded_each_time_it_moves():
+    with tempfile.TemporaryDirectory() as tmp:
+        moves = [bounds(0), bounds(0), bounds(960)]
+
+        browser, record = record_window(moves, [FakeTab("closed"), FakeTab("T1")], tmp)
+
+        at_0 = '{"x": 0, "y": 25, "width": 960, "height": 775}'
+        assert browser.seen_on_disk == [None, at_0, at_0], browser.seen_on_disk
+        assert json.loads(record.read_text()) == {"x": 960, "y": 25, "width": 960, "height": 775}
+        # A closed tab no longer has a window to ask about.
+        assert browser.asked[:2] == ["closed", "T1"], browser.asked
+        assert sorted(p.name for p in pathlib.Path(tmp).iterdir()) == ["window-main.json"]
+
+
+def test_a_full_screen_window_keeps_the_bounds_it_had_before():
+    with tempfile.TemporaryDirectory() as tmp:
+        _, record = record_window([bounds(0), bounds(0, "fullscreen")], [FakeTab("T1")], tmp)
+
+        assert json.loads(record.read_text())["x"] == 0
+
+
+def test_launch_records_the_window_only_where_asked_and_never_an_attached_one():
+    attach = {"host": "127.0.0.1", "port": 9223}
+    cases = [({"windowFile": "/tmp/w"}, True), ({}, False), ({"windowFile": "/tmp/w", **attach}, False)]
+    for extra, records in cases:
+        reset(FakeCdpUtil())
+        send(json.dumps({**LAUNCH, **extra}))
+        assert (sidecar._browsers["main"].recorder is not None) == records, extra
 
 
 def test_spawns_go_through_disclaim_only_while_it_is_on():

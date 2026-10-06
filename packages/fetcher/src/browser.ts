@@ -9,6 +9,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import pRetry from 'p-retry';
+import { z } from 'zod';
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { withTimeout } from '@jobbot/core/utils';
@@ -27,7 +28,7 @@ import { detectOutage } from './outage.js';
 import { pageExtractor } from './page-extractor.js';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
-import { findTerminalWorkArea } from './terminal-monitor.js';
+import { findScreenLayout, type ScreenLayout, type WorkArea } from './terminal-monitor.js';
 import {
   handleBotChallenge,
   alertUserToChallenge,
@@ -301,6 +302,8 @@ interface WindowPlacement {
   height?: number;
 }
 
+type WindowBounds = Required<WindowPlacement>;
+
 /**
  * WM_CLASS of the sweep browser: both are Brave, and only this tells them apart
  * for a compositor rule. Under Hyprland a rule is the ONLY thing placing it.
@@ -351,8 +354,10 @@ export function readSavedWindowCenter(profileDir: string): { x: number; y: numbe
   }
 }
 
-export const pointInMonitor = (p: { x: number; y: number }, m: Monitor): boolean =>
-  p.x >= m.x && p.x < m.x + m.width && p.y >= m.y && p.y < m.y + m.height;
+export const pointInMonitor = (
+  p: { x: number; y: number },
+  m: Pick<Monitor, 'x' | 'y' | 'width' | 'height'>,
+): boolean => p.x >= m.x && p.x < m.x + m.width && p.y >= m.y && p.y < m.y + m.height;
 
 /**
  * Brave reopens the last session's tabs at launch, and SeleniumBase replaces
@@ -475,19 +480,68 @@ export function resolveSearchWindowPlan(profileDir: string): WindowPlan {
   };
 }
 
-/** Windows and macOS: both browsers open on the monitor of jobbot's terminal, found from the parent
- *  (the API gives the fetcher a console no window shows). Linux pins only the search browser. */
+/** Windows and macOS have no compositor rule to place a window, so jobbot places both browsers. */
+const isPlacedByJobbot = (platform: NodeJS.Platform): boolean =>
+  platform === 'win32' || platform === 'darwin';
+
+/** One file per browser, not per profile, so a rotation's next search profile opens where the user
+ *  left the last one. The sidecar writes it while the browser runs. */
+export const getWindowFile = (profile: LaunchOptions['profile']): string =>
+  path.join(config.dataDir, `window-${profile}.json`);
+
+const windowBoundsSchema = z.object({
+  x: z.number().int(),
+  y: z.number().int(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+
+export function readSavedWindow(file: string): WindowBounds | null {
+  try {
+    const saved = windowBoundsSchema.safeParse(JSON.parse(fs.readFileSync(file, 'utf8')));
+    return saved.success ? saved.data : null;
+  } catch {
+    return null;
+  }
+}
+
+// Pages lay out to the window, as nothing overrides the viewport, so a window stays wider than the
+// 768 px where common CSS frameworks switch to a tablet layout; a 1920 px screen still splits in two.
+const MIN_WINDOW_WIDTH = 960;
+
+/** Side by side, the main browser on the left; on a screen too narrow for both they overlap. */
+export function getDefaultPlacement(
+  area: WorkArea,
+  profile: LaunchOptions['profile'],
+): WindowBounds {
+  const width = Math.min(area.width, Math.max(Math.ceil(area.width / 2), MIN_WINDOW_WIDTH));
+  const x = profile === 'main' ? area.x : area.x + area.width - width;
+  return { x, y: area.y, width, height: area.height };
+}
+
+/** Where the user left the window while that is still on a screen, else beside the other browser on
+ *  the screen of jobbot's terminal. A screen since unplugged would leave the window out of sight. */
+export function pickPlacement(
+  layout: ScreenLayout,
+  saved: WindowBounds | null,
+  profile: LaunchOptions['profile'],
+): WindowBounds | null {
+  const center = saved && { x: saved.x + saved.width / 2, y: saved.y + saved.height / 2 };
+  if (center && layout.screens.some((screen) => pointInMonitor(center, screen))) return saved;
+  return layout.terminal && getDefaultPlacement(layout.terminal, profile);
+}
+
+/** Windows and macOS: where the user left each browser, or side by side on the terminal's monitor,
+ *  found from the parent, as the fetcher's own console has no window. Linux pins the search one. */
 export async function resolveWindowPlan(
   profile: LaunchOptions['profile'],
   profileDir: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<WindowPlan> {
-  if (platform === 'win32' || platform === 'darwin') {
-    const area = await findTerminalWorkArea(process.ppid, platform);
-    return {
-      useX11: false,
-      seed: area && { x: area.x, y: area.y, width: area.width, height: area.height },
-    };
+  if (isPlacedByJobbot(platform)) {
+    const layout = await findScreenLayout(process.ppid, platform);
+    const saved = readSavedWindow(getWindowFile(profile));
+    return { useX11: false, seed: layout && pickPlacement(layout, saved, profile) };
   }
   return profile === 'search' ? resolveSearchWindowPlan(profileDir) : { useX11: false, seed: null };
 }
@@ -616,7 +670,8 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   // mid-sweep rotation runs no reset at all, so every launch starts blank.
   clearSavedSession(userDataDir);
   log(`[browser] launching ${binary} on ${userDataDir} via the SeleniumBase sidecar`);
-  const endpoint = await launchBrowser({ profile, userDataDir, binary, args });
+  const windowFile = isPlacedByJobbot(process.platform) ? getWindowFile(profile) : undefined;
+  const endpoint = await launchBrowser({ profile, userDataDir, binary, args, windowFile });
   rememberEndpoint(userDataDir, endpoint);
   return endpoint;
 }

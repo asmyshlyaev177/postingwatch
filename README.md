@@ -98,7 +98,7 @@ pnpm install
 pnpm start     # the first run creates .env from .env.example, where every variable is documented
 ```
 
-On Windows and macOS, that first run also puts a JobBot shortcut on the desktop: it opens a terminal that runs `pnpm start`, so later starts take a double-click. `pnpm shortcut` adds it again.
+On Windows and macOS, that first run also puts a JobBot shortcut on the desktop: it opens a terminal that runs `pnpm start --open`, which shows the dashboard in your default browser once the API answers, so later starts take a double-click. A double-click while jobbot runs only opens the dashboard, and its terminal window closes again. On macOS, the window of a jobbot stopped with Ctrl+C closes too. An error keeps the window open. `pnpm shortcut` adds it again.
 
 `pnpm start` also installs [uv](https://docs.astral.sh/uv/) when it is missing, and with it the Python packages and, where needed, the Python the browser sidecar runs on.
 
@@ -106,6 +106,7 @@ On Windows and macOS, that first run also puts a JobBot shortcut on the desktop:
 
 ```bash
 pnpm start          # the API + classifier worker, serving the dashboard (http://127.0.0.1:1356)
+pnpm start --open   # the same, then opens the dashboard in the default browser
 pnpm fetcher        # one fetch: walk every board, submit to the API, exit
 pnpm api            # the same API, without the setup steps `pnpm start` runs first
 pnpm dashboard      # rebuild the dashboard bundle; the running API serves it on the next reload
@@ -113,7 +114,7 @@ pnpm start-browser  # launch the scraping browser to log into a board by hand
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
 pnpm restore <file> # put a snapshot back, with the API stopped
-pnpm shortcut       # Windows and macOS: a JobBot shortcut on the desktop that opens a terminal running pnpm start
+pnpm shortcut       # Windows and macOS: a JobBot shortcut on the desktop that runs pnpm start --open
 
 pnpm test           # unit + handler + API tests
 pnpm build          # type-check every package
@@ -121,6 +122,8 @@ pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
 
 `pnpm start` first does what a fresh clone lacks: `.env`, uv and the sidecar's packages, and a dashboard or extension build older than its sources. Then it runs the API in the same terminal. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With `PORTLESS=1` in `.env`, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
+
+On Windows and macOS, the two browsers a fetch drives open side by side on the screen that shows jobbot's terminal. Move or resize them, and the next fetch opens them where you left them, unless that screen has been unplugged since.
 
 ## Configuring sites
 

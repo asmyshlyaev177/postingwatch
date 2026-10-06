@@ -1,42 +1,48 @@
 import { describe, it, expect } from 'vitest';
 import {
-  findTerminalWorkArea,
+  findScreenLayout,
   getAncestors,
+  getScreenWorkAreas,
   getTerminalAppTty,
-  parseWorkArea,
+  parseScreenLayout,
   pickTerminalWorkArea,
   type WindowList,
 } from '#src/terminal-monitor.js';
 
 const line = (value: unknown): string => `${JSON.stringify(value)}\r\n`;
 
-describe('parseWorkArea', () => {
-  it('reads the work area the helper prints for the monitor showing the console', () => {
-    const area = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1280, height: 752 };
-    expect(parseWorkArea(line(area))).toEqual(area);
+describe('parseScreenLayout', () => {
+  const primary = { device: '\\\\.\\DISPLAY1', x: 0, y: 0, width: 1920, height: 1040 };
+  const second = { device: '\\\\.\\DISPLAY2', x: 1920, y: 0, width: 1280, height: 752 };
+
+  it("reads every monitor's work area and that of the one showing the console", () => {
+    const layout = { terminal: second, screens: [primary, second] };
+    expect(parseScreenLayout(line(layout))).toEqual(layout);
   });
 
   it('keeps a monitor left of or above the primary one, where coordinates are negative', () => {
-    const area = { device: '\\\\.\\DISPLAY3', x: -1920, y: -200, width: 1920, height: 1040 };
-    expect(parseWorkArea(line(area))).toEqual(area);
+    const left = { device: '\\\\.\\DISPLAY3', x: -1920, y: -200, width: 1920, height: 1040 };
+    const layout = { terminal: left, screens: [primary, left] };
+    expect(parseScreenLayout(line(layout))).toEqual(layout);
   });
 
-  it('is null when no window shows the console, which the helper reports by printing nothing', () => {
-    expect(parseWorkArea('')).toBeNull();
-    expect(parseWorkArea('\r\n')).toBeNull();
+  it('keeps the monitors when no window shows the console', () => {
+    const layout = { terminal: null, screens: [primary] };
+    expect(parseScreenLayout(line(layout))).toEqual(layout);
   });
 
-  it('is null for anything that is not a whole, non-empty rectangle', () => {
+  it('is null for anything that is not a layout of whole, non-empty rectangles', () => {
     const outputs = [
+      '',
       'Add-Type : Cannot add type.',
       line(null),
-      line([]),
-      line({ device: 'd', x: 0, y: 0 }),
-      line({ device: 'd', x: 0, y: 0, width: 0, height: 752 }),
-      line({ device: 'd', x: '0', y: 0, width: 1280, height: 752 }),
-      line({ device: 'd', x: 0.5, y: 0, width: 1280, height: 752 }),
+      line({ terminal: primary }),
+      line({ terminal: null, screens: [{ device: 'd', x: 0, y: 0 }] }),
+      line({ terminal: { ...primary, width: 0 }, screens: [] }),
+      line({ terminal: null, screens: [{ ...primary, x: '0' }] }),
+      line({ terminal: null, screens: [{ ...primary, x: 0.5 }] }),
     ];
-    for (const output of outputs) expect(parseWorkArea(output)).toBeNull();
+    for (const output of outputs) expect(parseScreenLayout(output)).toBeNull();
   });
 });
 
@@ -221,18 +227,27 @@ describe('pickTerminalWorkArea', () => {
   });
 });
 
-describe('findTerminalWorkArea', () => {
+describe('getScreenWorkAreas', () => {
+  it("lists every screen's visible part, measured down from the top of the primary one", () => {
+    expect(getScreenWorkAreas(listWith([]))).toEqual([
+      { device: 'Built-in Retina Display', x: 0, y: 25, width: 1440, height: 875 },
+      { device: 'DELL U2723QE', x: 1440, y: 25, width: 1920, height: 1055 },
+    ]);
+  });
+});
+
+describe('findScreenLayout', () => {
   it('asks nothing on Linux', async () => {
-    expect(await findTerminalWorkArea(process.pid, 'linux')).toBeNull();
+    expect(await findScreenLayout(process.pid, 'linux')).toBeNull();
   });
 
   // Terminal.app sets TERM_PROGRAM; an ssh session has none and no screen to look at.
   it.runIf(process.platform === 'darwin' && process.env.TERM_PROGRAM === 'Apple_Terminal')(
-    'finds the screen of the Terminal window these tests run in',
+    'finds the screen of the Terminal window these tests run in, among all of them',
     async () => {
-      const area = await findTerminalWorkArea(process.pid);
+      const layout = await findScreenLayout(process.pid);
 
-      expect(area).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
+      expect(layout?.screens).toContainEqual(layout?.terminal);
     },
     15_000,
   );

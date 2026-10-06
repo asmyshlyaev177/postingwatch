@@ -23,6 +23,8 @@ class Live(NamedTuple):
     """An attached browser has no child process, so is_running() reads False for
     it; the flag is what tells the two apart when deciding to reuse."""
     attached: bool
+    """Held here because asyncio keeps only a weak reference to a running task."""
+    recorder: asyncio.Task | None = None
 
 
 _browsers: dict[str, Live] = {}
@@ -36,6 +38,10 @@ SOLVE_TIMEOUT_SECONDS = 45
 _ATTACH_WITHOUT_BINARY = "attached-browser"
 
 DISCLAIM = pathlib.Path(__file__).with_name("disclaim.py")
+
+# A move raises no CDP event, and a signal stops the browser together with this process, so the
+# bounds are read while it runs, for the next launch to open the window where the user left it.
+WINDOW_POLL_SECONDS = 2.0
 
 _start_browser = cdp_util.Browser.start
 
@@ -76,6 +82,33 @@ def _reusable(live: Live) -> bool:
     return live.attached or live.browser.is_running()
 
 
+async def _get_window_bounds(browser) -> dict | None:
+    """None for a full-screen window, so the bounds it had before going full screen stay recorded."""
+    for tab in browser.tabs:
+        with contextlib.suppress(Exception):
+            command = cdp.browser.get_window_for_target(tab.target.target_id)
+            _, bounds = await browser.connection.send(command)
+            if bounds.window_state == cdp.browser.WindowState.FULLSCREEN:
+                return None
+            return {"x": bounds.left, "y": bounds.top, "width": bounds.width, "height": bounds.height}
+    return None
+
+
+async def _record_window(browser, path: pathlib.Path) -> None:
+    recorded = None
+    while browser.is_running():
+        await asyncio.sleep(WINDOW_POLL_SECONDS)
+        bounds = await _get_window_bounds(browser)
+        if bounds is None or bounds == recorded:
+            continue
+        partial = path.with_name(f"{path.name}.partial")
+        with contextlib.suppress(OSError):
+            partial.write_text(json.dumps(bounds), encoding="utf-8")
+            # A rename replaces the file in one step, so a launch never reads half of one.
+            partial.replace(path)
+            recorded = bounds
+
+
 async def _launch(req: dict) -> dict:
     """Starts a browser for the profile, or attaches when host+port are given."""
     name = req["profile"]
@@ -104,12 +137,19 @@ async def _launch(req: dict) -> dict:
             # a challenge has to be solved in. Both jobbot browsers are visible.
             headed=True,
         )
-    _browsers[name] = Live(browser, attached=bool(host and port))
+    attached = bool(host and port)
+    window_file = req.get("windowFile")
+    recorder = None
+    if window_file and not attached:
+        recorder = asyncio.create_task(_record_window(browser, pathlib.Path(window_file)))
+    _browsers[name] = Live(browser, attached=attached, recorder=recorder)
     return {"host": browser.get_rd_host(), "port": browser.get_rd_port()}
 
 
 async def _close(req: dict) -> dict:
     live = _browsers.pop(req["profile"], None)
+    if live is not None and live.recorder is not None:
+        live.recorder.cancel()
     if live is not None and not live.attached:
         live.browser.stop()
     return {}

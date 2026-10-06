@@ -35,6 +35,8 @@ export interface LaunchRequest {
   /** Both set = attach to that endpoint instead of launching. */
   host?: string;
   port?: number;
+  /** The sidecar records the window's bounds there while the browser runs, for the next launch. */
+  windowFile?: string;
 }
 
 interface Reply {

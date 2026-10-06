@@ -1,5 +1,6 @@
 // `pnpm shortcut`, Windows and macOS: a JobBot shortcut on the desktop that opens a terminal running
-// `pnpm start` in this checkout. The first `pnpm start` adds it; this command adds it again.
+// `pnpm start --open` in this checkout, which also shows the dashboard. The first `pnpm start` adds it;
+// this command adds it again.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,8 +15,9 @@ const SCRIPT = [
   "$folder = if ($env:JOBBOT_SHORTCUT_DIR) { $env:JOBBOT_SHORTCUT_DIR } else { [Environment]::GetFolderPath('Desktop') }",
   "$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $folder 'JobBot.lnk'))",
   '$link.TargetPath = $env:ComSpec',
-  // /k keeps the window open after jobbot exits, so an error stays on screen.
-  "$link.Arguments = '/k title JobBot && pnpm start'",
+  // /k keeps the window open after an error, so it stays on screen. A clean exit, as when jobbot
+  // runs already and only the dashboard opens, closes it.
+  "$link.Arguments = '/k title JobBot && pnpm start --open && exit'",
   '$link.WorkingDirectory = $env:JOBBOT_ROOT',
   "$link.Description = 'Starts jobbot in a terminal of its own'",
   '$link.Save()',
@@ -44,10 +46,20 @@ const quoteForShell = (value: string): string => `'${value.replaceAll("'", `'\\'
 /** Terminal runs a .command file in a new window, from a login shell that has loaded nvm. The
  *  escape sequence titles that window. */
 export function getMacLauncher(root: string): string {
+  const closer = path.posix.join(root, 'scripts', 'close-terminal-window.jxa');
   return [
     '#!/bin/sh',
     "printf '\\033]0;JobBot\\007'",
-    `cd ${quoteForShell(root)} && exec pnpm start`,
+    // Caught, so a stop with Ctrl+C ends this script too. Killed by it, the script would make zsh drop
+    // Terminal's `; exit`, and the shell left running in the window holds up a shutdown.
+    "trap 'stopped=1' INT",
+    `cd ${quoteForShell(root)} && pnpm start --open`,
+    'code=$?',
+    // An error leaves the window open, so it stays on screen.
+    '[ "$code" = 0 ] || [ -n "$stopped" ] || exit "$code"',
+    // Otherwise, as when jobbot runs already and only the dashboard opens, the window closes once
+    // this shell has ended, which is why the closer runs in the background.
+    `nohup osascript -l JavaScript ${quoteForShell(closer)} "$(tty)" >/dev/null 2>&1 &`,
     '',
   ].join('\n');
 }
@@ -91,7 +103,7 @@ function main(): void {
     process.exitCode = 1;
     return;
   }
-  console.log(`[shortcut] added ${link}: it opens a terminal that runs pnpm start`);
+  console.log(`[shortcut] added ${link}: it starts jobbot and opens the dashboard`);
 }
 
 if (isMainModule(import.meta.url)) main();

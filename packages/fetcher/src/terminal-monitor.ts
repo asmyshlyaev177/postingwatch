@@ -16,6 +16,13 @@ const workAreaSchema = z.object({
 });
 export type WorkArea = z.infer<typeof workAreaSchema>;
 
+const screenLayoutSchema = z.object({
+  /** The screen showing jobbot's terminal; null when no window shows it. */
+  terminal: workAreaSchema.nullable(),
+  screens: z.array(workAreaSchema),
+});
+export type ScreenLayout = z.infer<typeof screenLayoutSchema>;
+
 const rectSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -50,15 +57,15 @@ const WINDOW_LIST_HELPER = fileURLToPath(new URL('./window-list.jxa', import.met
 const HELPER_TIMEOUT_MS = 15_000;
 const execFileAsync = promisify(execFile);
 
-/** The Windows helper's one JSON line, or null: it prints nothing when no window shows the console. */
-export function parseWorkArea(stdout: string): WorkArea | null {
+/** The Windows helper's one JSON line, or null when it is no layout. */
+export function parseScreenLayout(stdout: string): ScreenLayout | null {
   let value: unknown;
   try {
     value = JSON.parse(stdout);
   } catch {
     return null;
   }
-  const parsed = workAreaSchema.safeParse(value);
+  const parsed = screenLayoutSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 
@@ -104,23 +111,18 @@ function findFrontWindow(ancestors: number[], windows: WindowList['windows']): R
   return undefined;
 }
 
-/** Terminal.app names the window that runs jobbot. Any other terminal is the nearest ancestor with a
- *  window, and as nothing says which of its windows runs jobbot, its front one stands in. */
-export function pickTerminalWorkArea(ancestors: number[], list: WindowList): WorkArea | null {
-  const primaryHeight = list.screens[0]?.frame.height;
-  const terminal = list.terminal ?? findFrontWindow(ancestors, list.windows);
-  if (!terminal || primaryHeight === undefined) return null;
-  // Cocoa counts y up from the primary screen's bottom edge; CoreGraphics and Chromium count down from its top.
-  const flip = (r: Rect): Rect => ({ ...r, y: primaryHeight - r.y - r.height });
-  let best: { screen: WindowList['screens'][number]; overlap: number } | undefined;
-  for (const screen of list.screens) {
-    const overlap = getOverlap(flip(screen.frame), terminal);
-    if (overlap > (best?.overlap ?? 0)) best = { screen, overlap };
-  }
-  if (!best) return null;
-  const { x, y, width, height } = flip(best.screen.visible);
+type Screen = WindowList['screens'][number];
+
+// Cocoa counts y up from the primary screen's bottom edge; CoreGraphics and Chromium count down from its top.
+const flip = (r: Rect, primaryHeight: number): Rect => ({
+  ...r,
+  y: primaryHeight - r.y - r.height,
+});
+
+function toWorkArea(screen: Screen, primaryHeight: number): WorkArea {
+  const { x, y, width, height } = flip(screen.visible, primaryHeight);
   return {
-    device: best.screen.name,
+    device: screen.name,
     x: Math.round(x),
     y: Math.round(y),
     width: Math.round(width),
@@ -128,17 +130,37 @@ export function pickTerminalWorkArea(ancestors: number[], list: WindowList): Wor
   };
 }
 
-async function findConsoleWorkArea(pid: number): Promise<WorkArea | null> {
+/** Terminal.app names the window that runs jobbot. Any other terminal is the nearest ancestor with a
+ *  window, and as nothing says which of its windows runs jobbot, its front one stands in. */
+export function pickTerminalWorkArea(ancestors: number[], list: WindowList): WorkArea | null {
+  const primaryHeight = list.screens[0]?.frame.height;
+  const terminal = list.terminal ?? findFrontWindow(ancestors, list.windows);
+  if (!terminal || primaryHeight === undefined) return null;
+  let best: { screen: Screen; overlap: number } | undefined;
+  for (const screen of list.screens) {
+    const overlap = getOverlap(flip(screen.frame, primaryHeight), terminal);
+    if (overlap > (best?.overlap ?? 0)) best = { screen, overlap };
+  }
+  return best ? toWorkArea(best.screen, primaryHeight) : null;
+}
+
+/** Every screen's work area, with the top-left origin of the primary screen. */
+export function getScreenWorkAreas(list: WindowList): WorkArea[] {
+  const primaryHeight = list.screens[0]?.frame.height ?? 0;
+  return list.screens.map((screen) => toWorkArea(screen, primaryHeight));
+}
+
+async function findConsoleLayout(pid: number): Promise<ScreenLayout | null> {
   const helperArgs = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass'];
   const { stdout } = await execFileAsync(
     POWERSHELL,
     [...helperArgs, '-File', CONSOLE_HELPER, '-ProcessId', String(pid)],
     { windowsHide: true, timeout: HELPER_TIMEOUT_MS },
   );
-  return parseWorkArea(stdout);
+  return parseScreenLayout(stdout);
 }
 
-async function findMacTerminalWorkArea(pid: number): Promise<WorkArea | null> {
+async function findMacLayout(pid: number): Promise<ScreenLayout> {
   const ps = await execFileAsync('/bin/ps', ['-A', '-o', 'pid=,ppid=,tty=,comm=']);
   const ancestors = getAncestors(pid, ps.stdout);
   const tty = getTerminalAppTty(ancestors);
@@ -148,31 +170,35 @@ async function findMacTerminalWorkArea(pid: number): Promise<WorkArea | null> {
     { timeout: HELPER_TIMEOUT_MS },
   );
   const list = windowListSchema.parse(JSON.parse(helper.stdout));
-  return pickTerminalWorkArea(
-    ancestors.map((a) => a.pid),
-    list,
-  );
+  return {
+    terminal: pickTerminalWorkArea(
+      ancestors.map((a) => a.pid),
+      list,
+    ),
+    screens: getScreenWorkAreas(list),
+  };
 }
 
-const FINDERS: Partial<Record<NodeJS.Platform, (pid: number) => Promise<WorkArea | null>>> = {
-  win32: findConsoleWorkArea,
-  darwin: findMacTerminalWorkArea,
+const FINDERS: Partial<Record<NodeJS.Platform, (pid: number) => Promise<ScreenLayout | null>>> = {
+  win32: findConsoleLayout,
+  darwin: findMacLayout,
 };
 
-/** Windows and macOS: the work area of the monitor showing the terminal that process `pid` runs in. */
-export async function findTerminalWorkArea(
+/** Windows and macOS: every screen's work area, and that of the one showing the terminal that
+ *  process `pid` runs in. */
+export async function findScreenLayout(
   pid: number,
   platform: NodeJS.Platform = process.platform,
-): Promise<WorkArea | null> {
+): Promise<ScreenLayout | null> {
   const find = FINDERS[platform];
   if (!find) return null;
   try {
-    const area = await find(pid);
-    if (!area) log(`[browser] no window shows the terminal of pid ${pid}`, 'debug');
-    return area;
+    const layout = await find(pid);
+    if (!layout?.terminal) log(`[browser] no window shows the terminal of pid ${pid}`, 'debug');
+    return layout;
   } catch (err) {
     log(
-      `[browser] could not find the monitor of jobbot's terminal: ${err instanceof Error ? err.message : String(err)}`,
+      `[browser] could not list the screens: ${err instanceof Error ? err.message : String(err)}`,
       'warn',
     );
     return null;

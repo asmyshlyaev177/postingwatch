@@ -15,15 +15,26 @@ vi.mock('chrome-remote-interface', () => {
   return { default: CDP };
 });
 
-// The monitor showing the terminal jobbot runs in, as the Windows or macOS lookup would report it.
-const terminalLookup = vi.hoisted(() => ({
-  area: null as null | { device: string; x: number; y: number; width: number; height: number },
+// Before config loads, so the window records the placement reads are this file's own.
+await vi.hoisted(async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'jobbot-browser-'));
+});
+
+type Area = { device: string; x: number; y: number; width: number; height: number };
+
+// Every monitor, and the one showing the terminal jobbot runs in, as the Windows or macOS lookup
+// would report them.
+const screenLookup = vi.hoisted(() => ({
+  layout: null as null | { terminal: Area | null; screens: Area[] },
   calls: [] as [number, string][],
 }));
 vi.mock('#src/terminal-monitor.js', () => ({
-  findTerminalWorkArea: vi.fn((pid: number, platform: string) => {
-    terminalLookup.calls.push([pid, platform]);
-    return Promise.resolve(terminalLookup.area);
+  findScreenLayout: vi.fn((pid: number, platform: string) => {
+    screenLookup.calls.push([pid, platform]);
+    return Promise.resolve(screenLookup.layout);
   }),
 }));
 
@@ -35,6 +46,10 @@ import {
   pointInMonitor,
   resolveSearchWindowPlan,
   resolveWindowPlan,
+  getDefaultPlacement,
+  pickPlacement,
+  readSavedWindow,
+  getWindowFile,
   getWindowArgs,
   getStartupArg,
   BROWSER_WINDOW_CLASS,
@@ -166,28 +181,38 @@ describe('resolveSearchWindowPlan', () => {
   });
 });
 
+// A 1440x900 laptop screen with a 1920x1080 monitor to its right, below the menu bar, as macOS lists them.
+const LAPTOP: Area = { device: 'Built-in Retina Display', x: 0, y: 25, width: 1440, height: 875 };
+const MONITOR: Area = { device: 'DELL U2723QE', x: 1440, y: 25, width: 1920, height: 1055 };
+const LEFT_HALF = { x: 1440, y: 25, width: 960, height: 1055 };
+const RIGHT_HALF = { x: 2400, y: 25, width: 960, height: 1055 };
+
 describe('resolveWindowPlan', () => {
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-plan-'));
-  const terminalMonitor = { device: 'DELL U2723QE', x: 1280, y: 0, width: 1280, height: 752 };
 
   afterEach(() => {
-    terminalLookup.area = null;
-    terminalLookup.calls.length = 0;
+    screenLookup.layout = null;
+    screenLookup.calls.length = 0;
+    for (const profile of ['main', 'search'] as const) {
+      fs.rmSync(getWindowFile(profile), { force: true });
+    }
   });
 
   it.each(['win32', 'darwin'] as const)(
-    'opens both browsers on the monitor showing the terminal jobbot runs in (%s)',
+    'opens the two browsers side by side on the monitor showing the terminal jobbot runs in (%s)',
     async (platform) => {
-      terminalLookup.area = terminalMonitor;
+      screenLookup.layout = { terminal: MONITOR, screens: [LAPTOP, MONITOR] };
 
-      for (const profile of ['main', 'search'] as const) {
-        expect(await resolveWindowPlan(profile, profileDir, platform)).toEqual({
-          useX11: false,
-          seed: { x: 1280, y: 0, width: 1280, height: 752 },
-        });
-      }
+      expect(await resolveWindowPlan('main', profileDir, platform)).toEqual({
+        useX11: false,
+        seed: LEFT_HALF,
+      });
+      expect(await resolveWindowPlan('search', profileDir, platform)).toEqual({
+        useX11: false,
+        seed: RIGHT_HALF,
+      });
       // The fetcher's own console has no window when the API starts it; its parent's is the terminal.
-      expect(terminalLookup.calls).toEqual([
+      expect(screenLookup.calls).toEqual([
         [process.ppid, platform],
         [process.ppid, platform],
       ]);
@@ -195,8 +220,22 @@ describe('resolveWindowPlan', () => {
   );
 
   it.each(['win32', 'darwin'] as const)(
+    'reopens a browser where the user left it, on the terminal monitor or not (%s)',
+    async (platform) => {
+      screenLookup.layout = { terminal: MONITOR, screens: [LAPTOP, MONITOR] };
+      const leftOnLaptop = { x: 100, y: 40, width: 1200, height: 800 };
+      fs.writeFileSync(getWindowFile('search'), JSON.stringify(leftOnLaptop));
+
+      expect((await resolveWindowPlan('search', profileDir, platform)).seed).toEqual(leftOnLaptop);
+      expect((await resolveWindowPlan('main', profileDir, platform)).seed).toEqual(LEFT_HALF);
+    },
+  );
+
+  it.each(['win32', 'darwin'] as const)(
     'leaves the browser where SeleniumBase puts it when no window shows that terminal (%s)',
     async (platform) => {
+      screenLookup.layout = { terminal: null, screens: [LAPTOP] };
+
       expect(await resolveWindowPlan('main', profileDir, platform)).toEqual({
         useX11: false,
         seed: null,
@@ -205,13 +244,91 @@ describe('resolveWindowPlan', () => {
   );
 
   it('looks for no terminal on Linux, where only the search browser is ever pinned', async () => {
-    terminalLookup.area = terminalMonitor;
+    screenLookup.layout = { terminal: MONITOR, screens: [MONITOR] };
 
     expect(await resolveWindowPlan('main', profileDir, 'linux')).toEqual({
       useX11: false,
       seed: null,
     });
-    expect(terminalLookup.calls).toEqual([]);
+    expect(screenLookup.calls).toEqual([]);
+  });
+});
+
+describe('getDefaultPlacement', () => {
+  it('gives each browser half of a 1920 px screen, the main browser the left one', () => {
+    expect(getDefaultPlacement(MONITOR, 'main')).toEqual(LEFT_HALF);
+    expect(getDefaultPlacement(MONITOR, 'search')).toEqual(RIGHT_HALF);
+  });
+
+  it('overlaps the two on a narrower screen rather than make either narrower than 960 px', () => {
+    expect(getDefaultPlacement(LAPTOP, 'main')).toEqual({ x: 0, y: 25, width: 960, height: 875 });
+    expect(getDefaultPlacement(LAPTOP, 'search')).toEqual({
+      x: 480,
+      y: 25,
+      width: 960,
+      height: 875,
+    });
+  });
+
+  it('gives both the whole width of a screen narrower than that', () => {
+    const narrow = { ...LAPTOP, width: 800 };
+
+    for (const profile of ['main', 'search'] as const) {
+      expect(getDefaultPlacement(narrow, profile)).toEqual({
+        x: 0,
+        y: 25,
+        width: 800,
+        height: 875,
+      });
+    }
+  });
+});
+
+describe('pickPlacement', () => {
+  const layout = { terminal: MONITOR, screens: [LAPTOP, MONITOR] };
+
+  it('keeps the bounds the user left, on whichever screen they are', () => {
+    const onLaptop = { x: 100, y: 40, width: 1200, height: 800 };
+    const onMonitor = { x: 2000, y: 300, width: 1000, height: 700 };
+
+    expect(pickPlacement(layout, onLaptop, 'main')).toEqual(onLaptop);
+    expect(pickPlacement(layout, onMonitor, 'main')).toEqual(onMonitor);
+  });
+
+  it('starts over beside the other browser once the screen they were on is unplugged', () => {
+    const onUnplugged = { x: 3500, y: 100, width: 1200, height: 800 };
+
+    expect(pickPlacement(layout, onUnplugged, 'search')).toEqual(RIGHT_HALF);
+  });
+
+  it('is null with nothing saved and no terminal window to go by', () => {
+    expect(pickPlacement({ terminal: null, screens: [LAPTOP] }, null, 'main')).toBeNull();
+  });
+});
+
+describe('readSavedWindow', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-window-'));
+  const record = (value: string): string => {
+    const file = path.join(dir, 'window-main.json');
+    fs.writeFileSync(file, value);
+    return file;
+  };
+
+  it('reads the bounds the sidecar recorded, left of or above the primary screen too', () => {
+    const bounds = { x: -1920, y: -200, width: 1200, height: 800 };
+
+    expect(readSavedWindow(record(JSON.stringify(bounds)))).toEqual(bounds);
+  });
+
+  it('is null before the first run and for a record it cannot place a window by', () => {
+    expect(readSavedWindow(path.join(dir, 'never-written.json'))).toBeNull();
+    const records = [
+      '{"x": 0, "y": 25, "wid',
+      '{"x": 0, "y": 25}',
+      '{"x": 0.5, "y": 25, "width": 960, "height": 775}',
+    ];
+    for (const value of records) expect(readSavedWindow(record(value))).toBeNull();
+    expect(readSavedWindow(record('{"x": 0, "y": 25, "width": 0, "height": 775}'))).toBeNull();
   });
 });
 
