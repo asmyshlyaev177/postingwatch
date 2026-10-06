@@ -13,6 +13,7 @@
     "fetcher": "pnpm --filter @jobbot/fetcher start",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
+    "shortcut": "tsx scripts/desktop-shortcut.ts",
     "handler-quality": "tsx scripts/handler-quality.ts",
     "test": "vitest run",
     "test:watch": "vitest",

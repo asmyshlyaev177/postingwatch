@@ -27,6 +27,7 @@ import { detectOutage } from './outage.js';
 import { pageExtractor } from './page-extractor.js';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
+import { findConsoleWorkArea } from './console-monitor.js';
 import {
   handleBotChallenge,
   alertUserToChallenge,
@@ -179,7 +180,6 @@ async function resolveSearchCdpEndpoint(): Promise<{ host: string; port: number 
         profile: 'search',
         userDataDir: profileDir,
         diskCacheMb: config.searchDiskCacheMb,
-        windowPlan: resolveSearchWindowPlan(profileDir),
         windowClass: SEARCH_WINDOW_CLASS,
         attach,
       }),
@@ -311,7 +311,7 @@ export const SEARCH_WINDOW_CLASS = 'jobbot-search';
 // then leave every jobbot browser out by class instead of reopening it at login.
 export const BROWSER_WINDOW_CLASS = 'jobbot-browser';
 
-interface SearchWindowPlan {
+interface WindowPlan {
   /** Native Wayland forbids both absolute positioning and Chromium's own
    *  per-profile bounds persistence, so pinning needs XWayland. */
   useX11: boolean;
@@ -396,7 +396,7 @@ export function parseXrandrMonitors(output: string): Monitor[] {
  * Seeds a position only until the profile remembers the right monitor, then
  * leaves it alone. Pinning forces x11: Wayland breaks position and persistence.
  */
-export function resolveSearchWindowPlan(profileDir: string): SearchWindowPlan {
+export function resolveSearchWindowPlan(profileDir: string): WindowPlan {
   const parseSize = (): { width: number; height: number } | null => {
     const m = config.searchWindowSize.match(/^(\d+)\s*[,x]\s*(\d+)$/);
     return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
@@ -475,6 +475,49 @@ export function resolveSearchWindowPlan(profileDir: string): SearchWindowPlan {
   };
 }
 
+/** Windows: both browsers open on the monitor of jobbot's terminal, the parent's console (the API gives
+ *  the fetcher one no window shows). Elsewhere only the search browser is pinned, by X11 or a rule. */
+export async function resolveWindowPlan(
+  profile: LaunchOptions['profile'],
+  profileDir: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<WindowPlan> {
+  if (platform === 'win32') {
+    const area = await findConsoleWorkArea(process.ppid);
+    return {
+      useX11: false,
+      seed: area && { x: area.x, y: area.y, width: area.width, height: area.height },
+    };
+  }
+  return profile === 'search' ? resolveSearchWindowPlan(profileDir) : { useX11: false, seed: null };
+}
+
+/** Ozone is Chromium's Linux display layer; Windows and macOS have one display server each. */
+function getOzonePlatformArg(
+  plan: WindowPlan,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): string | null {
+  if (platform === 'win32' || platform === 'darwin') return null;
+  if (plan.useX11) return '--ozone-platform=x11';
+  if (env.WAYLAND_DISPLAY) return '--ozone-platform=wayland';
+  return env.DISPLAY ? '--ozone-platform=x11' : null;
+}
+
+export function getWindowArgs(
+  plan: WindowPlan,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  const ozone = getOzonePlatformArg(plan, env, platform);
+  const args = ozone ? [ozone] : [];
+  if (!plan.seed) return args;
+  const { x, y, width, height } = plan.seed;
+  args.push(`--window-position=${x},${y}`);
+  if (width && height) args.push(`--window-size=${width},${height}`);
+  return args;
+}
+
 // ── Browser launch ────────────────────────────────────────────────────────────
 
 interface LaunchOptions {
@@ -482,7 +525,6 @@ interface LaunchOptions {
   profile: 'main' | 'search';
   userDataDir: string;
   diskCacheMb?: number;
-  windowPlan?: SearchWindowPlan;
   windowClass?: string;
   /** Attach to a browser already listening there instead of launching one. */
   attach?: CdpEndpoint;
@@ -498,7 +540,6 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
     profile,
     userDataDir,
     diskCacheMb = 0,
-    windowPlan = { useX11: false, seed: null },
     windowClass = BROWSER_WINDOW_CLASS,
     attach,
   } = opts;
@@ -542,26 +583,19 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
     : [];
   if (extDirs.length) args.push(`--load-extension=${extDirs.join(',')}`);
 
-  // Seeded only when the window needs placing; without it Chromium restores its
-  // own bounds. Appended last, so these beat SeleniumBase's own window flags.
-  if (windowPlan.useX11) {
-    args.push('--ozone-platform=x11');
-    if (windowPlan.seed) {
-      const { x, y, width, height } = windowPlan.seed;
-      args.push(`--window-position=${x},${y}`);
-      if (width && height) args.push(`--window-size=${width},${height}`);
-      log(
-        `[browser] seeding search window to ${x},${y}` +
-          (width ? ` (${width}x${height})` : '') +
-          ' via XWayland (--ozone-platform=x11)',
-      );
-    } else {
-      log('[browser] search window: restoring last saved position/size (XWayland)');
-    }
-  } else if (process.env.WAYLAND_DISPLAY) {
-    args.push('--ozone-platform=wayland');
-  } else if (process.env.DISPLAY) {
-    args.push('--ozone-platform=x11');
+  // Seeded only when the window needs placing; without it Chromium restores its own bounds. Appended
+  // last, so the seed beats SeleniumBase's --window-position=20,54, which is always the primary monitor.
+  const windowPlan = await resolveWindowPlan(profile, userDataDir);
+  args.push(...getWindowArgs(windowPlan));
+  if (windowPlan.seed) {
+    const { x, y, width, height } = windowPlan.seed;
+    log(
+      `[browser] placing the ${profile} browser at ${x},${y}` +
+        (width ? ` (${width}x${height})` : '') +
+        (windowPlan.useX11 ? ' via XWayland (--ozone-platform=x11)' : ''),
+    );
+  } else if (windowPlan.useX11) {
+    log('[browser] search window: restoring last saved position/size (XWayland)');
   }
 
   // Brave's wrapper puts ~/.config/brave-flags.conf first, and Omarchy's --use-gl=desktop leaves a

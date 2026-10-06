@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +19,7 @@ const launches: Array<{
   userDataDir?: string;
   host?: string;
   port?: number;
+  args?: string[];
   /** A saved session on disk at launch is what the browser reopens as tabs. */
   sessionOnDisk?: boolean;
 }> = [];
@@ -39,6 +40,14 @@ vi.mock('chrome-remote-interface', () => {
 const lookup = vi.hoisted(() => ({ binary: '/usr/bin/brave-browser' as string | null }));
 vi.mock('#src/browser-binary.js', () => ({ findBrowserBinary: () => lookup.binary }));
 
+// The monitor showing the terminal jobbot runs in, as the Windows helper reports it; null is none.
+const terminal = vi.hoisted(() => ({
+  area: null as null | { device: string; x: number; y: number; width: number; height: number },
+}));
+vi.mock('#src/console-monitor.js', () => ({
+  findConsoleWorkArea: vi.fn(() => Promise.resolve(terminal.area)),
+}));
+
 vi.mock('#src/sidecar.js', () => ({
   launchBrowser: vi.fn((req: { userDataDir?: string; host?: string; port?: number }) => {
     launches.push({ ...req, sessionOnDisk: fs.existsSync(sessionsDir) });
@@ -58,6 +67,7 @@ beforeEach(() => {
   launches.length = 0;
   fs.rmSync(path.join(profileDir, '.jobbot-cdp'), { force: true });
   clearCdpEndpointCache();
+  terminal.area = null;
 });
 
 afterAll(() => fs.rmSync(profileDir, { recursive: true, force: true }));
@@ -118,5 +128,28 @@ describe('CHROME_CDP_URL', () => {
     } finally {
       lookup.binary = '/usr/bin/brave-browser';
     }
+  });
+});
+
+describe('a main-browser launch on Windows', () => {
+  const platform = process.platform;
+  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }));
+  afterEach(() => Object.defineProperty(process, 'platform', { value: platform }));
+
+  // SeleniumBase passes --window-position=20,54 of its own, which is always the primary monitor.
+  it('opens on the monitor showing the terminal jobbot runs in, filling its work area', async () => {
+    terminal.area = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1280, height: 752 };
+
+    await resolveCdpEndpoint();
+
+    expect(launches[0]?.args).toEqual(
+      expect.arrayContaining(['--window-position=1280,0', '--window-size=1280,752']),
+    );
+  });
+
+  it('passes no position when no window shows that terminal', async () => {
+    await resolveCdpEndpoint();
+
+    expect(launches[0]?.args?.some((arg) => arg.startsWith('--window-'))).toBe(false);
   });
 });

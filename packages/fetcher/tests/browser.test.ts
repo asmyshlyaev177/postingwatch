@@ -15,6 +15,18 @@ vi.mock('chrome-remote-interface', () => {
   return { default: CDP };
 });
 
+// The monitor showing the terminal jobbot runs in, as the Windows helper would report it.
+const consoleMonitor = vi.hoisted(() => ({
+  area: null as null | { device: string; x: number; y: number; width: number; height: number },
+  pids: [] as number[],
+}));
+vi.mock('#src/console-monitor.js', () => ({
+  findConsoleWorkArea: vi.fn((pid: number) => {
+    consoleMonitor.pids.push(pid);
+    return Promise.resolve(consoleMonitor.area);
+  }),
+}));
+
 import {
   newBackgroundTab,
   resetTabsAt,
@@ -22,6 +34,8 @@ import {
   readSavedWindowCenter,
   pointInMonitor,
   resolveSearchWindowPlan,
+  resolveWindowPlan,
+  getWindowArgs,
   BROWSER_WINDOW_CLASS,
   SEARCH_WINDOW_CLASS,
 } from '#src/browser.js';
@@ -148,6 +162,80 @@ describe('resolveSearchWindowPlan', () => {
   it('gives the main browser a class of its own too', () => {
     expect(BROWSER_WINDOW_CLASS).toMatch(/^[a-z][a-z0-9-]+$/);
     expect(BROWSER_WINDOW_CLASS).not.toBe(SEARCH_WINDOW_CLASS);
+  });
+});
+
+describe('resolveWindowPlan', () => {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-plan-'));
+  const terminalMonitor = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1280, height: 752 };
+
+  afterEach(() => {
+    consoleMonitor.area = null;
+    consoleMonitor.pids.length = 0;
+  });
+
+  it('opens both Windows browsers on the monitor showing the terminal jobbot runs in', async () => {
+    consoleMonitor.area = terminalMonitor;
+
+    for (const profile of ['main', 'search'] as const) {
+      expect(await resolveWindowPlan(profile, profileDir, 'win32')).toEqual({
+        useX11: false,
+        seed: { x: 1280, y: 0, width: 1280, height: 752 },
+      });
+    }
+    // The fetcher's own console has no window when the API starts it; its parent's is the terminal.
+    expect(consoleMonitor.pids).toEqual([process.ppid, process.ppid]);
+  });
+
+  it('leaves a Windows browser where SeleniumBase puts it when no window shows that terminal', async () => {
+    expect(await resolveWindowPlan('main', profileDir, 'win32')).toEqual({
+      useX11: false,
+      seed: null,
+    });
+  });
+
+  it('asks Windows nothing elsewhere, where only the search browser is ever pinned', async () => {
+    consoleMonitor.area = terminalMonitor;
+
+    expect(await resolveWindowPlan('main', profileDir, 'linux')).toEqual({
+      useX11: false,
+      seed: null,
+    });
+    expect(consoleMonitor.pids).toEqual([]);
+  });
+});
+
+describe('getWindowArgs', () => {
+  const seed = { x: 1280, y: 0, width: 1280, height: 752 };
+
+  it('places a Windows window by flags alone, since Windows lets an app position its own', () => {
+    expect(getWindowArgs({ useX11: false, seed }, {}, 'win32')).toEqual([
+      '--window-position=1280,0',
+      '--window-size=1280,752',
+    ]);
+  });
+
+  it('pins a Linux window through XWayland, since native Wayland ignores the position', () => {
+    const env = { WAYLAND_DISPLAY: 'wayland-1', DISPLAY: ':0' };
+    expect(getWindowArgs({ useX11: true, seed }, env, 'linux')).toEqual([
+      '--ozone-platform=x11',
+      '--window-position=1280,0',
+      '--window-size=1280,752',
+    ]);
+  });
+
+  it('runs an unpinned Linux window on the session it finds', () => {
+    const plan = { useX11: false, seed: null };
+    expect(getWindowArgs(plan, { WAYLAND_DISPLAY: 'wayland-1' }, 'linux')).toEqual([
+      '--ozone-platform=wayland',
+    ]);
+    expect(getWindowArgs(plan, { DISPLAY: ':0' }, 'linux')).toEqual(['--ozone-platform=x11']);
+  });
+
+  it('passes no Linux display flags on Windows or macOS, even with DISPLAY set', () => {
+    for (const platform of ['win32', 'darwin'] as const) {
+      expect(getWindowArgs({ useX11: false, seed: null }, { DISPLAY: ':0' }, platform)).toEqual([]);
+    }
   });
 });
 

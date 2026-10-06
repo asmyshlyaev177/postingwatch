@@ -81,6 +81,7 @@ describe('pnpm start', () => {
       ENV_FILE: envFile,
       SETTINGS_FILE: path.join(dir, 'settings.jsonc'),
       DATA_DIR: path.join(dir, 'data'),
+      JOBBOT_SHORTCUT_DIR: makeTempDir(),
       API_HOST: '127.0.0.1',
       DASHBOARD_PORT: String(port),
     });
@@ -92,6 +93,38 @@ describe('pnpm start', () => {
     expect(fs.readFileSync(envFile, 'utf8')).toBe(example);
     expect(fs.existsSync(path.join(dir, 'data'))).toBe(false);
   }, 30_000);
+
+  describe.runIf(process.platform === 'win32')('on Windows', () => {
+    /** A start against its own .env and desktop folder, beside a fake API, which it leaves be. */
+    async function startWithDesktop(envFile: string): Promise<string> {
+      const desktop = makeTempDir();
+      await runStart({
+        ENV_FILE: envFile,
+        SETTINGS_FILE: path.join(path.dirname(envFile), 'settings.jsonc'),
+        DATA_DIR: path.join(path.dirname(envFile), 'data'),
+        JOBBOT_SHORTCUT_DIR: desktop,
+        API_HOST: '127.0.0.1',
+        DASHBOARD_PORT: String(await startFakeApi()),
+      });
+      return desktop;
+    }
+
+    it('adds the JobBot shortcut on the first run, which is the install', async () => {
+      const desktop = await startWithDesktop(path.join(makeTempDir(), '.env'));
+
+      expect(fs.readdirSync(desktop)).toEqual(['JobBot.lnk']);
+    }, 60_000);
+
+    // A shortcut the user deleted stays deleted; `pnpm shortcut` brings it back.
+    it('adds none on a later start', async () => {
+      const envFile = path.join(makeTempDir(), '.env');
+      fs.writeFileSync(envFile, '');
+
+      const desktop = await startWithDesktop(envFile);
+
+      expect(fs.readdirSync(desktop)).toEqual([]);
+    }, 60_000);
+  });
 });
 
 describe('ensureEnvFile', () => {

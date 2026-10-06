@@ -1,6 +1,6 @@
-// `pnpm start`: from a fresh clone to a running API in one command, on any OS. Creates .env,
-// installs uv and the sidecar's packages, rebuilds a stale dashboard or extension, then runs
-// the API in this process, unless one already answers on its address.
+// `pnpm start`: from a fresh clone to a running API in one command, on any OS. Creates .env (and on
+// Windows the desktop shortcut), installs uv and the sidecar's packages, rebuilds a stale dashboard
+// or extension, then runs the API in this process, unless one already answers on its address.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,6 +8,7 @@ import path from 'node:path';
 import { getLocalApiUrl, isApiAnswering } from '@jobbot/core/api-address';
 import { envFile, repoRoot } from '@jobbot/core/paths';
 import { findUv, installUv, syncSidecar } from '@jobbot/fetcher/uv';
+import { createDesktopShortcut } from './desktop-shortcut.js';
 import { isMainModule } from './is-main-module.js';
 
 interface Bundle {
@@ -163,7 +164,11 @@ async function announcePortlessName(proxyPort: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (ensureEnvFile()) say(`created ${envFile} from .env.example`);
+  // The run that creates .env is the install, so Windows gets its desktop shortcut once, here.
+  const isFirstRun = ensureEnvFile();
+  if (isFirstRun) say(`created ${envFile} from .env.example`);
+  const shortcut = isFirstRun ? createDesktopShortcut() : null;
+  if (shortcut) say(`added ${shortcut}: it opens a terminal that runs pnpm start`);
   // Only now: config.ts reads .env when it loads.
   const { config } = await import('@jobbot/core/config');
   const url = getLocalApiUrl(config.api.host, config.api.port);
