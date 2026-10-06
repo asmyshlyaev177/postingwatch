@@ -1,7 +1,9 @@
-import type { GhostAssessment, PlaceVerdicts } from '@jobbot/api/contract';
+import type { GhostAssessment, JobFacts, PlaceVerdicts } from '@jobbot/api/contract';
 import { placesShown, showBlocked } from './blocked';
 import { showMarker } from './marker';
-import { findOpenPosting, readPosting } from './pane';
+import { incompleteText, showNotice, UNREADABLE_TEXT } from './notice';
+import { findOpenPosting, missingFields, openJobId, readPosting } from './pane';
+import type { OpenPosting, ShownField } from './pane';
 import { showSent } from './sent';
 import { getCoverSettings, getSentPostings, NO_COVER_SETTINGS } from './shared';
 import type {
@@ -14,10 +16,16 @@ import type {
 } from './shared';
 
 const SETTLE_MS = 500;
+// LinkedIn draws the pane within a second or two of a selection; one missing past this is not coming.
+const UNREAD_GRACE_MS = 5_000;
 
 // The ghost verdict of each posting the service worker confirmed. A failed send
 // stays out, so the next change on the page sends it again.
 const verdicts = new Map<string, GhostAssessment | null>();
+// The fields each posting was read without, named by the notice while it stays open.
+const missing = new Map<string, ShownField[]>();
+// The posting the URL names that the page has not shown, and since when.
+let unread: { id: string; since: number } | null = null;
 let coverSettings: CoverSettings = NO_COVER_SETTINGS;
 // How the API's city list read each card's place, under the cover settings in force.
 const judgedPlaces = new Map<string, PlaceVerdicts>();
@@ -28,6 +36,25 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let sending = false;
 let again = false;
 
+/** The notice on the posting the URL names: unshown past the grace, or read without some fields. */
+function readWarning(open: OpenPosting | null): string | null {
+  if (open) {
+    unread = null;
+    return incompleteText(missing.get(open.id) ?? []);
+  }
+  const id = openJobId(location.href);
+  if (!id) {
+    unread = null;
+    return null;
+  }
+  if (unread?.id !== id) {
+    unread = { id, since: Date.now() };
+    // A pass when the grace ends, since the page may have gone quiet by then.
+    setTimeout(schedule, UNREAD_GRACE_MS);
+  }
+  return Date.now() - unread.since >= UNREAD_GRACE_MS ? UNREADABLE_TEXT : null;
+}
+
 async function sendOpenJob(): Promise<void> {
   if (sending) {
     again = true;
@@ -36,14 +63,21 @@ async function sendOpenJob(): Promise<void> {
   // A posting is sent from the tab being looked at, not from one open behind it.
   if (document.visibilityState !== 'visible') return;
   const open = findOpenPosting(document, location.href);
+  // Read until the worker confirms it, which also tells the notice what the read lacked.
+  const facts = open && !verdicts.has(open.id) ? readPosting(open) : null;
+  if (open && facts) missing.set(open.id, missingFields(facts));
   showMarker(document, open?.description ?? null, open ? verdicts.get(open.id) : null);
-  if (!open || verdicts.has(open.id)) return;
+  showNotice(document, readWarning(open));
+  if (open && facts) await sendPosting(open.id, facts);
+}
+
+async function sendPosting(id: string, facts: JobFacts): Promise<void> {
   sending = true;
   try {
-    const message: JobMessage = { type: 'job', facts: readPosting(open) };
+    const message: JobMessage = { type: 'job', facts };
     const reply = (await chrome.runtime.sendMessage(message)) as JobReply | undefined;
     if (!reply?.ok) return;
-    verdicts.set(open.id, reply.ghost ?? null);
+    verdicts.set(id, reply.ghost ?? null);
     // Marked on the next pass, against the page as it is once the reply is in.
     again = true;
   } catch {

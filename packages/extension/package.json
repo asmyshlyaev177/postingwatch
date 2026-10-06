@@ -1,6 +1,6 @@
 {
   "name": "@jobbot/extension",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Sends the LinkedIn postings you open to the jobbot API, ticks the cards it sent, and covers the cards your settings drop",
   "type": "module",

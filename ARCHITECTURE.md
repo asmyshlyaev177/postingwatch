@@ -42,10 +42,10 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   a card the classifier would drop for its work type, its place (on
   `EXCLUDED_LOCATIONS`, or hybrid or on-site outside `ALLOWED_LOCATIONS`) or
   its company is covered with the reason, LinkedIn's dismiss button kept above the cover, and fades once
-  dismissed. A card whose posting the API took, new or known, gets a tick in its bottom-right corner, from the record of sent postings the service worker keeps 30 days in `chrome.storage.local`.
+  dismissed. A card whose posting the API took, new or known, gets a tick in its bottom-right corner, from the record of sent postings the service worker keeps 30 days in `chrome.storage.local`. A notice in the page's bottom-left corner warns when the URL names a posting the page has not shown after 5 s (nothing is sent), or when a posting reads without a field every posting shows: title, company, location, date, work type or description (it is still sent).
   The pane is found from its own `/jobs/view/<id>` link,
   so a pane still showing the previous posting is never sent under the new
-  id. Own `tsconfig.json` (bundler resolution), excluded from the root one.
+  id. A posting's own page (`/jobs/view/<id>`, told apart from a search by its URL) links to itself from below the description too, so there the pane must also hold the header's meta line above the description; a search pane stops at its title link, because the list's cards above it carry meta lines of their own. Header fields are read only above the description, and `text` is the posting's own blocks: the header and the description, without button labels. Premium, "About the company" with the company's posts and more jobs are never sent, because the API fingerprints `text` to merge copies and runs its keyword check over it. Own `tsconfig.json` (bundler resolution), excluded from the root one.
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
   browse LinkedIn with, never the scraping browser: there it would submit
   every posting the fetcher opens.

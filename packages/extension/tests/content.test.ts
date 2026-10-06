@@ -2,9 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PlaceVerdicts } from '@jobbot/api/contract';
+import type { JobFacts, PlaceVerdicts } from '@jobbot/api/contract';
 import { COVER_CLASS } from '#src/scripts/blocked.js';
-import type { CoverSettings, PlacesMessage, PlacesReply } from '#src/scripts/shared.js';
+import { NOTICE_ID } from '#src/scripts/notice.js';
+import type {
+  CoverSettings,
+  JobMessage,
+  JobReply,
+  PlacesMessage,
+  PlacesReply,
+} from '#src/scripts/shared.js';
+import { keyedPaneBody } from './keyed-pane.js';
 
 // The real content script on the saved search cards, over a fake Chrome whose worker the test answers.
 
@@ -29,9 +37,14 @@ function fakeChrome(coverSettings: CoverSettings) {
   const listeners: StorageListener[] = [];
   const asked: PlacesMessage[] = [];
   const waiting: ((reply: PlacesReply) => void)[] = [];
+  const sent: JobFacts[] = [];
   const chrome = {
     runtime: {
       sendMessage: (message: { type: string }) => {
+        if (message.type === 'job') {
+          sent.push((message as JobMessage).facts);
+          return Promise.resolve<JobReply>({ ok: true, status: 'queued', ghost: null });
+        }
         if (message.type !== 'places') return Promise.resolve(undefined);
         asked.push(message as PlacesMessage);
         return new Promise<PlacesReply>((reply) => waiting.push(reply));
@@ -45,6 +58,8 @@ function fakeChrome(coverSettings: CoverSettings) {
   return {
     chrome,
     asked,
+    /** The postings the worker was handed, in order. */
+    sent,
     /** The worker answering the oldest question still open. */
     answer: (reply: PlacesReply) => waiting.shift()!(reply),
     /** The worker storing new settings it read off the API. */
@@ -82,6 +97,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  history.replaceState(null, '', '/');
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -166,5 +182,74 @@ describe('the places the cards show', () => {
     await openPage({ ...SETTINGS, allowedLocations: [], excludedLocations: [] });
     await settle();
     expect(browser.asked).toEqual([]);
+  });
+});
+
+describe('the notice about the posting the URL names', () => {
+  const ID = '4000000042';
+  // Pinned here, not imported, like SETTLE_MS.
+  const UNREAD_GRACE_MS = 5_000;
+  const UNREADABLE =
+    "jobbot can't find this posting on the page and sent nothing. LinkedIn may have changed its layout.";
+  const notice = () => document.getElementById(NOTICE_ID)?.textContent ?? null;
+  const sentUrls = () => browser.sent.map((facts) => facts.url);
+
+  /** The search, selected on the posting, with what the page shows of it. */
+  async function openPosting(pane: string): Promise<void> {
+    history.replaceState(null, '', `/jobs/search-results/?currentJobId=${ID}`);
+    document.body.innerHTML = pane;
+    await openPage();
+  }
+
+  it('waits out the time a pane takes to draw, then says the posting was not found', async () => {
+    await openPosting('');
+    await settle();
+    // A pass just short of the grace, on one of LinkedIn's redraws, still says nothing.
+    await vi.advanceTimersByTimeAsync(UNREAD_GRACE_MS - 2 * SETTLE_MS);
+    redraw();
+    await settle();
+    expect(notice()).toBeNull();
+
+    // The grace ends with a pass of its own: the page may have gone quiet by then.
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    await settle();
+    expect(notice()).toBe(UNREADABLE);
+    expect(browser.sent).toEqual([]);
+  });
+
+  it('is taken down once the posting shows, and the posting is sent', async () => {
+    await openPosting('');
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + UNREAD_GRACE_MS + SETTLE_MS);
+    expect(notice()).toBe(UNREADABLE);
+
+    document.body.insertAdjacentHTML('beforeend', keyedPaneBody(ID));
+    await settle();
+    expect(notice()).toBeNull();
+    expect(sentUrls()).toEqual([`https://www.linkedin.com/jobs/view/${ID}/`]);
+  });
+
+  it('names what a posting was read without, and the posting is still sent', async () => {
+    await openPosting(keyedPaneBody(ID));
+    // The meta line and the badges gone, as a change to LinkedIn's layout would lose them.
+    document.querySelector('p strong')?.closest('p')?.remove();
+    for (const badge of document.querySelectorAll('a[href*="currentJobId"]')) badge.remove();
+    await settle();
+    expect(sentUrls()).toEqual([`https://www.linkedin.com/jobs/view/${ID}/`]);
+    expect(notice()).toBe(
+      "jobbot couldn't read this posting's location, date, and work type. LinkedIn may have changed its layout.",
+    );
+  });
+
+  it('says nothing about a posting read whole', async () => {
+    await openPosting(keyedPaneBody(ID));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + UNREAD_GRACE_MS + SETTLE_MS);
+    expect(sentUrls()).toEqual([`https://www.linkedin.com/jobs/view/${ID}/`]);
+    expect(notice()).toBeNull();
+  });
+
+  it('says nothing on a page that names no posting', async () => {
+    await openPage();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + UNREAD_GRACE_MS + SETTLE_MS);
+    expect(notice()).toBeNull();
   });
 });

@@ -3,7 +3,9 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CLOSED_SKIP_REASON } from '@jobbot/api/contract';
-import { openJobId, readOpenJob } from '#src/scripts/pane.js';
+import type { JobFacts } from '@jobbot/api/contract';
+import { missingFields, openJobId, readOpenJob } from '#src/scripts/pane.js';
+import { BODY, keyedJobPageBody, keyedPane, keyedPaneBody } from './keyed-pane.js';
 
 /** Real SDUI posting pages saved from the logged-in browser, shared with the fetcher's tests. */
 const FIXTURES = path.join(import.meta.dirname, '../../fetcher/tests/fixtures');
@@ -18,8 +20,16 @@ function page(html: string): Document {
 const fixture = (name: string): Document =>
   page(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
 
+const SDUI_ABOUT =
+  'data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob"';
+
 /** A minimal pane: the title's link to the posting, a meta line, a badge, and the description. */
-const pane = (id: string, meta: string, body: string) => `<!doctype html><html><head>
+const pane = (
+  id: string,
+  meta: string,
+  body: string,
+  about = SDUI_ABOUT,
+) => `<!doctype html><html><head>
   <title>Frontend Engineer | Acme | LinkedIn</title></head><body>
   <ul><li componentkey="job-card-component-ref-${id}">Frontend Engineer Acme</li></ul>
   <div id="pane">
@@ -27,13 +37,13 @@ const pane = (id: string, meta: string, body: string) => `<!doctype html><html><
     <h2><a href="https://www.linkedin.com/jobs/view/${id}/?trackingId=x">Frontend Engineer</a></h2>
     <p><span>Berlin, Germany</span>·<span>${meta}</span></p>
     <ul><li>Remote</li><li>Full-time</li></ul>
-    <div data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob">
+    <div ${about}>
       <h2>About the job</h2><p>${body}</p>
     </div>
   </div></body></html>`;
 
-const BODY = 'We build dashboards in React and TypeScript. '.repeat(4);
 const VIEW = 'https://www.linkedin.com/jobs/view/';
+const SEARCH = 'https://www.linkedin.com/jobs/search-results/';
 
 describe('openJobId', () => {
   it('reads the selected posting on a search and the posting page itself', () => {
@@ -83,6 +93,141 @@ describe('readOpenJob', () => {
     expect(facts?.title).toBe('Back-End Engineer, AI | Growth');
   });
 
+  it('reads a posting in the layout keyed by the posting id', () => {
+    const facts = readOpenJob(page(keyedPane('4000000042')), `${SEARCH}?currentJobId=4000000042`);
+    expect(facts).toMatchObject({
+      url: `${VIEW}4000000042/`,
+      title: 'Founding Engineer',
+      company: 'Acme',
+      location: 'Warsaw, Mazowieckie, Poland',
+      posted: '4 hours ago',
+      workTypes: ['hybrid'],
+      skipReason: undefined,
+    });
+    expect(facts?.description).toMatch(/^We build dashboards in React and TypeScript\. We build/);
+  });
+
+  it('reads a posting page whose title is text and whose badges link to the posting', () => {
+    const facts = readOpenJob(
+      fixture('linkedin-detail-onsite-candidate.html'),
+      `${VIEW}2011705860/`,
+    );
+    expect(facts).toMatchObject({
+      title: 'Senior Software Engineer, Frontend',
+      company: 'Garnet Lantern',
+      location: 'Denver, CO',
+      posted: 'Reposted 56 minutes ago',
+      workTypes: ['hybrid'],
+    });
+    expect(missingFields(facts!)).toEqual([]);
+  });
+
+  // The page links to the posting from beside its description too, so a link alone is no header.
+  it('reads the header of a keyed posting page, not the sections below the description', () => {
+    const doc = page(
+      `<title>Founding Engineer | Acme | LinkedIn</title>${keyedJobPageBody('4000000042')}`,
+    );
+    const facts = readOpenJob(doc, `${VIEW}4000000042/`);
+    expect(facts).toMatchObject({
+      title: 'Founding Engineer',
+      company: 'Acme',
+      location: 'Lithuania',
+      posted: '11 hours ago',
+      workTypes: ['hybrid'],
+    });
+  });
+
+  // What follows the description is LinkedIn's: Premium, the company and its posts, more jobs.
+  it('sends only the posting text, its header and description, from a search pane', () => {
+    const facts = readOpenJob(page(keyedPane('4000000042')), `${SEARCH}?currentJobId=4000000042`);
+    expect(facts?.text).toMatch(
+      /Founding Engineer[\s\S]*Warsaw[\s\S]*Hybrid[\s\S]*We build dashboards/,
+    );
+    expect(facts?.text).not.toMatch(/Your profile and resume|About the company|followers/);
+    // A button's label is the page's.
+    expect(facts?.text).not.toMatch(/\bSave\b|… ?more/);
+  });
+
+  it('sends only the posting text from a posting page, and reads no applicants off more jobs', () => {
+    const doc = page(
+      `<title>Founding Engineer | Acme | LinkedIn</title>${keyedJobPageBody('4000000042')}`,
+    );
+    const facts = readOpenJob(doc, `${VIEW}4000000042/`);
+    expect(facts?.text).toMatch(
+      /Founding Engineer[\s\S]*Lithuania[\s\S]*Hybrid[\s\S]*We build dashboards/,
+    );
+    expect(facts?.text).not.toMatch(
+      /Use AI|followers|interested|Full Stack Developer|Globex|Over 100/,
+    );
+    expect(facts?.text).not.toMatch(/Easy Apply|\bSave\b|… ?more/);
+    // The empty block above the header leaves no blank line either.
+    expect(facts?.text.split('\n')[0]).toBe('Acme');
+    expect(facts?.skipReason).toBeUndefined();
+  });
+
+  it('leaves out a header field the page lacks rather than read one off another posting', () => {
+    const doc = page(
+      `<title>Founding Engineer | Acme | LinkedIn</title>${keyedJobPageBody('4000000042')}`,
+    );
+    doc.querySelector('p strong')?.closest('p')?.remove();
+    for (const badge of doc.querySelectorAll('a[href$="/4000000042/"] span span')) badge.remove();
+    const facts = readOpenJob(doc, `${VIEW}4000000042/`);
+    expect(facts?.description).toMatch(/^We build dashboards/);
+    expect(facts?.location).toBeUndefined();
+    expect(facts?.workTypes).toBeUndefined();
+  });
+
+  // Above a search's pane sit the list's cards, each with a meta line of its own.
+  it('never reads a header field off a list card on a search page', () => {
+    const card = (n: number) =>
+      `<li componentkey="job-card-component-ref-400000000${n}"><p><span>London</span>·<span>1 day ago</span></p></li>`;
+    const doc = page(
+      `<title>Founding Engineer | Acme | LinkedIn</title><main><div><ul>${card(1)}${card(2)}</ul>${keyedPaneBody('4000000042')}</div></main>`,
+    );
+    doc.querySelector('[data-testid="lazy-column"] p strong')?.closest('p')?.remove();
+    const facts = readOpenJob(doc, `${SEARCH}?currentJobId=4000000042`);
+    expect(facts?.description).toMatch(/^We build dashboards/);
+    expect(facts?.location).toBeUndefined();
+  });
+
+  it('waits while the keyed pane still shows the previous posting', () => {
+    const doc = page(keyedPane('4000000042'));
+    expect(readOpenJob(doc, `${SEARCH}?currentJobId=4000000043`)).toBeNull();
+  });
+
+  // A renamed prefix or suffix, another case, or another attribute LinkedIn has keyed it with.
+  it.each([
+    'componentkey="JobDetailsPage_AboutTheJob_4000000042"',
+    'id="aboutTheJob-4000000042"',
+    'data-sdui-component="com.linkedin.sdui.jobs.AboutTheJobSection"',
+  ])('finds the description block keyed %s', (about) => {
+    const doc = page(keyedPane('4000000042', about));
+    const facts = readOpenJob(doc, `${SEARCH}?currentJobId=4000000042`);
+    expect(facts?.description).toMatch(/^We build dashboards in React and TypeScript\./);
+  });
+
+  it.each([
+    'class="jobs-description__text"',
+    'class="jobs-box__html-content--stretch"',
+    'class="description__text--rich"',
+    'class="show-more-less-html__markup-v2"',
+  ])('finds a classic or guest description by a renamed class token, %s', (about) => {
+    const facts = readOpenJob(page(pane('9', '1 hour ago', BODY, about)), `${VIEW}9/`);
+    expect(facts?.description).toMatch(/^We build dashboards in React and TypeScript\./);
+  });
+
+  it('passes over a short element keyed like the block, such as a prompt', () => {
+    const doc = page(keyedPane('4000000042'));
+    doc
+      .querySelector('[componentkey="JobMatchRef_4000000042"]')
+      ?.insertAdjacentHTML(
+        'beforeend',
+        '<a componentkey="JobDetailsPage_AboutTheJobPrompt_4000000042">About the job</a>',
+      );
+    const facts = readOpenJob(doc, `${SEARCH}?currentJobId=4000000042`);
+    expect(facts?.description).toMatch(/^We build dashboards in React and TypeScript\./);
+  });
+
   it('waits while the pane still shows the previous posting', () => {
     const doc = fixture('linkedin-detail-remote.html');
     expect(readOpenJob(doc, `${VIEW}999/`)).toBeNull();
@@ -118,5 +263,28 @@ describe('readOpenJob', () => {
   it('names a closed posting the way the API reads a closure', () => {
     const closed = page(pane('8', '1 hour ago', `No longer accepting applications ${BODY}`));
     expect(readOpenJob(closed, `${VIEW}8/`)?.skipReason).toBe(CLOSED_SKIP_REASON);
+  });
+});
+
+describe('missingFields', () => {
+  it('names exactly the fields a read came back without, in a fixed order', () => {
+    const whole = readOpenJob(page(keyedPane('4000000042')), `${SEARCH}?currentJobId=4000000042`)!;
+    expect(missingFields(whole)).toEqual([]);
+    // Each way a read comes back without one: no value, an empty or blank string, no badge.
+    const blanks = {
+      title: undefined,
+      company: '',
+      location: '  ',
+      posted: undefined,
+      workTypes: [],
+      description: '',
+    };
+    const fields = Object.keys(blanks) as (keyof typeof blanks)[];
+    for (let mask = 1; mask < 1 << fields.length; mask++) {
+      const blanked = fields.filter((_, bit) => mask & (1 << bit));
+      const facts: JobFacts = { ...whole };
+      for (const field of blanked) Object.assign(facts, { [field]: blanks[field] });
+      expect(missingFields(facts)).toEqual(blanked);
+    }
   });
 });

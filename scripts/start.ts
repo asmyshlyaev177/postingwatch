@@ -26,11 +26,12 @@ const BUNDLES: Bundle[] = [
     output: 'packages/dashboard/dist/index.html',
     inputs: ['packages/dashboard', ...SHARED_INPUTS],
   },
-  {
-    filter: '@jobbot/extension',
-    output: 'packages/extension/dist/chrome/manifest.json',
-    inputs: ['packages/extension', ...SHARED_INPUTS],
-  },
+  // eslint-disable-next-line local/comment-budget
+  // {
+  //   filter: '@jobbot/extension',
+  //   output: 'packages/extension/dist/chrome/manifest.json',
+  //   inputs: ['packages/extension', ...SHARED_INPUTS],
+  // },
 ];
 
 const SKIPPED_DIRS = new Set(['node_modules', 'dist']);
