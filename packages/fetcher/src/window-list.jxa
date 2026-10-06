@@ -1,0 +1,55 @@
+// Prints the screens, the on-screen windows front to back, and the Terminal window whose busy tab
+// has the tty given, as one JSON line. terminal-monitor.ts runs it through osascript, on macOS only.
+ObjC.import('AppKit');
+ObjC.import('CoreGraphics');
+
+const ON_SCREEN_ONLY = 1;
+const EXCLUDE_DESKTOP_ELEMENTS = 16;
+
+function getRect(r) {
+  return { x: r.origin.x, y: r.origin.y, width: r.size.width, height: r.size.height };
+}
+
+// Cocoa coordinates: the origin is the primary screen's bottom-left corner.
+function getScreens() {
+  const all = $.NSScreen.screens;
+  const screens = [];
+  for (let i = 0; i < Number(all.count); i++) {
+    const s = all.objectAtIndex(i);
+    screens.push({ name: s.localizedName.js, frame: getRect(s.frame), visible: getRect(s.visibleFrame) });
+  }
+  return screens;
+}
+
+// Owners and bounds need no Screen Recording permission; only window titles do.
+function getWindows() {
+  const list = $.CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP_ELEMENTS, 0);
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject(list)) || [];
+  return windows.map((w) => ({
+    pid: w.kCGWindowOwnerPID,
+    layer: w.kCGWindowLayer,
+    alpha: w.kCGWindowAlpha,
+    x: w.kCGWindowBounds.X,
+    y: w.kCGWindowBounds.Y,
+    width: w.kCGWindowBounds.Width,
+    height: w.kCGWindowBounds.Height,
+  }));
+}
+
+// A finished tab keeps its tty's name, which a new tab may reuse, so only a busy tab counts.
+function getTerminalWindow(tty) {
+  const terminal = Application('com.apple.Terminal');
+  if (!tty || !terminal.running()) return null;
+  for (const w of terminal.windows()) {
+    if (w.tabs().some((t) => t.tty() === tty && t.busy())) return w.bounds();
+  }
+  return null;
+}
+
+function run(argv) {
+  return JSON.stringify({
+    screens: getScreens(),
+    windows: getWindows(),
+    terminal: getTerminalWindow(argv[0]),
+  });
+}

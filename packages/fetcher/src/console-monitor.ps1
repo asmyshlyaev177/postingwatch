@@ -1,5 +1,5 @@
 # Prints, as one JSON line, the work area of the monitor showing the console a process runs in,
-# and nothing when no window shows that console. console-monitor.ts runs it, on Windows only.
+# and nothing when no window shows that console. terminal-monitor.ts runs it, on Windows only.
 param([Parameter(Mandatory = $true)][int]$ProcessId)
 Add-Type -TypeDefinition @"
 using System;

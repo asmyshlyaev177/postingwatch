@@ -15,15 +15,15 @@ vi.mock('chrome-remote-interface', () => {
   return { default: CDP };
 });
 
-// The monitor showing the terminal jobbot runs in, as the Windows helper would report it.
-const consoleMonitor = vi.hoisted(() => ({
+// The monitor showing the terminal jobbot runs in, as the Windows or macOS lookup would report it.
+const terminalLookup = vi.hoisted(() => ({
   area: null as null | { device: string; x: number; y: number; width: number; height: number },
-  pids: [] as number[],
+  calls: [] as [number, string][],
 }));
-vi.mock('#src/console-monitor.js', () => ({
-  findConsoleWorkArea: vi.fn((pid: number) => {
-    consoleMonitor.pids.push(pid);
-    return Promise.resolve(consoleMonitor.area);
+vi.mock('#src/terminal-monitor.js', () => ({
+  findTerminalWorkArea: vi.fn((pid: number, platform: string) => {
+    terminalLookup.calls.push([pid, platform]);
+    return Promise.resolve(terminalLookup.area);
   }),
 }));
 
@@ -36,6 +36,7 @@ import {
   resolveSearchWindowPlan,
   resolveWindowPlan,
   getWindowArgs,
+  getStartupArg,
   BROWSER_WINDOW_CLASS,
   SEARCH_WINDOW_CLASS,
 } from '#src/browser.js';
@@ -167,41 +168,50 @@ describe('resolveSearchWindowPlan', () => {
 
 describe('resolveWindowPlan', () => {
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-plan-'));
-  const terminalMonitor = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1280, height: 752 };
+  const terminalMonitor = { device: 'DELL U2723QE', x: 1280, y: 0, width: 1280, height: 752 };
 
   afterEach(() => {
-    consoleMonitor.area = null;
-    consoleMonitor.pids.length = 0;
+    terminalLookup.area = null;
+    terminalLookup.calls.length = 0;
   });
 
-  it('opens both Windows browsers on the monitor showing the terminal jobbot runs in', async () => {
-    consoleMonitor.area = terminalMonitor;
+  it.each(['win32', 'darwin'] as const)(
+    'opens both browsers on the monitor showing the terminal jobbot runs in (%s)',
+    async (platform) => {
+      terminalLookup.area = terminalMonitor;
 
-    for (const profile of ['main', 'search'] as const) {
-      expect(await resolveWindowPlan(profile, profileDir, 'win32')).toEqual({
+      for (const profile of ['main', 'search'] as const) {
+        expect(await resolveWindowPlan(profile, profileDir, platform)).toEqual({
+          useX11: false,
+          seed: { x: 1280, y: 0, width: 1280, height: 752 },
+        });
+      }
+      // The fetcher's own console has no window when the API starts it; its parent's is the terminal.
+      expect(terminalLookup.calls).toEqual([
+        [process.ppid, platform],
+        [process.ppid, platform],
+      ]);
+    },
+  );
+
+  it.each(['win32', 'darwin'] as const)(
+    'leaves the browser where SeleniumBase puts it when no window shows that terminal (%s)',
+    async (platform) => {
+      expect(await resolveWindowPlan('main', profileDir, platform)).toEqual({
         useX11: false,
-        seed: { x: 1280, y: 0, width: 1280, height: 752 },
+        seed: null,
       });
-    }
-    // The fetcher's own console has no window when the API starts it; its parent's is the terminal.
-    expect(consoleMonitor.pids).toEqual([process.ppid, process.ppid]);
-  });
+    },
+  );
 
-  it('leaves a Windows browser where SeleniumBase puts it when no window shows that terminal', async () => {
-    expect(await resolveWindowPlan('main', profileDir, 'win32')).toEqual({
-      useX11: false,
-      seed: null,
-    });
-  });
-
-  it('asks Windows nothing elsewhere, where only the search browser is ever pinned', async () => {
-    consoleMonitor.area = terminalMonitor;
+  it('looks for no terminal on Linux, where only the search browser is ever pinned', async () => {
+    terminalLookup.area = terminalMonitor;
 
     expect(await resolveWindowPlan('main', profileDir, 'linux')).toEqual({
       useX11: false,
       seed: null,
     });
-    expect(consoleMonitor.pids).toEqual([]);
+    expect(terminalLookup.calls).toEqual([]);
   });
 });
 
@@ -235,6 +245,22 @@ describe('getWindowArgs', () => {
   it('passes no Linux display flags on Windows or macOS, even with DISPLAY set', () => {
     for (const platform of ['win32', 'darwin'] as const) {
       expect(getWindowArgs({ useX11: false, seed: null }, { DISPLAY: ':0' }, platform)).toEqual([]);
+    }
+  });
+});
+
+describe('getStartupArg', () => {
+  it('starts the macOS search browser with no window, for the sidecar to open one behind', () => {
+    expect(getStartupArg('search', 'darwin')).toBe('--no-startup-window');
+  });
+
+  // The main browser's window comes once a run, and `pnpm start-browser` wants it in front.
+  it('opens a blank page in every other browser', () => {
+    expect(getStartupArg('main', 'darwin')).toBe('about:blank');
+    for (const platform of ['win32', 'linux'] as const) {
+      for (const profile of ['main', 'search'] as const) {
+        expect(getStartupArg(profile, platform)).toBe('about:blank');
+      }
     }
   });
 });

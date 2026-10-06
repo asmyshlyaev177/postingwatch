@@ -40,12 +40,12 @@ vi.mock('chrome-remote-interface', () => {
 const lookup = vi.hoisted(() => ({ binary: '/usr/bin/brave-browser' as string | null }));
 vi.mock('#src/browser-binary.js', () => ({ findBrowserBinary: () => lookup.binary }));
 
-// The monitor showing the terminal jobbot runs in, as the Windows helper reports it; null is none.
+// The monitor showing the terminal jobbot runs in, as the Windows or macOS lookup reports it; null is none.
 const terminal = vi.hoisted(() => ({
   area: null as null | { device: string; x: number; y: number; width: number; height: number },
 }));
-vi.mock('#src/console-monitor.js', () => ({
-  findConsoleWorkArea: vi.fn(() => Promise.resolve(terminal.area)),
+vi.mock('#src/terminal-monitor.js', () => ({
+  findTerminalWorkArea: vi.fn(() => Promise.resolve(terminal.area)),
 }));
 
 vi.mock('#src/sidecar.js', () => ({
@@ -131,9 +131,9 @@ describe('CHROME_CDP_URL', () => {
   });
 });
 
-describe('a main-browser launch on Windows', () => {
+describe.each(['win32', 'darwin'] as const)('a main-browser launch on %s', (target) => {
   const platform = process.platform;
-  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }));
+  beforeEach(() => Object.defineProperty(process, 'platform', { value: target }));
   afterEach(() => Object.defineProperty(process, 'platform', { value: platform }));
 
   // SeleniumBase passes --window-position=20,54 of its own, which is always the primary monitor.

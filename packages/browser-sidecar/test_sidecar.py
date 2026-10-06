@@ -313,6 +313,92 @@ def test_the_process_leaves_its_owner_alone_and_stays_up_while_it_lives():
         owner.kill()
 
 
+class FakeConnection:
+    def __init__(self):
+        self.sent = []
+
+    async def send(self, command):
+        self.sent.append(command)
+
+
+class StartedBrowser:
+    """What SeleniumBase's own start leaves: a connection and the tabs it found."""
+
+    def __init__(self, tabs):
+        self.tabs = list(tabs)
+        self.connection = FakeConnection()
+        self.updates = 0
+
+    async def update_targets(self):
+        self.updates += 1
+
+
+def start_with_a_window(browser):
+    """Runs the sidecar's start over SeleniumBase's, stubbed out, and returns the windows it opened."""
+    opened = []
+
+    async def started(_browser):
+        return None
+
+    real_start, real_create = sidecar._start_browser, sidecar.cdp.target.create_target
+    sidecar._start_browser = started
+    sidecar.cdp.target.create_target = lambda url, **kw: opened.append((url, kw)) or url
+    try:
+        asyncio.run(sidecar._start_with_a_window(browser))
+    finally:
+        sidecar._start_browser, sidecar.cdp.target.create_target = real_start, real_create
+    return opened
+
+
+def test_a_browser_started_with_no_window_opens_one_in_the_background():
+    browser = StartedBrowser(tabs=[])
+
+    opened = start_with_a_window(browser)
+
+    assert opened == [("about:blank", {"new_window": True, "background": True})]
+    assert browser.connection.sent == ["about:blank"]
+    assert browser.updates == 1, "cdp_util.start takes its main tab from the targets just read"
+
+
+def test_a_browser_with_its_own_window_gets_no_other():
+    browser = StartedBrowser(tabs=[FakeTab("T1")])
+
+    assert start_with_a_window(browser) == []
+    assert browser.connection.sent == []
+
+
+def test_spawns_go_through_disclaim_only_while_it_is_on():
+    calls = []
+
+    async def spawn(*args, **kwargs):
+        calls.append((args, kwargs))
+
+    real = asyncio.create_subprocess_exec
+    asyncio.create_subprocess_exec = spawn
+    try:
+        with sidecar._answering_for_itself():
+            asyncio.run(asyncio.create_subprocess_exec("/Applications/Brave", "--flag", stdin=None))
+        asyncio.run(asyncio.create_subprocess_exec("/bin/true"))
+    finally:
+        asyncio.create_subprocess_exec = real
+
+    assert calls == [
+        ((sys.executable, str(sidecar.DISCLAIM), "/Applications/Brave", "--flag"), {"stdin": None}),
+        (("/bin/true",), {}),
+    ]
+
+
+def test_disclaim_turns_into_the_program_under_the_same_pid():
+    # The sidecar stops the browser through the pid SeleniumBase got for the launch.
+    if sys.platform != "darwin":
+        return
+    proc = subprocess.Popen(
+        [sys.executable, str(sidecar.DISCLAIM), "/bin/sh", "-c", "echo $$"], stdout=subprocess.PIPE
+    )
+    out, _ = proc.communicate(timeout=15)
+    assert out.decode().strip() == str(proc.pid)
+
+
 if __name__ == "__main__":
     for name, case in sorted(globals().items()):
         if name.startswith("test_"):

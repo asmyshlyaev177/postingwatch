@@ -98,7 +98,7 @@ pnpm install
 pnpm start     # the first run creates .env from .env.example, where every variable is documented
 ```
 
-On Windows, that first run also puts a JobBot shortcut on the desktop: it opens a terminal that runs `pnpm start`, so later starts take a double-click. `pnpm shortcut` adds it again.
+On Windows and macOS, that first run also puts a JobBot shortcut on the desktop: it opens a terminal that runs `pnpm start`, so later starts take a double-click. `pnpm shortcut` adds it again.
 
 `pnpm start` also installs [uv](https://docs.astral.sh/uv/) when it is missing, and with it the Python packages and, where needed, the Python the browser sidecar runs on.
 
@@ -113,7 +113,7 @@ pnpm start-browser  # launch the scraping browser to log into a board by hand
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
 pnpm restore <file> # put a snapshot back, with the API stopped
-pnpm shortcut       # Windows: a JobBot shortcut on the desktop that opens a terminal running pnpm start
+pnpm shortcut       # Windows and macOS: a JobBot shortcut on the desktop that opens a terminal running pnpm start
 
 pnpm test           # unit + handler + API tests
 pnpm build          # type-check every package

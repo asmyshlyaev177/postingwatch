@@ -27,7 +27,7 @@ import { detectOutage } from './outage.js';
 import { pageExtractor } from './page-extractor.js';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
-import { findConsoleWorkArea } from './console-monitor.js';
+import { findTerminalWorkArea } from './terminal-monitor.js';
 import {
   handleBotChallenge,
   alertUserToChallenge,
@@ -475,15 +475,15 @@ export function resolveSearchWindowPlan(profileDir: string): WindowPlan {
   };
 }
 
-/** Windows: both browsers open on the monitor of jobbot's terminal, the parent's console (the API gives
- *  the fetcher one no window shows). Elsewhere only the search browser is pinned, by X11 or a rule. */
+/** Windows and macOS: both browsers open on the monitor of jobbot's terminal, found from the parent
+ *  (the API gives the fetcher a console no window shows). Linux pins only the search browser. */
 export async function resolveWindowPlan(
   profile: LaunchOptions['profile'],
   profileDir: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<WindowPlan> {
-  if (platform === 'win32') {
-    const area = await findConsoleWorkArea(process.ppid);
+  if (platform === 'win32' || platform === 'darwin') {
+    const area = await findTerminalWorkArea(process.ppid, platform);
     return {
       useX11: false,
       seed: area && { x: area.x, y: area.y, width: area.width, height: area.height },
@@ -519,6 +519,15 @@ export function getWindowArgs(
 }
 
 // ── Browser launch ────────────────────────────────────────────────────────────
+
+/** On macOS a window Brave opens itself takes the focus, and the search browser relaunches at every
+ *  rotation, so the sidecar opens its window in the background (CLAUDE.md, "A run may not take..."). */
+export function getStartupArg(
+  profile: LaunchOptions['profile'],
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return platform === 'darwin' && profile === 'search' ? '--no-startup-window' : 'about:blank';
+}
 
 interface LaunchOptions {
   /** Names the browser the sidecar keeps alive, not a profile directory. */
@@ -601,7 +610,7 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   // Brave's wrapper puts ~/.config/brave-flags.conf first, and Omarchy's --use-gl=desktop leaves a
   // Wayland browser no WebGL (whoishiring.io renders nothing). A switch's last value wins.
   args.push('--use-gl=angle');
-  args.push('about:blank');
+  args.push(getStartupArg(profile));
 
   // Restored tabs reload their pages before any reset can close them, and a
   // mid-sweep rotation runs no reset at all, so every launch starts blank.

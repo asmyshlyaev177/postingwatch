@@ -16,6 +16,10 @@ vi.mock('@jobbot/core/config', () => {
 });
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const SHORTCUT_FILES: Partial<Record<NodeJS.Platform, string>> = {
+  win32: 'JobBot.lnk',
+  darwin: 'JobBot.command',
+};
 const dirs: string[] = [];
 const servers: http.Server[] = [];
 
@@ -94,7 +98,7 @@ describe('pnpm start', () => {
     expect(fs.existsSync(path.join(dir, 'data'))).toBe(false);
   }, 30_000);
 
-  describe.runIf(process.platform === 'win32')('on Windows', () => {
+  describe.runIf(SHORTCUT_FILES[process.platform])('on Windows and macOS', () => {
     /** A start against its own .env and desktop folder, beside a fake API, which it leaves be. */
     async function startWithDesktop(envFile: string): Promise<string> {
       const desktop = makeTempDir();
@@ -112,7 +116,7 @@ describe('pnpm start', () => {
     it('adds the JobBot shortcut on the first run, which is the install', async () => {
       const desktop = await startWithDesktop(path.join(makeTempDir(), '.env'));
 
-      expect(fs.readdirSync(desktop)).toEqual(['JobBot.lnk']);
+      expect(fs.readdirSync(desktop)).toEqual([SHORTCUT_FILES[process.platform]]);
     }, 60_000);
 
     // A shortcut the user deleted stays deleted; `pnpm shortcut` brings it back.

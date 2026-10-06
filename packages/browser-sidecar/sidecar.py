@@ -8,10 +8,12 @@ remote-debugging endpoint. One JSON command per stdin line, one reply per line."
 import asyncio
 import contextlib
 import json
+import pathlib
 import sys
 import threading
 from typing import Any, NamedTuple
 
+import mycdp as cdp
 import psutil
 from seleniumbase.undetected.cdp_driver import cdp_util
 
@@ -32,6 +34,42 @@ SOLVE_TIMEOUT_SECONDS = 45
 # Never run: an attach starts no browser. Given no path at all, SeleniumBase looks for Chrome
 # and fails where none is installed, and CHROME_CDP_URL is the way out on such a machine.
 _ATTACH_WITHOUT_BINARY = "attached-browser"
+
+DISCLAIM = pathlib.Path(__file__).with_name("disclaim.py")
+
+_start_browser = cdp_util.Browser.start
+
+
+async def _start_with_a_window(browser) -> None:
+    """cdp_util.start fails on a browser with no tab, as one started with --no-startup-window is.
+    Its first window opens here, in the background: on macOS a window Chromium opens itself comes
+    up active and takes the focus from the app in use."""
+    await _start_browser(browser)
+    if not browser.tabs:
+        await browser.connection.send(
+            cdp.target.create_target("about:blank", new_window=True, background=True)
+        )
+        await browser.update_targets()
+
+
+cdp_util.Browser.start = _start_with_a_window
+
+
+@contextlib.contextmanager
+def _answering_for_itself():
+    """macOS charges a browser started under Terminal to Terminal. Brave changes its own app at
+    launch, which macOS then refuses with a "Terminal was prevented from modifying apps" banner
+    and a denial it keeps for Terminal. Started through disclaim.py, Brave answers for itself."""
+    spawn = asyncio.create_subprocess_exec
+
+    async def spawn_disclaimed(program, *args, **kwargs):
+        return await spawn(sys.executable, str(DISCLAIM), program, *args, **kwargs)
+
+    asyncio.create_subprocess_exec = spawn_disclaimed
+    try:
+        yield
+    finally:
+        asyncio.create_subprocess_exec = spawn
 
 
 def _reusable(live: Live) -> bool:
@@ -54,16 +92,18 @@ async def _launch(req: dict) -> dict:
     if not binary and not (host and port):
         raise ValueError("launch needs an explicit browser binary")
 
-    browser = await cdp_util.start(
-        user_data_dir=req["userDataDir"],
-        browser_executable_path=binary or _ATTACH_WITHOUT_BINARY,
-        browser_args=list(req.get("args") or []),
-        host=host,
-        port=port,
-        # Linux defaults to an Xvfb virtual display, which would hide the window
-        # a challenge has to be solved in. Both jobbot browsers are visible.
-        headed=True,
-    )
+    disclaimed = _answering_for_itself() if sys.platform == "darwin" else contextlib.nullcontext()
+    with disclaimed:
+        browser = await cdp_util.start(
+            user_data_dir=req["userDataDir"],
+            browser_executable_path=binary or _ATTACH_WITHOUT_BINARY,
+            browser_args=list(req.get("args") or []),
+            host=host,
+            port=port,
+            # Linux defaults to an Xvfb virtual display, which would hide the window
+            # a challenge has to be solved in. Both jobbot browsers are visible.
+            headed=True,
+        )
     _browsers[name] = Live(browser, attached=bool(host and port))
     return {"host": browser.get_rd_host(), "port": browser.get_rd_port()}
 
