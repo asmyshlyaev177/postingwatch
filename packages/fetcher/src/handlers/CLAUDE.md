@@ -139,6 +139,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
   of the body on the board and nothing on the careers page, which is what let
   duplicates through. `company-description-parsed-html` is deliberately excluded —
   that blurb repeats verbatim across every posting. The work type has no JSON-LD fallback: hybrid postings carry `TELECOMMUTE` too.
+  `jobs.workable.com/jobs/<uuid>` is Workable's Markdown feed for agents, text/markdown with or without `.md`; reactjobs.io started linking it in 2026-10 and six postings were stored and notified as that text, every field unparsed. `workablePostingPage` rewrites it to `/view/<uuid>` in `uniquePostingUrls`, before the claim.
 - **workatastartup** — every field but the title comes from the Inertia page
   object in the root's `data-page` attribute, not the markup. The 2026-09-25
   redesign (`JobDetailV2Page`) kept those props and replaced every element the
@@ -198,7 +199,7 @@ Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAU
 - **Only a trailing step is cut, and two path segments must remain.** JazzHR serves its postings under `/apply/<id>/<slug>`, and `<co>.applytojob.com/apply/` is a board root. No posting among the 18k URLs in the store and the logs ends in one of these steps.
 - **The trailing slash stays as listed.** Ashby, Lever, Workday, Breezy, Recruitee and iCIMS postings never carry one and Workable's do, so the slash the old rule added to every posting kept a form from matching its own posting.
 - **It replaced a retry** that fetched the posting only when the form came back empty. Every retry in the logs (6 postings) was Workable's: Workday, Lever and Breezy render their forms, which were then classified as postings.
-- Each unwrap logs `scraperUnwrapApplyForm` at debug; the first live run after the change (2026-09-29 20:16) logged 13.
+- Each unwrap logs `scraperReadAsPosting` at debug; the first live run after the change (2026-09-29 20:16) logged 13.
 - **The store holds no form rows.** On 2026-09-29 the 86 jobs judged on a form (84 dropped, 2 passed) and every other form URL row were deleted, so a relisted posting is judged fresh instead of simhash-merging into its form's verdict.
 
 ## LinkedIn

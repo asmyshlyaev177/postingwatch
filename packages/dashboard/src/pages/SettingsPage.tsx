@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { fetchOptions, fetchSettings, saveSettings, testModel } from '../api';
 import type {
   ModelTestRequest,
@@ -12,7 +13,8 @@ import type {
   SettingsView,
 } from '../api';
 import { PAID_MODEL_NOTE, TESTED_MODELS } from '@jobbot/core/tested-models';
-import { JOBS_PATH } from '../routes';
+import { JOBS_PATH, SETTINGS_TABS, settingsTabOf, type SettingsTab } from '../routes';
+import { SettingsTabList, SettingsTabPanel } from '../components/SettingsTabs';
 import { ChipInput, type ChipInputProps } from '../components/ChipInput';
 import { LineCommentTextarea } from '../components/LineCommentTextarea';
 import { Button } from '../components/ui/button';
@@ -37,6 +39,18 @@ function toUpdate(draft: Draft, dirtySecrets: Set<SecretKey>): SettingsUpdate {
     if (!dirtySecrets.has(key)) delete update[key];
   }
   return update;
+}
+
+/** The first field the browser will refuse the save over, in the order it checks them. */
+function firstInvalidField(form: HTMLFormElement): Element | undefined {
+  return Array.from(form.elements).find(
+    (el) =>
+      (el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLSelectElement) &&
+      el.willValidate &&
+      !el.validity.valid,
+  );
 }
 
 function Field({
@@ -128,6 +142,30 @@ export function SettingsPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dirtySecrets, setDirtySecrets] = useState<Set<SecretKey>>(new Set());
   const [salaryYearly, setSalaryYearly] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Held here and mirrored to the URL: the router navigates in a transition,
+  // which flushSync cannot hurry, and revealInvalid needs the tab shown at once.
+  const [tab, setTab] = useState(() => settingsTabOf(searchParams.get('tab')));
+
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  const selectTab = (next: SettingsTab) => {
+    setTab(next);
+    // The tabs share one scroller: a new tab starts at its top, just under the stuck tab bar.
+    const scroller = scrollerRef.current;
+    if (scroller) {
+      scroller.scrollTop = Math.min(scroller.scrollTop, headerRef.current?.offsetHeight ?? 0);
+    }
+    setSearchParams(next === SETTINGS_TABS[0] ? {} : { tab: next }, { replace: true });
+  };
+
+  // The browser cannot focus an invalid field inside a hidden panel, so it would refuse
+  // the save with nothing on screen to say why; this shows the field it reports.
+  const revealInvalid = (form: HTMLFormElement) => {
+    const owner = firstInvalidField(form)?.closest<HTMLElement>('[role="tabpanel"]')?.dataset.tab;
+    if (owner && owner !== tab) flushSync(() => selectTab(settingsTabOf(owner)));
+  };
 
   const settings = useQuery({
     queryKey: ['settings'],
@@ -199,327 +237,357 @@ export function SettingsPage() {
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
+      onInvalidCapture={(e) => revealInvalid(e.currentTarget)}
       onSubmit={(e) => {
         e.preventDefault();
         if (draft) save.mutate(toUpdate(draft, dirtySecrets));
       }}
     >
-      <header className="flex shrink-0 items-center gap-4 border-b border-border px-6 py-3">
-        <Link
-          to={JOBS_PATH}
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+      {/* One full-width scroller, so the wheel works over the margins and the bar sits at the window edge. */}
+      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto">
+        <header
+          ref={headerRef}
+          className="flex items-center gap-4 border-b border-border px-6 py-3"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Jobs
-        </Link>
-        <h1 className="text-sm font-semibold text-foreground">Settings</h1>
-        <span className="text-[11px] text-muted-foreground">
-          Saved to settings.jsonc and applied live; the fetcher picks its own up next run
-        </span>
-      </header>
+          <Link
+            to={JOBS_PATH}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Jobs
+          </Link>
+          <h1 className="text-sm font-semibold text-foreground">Settings</h1>
+          <span className="text-[11px] text-muted-foreground">
+            Saved to settings.jsonc and applied live; the fetcher picks its own up next run
+          </span>
+        </header>
 
-      <div className="mx-auto w-full max-w-3xl flex-1 space-y-5 overflow-y-auto px-6 py-5">
-        {!draft && <p className="py-8 text-center text-muted-foreground">Loading…</p>}
+        <nav className="sticky top-0 z-10 border-b border-border bg-background">
+          <div className="mx-auto w-full max-w-3xl px-6">
+            <SettingsTabList active={tab} onSelect={selectTab} />
+          </div>
+        </nav>
 
-        {draft && (
-          <>
-            <Section title="Filtering">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Max age (days)" hint="0 keeps every posting.">
-                  <Input
-                    type="number"
-                    min={0}
-                    value={draft.maxAgeDays}
-                    onChange={(e) => set('maxAgeDays', Number(e.target.value))}
-                  />
-                </Field>
-                <Field
-                  label="Min salary (USD)"
-                  hint="Only drops a stated pay below it. 0 disables."
-                >
-                  <div className="flex gap-2">
+        <div className="mx-auto w-full max-w-3xl px-6 py-5">
+          {!draft && <p className="py-8 text-center text-muted-foreground">Loading…</p>}
+
+          {draft && (
+            <>
+              <SettingsTabPanel tab="filtering" active={tab}>
+                <Section title="Limits">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Max age (days)" hint="0 keeps every posting.">
+                      <Input
+                        type="number"
+                        min={0}
+                        value={draft.maxAgeDays}
+                        onChange={(e) => set('maxAgeDays', Number(e.target.value))}
+                      />
+                    </Field>
+                    <Field
+                      label="Min salary (USD)"
+                      hint="Only drops a stated pay below it. 0 disables."
+                    >
+                      <div className="flex gap-2">
+                        <Input
+                          type="number"
+                          min={0}
+                          value={salaryShown}
+                          onChange={(e) => setSalary(Number(e.target.value))}
+                        />
+                        <select
+                          className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                          value={salaryYearly ? 'yearly' : 'monthly'}
+                          onChange={(e) => setSalaryYearly(e.target.value === 'yearly')}
+                        >
+                          <option value="monthly">/ month</option>
+                          <option value="yearly">/ year</option>
+                        </select>
+                      </div>
+                    </Field>
+                  </div>
+
+                  <Field label="Work types" hint="Empty accepts any.">
+                    <div className="flex gap-4 pt-1">
+                      {WORK_TYPES.map((type) => (
+                        <Check
+                          key={type}
+                          label={type}
+                          checked={draft.workTypes.includes(type)}
+                          onChange={(on) => toggleWorkType(type, on)}
+                        />
+                      ))}
+                    </div>
+                  </Field>
+
+                  <Field
+                    label="Remote scope: min locations"
+                    hint="Regions a limited posting must name to count as cross-border."
+                  >
                     <Input
                       type="number"
                       min={0}
-                      value={salaryShown}
-                      onChange={(e) => setSalary(Number(e.target.value))}
+                      value={draft.remoteScopeMinLocations}
+                      onChange={(e) => set('remoteScopeMinLocations', Number(e.target.value))}
                     />
-                    <select
-                      className="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                      value={salaryYearly ? 'yearly' : 'monthly'}
-                      onChange={(e) => setSalaryYearly(e.target.value === 'yearly')}
-                    >
-                      <option value="monthly">/ month</option>
-                      <option value="yearly">/ year</option>
-                    </select>
-                  </div>
-                </Field>
-              </div>
+                  </Field>
 
-              <Field label="Work types" hint="Empty accepts any.">
-                <div className="flex gap-4 pt-1">
-                  {WORK_TYPES.map((type) => (
+                  <div className="space-y-1">
                     <Check
-                      key={type}
-                      label={type}
-                      checked={draft.workTypes.includes(type)}
-                      onChange={(on) => toggleWorkType(type, on)}
+                      label="Show likely ghost jobs as dropped"
+                      checked={draft.ghostAsDropped}
+                      onChange={(v) => set('ghostAsDropped', v)}
                     />
-                  ))}
-                </div>
-              </Field>
+                    <span className="block text-[11px] leading-snug text-muted-foreground">
+                      On, a likely ghost reads as dropped and is never notified. Off, it keeps its
+                      status and carries a chip. The Ghost tab lists it either way.
+                    </span>
+                  </div>
+                </Section>
 
-              <Field
-                label="Remote scope: min locations"
-                hint="Regions a limited posting must name to count as cross-border."
-              >
-                <Input
-                  type="number"
-                  min={0}
-                  value={draft.remoteScopeMinLocations}
-                  onChange={(e) => set('remoteScopeMinLocations', Number(e.target.value))}
-                />
-              </Field>
-
-              <div className="space-y-1">
-                <Check
-                  label="Show likely ghost jobs as dropped"
-                  checked={draft.ghostAsDropped}
-                  onChange={(v) => set('ghostAsDropped', v)}
-                />
-                <span className="block text-[11px] leading-snug text-muted-foreground">
-                  On, a likely ghost reads as dropped and is never notified. Off, it keeps its
-                  status and carries a chip. The Ghost tab lists it either way.
-                </span>
-              </div>
-            </Section>
-
-            <Section title="Keywords and locations">
-              <ChipField
-                label="Keywords"
-                hint="A posting must hold as many of these as the field below asks."
-                value={draft.keywords}
-                onChange={(next) => set('keywords', next)}
-                placeholder="react, typescript…"
-              />
-              <Field
-                label="Keywords a posting must hold"
-                hint="Distinct ones, in the title and page together. Spellings of one count once (React, react.js). 0 lets any posting through."
-              >
-                <Input
-                  type="number"
-                  min={0}
-                  max={20}
-                  value={draft.minKeywords}
-                  onChange={(e) => set('minKeywords', Number(e.target.value))}
-                />
-              </Field>
-              <ChipField
-                label="Google search keywords"
-                hint="Quoted and ORed together for the ATS sweep."
-                value={draft.googleSearchKeywords}
-                onChange={(next) => set('googleSearchKeywords', next)}
-              />
-              <ChipField
-                label="Stop words"
-                hint='Rejects a title holding one as a whole word: "Java" also rejects "Java/Kotlin", not "JavaScript".'
-                value={draft.stopWords}
-                onChange={(next) => set('stopWords', next)}
-              />
-              <ChipField
-                label="Blacklisted companies"
-                hint="Dropped before dedup. Suggests every company on record; anything else can be typed."
-                value={draft.blacklistedCompanies}
-                onChange={(next) => set('blacklistedCompanies', next)}
-                options={options?.companies}
-              />
-              <ChipField
-                label="Allowed languages"
-                hint="Only what the detectors can name. Empty disables the check."
-                value={draft.allowedLanguages}
-                onChange={(next) => set('allowedLanguages', next)}
-                options={options?.languages}
-                allowCustom={false}
-              />
-              <ChipField
-                label="Allowed locations"
-                hint="Where you can work from: hybrid and on-site jobs must name one."
-                value={draft.allowedLocations}
-                onChange={(next) => set('allowedLocations', next)}
-                options={options?.locations}
-              />
-              <ChipField
-                label="Excluded locations"
-                hint="Matched against the location the classifier detected."
-                value={draft.excludedLocations}
-                onChange={(next) => set('excludedLocations', next)}
-                options={options?.locations}
-              />
-            </Section>
-
-            <Section title="Classifier">
-              <Field
-                label="OpenRouter API key"
-                hint="Needed while the merged prompt is set; without it, postings wait in the queue."
-              >
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  placeholder={secretPlaceholder('openrouterApiKey')}
-                  value={draft.openrouterApiKey}
-                  onChange={(e) => {
-                    modelTest.reset();
-                    setSecret('openrouterApiKey', e.target.value);
-                  }}
-                />
-              </Field>
-              <Field label="AI model" hint={PAID_MODEL_NOTE}>
-                <Input
-                  spellCheck={false}
-                  placeholder={TESTED_MODELS[0]}
-                  value={draft.openrouterPaidModel}
-                  onChange={(e) => {
-                    modelTest.reset();
-                    set('openrouterPaidModel', e.target.value);
-                  }}
-                />
-              </Field>
-              <div className="flex flex-wrap items-center gap-2">
-                {/* type="button": inside the form, a plain button would submit it and save. */}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!draft.openrouterPaidModel.trim() || modelTest.isPending}
-                  onClick={() =>
-                    modelTest.mutate({
-                      model: draft.openrouterPaidModel.trim(),
-                      apiKey: dirtySecrets.has('openrouterApiKey')
-                        ? draft.openrouterApiKey || undefined
-                        : undefined,
-                    })
-                  }
-                >
-                  {modelTest.isPending ? 'Testing…' : 'Test connection'}
-                </Button>
-                <ModelTestOutcome result={modelTest.data} error={modelTest.error} />
-              </div>
-              <Field
-                label="Merged prompt"
-                hint="One prompt per job answering every gate. A backtick cannot be saved here — .env cannot quote it."
-              >
-                <Textarea
-                  rows={6}
-                  className="font-mono text-[11px]"
-                  value={draft.mergedPrompt}
-                  onChange={(e) => set('mergedPrompt', e.target.value)}
-                />
-              </Field>
-            </Section>
-
-            <Section title="Telegram">
-              <Check
-                label="Send jobs to Telegram"
-                checked={draft.telegramEnabled}
-                onChange={(v) => set('telegramEnabled', v)}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Bot token">
-                  <Input
-                    type="password"
-                    autoComplete="off"
-                    placeholder={secretPlaceholder('telegramBotToken')}
-                    value={draft.telegramBotToken}
-                    onChange={(e) => setSecret('telegramBotToken', e.target.value)}
+                <Section title="Keywords and locations">
+                  <ChipField
+                    label="Keywords"
+                    hint="A posting must hold as many of these as the field below asks."
+                    value={draft.keywords}
+                    onChange={(next) => set('keywords', next)}
+                    placeholder="react, typescript…"
                   />
-                </Field>
-                <Field label="Chat id">
-                  <Input
-                    value={draft.telegramChatId}
-                    onChange={(e) => set('telegramChatId', e.target.value)}
+                  <Field
+                    label="Keywords a posting must hold"
+                    hint="Distinct ones, in the title and page together. Spellings of one count once (React, react.js). 0 lets any posting through."
+                  >
+                    <Input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={draft.minKeywords}
+                      onChange={(e) => set('minKeywords', Number(e.target.value))}
+                    />
+                  </Field>
+                  <ChipField
+                    label="Google search keywords"
+                    hint="Quoted and ORed together for the ATS sweep."
+                    value={draft.googleSearchKeywords}
+                    onChange={(next) => set('googleSearchKeywords', next)}
                   />
-                </Field>
-              </div>
-            </Section>
+                  <ChipField
+                    label="Stop words"
+                    hint='Rejects a title holding one as a whole word: "Java" also rejects "Java/Kotlin", not "JavaScript".'
+                    value={draft.stopWords}
+                    onChange={(next) => set('stopWords', next)}
+                  />
+                  <ChipField
+                    label="Blacklisted companies"
+                    hint="Dropped before dedup. Suggests every company on record; anything else can be typed."
+                    value={draft.blacklistedCompanies}
+                    onChange={(next) => set('blacklistedCompanies', next)}
+                    options={options?.companies}
+                  />
+                  <ChipField
+                    label="Allowed languages"
+                    hint="Only what the detectors can name. Empty disables the check."
+                    value={draft.allowedLanguages}
+                    onChange={(next) => set('allowedLanguages', next)}
+                    options={options?.languages}
+                    allowCustom={false}
+                  />
+                  <ChipField
+                    label="Allowed locations"
+                    hint="Where you can work from: hybrid and on-site jobs must name one."
+                    value={draft.allowedLocations}
+                    onChange={(next) => set('allowedLocations', next)}
+                    options={options?.locations}
+                  />
+                  <ChipField
+                    label="Excluded locations"
+                    hint="Matched against the location the classifier detected."
+                    value={draft.excludedLocations}
+                    onChange={(next) => set('excludedLocations', next)}
+                    options={options?.locations}
+                  />
+                </Section>
+              </SettingsTabPanel>
 
-            <Section title="Email">
-              <Check
-                label="Send the digest by email"
-                checked={draft.emailEnabled}
-                onChange={(v) => set('emailEnabled', v)}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="To">
-                  <Input value={draft.notifyTo} onChange={(e) => set('notifyTo', e.target.value)} />
-                </Field>
-                <Field label="From">
-                  <Input
-                    value={draft.notifyFrom}
-                    onChange={(e) => set('notifyFrom', e.target.value)}
-                  />
-                </Field>
-              </div>
-              <div className="grid grid-cols-[1fr_6rem_auto] items-end gap-3">
-                <Field label="SMTP host">
-                  <Input value={draft.smtpHost} onChange={(e) => set('smtpHost', e.target.value)} />
-                </Field>
-                <Field label="Port">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={draft.smtpPort}
-                    onChange={(e) => set('smtpPort', Number(e.target.value))}
-                  />
-                </Field>
-                <div className="pb-2">
+              <SettingsTabPanel tab="ai" active={tab}>
+                <Section title="Classifier">
+                  <Field
+                    label="OpenRouter API key"
+                    hint="Needed while the merged prompt is set; without it, postings wait in the queue."
+                  >
+                    <Input
+                      type="password"
+                      autoComplete="off"
+                      placeholder={secretPlaceholder('openrouterApiKey')}
+                      value={draft.openrouterApiKey}
+                      onChange={(e) => {
+                        modelTest.reset();
+                        setSecret('openrouterApiKey', e.target.value);
+                      }}
+                    />
+                  </Field>
+                  <Field label="AI model" hint={PAID_MODEL_NOTE}>
+                    <Input
+                      spellCheck={false}
+                      placeholder={TESTED_MODELS[0]}
+                      value={draft.openrouterPaidModel}
+                      onChange={(e) => {
+                        modelTest.reset();
+                        set('openrouterPaidModel', e.target.value);
+                      }}
+                    />
+                  </Field>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* type="button": inside the form, a plain button would submit it and save. */}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!draft.openrouterPaidModel.trim() || modelTest.isPending}
+                      onClick={() =>
+                        modelTest.mutate({
+                          model: draft.openrouterPaidModel.trim(),
+                          apiKey: dirtySecrets.has('openrouterApiKey')
+                            ? draft.openrouterApiKey || undefined
+                            : undefined,
+                        })
+                      }
+                    >
+                      {modelTest.isPending ? 'Testing…' : 'Test connection'}
+                    </Button>
+                    <ModelTestOutcome result={modelTest.data} error={modelTest.error} />
+                  </div>
+                  <Field
+                    label="Merged prompt"
+                    hint="One prompt per job answering every gate. A backtick cannot be saved here — .env cannot quote it."
+                  >
+                    <Textarea
+                      rows={20}
+                      className="font-mono text-[11px]"
+                      value={draft.mergedPrompt}
+                      onChange={(e) => set('mergedPrompt', e.target.value)}
+                    />
+                  </Field>
+                </Section>
+              </SettingsTabPanel>
+
+              <SettingsTabPanel tab="notifications" active={tab}>
+                <Section title="Telegram">
                   <Check
-                    label="TLS"
-                    checked={draft.smtpSecure}
-                    onChange={(v) => set('smtpSecure', v)}
+                    label="Send jobs to Telegram"
+                    checked={draft.telegramEnabled}
+                    onChange={(v) => set('telegramEnabled', v)}
                   />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="SMTP user">
-                  <Input value={draft.smtpUser} onChange={(e) => set('smtpUser', e.target.value)} />
-                </Field>
-                <Field label="SMTP password">
-                  <Input
-                    type="password"
-                    autoComplete="off"
-                    placeholder={secretPlaceholder('smtpPass')}
-                    value={draft.smtpPass}
-                    onChange={(e) => setSecret('smtpPass', e.target.value)}
-                  />
-                </Field>
-              </div>
-            </Section>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Bot token">
+                      <Input
+                        type="password"
+                        autoComplete="off"
+                        placeholder={secretPlaceholder('telegramBotToken')}
+                        value={draft.telegramBotToken}
+                        onChange={(e) => setSecret('telegramBotToken', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Chat id">
+                      <Input
+                        value={draft.telegramChatId}
+                        onChange={(e) => set('telegramChatId', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                </Section>
 
-            <Section title="Fetcher">
-              {/* A textarea, not a ChipInput like the other lists: a URL runs past any chip,
+                <Section title="Email">
+                  <Check
+                    label="Send the digest by email"
+                    checked={draft.emailEnabled}
+                    onChange={(v) => set('emailEnabled', v)}
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="To">
+                      <Input
+                        value={draft.notifyTo}
+                        onChange={(e) => set('notifyTo', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="From">
+                      <Input
+                        value={draft.notifyFrom}
+                        onChange={(e) => set('notifyFrom', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-[1fr_6rem_auto] items-end gap-3">
+                    <Field label="SMTP host">
+                      <Input
+                        value={draft.smtpHost}
+                        onChange={(e) => set('smtpHost', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Port">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={draft.smtpPort}
+                        onChange={(e) => set('smtpPort', Number(e.target.value))}
+                      />
+                    </Field>
+                    <div className="pb-2">
+                      <Check
+                        label="TLS"
+                        checked={draft.smtpSecure}
+                        onChange={(v) => set('smtpSecure', v)}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="SMTP user">
+                      <Input
+                        value={draft.smtpUser}
+                        onChange={(e) => set('smtpUser', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="SMTP password">
+                      <Input
+                        type="password"
+                        autoComplete="off"
+                        placeholder={secretPlaceholder('smtpPass')}
+                        value={draft.smtpPass}
+                        onChange={(e) => setSecret('smtpPass', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                </Section>
+              </SettingsTabPanel>
+
+              <SettingsTabPanel tab="sites" active={tab}>
+                <Section title="Fetcher">
+                  {/* A textarea, not a ChipInput like the other lists: a URL runs past any chip,
                   and a site is switched off and on more often than it is replaced. */}
-              <Field
-                label="Job sites"
-                hint="One listing page per line, walked by the next fetch run. The fetcher skips blank lines and lines starting with //; a note goes on a line of its own."
-              >
-                <LineCommentTextarea
-                  rows={16}
-                  wrap="off"
-                  spellCheck={false}
-                  className="font-mono text-[11px]"
-                  value={draft.jobSites}
-                  onChange={(next) => set('jobSites', next)}
-                />
-              </Field>
-              <Check
-                label="Human-like input (slower, fewer captchas)"
-                checked={draft.humanInput}
-                onChange={(v) => set('humanInput', v)}
-              />
-            </Section>
-          </>
-        )}
+                  <Field
+                    label="Job sites"
+                    hint="One listing page per line, walked by the next fetch run. The fetcher skips blank lines and lines starting with //; a note goes on a line of its own."
+                  >
+                    <LineCommentTextarea
+                      rows={16}
+                      wrap="off"
+                      spellCheck={false}
+                      className="font-mono text-[11px]"
+                      value={draft.jobSites}
+                      onChange={(next) => set('jobSites', next)}
+                    />
+                  </Field>
+                  <Check
+                    label="Human-like input (slower, fewer captchas)"
+                    checked={draft.humanInput}
+                    onChange={(v) => set('humanInput', v)}
+                  />
+                </Section>
+              </SettingsTabPanel>
+            </>
+          )}
+        </div>
       </div>
 
       <footer className="flex shrink-0 items-center gap-3 border-t border-border px-6 py-3">

@@ -63,7 +63,7 @@ describe('the model-down alert', () => {
     );
     expect(dialog.textContent).toContain(OUTAGE.lastError);
     expect(screen.getByRole('link', { name: 'Open settings' }).getAttribute('href')).toBe(
-      '/settings',
+      '/settings?tab=ai',
     );
   });
 

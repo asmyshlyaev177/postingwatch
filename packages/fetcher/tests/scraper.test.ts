@@ -738,3 +738,34 @@ describe('a listed apply form is read as the posting it belongs to', () => {
     expect(submitted()[0]).toMatchObject({ url: JOB_URL, text: BODY });
   });
 });
+
+describe('a Workable agent feed link is read as the posting a person opens', () => {
+  // reactjobs.io's shape since 2026-10: Workable's Markdown feed, which serves
+  // plain text with or without the .md, never the posting page.
+  const UUID = '0d8522ee-b932-4a85-9b2d-6b8ddc88c423';
+  const POSTING = `https://jobs.workable.com/view/${UUID}`;
+
+  it('claims, fetches and submits /view/<uuid> and lists it once beside its other spellings', async () => {
+    const hrefs = [
+      `https://jobs.workable.com/jobs/${UUID}.md?ref=reactjobs.io`,
+      `https://jobs.workable.com/jobs/${UUID}`,
+      POSTING,
+    ];
+    extractPageContent.mockResolvedValue({
+      text: 'React jobs',
+      html: `<html><body>${hrefs.map((h) => `<a href="${h}">Job</a>`).join('')}</body></html>`,
+      currentUrl: 'https://reactjobs.io/?isRemote=true',
+      links: hrefs,
+      wall: null,
+    });
+
+    const result = await scrapeSite(
+      makeSite({ url: 'https://reactjobs.io/?isRemote=true', name: 'reactjobs.io' }),
+    );
+
+    expect(filterLinks).toHaveBeenCalledWith([POSTING]);
+    expect(fetchedBatches()).toEqual([[POSTING]]);
+    expect(submitted()[0]).toMatchObject({ url: POSTING });
+    expect(result.linkStats).toEqual({ links: 3, jobLinks: 1 });
+  });
+});

@@ -26,6 +26,7 @@ list's own view state still lives in the query string.
 | a job's status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | the columns: each heading and its grid track | `COLUMNS` in [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | the settings form, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
+| the settings tabs, and the one a `?tab=` opens | [SettingsTabs.tsx](./components/SettingsTabs.tsx), `SETTINGS_TABS` in [routes.ts](./routes.ts) |
 | every list field: chips plus autocomplete | [ChipInput.tsx](./components/ChipInput.tsx) |
 | the job sites, and their Ctrl+/ | [LineCommentTextarea.tsx](./components/LineCommentTextarea.tsx), [lib/line-comments.ts](./lib/line-comments.ts) |
 

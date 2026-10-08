@@ -9,6 +9,23 @@ import type { SiteHandler } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
 import { singleWorkType } from './work-type.js';
 
+// Workable's Markdown feed for agents, served as text/markdown with or without
+// the .md (checked 2026-10-08); /view/<uuid> redirects to the page a person reads.
+const AGENT_FEED_PATH =
+  /^\/jobs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.md)?$/i;
+
+/** The posting page a jobs.workable.com feed URL stands for, or `url` itself. */
+export function workablePostingPage(url: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  const id = u.hostname === 'jobs.workable.com' ? AGENT_FEED_PATH.exec(u.pathname)?.[1] : undefined;
+  return id ? `${u.origin}/view/${id}` : url;
+}
+
 /**
  * Search pages list openings as /view/<base62-id>/<slug> cards, each link
  * appearing twice (title and card click area).

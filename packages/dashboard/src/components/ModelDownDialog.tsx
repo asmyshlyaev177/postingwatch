@@ -5,7 +5,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import { AlertCircle } from 'lucide-react';
 import type { ModelOutage } from '../api';
 import { useHealth } from '../hooks/useJobs';
-import { SETTINGS_PATH } from '../routes';
+import { SETTINGS_PATH, settingsPath } from '../routes';
 import { Button } from './ui/button';
 import { Modal } from './ui/modal';
 
@@ -56,7 +56,7 @@ function OutageDialog({ outage, onClose }: { outage: ModelOutage; onClose: () =>
             Close
           </Button>
           <Button size="sm" asChild>
-            <Link to={SETTINGS_PATH} onClick={onClose}>
+            <Link to={settingsPath('ai')} onClick={onClose}>
               Open settings
             </Link>
           </Button>

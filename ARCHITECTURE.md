@@ -54,7 +54,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 ## Flow
 
 1. `pnpm fetcher` → `GET /api/health` (fails fast when the API is down).
-2. Per site: list links, an apply form read as its posting
+2. Per site: list links, an apply form or a Workable agent feed read as its posting
    (`handlers/apply-form.ts`) → `POST /api/links {urls}` → the API answers
    `{unseen}`: links neither on record nor claimed by this fetch, claimed now,
    in listing order → fetch the newest `MAX_DETAIL_FETCHES` (50) of them → the

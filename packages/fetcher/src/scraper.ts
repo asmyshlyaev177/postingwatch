@@ -11,6 +11,7 @@ import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
+import { workablePostingPage } from './handlers/workable.js';
 import { detectBotWall } from './anti-bot/bot-bypass.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import * as api from './client.js';
@@ -121,8 +122,8 @@ function uniquePostingUrls(urls: string[], seen = new Set<string>()): string[] {
   for (const url of urls) {
     // A form lacks its posting's text: 41 of the 74 postings read only as their
     // form were dropped for no keywords (2026-09-29, handlers/CLAUDE.md).
-    const posting = unwrapApplyForm(url);
-    if (posting !== url) fmt.scraperUnwrapApplyForm.log({ url, posting });
+    const posting = unwrapApplyForm(workablePostingPage(url));
+    if (posting !== url) fmt.scraperReadAsPosting.log({ url, posting });
     const key = canonicalUrl(posting);
     if (seen.has(key)) continue;
     seen.add(key);

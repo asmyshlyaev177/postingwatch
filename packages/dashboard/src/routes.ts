@@ -7,6 +7,18 @@ export const JOB_PATH = '/jobs/:id';
 
 export const jobPath = (id: number): string => generatePath(JOB_PATH, { id: String(id) });
 
+/** The settings tabs in order; the first is the one a bare /settings opens. */
+export const SETTINGS_TABS = ['filtering', 'ai', 'notifications', 'sites'] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+export const settingsPath = (tab: SettingsTab): string =>
+  tab === SETTINGS_TABS[0] ? SETTINGS_PATH : `${SETTINGS_PATH}?tab=${tab}`;
+
+/** The tab a ?tab= value names, or the first: the URL can hold anything. */
+export function settingsTabOf(param: string | null): SettingsTab {
+  return SETTINGS_TABS.find((tab) => tab === param) ?? SETTINGS_TABS[0];
+}
+
 /** The job a path names, or null: the URL can hold anything, and only a row id is one. */
 export function jobIdOf(param: string | undefined): number | null {
   if (!param || !/^[1-9]\d*$/.test(param)) return null;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workableHandler } from '#src/handlers/workable.js';
+import { workableHandler, workablePostingPage } from '#src/handlers/workable.js';
 import { extractDescriptionSections } from '#src/handlers/detail-page.js';
 import { config } from '@jobbot/core/config';
 import { computeSimhash, hammingDistance } from '@jobbot/core/simhash';
@@ -229,5 +229,34 @@ describe('extractDescriptionSections', () => {
 
   it('returns null when the combined text is too short', () => {
     expect(extractDescriptionSections('<div class="s">tiny</div>', ['.s'])).toBeNull();
+  });
+});
+
+describe('workablePostingPage', () => {
+  const UUID = '0d8522ee-b932-4a85-9b2d-6b8ddc88c423';
+
+  it.each([
+    [
+      `https://jobs.workable.com/jobs/${UUID}.md?ref=reactjobs.io`,
+      `https://jobs.workable.com/view/${UUID}`,
+    ],
+    [`https://jobs.workable.com/jobs/${UUID}`, `https://jobs.workable.com/view/${UUID}`],
+    [
+      `https://jobs.workable.com/jobs/${UUID.toUpperCase()}.MD`,
+      `https://jobs.workable.com/view/${UUID.toUpperCase()}`,
+    ],
+  ])('reads the feed %s as the posting %s', (feed, posting) => {
+    expect(workablePostingPage(feed)).toBe(posting);
+  });
+
+  it.each([
+    `https://jobs.workable.com/view/${UUID}`,
+    'https://jobs.workable.com/view/2EQfrP9F4GgPZdtCTBCx3B/senior-engineer',
+    'https://apply.workable.com/acme/j/ABC123DEF/',
+    `https://example.com/jobs/${UUID}.md`,
+    `https://jobs.workable.com/jobs/${UUID}/apply`,
+    'not a url',
+  ])('leaves %s as listed', (url) => {
+    expect(workablePostingPage(url)).toBe(url);
   });
 });

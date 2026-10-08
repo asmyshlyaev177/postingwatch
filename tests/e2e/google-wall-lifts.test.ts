@@ -30,6 +30,6 @@ describe('the search browser meeting a /sorry wall on its first page', () => {
     );
     // The results list the first posting's apply form beside it: read as the posting, never recorded.
     expect(outcome.jobs.filter((j) => j.url.endsWith(GOOGLE_APPLY_FORM))).toEqual([]);
-    expect(outcome.events).toContain('scraperUnwrapApplyForm');
+    expect(outcome.events).toContain('scraperReadAsPosting');
   });
 });

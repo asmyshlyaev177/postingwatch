@@ -451,10 +451,10 @@ export const scraperRetryNextFetch = entry(
   'warn',
 );
 
-export const scraperUnwrapApplyForm = entry(
-  'scraperUnwrapApplyForm',
+export const scraperReadAsPosting = entry(
+  'scraperReadAsPosting',
   ({ url, posting }: { url: string; posting: string }) =>
-    `[scraper]   apply form read as its posting: ${url} → ${posting}`,
+    `[scraper]   listed link read as its posting: ${url} → ${posting}`,
   'debug',
 );
 

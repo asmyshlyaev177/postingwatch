@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import React from 'react';
 
 const VIEW = vi.hoisted(() => ({
@@ -64,16 +64,25 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-const open = () => {
+function Search() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+
+const open = (path = '/settings') => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <SettingsPage />
+        <Search />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 };
+
+const tab = (name: string) => screen.getByRole('tab', { name });
+const openTab = async (name: string) => fireEvent.click(await screen.findByRole('tab', { name }));
+const search = () => screen.getByTestId('search').textContent;
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 const sent = () => saveSettings.mock.calls[0][0] as Record<string, unknown>;
@@ -106,7 +115,7 @@ describe('SettingsPage', () => {
 
   it('sends a secret once it is typed into', async () => {
     open();
-    await screen.findByLabelText('Keywords');
+    await openTab('AI settings');
     fireEvent.change(screen.getByLabelText(/OpenRouter API key/), {
       target: { value: 'sk-new' },
     });
@@ -129,6 +138,7 @@ describe('SettingsPage', () => {
 
   it('sends a model typed into the AI model field, any name OpenRouter knows', async () => {
     open();
+    await openTab('AI settings');
     const model = await screen.findByLabelText(/AI model/);
     expect((model as HTMLInputElement).value).toBe('z-ai/glm-5.3-flash');
     fireEvent.change(model, { target: { value: 'moonshotai/kimi-k3' } });
@@ -141,6 +151,7 @@ describe('SettingsPage', () => {
   it('tests the model in the field with a key typed but not saved, and nothing is saved', async () => {
     testModel.mockResolvedValue({ ok: true, ms: 840 });
     open();
+    await openTab('AI settings');
     fireEvent.change(await screen.findByLabelText(/AI model/), {
       target: { value: 'moonshotai/kimi-k3' },
     });
@@ -159,7 +170,7 @@ describe('SettingsPage', () => {
       error: '400: z-ai/glm-5.3-flash1 is not a valid model ID',
     });
     open();
-    await screen.findByLabelText(/AI model/);
+    await openTab('AI settings');
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
 
     expect(
@@ -216,13 +227,19 @@ describe('SettingsPage', () => {
 
   it('shows the job sites with their comments', async () => {
     open();
-    const sites = (await screen.findByLabelText(/Job sites/)) as HTMLTextAreaElement;
+    await openTab('Job sites');
+    const sites = (await screen.findByRole('textbox', {
+      name: /Job sites/,
+    })) as HTMLTextAreaElement;
     expect(sites.value).toBe(VIEW.jobSites);
   });
 
   it('comments a site out with Ctrl+/ and saves it so, and Cmd+/ brings it back', async () => {
     open();
-    const sites = (await screen.findByLabelText(/Job sites/)) as HTMLTextAreaElement;
+    await openTab('Job sites');
+    const sites = (await screen.findByRole('textbox', {
+      name: /Job sites/,
+    })) as HTMLTextAreaElement;
     const at = sites.value.indexOf('https://b');
     sites.setSelectionRange(at, at);
     fireEvent.keyDown(sites, { key: '/', code: 'Slash', ctrlKey: true });
@@ -246,5 +263,102 @@ describe('SettingsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove react' }));
     await waitFor(() => expect(screen.queryByText('Saved')).toBeNull());
+  });
+
+  describe('tabs', () => {
+    it('opens on Filtering, with the other tabs hidden until picked', async () => {
+      open();
+      await screen.findByLabelText('Keywords');
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+        'Filtering',
+        'AI settings',
+        'Notifications',
+        'Job sites',
+      ]);
+      expect(tab('Filtering').getAttribute('aria-selected')).toBe('true');
+      expect(screen.queryByRole('button', { name: 'Test connection' })).toBeNull();
+
+      fireEvent.click(tab('AI settings'));
+      expect(tab('AI settings').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Test connection' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Remove react' })).toBeNull();
+      expect(search()).toBe('?tab=ai');
+
+      fireEvent.click(tab('Filtering'));
+      expect(search()).toBe('');
+    });
+
+    it('starts a newly picked tab at its top, not at the offset the last one was scrolled to', async () => {
+      const { container } = open();
+      await screen.findByLabelText('Keywords');
+      const scroller = container.querySelector<HTMLElement>('.overflow-y-auto')!;
+      scroller.scrollTop = 900;
+      fireEvent.click(tab('AI settings'));
+      // happy-dom lays nothing out, so the header is 0 px tall and the top is 0.
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    it('opens the tab its URL names, and Filtering for a name it does not know', async () => {
+      open('/settings?tab=notifications');
+      await screen.findByLabelText('Keywords');
+      expect(tab('Notifications').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByRole('checkbox', { name: 'Send jobs to Telegram' })).toBeTruthy();
+
+      cleanup();
+      open('/settings?tab=nope');
+      await screen.findByLabelText('Keywords');
+      expect(tab('Filtering').getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('moves between tabs with the arrow keys, wrapping at the ends, and Home and End', async () => {
+      open();
+      await screen.findByLabelText('Keywords');
+      fireEvent.keyDown(tab('Filtering'), { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(tab('Job sites'));
+      expect(tab('Job sites').getAttribute('aria-selected')).toBe('true');
+
+      fireEvent.keyDown(tab('Job sites'), { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(tab('Filtering'));
+      fireEvent.keyDown(tab('Filtering'), { key: 'End' });
+      expect(document.activeElement).toBe(tab('Job sites'));
+      fireEvent.keyDown(tab('Job sites'), { key: 'Home' });
+      expect(document.activeElement).toBe(tab('Filtering'));
+      // One stop in the Tab order: the arrows move within the list.
+      expect(tab('Filtering').tabIndex).toBe(0);
+      expect(tab('AI settings').tabIndex).toBe(-1);
+    });
+
+    it('keeps edits made on every tab and sends them in one save', async () => {
+      open();
+      await screen.findByLabelText('Keywords');
+      fireEvent.click(screen.getByRole('button', { name: 'Remove react' }));
+      fireEvent.click(tab('AI settings'));
+      fireEvent.change(screen.getByLabelText(/AI model/), {
+        target: { value: 'moonshotai/kimi-k3' },
+      });
+      fireEvent.click(tab('Notifications'));
+      fireEvent.change(screen.getByLabelText('Chat id'), { target: { value: '7' } });
+      fireEvent.click(tab('Filtering'));
+      save();
+
+      await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+      expect(sent().keywords).toEqual(['typescript']);
+      expect(sent().openrouterPaidModel).toBe('moonshotai/kimi-k3');
+      expect(sent().telegramChatId).toBe('7');
+    });
+
+    // The browser cannot focus an invalid field inside a hidden panel, so it would refuse
+    // the save with nothing on screen to say why.
+    it('brings up the tab holding a field the browser finds invalid', async () => {
+      open();
+      await openTab('Notifications');
+      const port = screen.getByLabelText('Port') as HTMLInputElement;
+      fireEvent.change(port, { target: { value: '70000' } });
+      fireEvent.click(tab('Filtering'));
+
+      fireEvent.invalid(port);
+      expect(tab('Notifications').getAttribute('aria-selected')).toBe('true');
+      expect(port.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(false);
+    });
   });
 });

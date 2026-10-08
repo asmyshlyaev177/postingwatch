@@ -301,7 +301,7 @@ describe('a model that is down', () => {
       await page.evaluate<string | null>(
         `document.querySelector('dialog[open] a')?.getAttribute('href') ?? null`,
       ),
-    ).toBe('/settings');
+    ).toBe('/settings?tab=ai');
 
     // The model is back. The reader swaps the job sites in Settings, closes the alert
     // and presses Run again; the new run is handed the saved list.
