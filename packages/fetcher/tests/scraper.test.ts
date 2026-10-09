@@ -37,6 +37,7 @@ vi.mock('@jobbot/core/debug', () => ({
 import fs from 'node:fs';
 import path from 'node:path';
 import * as fmt from '@jobbot/core/log-formats';
+import { logEvent } from '@jobbot/core/debug';
 import { factsFromPage, scrapeSite } from '#src/scraper.js';
 import * as api from '#src/client.js';
 import { config } from '@jobbot/core/config';
@@ -449,6 +450,103 @@ describe('scrapeSite', () => {
     extractPageContent.mockRejectedValue(new Error('Network timeout'));
     await scrapeSite(makeSite());
     expect(clearCdpEndpointCache).not.toHaveBeenCalled();
+  });
+});
+
+// A sweep result that is a list, not a posting: jobvector.de's "13 Full Stack Entwickler
+// Jobs" reached the model on 2026-10-09, which called it a job. A page whose URL names no
+// posting and that links several is read as a listing: its postings are fetched, it is not.
+describe('a detail page that turns out to be a list', () => {
+  const SEARCH = 'https://www.linkedin.com/jobs/search-results/?keywords=react';
+  const LIST_URL = 'https://jobs.example.com/jobs/frontend/';
+  const LISTED = [3001, 3002, 3003].map((id) => `https://jobs.example.com/jobs/${id}`);
+  const listHtml = (urls: string[]) =>
+    `<html><body><h1>Frontend jobs</h1><ul>${urls
+      .map((u) => `<li><a href="${u}">Job</a></li>`)
+      .join('')}</ul></body></html>`;
+  const posting = (title: string) => ({ text: BODY, title, html: `<h1>${title}</h1>` });
+  const events = () => vi.mocked(logEvent).mock.calls.map((c) => c[0]);
+
+  // The LinkedIn search handler trusts the links it is handed, as the Google sweep does.
+  beforeEach(() => {
+    extractPageContent.mockResolvedValue({
+      text: 'results',
+      html: '<html><body>results</body></html>',
+      currentUrl: SEARCH,
+      links: [LIST_URL, JOB_URL],
+      wall: null,
+    });
+  });
+
+  it('fetches and submits the postings it links, and never the list itself', async () => {
+    servePages({
+      [LIST_URL]: { text: 'Frontend jobs: 3 open positions', html: listHtml(LISTED) },
+      [JOB_URL]: posting('Senior React Developer'),
+      [LISTED[0]]: posting('Frontend Engineer'),
+      [LISTED[1]]: posting('React Developer'),
+      [LISTED[2]]: posting('UI Engineer'),
+    });
+    const result = await scrapeSite(makeSite({ url: SEARCH }));
+
+    expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL], LISTED]);
+    expect(filterLinks).toHaveBeenNthCalledWith(2, LISTED);
+    expect(submitted().map((f) => f.url)).toEqual([JOB_URL, ...LISTED]);
+    expect(result.submitted).toBe(4);
+    expect(events()).toContain('scraperListPage');
+  });
+
+  it('keeps a slug-only posting that links a couple of other jobs as the posting it is', async () => {
+    const slugPosting = 'https://jobs.example.com/careers/senior-frontend-engineer';
+    extractPageContent.mockResolvedValue({
+      text: 'results',
+      html: '',
+      currentUrl: SEARCH,
+      links: [slugPosting],
+      wall: null,
+    });
+    servePages({
+      [slugPosting]: {
+        text: BODY,
+        title: 'Senior Frontend Engineer',
+        html: listHtml(LISTED.slice(0, 2)),
+      },
+    });
+    await scrapeSite(makeSite({ url: SEARCH }));
+
+    expect(fetchedBatches()).toEqual([[slugPosting]]);
+    expect(submitted().map((f) => f.url)).toEqual([slugPosting]);
+    expect(events()).not.toContain('scraperListPage');
+  });
+
+  it('never reads a page whose URL names a posting as a list, however many jobs it links', async () => {
+    servePages({
+      [LIST_URL]: posting('A real posting at an odd address'),
+      [JOB_URL]: {
+        text: BODY,
+        title: 'Senior React Developer',
+        html: listHtml([...LISTED, ...LISTED.map((u) => `${u}1`)]),
+      },
+    });
+    await scrapeSite(makeSite({ url: SEARCH }));
+
+    expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL]]);
+    expect(submitted().map((f) => f.url)).toEqual([LIST_URL, JOB_URL]);
+  });
+
+  it("charges the list's postings to the site's detail budget", async () => {
+    const original = config.maxDetailFetches;
+    config.maxDetailFetches = 2;
+    try {
+      servePages({
+        [LIST_URL]: { text: 'Frontend jobs', html: listHtml(LISTED) },
+        [JOB_URL]: posting('Senior React Developer'),
+      });
+      await scrapeSite(makeSite({ url: SEARCH }));
+      expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL]]);
+      expect(submitted().map((f) => f.url)).toEqual([JOB_URL]);
+    } finally {
+      config.maxDetailFetches = original;
+    }
   });
 });
 

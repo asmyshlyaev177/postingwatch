@@ -116,6 +116,14 @@ Check a new phrase against the store's page texts before adding it, because a po
 
 Aggregators set `skipTextBlockCheck`, which drops the auth and error *phrase* heuristics only — their SERP snippets carry "join to apply" and similar. The cross-origin auth check and the bot verdict still run.
 
+## A list reached as a detail page is read as a listing
+
+`listedPostings` in [scraper.ts](./scraper.ts): a detail page whose listed URL names no posting (`isSpecificJobUrl` false) and whose HTML links three or more postings, read by the generic handler's `parseListPageLinks`, is a list. Its links go through the same claim and detail fetch as a board's, after the batch that found it, and the page itself is never submitted, so its claim lapses with the run and the next sweep reads it again. Logged as `scraperListPage`.
+
+- **Why.** On 2026-10-09 the Google sweep surfaced jobvector.de's "13 Full Stack Entwickler Jobs" search page; the model answered `isJob: true` to a page of job cards, relevance called it fullstack and it sat in the geo bucket. The second gap was the sweep's triage, which hands every organic result to detail fetching with no URL check. Only the sweep (and any handler that trusts its links) can hand a list to the detail path: a generic board's own list parse already drops unspecific links.
+- **Why the URL rule comes first.** A posting page links "similar jobs" too, often more than three. Its address names it, so a specific URL is never judged by what it links; only a slug-only or category URL is, and two links there is navigation. The unit tests pin both sides of the boundary.
+- **Why after the batch, not inside the callback.** A nested parallel fetch from inside `forEachPageParallel` would open tabs past `workers`; the drain runs when the batch returns, against the same detail budget.
+
 ## A temporary outage is not a posting
 
 `detectOutage` ([outage.ts](./outage.ts)) runs after the wall verdict on both detail paths, because a wall answers 503 too and is stored as one: a 502, 503 or 504 (or Cloudflare's 520-524) on the landed document, or a navigation that `Page.navigate` reports failed on the network. The browser path reads the status off `readPageSignals`, the HTTP path off the response. A tab dropped before its page arrived waits too, under its own reason: `no answer` when the request went out and nothing came back, `tab died` when the connection to the tab broke. The scraper submits none of them, so nothing goes on record; the API releases the link's claim when the run reports finished, and the next fetch reads the posting.

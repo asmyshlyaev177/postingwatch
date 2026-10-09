@@ -7,6 +7,8 @@ import { describe, it, expect } from 'vitest';
 import { runFetch, useSuite } from './harness.js';
 import {
   GOOGLE_APPLY_FORM,
+  GOOGLE_LIST_PAGE,
+  GOOGLE_LIST_POSTINGS,
   GOOGLE_RESULTS,
   googleSearchUrl,
   googleSiteUrl,
@@ -31,5 +33,11 @@ describe('the search browser meeting a /sorry wall on its first page', () => {
     // The results list the first posting's apply form beside it: read as the posting, never recorded.
     expect(outcome.jobs.filter((j) => j.url.endsWith(GOOGLE_APPLY_FORM))).toEqual([]);
     expect(outcome.events).toContain('scraperReadAsPosting');
+    // A result that lists postings is read as a listing: its postings arrive, it is never recorded.
+    expect(outcome.jobs.map((j) => j.title)).toEqual(
+      expect.arrayContaining(GOOGLE_LIST_POSTINGS.map((p) => p.title)),
+    );
+    expect(outcome.jobs.filter((j) => j.url.endsWith(GOOGLE_LIST_PAGE))).toEqual([]);
+    expect(outcome.events).toContain('scraperListPage');
   });
 });

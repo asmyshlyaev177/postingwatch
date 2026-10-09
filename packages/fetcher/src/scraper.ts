@@ -9,6 +9,7 @@ import {
 } from './browser.js';
 import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
+import { genericHandler } from './handlers/generic.js';
 import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
 import { workablePostingPage } from './handlers/workable.js';
@@ -21,6 +22,7 @@ import { config } from '@jobbot/core/config';
 import { log, logEvent, withSite } from '@jobbot/core/debug';
 import * as fmt from '@jobbot/core/log-formats';
 import { canonicalUrl } from '@jobbot/core/url';
+import { isSpecificJobUrl } from '@jobbot/core/utils';
 import type { BotWallKind, JobFacts, SiteConfig } from '@jobbot/core/types';
 import { pageParseOf } from './handler-health.js';
 import type { PageParse } from './handler-health.js';
@@ -338,6 +340,24 @@ export function factsFromPage(
   return facts;
 }
 
+// A posting page links "similar jobs" too, but its own address names it (isSpecificJobUrl),
+// so only a page with no posting in its URL is judged by what it links; two links is nav.
+const MIN_LIST_LINKS = 3;
+
+/**
+ * The postings a page links when it is a list rather than one of them, read the way a
+ * generic board's list is. Null for a posting page, a wall or an empty load.
+ */
+function listedPostings(facts: JobFacts, html: string): string[] | null {
+  if (facts.botWall || !facts.text || isSpecificJobUrl(facts.url)) return null;
+  const pageUrl = facts.resolvedUrl ?? facts.url;
+  const own = canonicalUrl(pageUrl);
+  const links = genericHandler.parseListPageLinks!(html, pageUrl).filter(
+    (link) => canonicalUrl(link) !== own,
+  );
+  return links.length >= MIN_LIST_LINKS ? links : null;
+}
+
 // ── Per-site fetch ────────────────────────────────────────────────────────────
 
 // Concurrent sites share one log file, so withSite tags each record rather than
@@ -384,6 +404,11 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     let landedUrl = navUrl;
     // Non-streaming path only: the capped set of URLs to detail-fetch.
     let precomputedToFetch: string[] = [];
+    // Each posting once per site, across the list's batches and the lists found among them.
+    const seenPostings = new Set<string>();
+    // A list reached as a detail page hands over its postings, fetched after the batch
+    // that found it, so the tab count stays at `workers`.
+    const listPageLinks: string[] = [];
 
     // Feeds the cross-run handler-health check in site-health.ts.
     const linkStats = { links: 0, jobLinks: 0 };
@@ -450,6 +475,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       const jobLinks = uniquePostingUrls(
         handler.parseListPageLinks?.(html, currentUrl) ??
           (handler.interactiveExtract || handler.fetchListLinks ? links : []),
+        seenPostings,
       );
       // The API claims the unseen ones in the same call, so a concurrent site
       // worker listing the same job gets nothing back for it.
@@ -479,6 +505,13 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       if (meta.retryReason)
         return void fmt.scraperRetryNextFetch.log({ url, reason: meta.retryReason });
       const facts = factsFromPage(site, url, pageText, meta, contentOwner);
+      // Never submitted, so its claim lapses with the run and the next one reads it again.
+      const postings = listedPostings(facts, meta.html);
+      if (postings) {
+        fmt.scraperListPage.log({ url, postings: postings.length });
+        listPageLinks.push(...postings);
+        return;
+      }
       const parse = pageParseOf(parserOf(facts, contentOwner), facts);
       if (parse) {
         parses.push(parse);
@@ -536,15 +569,38 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       for (const [dh, groupUrls] of fetchGroups) await fetchDetails(dh, groupUrls);
     };
 
-    const streamSeen = new Set<string>();
+    // Claimed only while there is budget to fetch them, so nothing is held for nobody.
+    const drainListPages = async (): Promise<void> => {
+      while (listPageLinks.length > 0 && fetchBudget > 0) {
+        const batch = listPageLinks.splice(0);
+        const deduped = uniquePostingUrls(batch, seenPostings);
+        const { unseen } = await api.filterLinks(deduped);
+        const take = takeBudget(unseen);
+        logLinks({
+          links: batch.length,
+          jobLinks: deduped.length,
+          unseen: unseen.length,
+          fetching: take.length,
+        });
+        fmt.scraperLinksDebug.log({
+          jobLinks: deduped,
+          toFetch: take,
+          unseenLinks: unseen,
+          allLinks: [],
+        });
+        await dispatchDetailFetch(take);
+      }
+    };
+
     const fetching = (async () => {
       if (!streaming) {
         await dispatchDetailFetch(takeBudget(precomputedToFetch));
+        await drainListPages();
         return;
       }
       for await (const batch of linkBatches!) {
         if (fetchBudget <= 0) continue; // keep draining the stream, dispatch nothing
-        const deduped = uniquePostingUrls(batch, streamSeen);
+        const deduped = uniquePostingUrls(batch, seenPostings);
         const { unseen } = await api.filterLinks(deduped);
         const take = takeBudget(unseen);
         logLinks({
@@ -563,6 +619,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
         });
         if (unseen.length === 0) continue;
         await dispatchDetailFetch(take);
+        await drainListPages();
       }
     })();
 
@@ -580,7 +637,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       });
       // Nothing dispatched, so surface the block reason rather than "0 new jobs".
       // With links collected we trust them: the landed page is just where it stopped.
-      if (streamSeen.size === 0) {
+      if (seenPostings.size === 0) {
         const blockedRes = blockedPageResult(
           site,
           handler,

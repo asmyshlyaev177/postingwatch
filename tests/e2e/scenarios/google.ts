@@ -25,6 +25,14 @@ export const GOOGLE_RESULTS: Posting[] = [
 /** The first result's apply form, listed beside it as Google lists Workday's and Lever's. */
 export const GOOGLE_APPLY_FORM = `/google-results/jobs/${GOOGLE_RESULTS[0].id}/apply`;
 
+/** A result that is a list of postings, as jobvector.de's search pages were (2026-10-09). */
+export const GOOGLE_LIST_PAGE = '/google-results/jobs/frontend/';
+export const GOOGLE_LIST_POSTINGS: Posting[] = [
+  { id: '20003', title: 'Frontend Engineer, Checkout', company: 'Larkhill' },
+  { id: '20004', title: 'React Developer, Platform', company: 'Quillmark Labs' },
+  { id: '20005', title: 'UI Engineer, Design Systems', company: 'Tidewren' },
+];
+
 /** What the wall saw: one hit per browser launch, its pass being a session cookie. */
 export const googleStats = { walls: 0 };
 
@@ -53,7 +61,11 @@ function serp(req: Request): string {
     hits.length > 0
       ? `<div class="g"><a href="${origin(req)}${GOOGLE_APPLY_FORM}"><h3>Apply - ${hits[0].title}</h3></a></div>`
       : '';
-  const body = items + form || '<p>Your search did not match any documents.</p>';
+  const list =
+    hits.length > 0
+      ? `<div class="g"><a href="${origin(req)}${GOOGLE_LIST_PAGE}"><h3>${GOOGLE_LIST_POSTINGS.length} Frontend Jobs</h3></a></div>`
+      : '';
+  const body = items + form + list || '<p>Your search did not match any documents.</p>';
   return page(`${q} - Google Search`, `<div id="search"><div id="rso">${body}</div></div>`);
 }
 
@@ -104,8 +116,24 @@ export function registerGoogle(app: Express): void {
       );
   });
 
+  // Before `/jobs/:id`, which would read "frontend" as an id.
+  app.get(GOOGLE_LIST_PAGE, (req, res) => {
+    const items = GOOGLE_LIST_POSTINGS.map(
+      (p) =>
+        `<li><a href="${origin(req)}/google-results/jobs/${p.id}">${p.title}</a> — ${p.company}</li>`,
+    ).join('');
+    res
+      .type('html')
+      .end(
+        page(
+          'Frontend Jobs',
+          `<h1>${GOOGLE_LIST_POSTINGS.length} Frontend Jobs</h1><ul>${items}</ul>`,
+        ),
+      );
+  });
+
   app.get('/google-results/jobs/:id', (req, res) => {
-    const p = GOOGLE_RESULTS.find((x) => x.id === req.params.id);
+    const p = [...GOOGLE_RESULTS, ...GOOGLE_LIST_POSTINGS].find((x) => x.id === req.params.id);
     if (!p) return void res.status(404).end();
     res
       .type('html')

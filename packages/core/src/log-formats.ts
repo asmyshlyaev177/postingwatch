@@ -458,6 +458,12 @@ export const scraperReadAsPosting = entry(
   'debug',
 );
 
+export const scraperListPage = entry(
+  'scraperListPage',
+  ({ url, postings }: { url: string; postings: number }) =>
+    `[scraper]   list page read as a listing, not a posting: ${url} (${postings} postings)`,
+);
+
 export const scraperDropNoKeywords = dropEntry(
   'scraperDropNoKeywords',
   ({ found, min }: { url: string; title: string; found: string[]; min: number }) =>
