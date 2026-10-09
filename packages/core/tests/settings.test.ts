@@ -51,6 +51,22 @@ describe('writeSettings', () => {
     expect(saved.HUMAN_INPUT).toBe(true);
   });
 
+  it('writes a key the file predates in its place, with its note', () => {
+    writeSettings({ maxAgeDays: 4 });
+    const seeded = fs.readFileSync(files.settings, 'utf8');
+    // A file from before the key existed: the key and its note taken out by hand.
+    const older = seeded.replace(/\n {2}\/\/ [^\n]*\n {2}"GOOGLE_SEARCH_MATCH": "any",/, '');
+    expect(older).not.toContain('"GOOGLE_SEARCH_MATCH":');
+    fs.writeFileSync(files.settings, older);
+
+    writeSettings({ googleSearchMatch: 'all' });
+    const text = fs.readFileSync(files.settings, 'utf8');
+    expect(read().GOOGLE_SEARCH_MATCH).toBe('all');
+    const keys = Object.keys(read());
+    expect(keys.indexOf('GOOGLE_SEARCH_MATCH')).toBe(keys.indexOf('GOOGLE_SEARCH_KEYWORDS') + 1);
+    expect(text).toMatch(/\n {2}\/\/ "any": each title[^\n]*\n {2}"GOOGLE_SEARCH_MATCH": "all",/);
+  });
+
   it('seeds every key with a comment on the first save', () => {
     writeSettings({ maxAgeDays: 4 });
     const text = fs.readFileSync(files.settings, 'utf8');

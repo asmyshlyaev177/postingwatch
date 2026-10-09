@@ -41,10 +41,11 @@ const SITE_TARGETS = [
   '*/join-us/*',
 ];
 
-/** Each keyword quoted; several are OR'd in a group, one stays bare. */
+/** Each keyword quoted; several are OR'd in a group, or all required when the match says so. */
 function keywordExpr(): string {
   const quoted = config.googleSearchKeywords.map((k) => `"${k}"`);
-  return quoted.length > 1 ? `(${quoted.join(' OR ')})` : (quoted[0] ?? '');
+  if (quoted.length <= 1) return quoted[0] ?? '';
+  return config.googleSearchMatch === 'all' ? quoted.join(' ') : `(${quoted.join(' OR ')})`;
 }
 // Result pages fetched per board (start=0,10,20). Google returns ~10/page.
 const SEARCH_PAGES = 3;

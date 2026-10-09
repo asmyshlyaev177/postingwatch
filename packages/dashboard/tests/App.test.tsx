@@ -19,6 +19,7 @@ vi.mock('#src/api.js', () => ({
     keywords: [],
     minKeywords: 1,
     googleSearchKeywords: [],
+    googleSearchMatch: 'any',
     stopWords: [],
     blacklistedCompanies: [],
     allowedLanguages: [],
@@ -49,6 +50,8 @@ vi.mock('#src/api.js', () => ({
   }),
   fetchOptions: vi.fn().mockResolvedValue({ languages: [], locations: [], companies: [] }),
   saveSettings: vi.fn(),
+  testModel: vi.fn(),
+  fetchSearchDraft: vi.fn(),
   subscribe: () => () => {},
   subscribeRun: () => () => {},
   startFetchRun: vi.fn(),
@@ -92,6 +95,37 @@ describe('the routes', () => {
     await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy());
   });
 
+  it('opens the setup wizard while the API has no model key, unless this browser declined it', async () => {
+    const needingSetup = {
+      ok: true as const,
+      degraded: [],
+      threshold: 2,
+      maxAgeDays: 7,
+      modelOutage: null,
+      needsSetup: true,
+    };
+    vi.mocked(api.fetchHealth).mockResolvedValueOnce(needingSetup);
+    at('/');
+    expect(
+      await screen.findByRole('heading', { name: 'The model that reads every posting' }),
+    ).toBeTruthy();
+    cleanup();
+
+    localStorage.setItem('jobbot:setup-skipped', '1');
+    try {
+      vi.mocked(api.fetchHealth).mockClear();
+      vi.mocked(api.fetchHealth).mockResolvedValueOnce(needingSetup);
+      at('/');
+      await waitFor(() => expect(api.fetchHealth).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy());
+      expect(
+        screen.queryByRole('heading', { name: 'The model that reads every posting' }),
+      ).toBeNull();
+    } finally {
+      localStorage.removeItem('jobbot:setup-skipped');
+    }
+  });
+
   // The list is inert under a job's page, and a dialog inside it could not be clicked.
   it('shows the model-down alert over a job page, outside the inert list', async () => {
     vi.mocked(api.fetchHealth).mockResolvedValueOnce({
@@ -100,6 +134,7 @@ describe('the routes', () => {
       threshold: 2,
       maxAgeDays: 7,
       modelOutage: { since: Date.now(), jobs: 2, lastError: null },
+      needsSetup: false,
     });
     at('/jobs/1');
     const dialog = await screen.findByRole('dialog', { name: 'The AI model is not answering' });

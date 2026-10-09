@@ -57,22 +57,45 @@ describe('findKeywords', () => {
     expect(findKeywords('Plumber wanted in Denver', LIST)).toEqual([]);
   });
 
-  // The gate was `keywords.some(includes)` until MIN_KEYWORDS, and 1, the default, must keep it.
-  it('finds a keyword wherever one is a substring, and only there', () => {
+  // The gate is one keyword by default, so a keyword inside another word must not count.
+  it('finds a keyword where it stands as a whole word, and only there', () => {
     let seed = 7;
     const next = (n: number) => {
       seed = (seed * 1103515245 + 12345) % 2 ** 31;
       return seed % n;
     };
     // Few letters, so keywords overlap and contain each other often.
-    const word = (max: number) =>
-      Array.from({ length: 1 + next(max) }, () => 'abc.'[next(4)]).join('');
+    const word = (min: number, max: number) =>
+      Array.from({ length: min + next(max - min + 1) }, () => 'abc. '[next(5)]).join('');
+    const suffixed = (token: string, keyword: string) =>
+      token.startsWith(keyword) && /^(s|\d+|\.?js)?$/.test(token.slice(keyword.length));
     for (let run = 0; run < 2000; run++) {
-      const text = word(24);
-      const keywords = Array.from({ length: 1 + next(4) }, () => word(4));
-      const isAny = keywords.some((k) => text.includes(k));
+      const text = word(1, 24);
+      const keywords = Array.from({ length: 1 + next(4) }, () => word(1, 4).replace(/[. ]/g, 'a'));
+      const tokens = text.split(/[^a-z0-9]+/).filter(Boolean);
+      const isAny = keywords.some((k) => tokens.some((t) => suffixed(t, k)));
       expect(findKeywords(text, keywords).length > 0, `${text} ${keywords.join('|')}`).toBe(isAny);
     }
+  });
+
+  it('counts a keyword only as a whole word, a plural, a version or a js spelling included', () => {
+    const list = ['go', 'api', 'vue', 'c++', 'c#', 'ble', 'sast', 'lever', 'html', 'react'];
+    expect(
+      findKeywords('good at rapid revenue growth, able to leverage disaster recovery', list),
+    ).toEqual([]);
+    expect(findKeywords('Go services behind REST APIs; C++ and C# too', list)).toEqual([
+      'go',
+      'api',
+      'c++',
+      'c#',
+    ]);
+    expect(findKeywords('Vue.js, BLE stacks, SAST scans, HTML5 and ReactJS', list)).toEqual([
+      'vue',
+      'ble',
+      'sast',
+      'html',
+      'react',
+    ]);
   });
 });
 

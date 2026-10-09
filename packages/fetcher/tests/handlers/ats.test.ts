@@ -592,9 +592,30 @@ describe('title and age screening', () => {
   });
 
   it('matches titles case-insensitively and keeps everything with no terms', () => {
-    expect(__testing.matchesTitle('Senior FRONTEND Engineer', ['frontend'])).toBe(true);
-    expect(__testing.matchesTitle('Account Executive', ['frontend', 'react'])).toBe(false);
-    expect(__testing.matchesTitle('Account Executive', [])).toBe(true);
+    expect(__testing.matchesTitle('Senior FRONTEND Engineer', ['frontend'], [], 'any')).toBe(true);
+    expect(__testing.matchesTitle('Account Executive', ['frontend', 'react'], [], 'any')).toBe(
+      false,
+    );
+    expect(__testing.matchesTitle('Account Executive', [], [], 'any')).toBe(true);
+  });
+
+  it('passes a title holding any search title, or every one when the match is "all"', () => {
+    expect(__testing.matchesTitle('Firmware Engineer', [], ['Senior', 'Firmware'], 'any')).toBe(
+      true,
+    );
+    expect(__testing.matchesTitle('Firmware Engineer', [], ['Senior', 'Firmware'], 'all')).toBe(
+      false,
+    );
+    expect(
+      __testing.matchesTitle('Senior Firmware Engineer', [], ['Senior', 'Firmware'], 'all'),
+    ).toBe(true);
+    // A page-text keyword still passes a title on its own, whichever the match.
+    expect(__testing.matchesTitle('C++ Developer', ['c++'], ['Senior', 'Firmware'], 'all')).toBe(
+      true,
+    );
+    // A short keyword or title counts only as a whole word: "ux" is in "Linux".
+    expect(__testing.matchesTitle('Linux Engineer', ['ux'], ['UX Designer'], 'any')).toBe(false);
+    expect(__testing.matchesTitle('Storage Engineer', [], ['rag'], 'any')).toBe(false);
   });
 });
 

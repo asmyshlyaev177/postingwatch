@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import type { SearchMatch } from '@jobbot/core/search-match';
 import { ChipInput, type ChipInputProps } from './ChipInput';
 
 export function Field({
@@ -36,15 +37,21 @@ export function ChipField({
   );
 }
 
+/** A logical group of settings: a rule and the widest gap apart from the next, its blocks a gap apart. */
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
+    <section className="space-y-6 border-t border-border pt-6 first:border-t-0 first:pt-0">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {title}
       </h3>
       {children}
     </section>
   );
+}
+
+/** Fields that read as one setting (a list and how it is applied), kept close together. */
+export function FieldGroup({ children }: { children: React.ReactNode }) {
+  return <div className="space-y-1.5">{children}</div>;
 }
 
 export function Check({
@@ -66,5 +73,38 @@ export function Check({
       />
       {label}
     </label>
+  );
+}
+
+const SEARCH_MATCH_LABELS: Record<SearchMatch, string> = {
+  any: 'any one title (OR)',
+  all: 'all titles together (AND)',
+};
+
+/** How the search keywords combine, beside the field that holds them. */
+export function SearchMatchSelect({
+  value,
+  onChange,
+}: {
+  value: SearchMatch;
+  onChange: (next: SearchMatch) => void;
+}) {
+  return (
+    <Field
+      label="Search match"
+      hint="Any: a search per title, and a title holding one passes. All: one search for the titles together, and a title must hold them all."
+    >
+      <select
+        className="block h-8 w-full rounded-md border border-input bg-background px-2 text-sm sm:max-w-xs"
+        value={value}
+        onChange={(e) => onChange(e.target.value as SearchMatch)}
+      >
+        {Object.entries(SEARCH_MATCH_LABELS).map(([match, label]) => (
+          <option key={match} value={match}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }

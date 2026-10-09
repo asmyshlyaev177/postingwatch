@@ -21,7 +21,8 @@ import { locationExclusion } from '@jobbot/core/location/excluded';
 import { locationVerdict } from '@jobbot/core/location/place-resolve';
 import { getModelOutage } from '@jobbot/core/model-health';
 import { listMonitors } from '@jobbot/core/monitors';
-import { testModelConnection } from '@jobbot/core/llm';
+import { llmInUse, testModelConnection } from '@jobbot/core/llm';
+import { draftSearchSettings } from '@jobbot/core/search-brief';
 import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
 import { siteReport } from '@jobbot/core/health/site-report';
 import {
@@ -42,6 +43,7 @@ import {
   linksRequest,
   modelTestRequest,
   placesRequest,
+  searchBriefRequest,
   recheckQuery,
   recheckResult,
   recordPollsRequest,
@@ -63,6 +65,7 @@ import type {
   JobsPage,
   LinksResponse,
   ModelTestResult,
+  SearchDraft,
   PlacesResponse,
   RecheckCandidate,
   RegisterBoardsResponse,
@@ -143,6 +146,7 @@ export function createApp(hooks: ServerHooks = {}): App {
       threshold: config.siteHealthZeroRuns,
       maxAgeDays: config.maxAgeDays,
       modelOutage: getModelOutage(),
+      needsSetup: llmInUse() && !config.openrouter.apiKey,
     };
     res.json(body);
   });
@@ -347,6 +351,21 @@ export function createApp(hooks: ServerHooks = {}): App {
     if (!body) return;
     const result: ModelTestResult = await testModelConnection(body.model, body.apiKey || undefined);
     res.json(result);
+  });
+
+  // One model call per press, so the same guard as the connection test. Nothing is saved:
+  // the wizard shows the draft and sends what is kept as a settings update.
+  app.post('/api/settings/draft', async (req, res) => {
+    if (!requireJson(req, res)) return;
+    const body = parse(searchBriefRequest, req.body, res);
+    if (!body) return;
+    try {
+      const draft: SearchDraft = await draftSearchSettings(body.brief);
+      res.json(draft);
+    } catch (err) {
+      // The model, not the request: a refusal, a timeout, or an answer that was not settings.
+      res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.get('/api/settings', (_req, res) => {

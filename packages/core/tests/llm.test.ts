@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   // 'none' = answer normally; 'headers' = never respond; 'body' = respond, then
   // stall reading the body. Both stalls settle only when the request is aborted.
   chatStall: 'none' as 'none' | 'headers' | 'body',
+  finish: 'stop' as string | null,
   calls: [] as Array<{
     url: string;
     body: Record<string, unknown>;
@@ -80,7 +81,7 @@ const untilAborted = (signal?: AbortSignal): Promise<never> =>
 function answerBody(signal?: AbortSignal): unknown {
   if (state.chatStall === 'body') return untilAborted(signal);
   if (state.chatError) return { error: { message: state.chatError } };
-  return { choices: [{ message: { content: state.chatContent } }] };
+  return { choices: [{ message: { content: state.chatContent }, finish_reason: state.finish }] };
 }
 
 beforeEach(() => {
@@ -100,6 +101,7 @@ beforeEach(() => {
   state.chatErrorBody = 'chat error';
   state.chatError = '';
   state.chatStall = 'none';
+  state.finish = 'stop';
   state.calls = [];
 
   vi.stubGlobal(
@@ -423,6 +425,19 @@ describe('the go-ahead to try the model again', () => {
     expect(getModelOutage()).toMatchObject({ since: 5_000, jobs: 1 });
     expect(clearModelOutage(5_001)).toBe(true);
     expect(getModelOutage()).toBeNull();
+  });
+});
+
+describe('a capped ask', () => {
+  it('fails an answer the cap cut short, rather than handing back half an object', async () => {
+    const { askModel } = await import('#src/llm.js');
+    state.chatContent = '{"searchKeywords": ["Frontend"], "areas": [{"label": "fr';
+    state.finish = 'length';
+    await expect(askModel('system', 'brief', { maxTokens: 50 })).rejects.toThrow(
+      'vendor/model ran past 50 tokens before finishing its answer.',
+    );
+    // An uncapped call reads whatever came back, as the classifier always has.
+    await expect(askModel('system', 'brief')).resolves.toBe(state.chatContent);
   });
 });
 

@@ -23,13 +23,32 @@ vi.mock('@jobbot/core/notifier', () => ({
   isEmailEnabled: () => false,
 }));
 vi.mock('@jobbot/core/llm', () => ({
-  llmInUse: () => false,
+  llmInUse: vi.fn(() => false),
   getLlmConn: vi.fn(),
   testModelConnection: vi.fn(async (model: string) =>
     model === 'bad/model'
       ? { ok: false, ms: 4, error: '400: bad/model is not a valid model ID' }
       : { ok: true, ms: 4 },
   ),
+}));
+vi.mock('@jobbot/core/search-brief', () => ({
+  draftSearchSettings: vi.fn(async (brief: string) => {
+    if (brief.includes('refuse')) throw new Error('OpenRouter 401: No auth credentials found');
+    return {
+      googleSearchKeywords: ['Product Manager'],
+      googleSearchMatch: 'any',
+      keywords: ['roadmap', 'backlog'],
+      stopWords: ['intern'],
+      areas: 'product: owns the roadmap',
+      relevantAreas: ['product'],
+      workTypes: ['remote'],
+      allowedLocations: [],
+      excludedLocations: [],
+      allowedLanguages: ['English'],
+      minMonthlySalaryUsd: 0,
+      siteScope: 'any',
+    };
+  }),
 }));
 // What xrandr would list on a machine with one panel; the route only hands it on.
 vi.mock('@jobbot/core/monitors', () => ({
@@ -77,7 +96,8 @@ import { config, settingsFile } from '@jobbot/core/config';
 import { closeDb, getDb, openDb } from '@jobbot/core/db';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 import { sendEntryTelegram } from '@jobbot/core/notifier';
-import { testModelConnection } from '@jobbot/core/llm';
+import { llmInUse, testModelConnection } from '@jobbot/core/llm';
+import { draftSearchSettings } from '@jobbot/core/search-brief';
 import { clearModelOutage, noteModelError, noteUnansweredJob } from '@jobbot/core/model-health';
 import { startWorker } from '@jobbot/core/queue';
 import type { Worker } from '@jobbot/core/queue';
@@ -467,7 +487,24 @@ describe('health', () => {
       threshold: expect.any(Number),
       maxAgeDays: expect.any(Number),
       modelOutage: null,
+      needsSetup: false,
     });
+  });
+
+  it('asks for setup while the model is in use and no key is stored, and stops once one is', async () => {
+    const needsSetup = async () => ((await call('GET', '/api/health')).json as Health).needsSetup;
+    const storedKey = config.openrouter.apiKey;
+    vi.mocked(llmInUse).mockReturnValue(true);
+    try {
+      config.openrouter.apiKey = '';
+      expect(await needsSetup()).toBe(true);
+      config.openrouter.apiKey = 'sk-or-stored';
+      expect(await needsSetup()).toBe(false);
+    } finally {
+      config.openrouter.apiKey = storedKey;
+      vi.mocked(llmInUse).mockReturnValue(false);
+    }
+    expect(await needsSetup()).toBe(false);
   });
 
   it('reports the model as down once jobs in a row went unanswered, with why', async () => {
@@ -761,6 +798,37 @@ describe('the Settings connection test', () => {
     vi.mocked(testModelConnection).mockClear();
     expect((await post({ model: 'z-ai/glm-5.3-flash', apiKey: 'sk-or-a\nb' })).status).toBe(400);
     expect(testModelConnection).not.toHaveBeenCalled();
+  });
+});
+
+describe('the setup draft', () => {
+  const post = (body: unknown, contentType = 'application/json') =>
+    fetch(`${base}/api/settings/draft`, {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body: JSON.stringify(body),
+    });
+  const brief = 'A remote product manager role at a startup, English, anywhere in Europe.';
+
+  it('hands the brief to the model and the draft back, saving nothing', async () => {
+    const before = config.keywords;
+    const res = await post({ brief });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { relevantAreas: string[] }).relevantAreas).toEqual(['product']);
+    expect(draftSearchSettings).toHaveBeenLastCalledWith(brief);
+    expect(config.keywords).toBe(before);
+  });
+
+  it("answers 502 with the model's failure", async () => {
+    const res = await post({ brief: `${brief} refuse` });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'OpenRouter 401: No auth credentials found' });
+  });
+
+  // It spends a model call: a page on another site must not be able to make one.
+  it('wants a JSON body and a brief of some length', async () => {
+    expect((await post({ brief }, 'text/plain')).status).toBe(415);
+    expect((await post({ brief: 'react' })).status).toBe(400);
   });
 });
 

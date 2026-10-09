@@ -38,7 +38,12 @@ export function SettingsTabList({
   };
 
   return (
-    <div role="tablist" aria-label="Settings" className="flex gap-1" onKeyDown={handleKeyDown}>
+    <div
+      role="tablist"
+      aria-label="Settings"
+      className="flex gap-1 overflow-x-auto"
+      onKeyDown={handleKeyDown}
+    >
       {SETTINGS_TABS.map((tab) => (
         <button
           key={tab}
@@ -51,7 +56,7 @@ export function SettingsTabList({
           tabIndex={tab === active ? 0 : -1}
           onClick={() => onSelect(tab)}
           className={cn(
-            '-mb-px border-b-2 px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             tab === active
               ? 'border-primary text-foreground'
               : 'border-transparent text-muted-foreground hover:text-foreground',

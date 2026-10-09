@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { config } from '@jobbot/core/config';
 import { euremotejobsHandler } from '#src/handlers/euremotejobs.js';
 import type { ExtractContext } from '#src/handlers/types.js';
 
@@ -98,7 +99,8 @@ describe('euremotejobsHandler.applyFilters', () => {
     const { ctx, calls } = makeCtx();
     await euremotejobsHandler.applyFilters!(ctx);
 
-    expect(calls.type).toEqual([['#erj-keyword-input', 'React']]);
+    // The first search, so a search for another field types its own term.
+    expect(calls.type).toEqual([['#erj-keyword-input', config.googleSearchKeywords[0]]]);
     expect(calls.click).toEqual([
       '#btn-language',
       'input.erj-filter[value="english"]',
@@ -137,7 +139,7 @@ describe('euremotejobsHandler.applyFilters', () => {
     });
     await euremotejobsHandler.applyFilters!(ctx);
 
-    expect(calls.type).toEqual([['#erj-keyword-input', 'React']]);
+    expect(calls.type).toEqual([['#erj-keyword-input', config.googleSearchKeywords[0]]]);
     expect(calls.click).toContain('#erj-search-btn');
     // The english checkbox is not clicked because waitFor returned false for it.
     expect(calls.click).not.toContain('input.erj-filter[value="english"]');

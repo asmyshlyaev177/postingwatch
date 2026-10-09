@@ -40,6 +40,9 @@ export function normalizeAreaLabel(raw: unknown): string {
 // The prompt lists labels between | and quotes, and the env list splits on commas.
 const LABEL_RE = /^[\p{L}\p{N}][\p{L}\p{N} _+#&./-]*$/u;
 
+/** Whether a normalised label is one the prompt can carry. */
+export const isAreaLabel = (label: string): boolean => LABEL_RE.test(label);
+
 interface AreaLine {
   /** Counted from 1, as an editor counts. */
   number: number;

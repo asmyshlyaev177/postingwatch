@@ -226,14 +226,21 @@ export const jobEvent = z.discriminatedUnion('type', [
  *  settings-schema, never settings: that one reaches core's runtime graph. */
 export {
   SECRET_KEYS,
+  searchDraft,
   settings,
   settingsUpdate,
   settingsView,
+  type SearchDraft,
   type SecretKey,
   type Settings,
   type SettingsUpdate,
   type SettingsView,
 } from '@jobbot/core/settings-schema';
+
+/** The setup wizard's description of the search, drafted into settings by the model. */
+export const searchBriefRequest = z.object({
+  brief: z.string().trim().min(20).max(5000),
+});
 
 /** The extension's question: how the city list, which it cannot carry, reads each card's place. */
 export const placesRequest = settings
@@ -308,6 +315,8 @@ export const health = z.object({
   /** The job list's default window, in days; 0 means no window. */
   maxAgeDays: z.number().int().nonnegative(),
   modelOutage: modelOutage.nullable(),
+  /** The model is in use and no key is stored: the dashboard opens the setup wizard. */
+  needsSetup: z.boolean(),
 });
 
 export type JobStatus = z.infer<typeof jobStatus>;
@@ -342,6 +351,7 @@ export type Health = z.infer<typeof health>;
 export type ModelOutage = z.infer<typeof modelOutage>;
 export type ModelTestRequest = z.infer<typeof modelTestRequest>;
 export type ModelTestResult = z.infer<typeof modelTestResult>;
+export type SearchBriefRequest = z.infer<typeof searchBriefRequest>;
 export type PlacesRequest = z.infer<typeof placesRequest>;
 export type PlaceVerdicts = z.infer<typeof placeVerdicts>;
 export type PlacesResponse = z.infer<typeof placesResponse>;

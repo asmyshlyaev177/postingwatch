@@ -4,6 +4,19 @@ import { generatePath } from 'react-router';
 export const JOBS_PATH = '/';
 export const SETTINGS_PATH = '/settings';
 export const JOB_PATH = '/jobs/:id';
+export const SETUP_PATH = '/setup';
+
+/** The wizard's steps: the model and its key, then the search. */
+export const SETUP_STEPS = ['model', 'search'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+
+export const setupPath = (step: SetupStep): string =>
+  step === SETUP_STEPS[0] ? SETUP_PATH : `${SETUP_PATH}?step=${step}`;
+
+/** The step a ?step= value names, or the first: the URL can hold anything. */
+export function setupStepOf(param: string | null): SetupStep {
+  return SETUP_STEPS.find((step) => step === param) ?? SETUP_STEPS[0];
+}
 
 export const jobPath = (id: number): string => generatePath(JOB_PATH, { id: String(id) });
 

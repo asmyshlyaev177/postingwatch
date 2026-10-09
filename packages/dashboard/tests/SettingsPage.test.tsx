@@ -11,6 +11,7 @@ const VIEW = vi.hoisted(() => ({
   keywords: ['react', 'typescript'],
   minKeywords: 1,
   googleSearchKeywords: ['Frontend'],
+  googleSearchMatch: 'any',
   stopWords: ['Angular'],
   areas: 'frontend: browser UI\nsales: closes deals',
   relevantAreas: ['frontend'],
@@ -174,6 +175,17 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().openrouterApiKey).toBe('sk-new');
+  });
+
+  it('sends how the search keywords combine', async () => {
+    open();
+    const match = await screen.findByLabelText(/^Search match/);
+    expect((match as HTMLSelectElement).value).toBe('any');
+    fireEvent.change(match, { target: { value: 'all' } });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().googleSearchMatch).toBe('all');
   });
 
   it('sends how many keywords a posting must hold', async () => {

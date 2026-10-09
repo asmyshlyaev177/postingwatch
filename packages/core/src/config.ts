@@ -3,9 +3,11 @@ import { DEFAULT_API_PORT, getLocalApiUrl } from './api-address.js';
 import { DEFAULT_AREAS, DEFAULT_RELEVANT_AREAS } from './area-lines.js';
 import { DEFAULT_JOB_SITES } from './default-job-sites.js';
 import { DEFAULT_MERGED_PROMPT } from './default-merged-prompt.js';
+import { DEFAULT_MAX_AGE_DAYS } from './job-site-catalog.js';
 import { repoRoot, resolveFromRoot, settingsFile } from './paths.js';
 import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
 import type { BotBypassMode } from './bot-bypass-modes.js';
+import { toSearchMatch } from './search-match.js';
 import { readSettingsFile } from './settings-file.js';
 import { MULTILINE_KEYS } from './settings-schema.js';
 import { DEFAULT_PAID_MODEL } from './tested-models.js';
@@ -108,12 +110,14 @@ function buildConfig() {
     /** "w,h" for the pinned window. Empty = fill the target monitor. */
     searchWindowSize: process.env.SEARCH_WINDOW_SIZE ?? '',
 
-    /** Keywords for the Google ATS sweep. A multi-entry list is quoted and OR'd:
-     *  `Frontend,Fullstack` becomes `("Frontend" OR "Fullstack")`. */
+    /** The job titles every board is searched for, combined as googleSearchMatch says. */
     googleSearchKeywords: (process.env.GOOGLE_SEARCH_KEYWORDS ?? 'Frontend,Fullstack')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+    /** "any": a search per title, `("Frontend" OR "Fullstack")` on Google. "all": one search
+     *  holding every title, `"Senior" "Firmware"`, and an ATS title must hold them all. */
+    googleSearchMatch: toSearchMatch(process.env.GOOGLE_SEARCH_MATCH),
     /** The e2e suite points the sweep at its fixture search page and wall. */
     googleSearchUrl: process.env.GOOGLE_SEARCH_URL ?? 'https://www.google.com/search',
 
@@ -161,7 +165,7 @@ function buildConfig() {
     maxExtractChars: Number(process.env.MAX_EXTRACT_CHARS ?? 60_000),
 
     /** Ignore entries posted more than this many days ago (0 = no limit). */
-    maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? 3),
+    maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? DEFAULT_MAX_AGE_DAYS),
 
     /** Forget URLs not listed for this many days; 0 means MAX_AGE_DAYS × 10 (urls.ts). */
     seenTtlDays: Math.max(0, Number(process.env.SEEN_TTL_DAYS ?? 0)),

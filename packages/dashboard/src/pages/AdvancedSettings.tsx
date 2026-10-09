@@ -148,11 +148,11 @@ export function AdvancedSettings(p: PanelProps) {
   return (
     <>
       <Section title="Fetch run">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField {...p} field="scrapeWorkers" label="Sites in parallel" min={1} max={20} />
           <NumberField {...p} field="fetchWorkers" label="Tabs per site" min={1} max={20} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField
             {...p}
             field="maxDetailFetches"
@@ -180,7 +180,7 @@ export function AdvancedSettings(p: PanelProps) {
       </Section>
 
       <Section title="ATS boards">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <NumberField
             {...p}
             field="atsBoardsPerRun"
@@ -236,7 +236,7 @@ export function AdvancedSettings(p: PanelProps) {
       </Section>
 
       <Section title="Google sweep browser">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField
             {...p}
             field="searchCdpUrl"
@@ -251,7 +251,7 @@ export function AdvancedSettings(p: PanelProps) {
           label="Sweep profile folder"
           hint="A throwaway profile, never your login. Blank is data/google-profile."
         />
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <NumberField
             {...p}
             field="searchProfileCount"
@@ -276,7 +276,7 @@ export function AdvancedSettings(p: PanelProps) {
             max={100_000}
           />
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <MonitorField {...p} />
           <TextField {...p} field="searchWindowPosition" label="Position (x,y)" />
           <TextField {...p} field="searchWindowSize" label="Size (w,h)" />
@@ -297,7 +297,7 @@ export function AdvancedSettings(p: PanelProps) {
             ))}
           </select>
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField {...p} field="botManualTimeoutMs" label="Wait for you (ms)" />
           <NumberField {...p} field="botSettleTimeoutMs" label="Settle after a clear (ms)" />
         </div>
@@ -316,7 +316,7 @@ export function AdvancedSettings(p: PanelProps) {
           hint="OpenRouter, or the base URL of any OpenAI-compatible API."
           required
         />
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <NumberField {...p} field="llmTimeoutMs" label="Call timeout (ms)" min={1_000} />
           <NumberField
             {...p}
@@ -328,7 +328,7 @@ export function AdvancedSettings(p: PanelProps) {
           />
           <NumberField {...p} field="llmRetryMs" label="Retry an unanswered job after (ms)" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField
             {...p}
             field="classifyWorkers"
@@ -353,7 +353,7 @@ export function AdvancedSettings(p: PanelProps) {
           field="checkLanguageRequirements"
           label="Drop a posting that requires a language outside the allowed ones"
         />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField
             {...p}
             field="languageDetectChars"
@@ -377,7 +377,7 @@ export function AdvancedSettings(p: PanelProps) {
       </Section>
 
       <Section title="Duplicates and site health">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField
             {...p}
             field="simhashThreshold"
@@ -396,7 +396,7 @@ export function AdvancedSettings(p: PanelProps) {
       </Section>
 
       <Section title="Digest">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField
             {...p}
             field="notifyDebounceMs"
@@ -412,7 +412,7 @@ export function AdvancedSettings(p: PanelProps) {
       </Section>
 
       <Section title="API and storage">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField
             {...p}
             field="apiHost"

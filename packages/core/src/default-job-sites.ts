@@ -62,7 +62,7 @@ https://app.welcometothejungle.com/
 
 // https://www.dice.com/jobs?filters.employmentType=FULLTIME%7CPARTTIME%7CCONTRACTS&filters.postedDate=THREE&filters.workplaceTypes=Remote&q=reactjs
 
-// EU Remote Jobs — filters are applied via the handler (keyword="React", language="English").
+// EU Remote Jobs — filters are applied via the handler (the first search keyword, language="English").
 https://euremotejobs.com/
 
 https://jobs.techtree.dev/?q=react&salaryMin=0&salaryOnly=false&workMode=%5B%22remote%22%5D&location=%5B%5D&experience=%5B%5D&contract=%5B%5D&tech=%5B%5D&stage=%5B%5D&equity=false&sort=newest

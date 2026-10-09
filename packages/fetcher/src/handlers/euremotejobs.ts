@@ -1,10 +1,15 @@
 import * as cheerio from 'cheerio';
+import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
+import { searchQueries } from '@jobbot/core/search-match';
 import { stripNoise } from './html-utils.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import type { SiteHandler, ExtractContext } from './types.js';
 
-const KEYWORD = 'React';
+// The board has no query in its URL, so the first search is typed into its filter.
+const FALLBACK_KEYWORD = 'React';
+const searchKeyword = (): string =>
+  searchQueries(config.googleSearchKeywords, config.googleSearchMatch)[0] ?? FALLBACK_KEYWORD;
 const LANGUAGE_VALUE = 'english';
 
 const KEYWORD_INPUT = '#erj-keyword-input';
@@ -22,7 +27,7 @@ async function applyFilters(ctx: ExtractContext): Promise<void> {
     return;
   }
 
-  await ctx.type(KEYWORD_INPUT, KEYWORD);
+  await ctx.type(KEYWORD_INPUT, searchKeyword());
 
   // Open the Language filter panel, then tick the language checkbox.
   await ctx.click(LANGUAGE_BUTTON);

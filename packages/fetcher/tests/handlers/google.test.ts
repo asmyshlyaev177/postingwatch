@@ -20,9 +20,24 @@ const fixture = (name: string) =>
 describe('buildBoardSearchUrl', () => {
   const now = Date.parse('2026-07-02T12:00:00Z');
 
+  // The titles come from the settings file in use, so the expectation is built from them.
+  const quoted = () => config.googleSearchKeywords.map((k) => `"${k}"`);
+
   it('builds a single-board query with after:<today − MAX_AGE_DAYS>', () => {
     const q = new URL(buildBoardSearchUrl('lever.co', 3, 0, now)).searchParams.get('q')!;
-    expect(q).toBe('site:lever.co ("Frontend" OR "Fullstack") after:2026-06-29');
+    expect(config.googleSearchKeywords.length).toBeGreaterThan(1);
+    expect(q).toBe(`site:lever.co (${quoted().join(' OR ')}) after:2026-06-29`);
+  });
+
+  it('requires every keyword when the match is "all"', () => {
+    const before = config.googleSearchMatch;
+    config.googleSearchMatch = 'all';
+    try {
+      const q = new URL(buildBoardSearchUrl('lever.co', 3, 0, now)).searchParams.get('q')!;
+      expect(q).toBe(`site:lever.co ${quoted().join(' ')} after:2026-06-29`);
+    } finally {
+      config.googleSearchMatch = before;
+    }
   });
 
   it('shifts the after date with the age window', () => {

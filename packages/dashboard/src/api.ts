@@ -11,6 +11,7 @@ import type {
   ModelTestRequest,
   ModelTestResult,
   MonitorList,
+  SearchDraft,
   SettingsOptions,
   SettingsUpdate,
   SettingsView,
@@ -33,6 +34,7 @@ export type {
 } from '@jobbot/api/contract';
 export type {
   MonitorList,
+  SearchDraft,
   SecretKey,
   Settings,
   SettingsOptions,
@@ -148,6 +150,11 @@ export function fetchMonitors(): Promise<MonitorList> {
 /** One tiny request to a model, nothing saved: the key typed in the form, else the stored one. */
 export function testModel(request: ModelTestRequest): Promise<ModelTestResult> {
   return sendJson('POST', '/api/settings/test-model', request);
+}
+
+/** One model call: the search described in words, drafted into filter settings. Nothing saved. */
+export function fetchSearchDraft(brief: string): Promise<SearchDraft> {
+  return sendJson('POST', '/api/settings/draft', { brief });
 }
 
 /** How far a caller has read, and of which run — a cursor means nothing without it. */

@@ -26,11 +26,21 @@ list's own view state still lives in the query string.
 | a job's status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | the columns: each heading and its grid track | `COLUMNS` in [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | the settings form, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
+| the first-run wizard: the model and its key, then the search described in words | [pages/SetupPage.tsx](./pages/SetupPage.tsx), [setup/ModelStep.tsx](./components/setup/ModelStep.tsx), [setup/SearchStep.tsx](./components/setup/SearchStep.tsx) |
+| whether this browser declined the wizard | [lib/setup-skipped.ts](./lib/setup-skipped.ts) |
 | the settings tabs, and the one a `?tab=` opens | [SettingsTabs.tsx](./components/SettingsTabs.tsx), `SETTINGS_TABS` in [routes.ts](./routes.ts) |
 | every list field: chips plus autocomplete | [ChipInput.tsx](./components/ChipInput.tsx) |
 | the job sites, and their Ctrl+/ | [LineCommentTextarea.tsx](./components/LineCommentTextarea.tsx), [lib/line-comments.ts](./lib/line-comments.ts) |
 
 `components/ui` is shadcn-style primitives; anything above it is this app's own.
+
+## The setup wizard opens on the API's word, and closes on this browser's
+
+`/api/health` says `needsSetup` while the model is in use and no key is stored, and [App.tsx](./App.tsx) sends every route but `/setup` there. No setting records that the wizard was run: a stored key is the proof, and Skip setup is remembered in `localStorage` like the model-down dismissal, so the wizard never traps an install that means to run without a key. Three decisions in it:
+
+- **Continue waits for a passing test.** The step saves the key and the model only after `/api/settings/test-model` answered with them, and an edit after a pass disables Continue again: the gate is on what was checked. A provider outage blocks the step until it is back, which is the point.
+- **The second step drafts the filters, never the prompt.** The merged prompt is generic and reads its areas, languages and thresholds from the settings at request time, so `/api/settings/draft` returns those settings and the prompt stays as benched. The draft is shown in the Settings form's own fields and saved as one `PATCH`.
+- **The boards come from core's catalog, not from the shipped job sites.** The shipped list searches for React in its URLs. `job-site-catalog.ts` holds each board with the scope it serves (`any`, `software`, `web-frontend`) and a URL template rendered once per search (a title at a time, or every title as one search when the match is `all`; the select beside the titles is `SearchMatchSelect`, shared with Settings); the step lists the boards for the draft's scope with the four that pass most postings ticked (LinkedIn, the Google sweep, the ATS boards, Indeed; `ticked` in the catalog, Alex's call 2026-10-09), and renders the ticked ones as the job sites. Opened from Settings (`?step=search`), the replacement is off by default, so a hand-tuned list is kept unless asked.
 
 ## Every list setting is a `ChipInput`
 

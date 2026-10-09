@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import { getAreaLineProblems } from './area-lines.js';
 import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
+import { SITE_SCOPES } from './job-site-catalog.js';
 import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
+import { SEARCH_MATCHES } from './search-match.js';
+import { WORK_TYPES } from './work-types.js';
 
-// Imports nothing but zod and two import-free line modules: the API re-exports this file,
+// Imports nothing but zod and import-free line modules: the API re-exports this file,
 // so anything reachable from here lands in the dashboard's typecheck (see CLAUDE.md).
 
 /** Every setting, typed: the file, the form and a fetch run's environment all go through it. */
-
-const WORK_TYPES = ['remote', 'hybrid', 'on-site'] as const;
 
 /** Trimmed, blanks dropped: a trailing comma in the form is not an empty entry. */
 const list = z.preprocess(
@@ -78,6 +79,7 @@ export const settings = z.object({
   keywords: list,
   minKeywords: count.max(20),
   googleSearchKeywords: list,
+  googleSearchMatch: z.enum(SEARCH_MATCHES),
   stopWords: list,
   areas: areaLines,
   relevantAreas: list,
@@ -172,6 +174,25 @@ export type SecretKey = (typeof SECRET_KEYS)[number];
 /** A patch: what it leaves out keeps its stored value, secrets included. */
 export const settingsUpdate = settings.partial();
 export type SettingsUpdate = z.infer<typeof settingsUpdate>;
+
+/** What the setup wizard drafts from a description of the search: the filters, plus which
+ *  boards fit. Nothing is saved until the form sends it as a settings update. */
+export const searchDraft = settings
+  .pick({
+    keywords: true,
+    googleSearchKeywords: true,
+    googleSearchMatch: true,
+    stopWords: true,
+    areas: true,
+    relevantAreas: true,
+    workTypes: true,
+    allowedLocations: true,
+    excludedLocations: true,
+    allowedLanguages: true,
+    minMonthlySalaryUsd: true,
+  })
+  .extend({ siteScope: z.enum(SITE_SCOPES) });
+export type SearchDraft = z.infer<typeof searchDraft>;
 
 export const settingsView = settings.extend({
   /** Whether a secret is stored, since its value never leaves the server. */

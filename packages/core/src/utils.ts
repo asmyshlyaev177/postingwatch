@@ -22,22 +22,25 @@ export function countDistinctKeywords(keywords: string[]): number {
 
 type Span = readonly [start: number, end: number];
 
-function findSpans(text: string, needle: string): Span[] {
-  const spans: Span[] = [];
-  if (!needle) return spans;
-  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
-    spans.push([at, at + needle.length]);
-  }
-  return spans;
+// Whole words only: as substrings "go", "sast" and "lever" sat in "good", "disaster" and "leverage",
+// and one hit passes the gate (2026-10-09). A plural, a version or a js spelling still counts.
+const WORD_SUFFIX = '(?:s|\\d+|\\.?js)?';
+
+/** Where `text` holds the needle as a whole word, with a suffix a spelling adds. */
+function findWordSpans(text: string, needle: string): Span[] {
+  if (!needle) return [];
+  const re = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRegExp(needle)}${WORD_SUFFIX}(?![\\p{L}\\p{N}])`,
+    'gu',
+  );
+  return [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length] as const);
 }
 
-/**
- * The keywords `text` holds, as a substring in any case; spellings of one count once. A match
- * inside a longer keyword's match is that keyword: Java in JavaScript, JS in Node.js.
- */
+/** The keywords `text` holds as whole words in any case; spellings count once, and a match inside
+ *  a longer keyword's is that keyword (JS in Node.js). */
 export function findKeywords(text: string, keywords: string[]): string[] {
   const lc = text.toLowerCase();
-  const spans = keywords.map((keyword) => findSpans(lc, keyword.toLowerCase()));
+  const spans = keywords.map((keyword) => findWordSpans(lc, keyword.toLowerCase()));
   const all = spans.flat();
   const standsAlone = ([start, end]: Span) =>
     !all.some(([s, e]) => s <= start && end <= e && e - s > end - start);

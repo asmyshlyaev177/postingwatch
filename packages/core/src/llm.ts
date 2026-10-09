@@ -183,14 +183,25 @@ async function askTestQuestion(conn: LlmConn): Promise<string | null> {
   }
 }
 
+/** A capped answer that ran out: the caller may ask again with more room. */
+export class AnswerCutError extends Error {}
+
 interface ChatCompletion {
-  choices?: Array<{ message?: { content?: string | null; reasoning?: string | null } }>;
+  choices?: Array<{
+    message?: { content?: string | null; reasoning?: string | null };
+    finish_reason?: string | null;
+  }>;
   error?: ProviderError;
 }
 
 // One round-trip, returning the raw model output. Throws on any failure, a 429 included:
 // the worker retries an unanswered job after LLM_RETRY_MS, so nothing retries here.
-async function askModel(systemPrompt: string, userContent: string): Promise<string> {
+// Exported for one-off asks (the setup wizard's draft) that must not count toward an outage.
+export async function askModel(
+  systemPrompt: string,
+  userContent: string,
+  options: { maxTokens?: number } = {},
+): Promise<string> {
   const conn = getLlmConn();
   const label = labelOf(conn.url);
   // One deadline for headers AND body. Node's fetch has none, so a provider
@@ -201,7 +212,10 @@ async function askModel(systemPrompt: string, userContent: string): Promise<stri
     const res = await fetch(chatCompletionsUrl(conn.url), {
       method: 'POST',
       headers: buildHeaders(conn.apiKey),
-      body: JSON.stringify(buildChatBody(conn.model, systemPrompt, userContent)),
+      body: JSON.stringify({
+        ...buildChatBody(conn.model, systemPrompt, userContent),
+        ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+      }),
       signal,
     });
     if (!res.ok) {
@@ -219,9 +233,17 @@ async function askModel(systemPrompt: string, userContent: string): Promise<stri
     throw providerError(200, message, `${label}: ${message}`);
   }
   isCreditAlertShown = false;
+  const choice = data.choices?.[0];
+  // A capped answer that ran out is cut mid-object: parsed, it would read as the fields
+  // it reached, every later one defaulted. Only a capped call can tell.
+  if (options.maxTokens && choice?.finish_reason === 'length') {
+    throw new AnswerCutError(
+      `${conn.model} ran past ${options.maxTokens} tokens before finishing its answer.`,
+    );
+  }
   // Some reasoning models (z-ai/glm-4.7) answer in `reasoning` and leave
   // `content` null; reading only `content` fails open on every one of them.
-  const msg = data.choices?.[0]?.message;
+  const msg = choice?.message;
   return msg?.content || msg?.reasoning || '';
 }
 

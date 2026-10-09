@@ -91,6 +91,9 @@ export const placeAliasCountry = (name: string): string | null => CITY_ALIASES[f
 /** The country a whole name means: "Germany", "USA", "Brasil", "日本". */
 export const countryNamed = (name: string): string | null => countryByName.get(fold(name)) ?? null;
 
+/** The English name of an ISO code, as an allowed place is stored. */
+export const countryNameOf = (code: string): string | null => countries.getName(code, 'en') ?? null;
+
 /** A code as written, uppercase only: "IN", "USA". English words ("and", "can") never read as codes. */
 export function countryCoded(token: string): string | null {
   if (!/^[A-Z]{2,3}$/.test(token)) return null;

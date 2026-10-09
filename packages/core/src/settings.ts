@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { applyEdits, modify } from 'jsonc-parser';
+import { applyEdits, modify, parseTree } from 'jsonc-parser';
 import { config, rebuildConfig, reloadSettingsFile, settingsFile } from './config.js';
 import { log } from './debug.js';
 import { knownCompanies, knownLocations } from './jobs.js';
@@ -24,6 +24,7 @@ export const ENV_KEYS: Record<SettingKey, string> = {
   keywords: 'KEYWORDS',
   minKeywords: 'MIN_KEYWORDS',
   googleSearchKeywords: 'GOOGLE_SEARCH_KEYWORDS',
+  googleSearchMatch: 'GOOGLE_SEARCH_MATCH',
   stopWords: 'STOP_WORDS',
   areas: 'AREAS',
   relevantAreas: 'RELEVANT_AREAS',
@@ -125,6 +126,7 @@ export function readSettings(): SettingsView {
     keywords: config.keywords,
     minKeywords: config.minKeywords,
     googleSearchKeywords: config.googleSearchKeywords,
+    googleSearchMatch: config.googleSearchMatch,
     stopWords: config.stopWords,
     areas: config.areas,
     relevantAreas: config.relevantAreas,
@@ -232,7 +234,9 @@ const NOTES: Record<string, string> = {
   KEYWORDS: 'A posting must hold MIN_KEYWORDS of these.',
   MIN_KEYWORDS:
     'Distinct keywords the title and page must hold together. Spellings of one count once (React, react.js); past the list, all of them. 0 lets any posting through.',
-  GOOGLE_SEARCH_KEYWORDS: 'For the Google ATS sweep; several are quoted and ORed together.',
+  GOOGLE_SEARCH_KEYWORDS: 'Job titles to search for, combined as GOOGLE_SEARCH_MATCH says.',
+  GOOGLE_SEARCH_MATCH:
+    '"any": each title is its own search on every board, and an ATS title holding one passes. "all": one search for the titles together, and an ATS title must hold them all.',
   STOP_WORDS:
     'Rejects a title holding one as a whole word: "Java" also rejects "Java/Kotlin", not "JavaScript".',
   AREAS:
@@ -379,12 +383,42 @@ export function ensureSettingsFile(): boolean {
 
 const EDIT_FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 
+const KEY_ORDER = Object.values(ENV_KEYS);
+
+/** The keys the file holds, in its own order. */
+const fileKeys = (text: string): string[] =>
+  (parseTree(text)?.children ?? []).flatMap((prop) => {
+    const name = prop.children?.[0]?.value;
+    return typeof name === 'string' ? [name] : [];
+  });
+
+/** A key a file written before it existed lacks: it goes where a seeded file puts it, note included. */
+function insertKey(text: string, envKey: string, value: unknown): string {
+  const rank = KEY_ORDER.indexOf(envKey);
+  const getInsertionIndex = (props: string[]) =>
+    props.filter((p) => KEY_ORDER.indexOf(p) !== -1 && KEY_ORDER.indexOf(p) < rank).length;
+  const inserted = applyEdits(
+    text,
+    modify(text, [envKey], value, { ...EDIT_FORMAT, getInsertionIndex }),
+  );
+  const note = NOTES[envKey];
+  return note
+    ? inserted.replace(
+        `\n  ${JSON.stringify(envKey)}:`,
+        `\n  // ${note}\n  ${JSON.stringify(envKey)}:`,
+      )
+    : inserted;
+}
+
 /** The file text with these values set, key by key, so its comments and any
  *  hand-added key survive. */
 function setKeys(text: string, entries: [SettingKey, Settings[SettingKey]][]): string {
   for (const [field, value] of entries) {
     const envKey = ENV_KEYS[field];
-    text = applyEdits(text, modify(text, [envKey], toFileValue(value, envKey), EDIT_FORMAT));
+    const fileValue = toFileValue(value, envKey);
+    text = fileKeys(text).includes(envKey)
+      ? applyEdits(text, modify(text, [envKey], fileValue, EDIT_FORMAT))
+      : insertKey(text, envKey, fileValue);
   }
   return text;
 }

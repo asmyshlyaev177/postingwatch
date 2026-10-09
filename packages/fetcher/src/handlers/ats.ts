@@ -1,6 +1,8 @@
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import * as fmt from '@jobbot/core/log-formats';
+import { matchesSearchTitle, type SearchMatch } from '@jobbot/core/search-match';
+import { findKeywords } from '@jobbot/core/utils';
 import * as api from '../client.js';
 import { descriptionMarkdown, htmlToText } from './detail-page.js';
 import type { AtsJob } from '../ats/providers.js';
@@ -35,18 +37,24 @@ function withinAgeWindow(job: AtsJob, now: number): boolean {
 }
 
 /**
- * The union of the page-text keywords and the Google sweep's title terms. The
- * page-text set alone ("react", "typescript") misses the roles the sweep is
- * built to find, whose titles say "Frontend Engineer" and nothing else.
+ * The union of the page-text keywords and the search titles. The page-text set
+ * alone ("react", "typescript") misses the roles the sweep is built to find,
+ * whose titles say "Frontend Engineer" and nothing else.
  */
 function titleTerms(): string[] {
   return [...config.keywords, ...config.googleSearchKeywords].map((k) => k.toLowerCase());
 }
 
-function matchesTitle(title: string, terms: string[]): boolean {
-  if (terms.length === 0) return true;
-  const lc = title.toLowerCase();
-  return terms.some((t) => lc.includes(t));
+/** A title holding a page-text keyword, or the search titles as GOOGLE_SEARCH_MATCH asks;
+ *  everything passes with nothing to screen on. */
+function matchesTitle(
+  title: string,
+  keywords: readonly string[] = config.keywords,
+  titles: readonly string[] = config.googleSearchKeywords,
+  match: SearchMatch = config.googleSearchMatch,
+): boolean {
+  if (keywords.length === 0 && titles.length === 0) return true;
+  return findKeywords(title, [...keywords]).length > 0 || matchesSearchTitle(title, titles, match);
 }
 
 type PollResult = { outcome: PollOutcome; jobs: AtsJob[]; etag?: string };
@@ -230,7 +238,7 @@ async function fetchListLinks(): Promise<string[]> {
   for (const job of global.jobs) {
     // Screened on title like the board path: the vendor's search matches the
     // body too, which turns "React" in a backend posting into a false hit.
-    if (!job.url || !matchesTitle(job.title, terms) || !withinAgeWindow(job, now)) continue;
+    if (!job.url || !matchesTitle(job.title) || !withinAgeWindow(job, now)) continue;
     jobsByUrl.set(job.url, job);
   }
 
@@ -250,7 +258,7 @@ async function fetchListLinks(): Promise<string[]> {
   for (const result of results.values()) {
     scanned += result.jobs.length;
     for (const job of result.jobs) {
-      if (!job.url || !matchesTitle(job.title, terms) || !withinAgeWindow(job, now)) continue;
+      if (!job.url || !matchesTitle(job.title) || !withinAgeWindow(job, now)) continue;
       jobsByUrl.set(job.url, job);
     }
   }

@@ -102,6 +102,8 @@ On Windows and macOS, that first run also puts a JobBot shortcut on the desktop:
 
 `pnpm start` also installs [uv](https://docs.astral.sh/uv/) when it is missing, and with it the Python packages and, where needed, the Python the browser sidecar runs on.
 
+The dashboard opens a two-step setup while no model key is stored. The first step takes an OpenRouter key and a model, with links to where a key and credit come from, and continues once a test request has been answered. The second step takes a description of the search in plain words; one model call drafts the keywords, stop words, role areas, work types, locations, languages and salary floor from it, and lists the boards that fit that kind of role with each one's search term filled in. Everything is shown for editing before it is saved. Skip setup leaves the defaults, which are tuned for a frontend search; Settings → Filtering offers the description step again at any time.
+
 ## Running
 
 ```bash

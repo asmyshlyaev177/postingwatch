@@ -18,6 +18,9 @@ const ISO1_TO_NAME: Record<string, string> = Object.fromEntries(
   iso6393.filter((l) => l.iso6391).map((l) => [l.iso6391 as string, l.name.toLowerCase()]),
 );
 
+// cld3 reports Hebrew as 'iw', the code ISO 639-1 retired for 'he'.
+ISO1_TO_NAME['iw'] = ISO1_TO_NAME['he'];
+
 // Short code for the drop badge. Languages with no 2-letter code keep franc's.
 const ISO3_TO_ISO1: Record<string, string> = Object.fromEntries(
   iso6393.filter((l) => l.iso6391).map((l) => [l.iso6393, l.iso6391 as string]),
