@@ -1,5 +1,5 @@
 import type { ParsedField } from '@jobbot/core/health/handler-health';
-import type { WorkType } from '@jobbot/core/types';
+import type { JobFacts, WorkType } from '@jobbot/core/types';
 
 export interface ExtractContext {
   evaluate: (expression: string) => Promise<unknown>;
@@ -40,6 +40,59 @@ export interface ExtractContext {
   rotateSearchProfile?: () => Promise<void>;
 }
 
+export const LIST_SOURCE = {
+  /** Navigate to `site.url` and read the served HTML through `parseListPageLinks`. */
+  page: 'page',
+  /** Navigate, then drive the page (clicks, scrolling, several boards) for its links. */
+  interactive: 'interactive',
+  /** No browser at all: the source publishes its list (the ATS vendor JSON). */
+  feed: 'feed',
+} as const;
+
+export type ListSource =
+  | { kind: typeof LIST_SOURCE.page }
+  | {
+      kind: typeof LIST_SOURCE.interactive;
+      extract: (ctx: ExtractContext) => Promise<string[]>;
+      /**
+       * Links go out through ctx.emitLinks as each board finishes, so detail
+       * fetching of earlier boards overlaps the sweep of later ones. The return
+       * value must still be the full list: it is what vouches for a blocked landing.
+       */
+      isStreaming?: boolean;
+    }
+  | { kind: typeof LIST_SOURCE.feed; fetchLinks: () => Promise<string[]> };
+
+export const DETAIL_SOURCE = {
+  /** A tab in the main browser, under the handler's readiness profile. */
+  browser: 'browser',
+  /**
+   * Plain HTTPS, for boards serving the whole posting server-rendered: no cookies,
+   * no CDP overhead, no ban risk, and every HTML hook works unchanged.
+   */
+  http: 'http',
+  /** The list call already carried the posting, so the handler hands over its facts. */
+  cached: 'cached',
+  /** The links are final: no fetch, no classification, one entry per unseen URL. */
+  none: 'none',
+} as const;
+
+/** What a `cached` source knows of a posting; `text` is the fingerprint the classifier reads. */
+export type CachedPosting = Pick<JobFacts, 'text'> &
+  Partial<
+    Pick<JobFacts, 'title' | 'company' | 'posted' | 'description' | 'location' | 'workTypes'>
+  >;
+
+export type DetailSource =
+  | { kind: typeof DETAIL_SOURCE.browser }
+  | { kind: typeof DETAIL_SOURCE.http }
+  | {
+      kind: typeof DETAIL_SOURCE.cached;
+      /** Null for a URL the list call did not carry; nothing is fetched for it. */
+      read: (url: string) => Promise<CachedPosting | null>;
+    }
+  | { kind: typeof DETAIL_SOURCE.none; entryTitle: (url: string) => string };
+
 export interface SiteHandler {
   /** Its file's name: logs and site health report a markup change per handler. */
   name: string;
@@ -58,25 +111,25 @@ export interface SiteHandler {
   resolveUrl?: (url: string) => string;
 
   /**
-   * Runs inside the page, serialized via .toString() — must capture no external
-   * closures. Returns absolute job URLs.
+   * Where the job links come from; omitted is the served list page. A handler
+   * declares one source and the scraper runs it, never guessing from other hooks.
    */
-  extractLinks?: () => string[];
+  listSource?: ListSource;
 
   /**
-   * Node-side list extractor; its result replaces the browser-extracted links.
-   * `pageUrl` is where navigation landed, for resolving relative hrefs.
+   * Node-side list extractor for the `page` source, unit-testable against a saved
+   * fixture. `pageUrl` is where navigation landed, for resolving relative hrefs.
    */
   parseListPageLinks?: (html: string, pageUrl?: string) => string[];
 
-  /** For sites needing clicks or scrolling to reveal links. Runs after load. */
-  interactiveExtract?: (ctx: ExtractContext) => Promise<string[]>;
-
   /**
    * For sites whose filters live in the DOM rather than the URL. Runs after
-   * navigation, before interactiveExtract / parseListPageLinks.
+   * navigation, before the list source reads the page.
    */
   applyFilters?: (ctx: ExtractContext) => Promise<void>;
+
+  /** How a listed posting's content is read; omitted is a browser tab. */
+  detailSource?: DetailSource;
 
   /**
    * Node-side detail parser, unit-testable against saved fixtures. Preferred
@@ -110,14 +163,6 @@ export interface SiteHandler {
    * the arrangement (LinkedIn), where a missing indicator is suspicious.
    */
   workTypeSkipUnknown?: boolean;
-
-  /**
-   * Treat extracted URLs as final entries: no detail fetch, no classification,
-   * one Entry per unseen URL titled by `entryTitle`.
-   */
-  skipDetailFetch?: boolean;
-
-  entryTitle?: (url: string) => string;
 
   /**
    * Called with the landed and requested URLs. Return true for login walls the
@@ -170,33 +215,6 @@ export interface SiteHandler {
   perDomainDetailFetch?: boolean;
 
   /**
-   * Stream links via ctx.emitLinks instead of returning them at once, so detail
-   * fetching of earlier boards overlaps the sweep of later ones. Only meaningful
-   * with interactiveExtract.
-   */
-  streamListLinks?: boolean;
-
-  /**
-   * Node-side list source: returns job URLs with no browser at all, for sources
-   * that publish JSON (the ATS vendor boards). Replaces navigation entirely, so
-   * a handler declaring it never loads `site.url`.
-   */
-  fetchListLinks?: () => Promise<string[]>;
-
-  /**
-   * Serve a detail page's content from what the list call already returned, so
-   * no per-job request is made. Null falls through to a normal fetch.
-   */
-  fetchDetailContent?: (url: string) => Promise<{ html: string; text: string } | null>;
-
-  /**
-   * Fetch detail pages over plain HTTPS instead of CDP — for sites serving full
-   * job content server-rendered. No cookies, no CDP overhead, no ban risk; all
-   * the HTML-based hooks work unchanged.
-   */
-  httpFetchDetail?: boolean;
-
-  /**
    * Drop the network-idle and dom-stable waits, leaving `waitForDetailContent`
    * as the only readiness gate. For sites whose beacons never go quiet.
    */
@@ -215,3 +233,30 @@ export interface SiteHandler {
    */
   detailFetchRetries?: number;
 }
+
+export const PAGE_LIST_SOURCE: ListSource = { kind: LIST_SOURCE.page };
+export const BROWSER_DETAIL_SOURCE: DetailSource = { kind: DETAIL_SOURCE.browser };
+
+export const listSourceOf = (handler: SiteHandler): ListSource =>
+  handler.listSource ?? PAGE_LIST_SOURCE;
+export const detailSourceOf = (handler: SiteHandler): DetailSource =>
+  handler.detailSource ?? BROWSER_DETAIL_SOURCE;
+
+/** The interactive extractor a handler drives its list page with, if it has one. */
+export const interactiveExtractOf = (
+  handler: SiteHandler | undefined,
+): ((ctx: ExtractContext) => Promise<string[]>) | undefined => {
+  const source = handler?.listSource;
+  return source?.kind === LIST_SOURCE.interactive ? source.extract : undefined;
+};
+
+/** The handler fields the browser detail pool reads, so a caller passes one object and not ten flags. */
+export type DetailProfile = Pick<
+  SiteHandler,
+  | 'networkIdleTimeoutMs'
+  | 'waitForDetailContent'
+  | 'humanInput'
+  | 'skipDetailNetworkIdle'
+  | 'clearSessionBeforeFetch'
+  | 'detailFetchRetries'
+>;

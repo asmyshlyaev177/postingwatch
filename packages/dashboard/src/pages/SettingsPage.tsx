@@ -1,21 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
-import { fetchOptions, fetchSettings, saveSettings, testModel } from '../api';
-import type {
-  ModelTestRequest,
-  ModelTestResult,
-  SecretKey,
-  Settings,
-  SettingsUpdate,
-  SettingsView,
-} from '../api';
-import { parseAreaLines } from '@jobbot/core/area-lines';
+import { testModel } from '../api';
+import type { ModelTestRequest, ModelTestResult } from '../api';
 import { PAID_MODEL_NOTE, TESTED_MODELS } from '@jobbot/core/tested-models';
 import { WORK_TYPES } from '@jobbot/core/work-types';
 import { JOBS_PATH, SETTINGS_TABS, settingsTabOf, setupPath, type SettingsTab } from '../routes';
+import { useSettingsOptions } from '../hooks/useSettings';
+import { areaLabelsOf, staleRelevantAreasOf, useSettingsDraft } from '../hooks/useSettingsDraft';
 import { SettingsTabList, SettingsTabPanel } from '../components/SettingsTabs';
 import {
   Check,
@@ -30,24 +24,6 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { AdvancedSettings } from './AdvancedSettings';
-
-const SECRET_FIELDS: SecretKey[] = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'];
-
-type Draft = Settings;
-
-const MONTHS_PER_YEAR = 12;
-
-const toDraft = (view: SettingsView): Draft => ({ ...view });
-
-function toUpdate(draft: Draft, dirtySecrets: Set<SecretKey>): SettingsUpdate {
-  const update: SettingsUpdate = { ...draft };
-  // An untouched secret input is blank because the API never sent its value,
-  // so leaving it in would clear a stored one.
-  for (const key of SECRET_FIELDS) {
-    if (!dirtySecrets.has(key)) delete update[key];
-  }
-  return update;
-}
 
 /** The first field the browser will refuse the save over, in the order it checks them. */
 function firstInvalidField(form: HTMLFormElement): Element | undefined {
@@ -82,10 +58,22 @@ function ModelTestOutcome({
 }
 
 export function SettingsPage() {
-  const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [dirtySecrets, setDirtySecrets] = useState<Set<SecretKey>>(new Set());
-  const [salaryYearly, setSalaryYearly] = useState(false);
+  const {
+    settings,
+    save,
+    draft,
+    dirtySecrets,
+    set,
+    setSecret,
+    toggleWorkType,
+    secretPlaceholder,
+    submit,
+    salaryYearly,
+    setSalaryYearly,
+    salaryShown,
+    setSalary,
+  } = useSettingsDraft();
+  const options = useSettingsOptions();
   const [searchParams, setSearchParams] = useSearchParams();
   // Held here and mirrored to the URL: the router navigates in a transition,
   // which flushSync cannot hurry, and revealInvalid needs the tab shown at once.
@@ -111,78 +99,13 @@ export function SettingsPage() {
     if (owner && owner !== tab) flushSync(() => selectTab(settingsTabOf(owner)));
   };
 
-  const settings = useQuery({
-    queryKey: ['settings'],
-    queryFn: fetchSettings,
-    refetchOnWindowFocus: false,
-  });
-  // Suggestions only: the form is usable before they land, so it never waits.
-  const options = useQuery({
-    queryKey: ['options'],
-    queryFn: fetchOptions,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  }).data;
-  const view = settings.data;
-
   // Nothing saved: the model in the field, and the key typed beside it or else the stored one.
   const modelTest = useMutation({
     mutationFn: (request: ModelTestRequest) => testModel(request),
   });
 
-  const save = useMutation({
-    mutationFn: (update: SettingsUpdate) => saveSettings(update),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['settings'], saved);
-      // MAX_AGE_DAYS is the list's default window, so the list and its tab
-      // labels are stale the moment it changes.
-      void queryClient.invalidateQueries({ queryKey: ['health'] });
-      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      void queryClient.invalidateQueries({ queryKey: ['counts'] });
-    },
-  });
-
-  // Seeded only while there is no draft, so a refetch landing mid-edit cannot
-  // throw away what has been typed.
-  useEffect(() => {
-    if (!draft && view) setDraft(toDraft(view));
-  }, [draft, view]);
-
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
-    // The "Saved" note belongs to the values that were saved, not to these.
-    if (save.isSuccess) save.reset();
-    setDraft((d) => (d ? { ...d, [key]: value } : d));
-  };
-
-  const setSecret = (key: SecretKey, value: string) => {
-    setDirtySecrets((s) => new Set(s).add(key));
-    set(key, value);
-  };
-
-  const toggleWorkType = (type: (typeof WORK_TYPES)[number], on: boolean) =>
-    setDraft((d) =>
-      d
-        ? { ...d, workTypes: on ? [...d.workTypes, type] : d.workTypes.filter((t) => t !== type) }
-        : d,
-    );
-
-  const salaryShown = draft
-    ? salaryYearly
-      ? draft.minMonthlySalaryUsd * MONTHS_PER_YEAR
-      : draft.minMonthlySalaryUsd
-    : 0;
-
-  const setSalary = (shown: number) =>
-    set('minMonthlySalaryUsd', salaryYearly ? Math.round(shown / MONTHS_PER_YEAR) : shown);
-
-  const secretPlaceholder = (key: SecretKey) =>
-    view?.secretsSet?.[key] ? 'stored — type to replace' : 'not set';
-
-  // A relevant area the areas no longer name matches nothing, silently, so the form says so.
-  const areaLabels = parseAreaLines(draft?.areas ?? '').map((a) => a.label);
-  const staleRelevantAreas = (draft?.relevantAreas ?? []).filter(
-    (area) => !areaLabels.includes(area.trim().toLowerCase()),
-  );
+  const areaLabels = areaLabelsOf(draft?.areas ?? '');
+  const staleRelevantAreas = staleRelevantAreasOf(draft?.relevantAreas ?? [], areaLabels);
 
   return (
     <form
@@ -190,7 +113,7 @@ export function SettingsPage() {
       onInvalidCapture={(e) => revealInvalid(e.currentTarget)}
       onSubmit={(e) => {
         e.preventDefault();
-        if (draft) save.mutate(toUpdate(draft, dirtySecrets));
+        submit();
       }}
     >
       {/* One full-width scroller, so the wheel works over the margins and the bar sits at the window edge.

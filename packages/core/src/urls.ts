@@ -86,7 +86,7 @@ export function findSimhashMatches(simhash: string, exceptJobId?: number): Simha
   const matches: SimhashMatch[] = [];
   for (const r of rows) {
     const distance = hammingDistance(simhash, r.simhash);
-    if (distance > config.simhashTreshold) continue;
+    if (distance > config.simhashThreshold) continue;
     matches.push({ ...toKnown(r), distance, status: r.status, reason: r.reason });
   }
   return matches.sort((a, b) => a.distance - b.distance);

@@ -4,10 +4,9 @@
  */
 import { jsonrepair } from 'jsonrepair';
 import { AnswerCutError, askModel } from './llm.js';
-import type { JobFacts } from './types.js';
+import type { JobFacts, ModelSays } from './types.js';
 
-export const MODEL_SAYS = ['ghost', 'real'] as const;
-export type ModelSays = (typeof MODEL_SAYS)[number];
+export { MODEL_SAYS, type ModelSays } from './types.js';
 
 export interface ModelCheck {
   says: ModelSays;

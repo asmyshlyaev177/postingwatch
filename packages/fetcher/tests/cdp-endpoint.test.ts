@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Set before browser.js is imported: config reads it once, and the endpoint
+// Set before cdp-endpoint.js is imported: config reads it once, and the endpoint
 // record is written into this dir rather than the real profile.
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-cdp-'));
 process.env.CHROME_USER_DATA_DIR = profileDir;
@@ -65,7 +65,7 @@ vi.mock('#src/sidecar.js', () => ({
   closeBrowser: vi.fn().mockResolvedValue(undefined),
 }));
 
-const { resolveCdpEndpoint, clearCdpEndpointCache } = await import('#src/browser.js');
+const { resolveCdpEndpoint, clearCdpEndpointCache } = await import('#src/cdp-endpoint.js');
 const { config } = await import('@jobbot/core/config');
 
 beforeEach(() => {

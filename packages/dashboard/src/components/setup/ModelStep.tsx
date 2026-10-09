@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { DEFAULT_PAID_MODEL, TESTED_MODELS } from '@jobbot/core/tested-models';
-import { saveSettings, testModel } from '../../api';
-import type { Health, ModelTestRequest, ModelTestResult } from '../../api';
+import { testModel } from '../../api';
+import type { ModelTestRequest, ModelTestResult } from '../../api';
+import { useSaveSettings } from '../../hooks/useSettings';
 import { Field } from '../settings-fields';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -39,23 +40,17 @@ function TestOutcome({ result, error }: { result?: ModelTestResult; error: Error
 
 /** The key and the model, saved only once a test request came back answered. */
 export function ModelStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
-  const queryClient = useQueryClient();
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState<string>(DEFAULT_PAID_MODEL);
   const modelsId = useId();
 
   const check = useMutation({ mutationFn: (request: ModelTestRequest) => testModel(request) });
-  const save = useMutation({
-    mutationFn: () =>
-      saveSettings({ openrouterApiKey: apiKey.trim(), openrouterPaidModel: model.trim() }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['settings'], saved);
-      // The redirect reads health, and a refetch may still be out: the saved key is the proof.
-      queryClient.setQueryData<Health>(['health'], (h) => h && { ...h, needsSetup: false });
-      void queryClient.invalidateQueries({ queryKey: ['health'] });
-      onDone();
-    },
-  });
+  const save = useSaveSettings();
+  const saveModel = () =>
+    save.mutate(
+      { openrouterApiKey: apiKey.trim(), openrouterPaidModel: model.trim() },
+      { onSuccess: onDone },
+    );
 
   const filled = apiKey.trim().length > 0 && model.trim().length > 0;
   // An edit after a pass is untested: the gate is on what was checked, not on having checked once.
@@ -118,7 +113,7 @@ export function ModelStep({ onDone, onSkip }: { onDone: () => void; onSkip: () =
         >
           {check.isPending ? 'Testing…' : 'Test connection'}
         </Button>
-        <Button type="button" disabled={!passed || save.isPending} onClick={() => save.mutate()}>
+        <Button type="button" disabled={!passed || save.isPending} onClick={saveModel}>
           {save.isPending ? 'Saving…' : 'Continue'}
         </Button>
         <button

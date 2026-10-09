@@ -45,6 +45,12 @@ export function scheduleDigest(delayMs = config.notifyDebounceMs): void {
   }, delayMs);
 }
 
+/** Drops the pending window, so a stopping process is not held open by it. */
+export function stopDigest(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+
 interface PassedRow {
   id: number;
   site: string;

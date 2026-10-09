@@ -55,7 +55,11 @@ A job id leads back to the real posting, company and all, so every id in a posti
 - The list response collapses locations to "6 Locations" and carries no description, and a document-level AND of "react remote" proves only that both words appear somewhere, so each match's own posting is fetched (description, `location`, `additionalLocations`, `country`).
 - Facets are set per tenant: NVIDIA exposes locationHierarchy2 "Location Type" [Office/Remote], Watts Water calls it `remoteType`, Motorola `locationCountry`, and Baker Tilly publishes neither.
 
-## origin_test.ts
+## research/
+
+One-off experiments that no package or script imports: `origin_test.ts` (where a comment's author writes from, by model) and `find-dependents.ts` (the companies shipping Alex's libraries, `pnpm find-dependents`). Each says so in its header; nothing here runs in the bot.
+
+### origin_test.ts
 
 - Best result: z-ai/glm-5.3-flash at temperature 0.4, 41/60 over three runs.
 - Without the fluent-bilingual transfer tier (7.a2), Israeli English scores 0/5. Without the anti-default rule, every fluent text is answered "United States".

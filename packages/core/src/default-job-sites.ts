@@ -86,7 +86,7 @@ https://forcepull.com/jobs
 https://devjobs.at/jobs/search?text=react&workingModels=full-remote&englishOnly=on&sort=relevance
 
 // The four below all server-render the full posting + a JSON-LD JobPosting,
-// so their handlers fetch detail pages over plain HTTPS (httpFetchDetail).
+// so their handlers fetch detail pages over plain HTTPS (an http detail source).
 https://www.arbeitnow.com/jobs/locations/remote?search=react&tags=&sort_by=newest&page=1
 https://landing.jobs/jobs?page=1&gr=true&match=all&hd=false&t_co=false&t_st=false
 https://nofluffjobs.com/remote/frontend?criteria=more%3Dno-travel%20%20jobLanguage%3Den&sort=newest

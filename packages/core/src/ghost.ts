@@ -7,48 +7,26 @@ import { getDb } from './db.js';
 import { daysSincePosted, postedAt } from './format-date.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import * as fmt from './log-formats.js';
-import { askGhostModel, type ModelSays } from './ghost-model.js';
-import { CLOSED_SKIP_REASON, JOB_STATUS } from './types.js';
-import type { JobFacts } from './types.js';
+import { askGhostModel } from './ghost-model.js';
+import { CLOSED_SKIP_REASON, GHOST_SIGNALS, GHOST_VERDICT, JOB_STATUS } from './types.js';
+import type {
+  GhostAssessment,
+  GhostJob,
+  GhostSignal,
+  GhostSignalId,
+  GhostVerdict,
+  JobFacts,
+} from './types.js';
 
-export const GHOST_VERDICT = { ghost: 'ghost', clear: 'clear', unknown: 'unknown' } as const;
-export type GhostVerdict = (typeof GHOST_VERDICT)[keyof typeof GHOST_VERDICT];
-
-/** Every signal, in the order a verdict lists them. */
-export const GHOST_SIGNALS = [
-  'closed',
-  'intermediary',
-  'reposted',
-  'stale',
-  'evergreen',
-  'template',
-  'sibling',
-  'newUrl',
-  'model',
-] as const;
-export type GhostSignalId = (typeof GHOST_SIGNALS)[number];
-
-/** A job on record that a signal names. */
-export interface GhostJob {
-  id: number;
-  title: string;
-}
-
-export interface GhostSignal {
-  id: GhostSignalId;
-  detail?: string;
-  /** How many times the evidence came, when more than once: earlier listings, later addresses. */
-  count?: number;
-  /** The jobs the evidence names, which the job page links: a sibling's other listings. */
-  jobs?: GhostJob[];
-  /** The model's answer, kept either way; only a ghost answer weighs. */
-  says?: ModelSays;
-}
-
-export interface GhostAssessment {
-  verdict: GhostVerdict;
-  signals: GhostSignal[];
-}
+export {
+  GHOST_SIGNALS,
+  GHOST_VERDICT,
+  type GhostAssessment,
+  type GhostJob,
+  type GhostSignal,
+  type GhostSignalId,
+  type GhostVerdict,
+} from './types.js';
 
 // A signal counts alone when it says the posting is not a search: it closed within
 // days, the poster hires for someone else, it is old, or it says so itself.
@@ -451,7 +429,8 @@ export async function checkGhostByModel(id: number): Promise<GhostAssessment | n
   if (!row) return null;
   const subject = subjectOf(row);
   const check = await askGhostModel(subject.facts);
-  const own = readGhost(row) ?? assessGhost(subject);
+  // A signal written while the model answered (a recheck's closure, a merge's new URL) stays.
+  const own = readGhost(subjectRow(id) ?? row) ?? assessGhost(subject);
   const others = own.signals.filter((signal) => signal.id !== 'model');
   const assessment = judge(subject.facts, [
     ...others,

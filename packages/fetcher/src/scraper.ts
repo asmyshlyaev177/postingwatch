@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import {
   clearCdpEndpointCache,
   closeAllTabs,
-  extractPageContent,
   forEachPageParallel,
   isBrowserReachable,
   rotateSearchProfile,
@@ -13,17 +12,22 @@ import { genericHandler } from './handlers/generic.js';
 import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
 import { workablePostingPage } from './handlers/workable.js';
-import { detectBotWall } from './anti-bot/bot-bypass.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import * as api from './client.js';
+import type { DetailCallback, DetailMeta } from './detail-pool.js';
+import { DETAIL_SOURCE, detailSourceOf, listSourceOf } from './handlers/types.js';
+import type { DetailProfile, DetailSource } from './handlers/types.js';
 import { fetchPageHttp } from './http-page.js';
-import { detectOutage } from './outage.js';
+import { runListSource } from './list-source.js';
+import type { ListBatch, PageVerdict } from './list-source.js';
+import { judgePageAnswer } from './page-verdict.js';
+import { runPool } from './pool.js';
 import { config } from '@jobbot/core/config';
 import { log, logEvent, withSite } from '@jobbot/core/debug';
 import * as fmt from '@jobbot/core/log-formats';
 import { canonicalUrl } from '@jobbot/core/url';
 import { isSpecificJobUrl } from '@jobbot/core/utils';
-import type { BotWallKind, JobFacts, SiteConfig } from '@jobbot/core/types';
+import type { JobFacts, SiteConfig } from '@jobbot/core/types';
 import { pageParseOf } from './handler-health.js';
 import type { PageParse } from './handler-health.js';
 import type { FetchResult } from './types.js';
@@ -134,120 +138,12 @@ function uniquePostingUrls(urls: string[], seen = new Set<string>()): string[] {
   return postings;
 }
 
-// ── Async queue: streaming link batches ──────────────────────────────────────
-
-class AsyncQueue<T> {
-  private buf: T[] = [];
-  private waiting: Array<() => void> = [];
-  private done = false;
-
-  push(item: T): void {
-    this.buf.push(item);
-    this.waiting.shift()?.();
-  }
-
-  close(): void {
-    this.done = true;
-    for (const wake of this.waiting) wake();
-    this.waiting = [];
-  }
-
-  async *[Symbol.asyncIterator](): AsyncGenerator<T> {
-    while (true) {
-      while (this.buf.length > 0) yield this.buf.shift()!;
-      if (this.done) return;
-      await new Promise<void>((r) => this.waiting.push(r));
-    }
-  }
-}
-
-// ── Plain-HTTP detail fetcher ─────────────────────────────────────────────────
-
-// For handlers with httpFetchDetail — boards that server-render the whole
-// posting, so no browser and no session cookie are needed. See handlers/CLAUDE.md.
-
-type DetailCallback = Parameters<typeof forEachPageParallel>[3];
-
-async function forEachDetailHttp(
-  urls: string[],
-  workers: number,
-  callback: DetailCallback,
-): Promise<void> {
-  if (urls.length === 0) return;
-  const queue = [...urls];
-  let abort = false;
-
-  const runWorker = async () => {
-    while (queue.length > 0 && !abort) {
-      const url = queue.shift()!;
-      try {
-        const { text, html, resolvedUrl, status, title } = await fetchPageHttp(url);
-        log(`[scraper] httpFetch ${url} → ${text.length} chars`);
-        // The wall verdict first, as on the browser path: a wall can answer 503 like an outage.
-        const wall = detectBotWall({ text, title, url: resolvedUrl, status });
-        const retryReason = wall ? undefined : (detectOutage({ status }) ?? undefined);
-        const meta = { title: '', date: '', resolvedUrl, html, botWall: wall?.kind, retryReason };
-        const cont = await callback(url, text, meta);
-        if (cont === false) abort = true;
-      } catch (err) {
-        log(
-          `[scraper] httpFetch error for ${url}: ${err instanceof Error ? err.message : String(err)}`,
-          'warn',
-        );
-      }
-    }
-  };
-
-  await Promise.all(Array.from({ length: Math.min(workers, urls.length) }, runWorker));
-}
-
-/**
- * Detail pages a list handler already has in hand — no request at all. Serial
- * because there is nothing to wait on, except the one provider that hydrates a
- * missing body over HTTP.
- */
-async function forEachDetailCached(
-  fetchContent: NonNullable<SiteHandler['fetchDetailContent']>,
-  urls: string[],
-  callback: DetailCallback,
-): Promise<void> {
-  for (const url of urls) {
-    try {
-      const content = await fetchContent(url);
-      if (!content) continue;
-      const cont = await callback(url, content.text, {
-        title: '',
-        date: '',
-        resolvedUrl: url,
-        html: content.html,
-      });
-      if (cont === false) return;
-    } catch (err) {
-      log(
-        `[scraper] cached detail error for ${url}: ${err instanceof Error ? err.message : String(err)}`,
-        'warn',
-      );
-    }
-  }
-}
-
 // ── Detail page → facts ───────────────────────────────────────────────────────
-
-/** Metadata a detail fetch returns for one page (see forEachPageParallel). */
-type DetailMeta = {
-  title: string;
-  date: string;
-  resolvedUrl: string;
-  botWall?: BotWallKind;
-  retryReason?: string;
-  html: string;
-  networkIdleTimedOut?: boolean;
-};
 
 /**
  * The FetchResult to return early with, or null to proceed.
  *
- * `trustHandlerLinks` covers an interactiveExtract handler that came back with
+ * `trustHandlerLinks` covers an interactive source that came back with
  * links: the landed page is just wherever the sweep stopped, often a /sorry wall
  * hit AFTER earlier boards yielded results, so its verdict must not discard them.
  */
@@ -269,7 +165,7 @@ function blockedPageResult(
   if (!blocked) return null;
   if (trustHandlerLinks) {
     log(
-      `[scraper] ${site.name}: landed on a '${blocked}' page (${currentUrl}) but interactiveExtract ` +
+      `[scraper] ${site.name}: landed on a '${blocked}' page (${currentUrl}) but its extractor ` +
         `returned links — processing them instead of discarding`,
       'warn',
     );
@@ -294,20 +190,30 @@ function blockedPageResult(
   return null;
 }
 
-/** The handler reading a detail page: the payload's owner, else the board the fetch landed on. */
-const parserOf = (facts: JobFacts, contentOwner?: SiteHandler): SiteHandler =>
-  contentOwner ?? getHandler(facts.resolvedUrl ?? facts.url);
+/** A handler's detail fields, with the readiness poll every board gets unless it brings its own. */
+const detailProfileOf = (dh: SiteHandler): DetailProfile => ({
+  networkIdleTimeoutMs: dh.networkIdleTimeoutMs,
+  waitForDetailContent: dh.waitForDetailContent ?? waitForDetailContentDefault,
+  humanInput: dh.humanInput,
+  skipDetailNetworkIdle: dh.skipDetailNetworkIdle,
+  clearSessionBeforeFetch: dh.clearSessionBeforeFetch,
+  detailFetchRetries: dh.detailFetchRetries,
+});
+
+/** The handler reading a detail page: the board the fetch landed on unless one is named. */
+const parserOf = (facts: JobFacts, parser?: SiteHandler): SiteHandler =>
+  parser ?? getHandler(facts.resolvedUrl ?? facts.url);
 
 /**
  * Facts only — a mismatch or an excluded location is the classifier's verdict,
- * not this one's. Read by the content owner, or the handler for the landed URL.
+ * not this one's. Read by `parser`, else the handler for the landed URL.
  */
 export function factsFromPage(
   site: SiteConfig,
   listedUrl: string,
   pageText: string,
   meta: DetailMeta,
-  contentOwner?: SiteHandler,
+  parser?: SiteHandler,
 ): JobFacts {
   // A stalled navigation leaves location.href at about:blank or chrome-error://,
   // which the API contract rejects — the 400 would lose the posting.
@@ -318,7 +224,7 @@ export function factsFromPage(
   if (meta.networkIdleTimedOut) facts.networkIdleTimedOut = true;
   if (meta.botWall || !pageText) return facts;
 
-  const handler = parserOf(facts, contentOwner);
+  const handler = parserOf(facts, parser);
   const html = meta.html ?? '';
   if (handler.parseWorkTypes !== undefined) {
     const workTypes = handler.parseWorkTypes(html, effectiveUrl);
@@ -358,12 +264,153 @@ function listedPostings(facts: JobFacts, html: string): string[] | null {
   return links.length >= MIN_LIST_LINKS ? links : null;
 }
 
+// ── Detail sources ────────────────────────────────────────────────────────────
+
+/** Facts of one posting, with the handler whose hooks read it (for handler health). */
+type FactsCallback = (facts: JobFacts, parser: SiteHandler, html: string) => Promise<void>;
+
+interface DetailRunInput {
+  site: SiteConfig;
+  /** The list handler: the owner of a cached payload, whatever board a URL resolves to. */
+  handler: SiteHandler;
+  /** The handler a page is fetched and read as; the list handler unless the list spans boards. */
+  pageHandler: SiteHandler;
+  workers: number;
+  submit: (facts: JobFacts) => Promise<void>;
+  onFacts: FactsCallback;
+}
+
+interface DetailRunner {
+  run: (urls: string[], input: DetailRunInput) => Promise<void>;
+  /** False where a run with no links is not a broken parser, so site health is left alone. */
+  isCountedForHealth: boolean;
+}
+
+/** A loaded page into facts; one that said nothing of the posting leaves its link for the next fetch. */
+const pageCallback =
+  ({ site, onFacts }: DetailRunInput): DetailCallback =>
+  async (url, pageText, meta) => {
+    if (meta.retryReason)
+      return void fmt.scraperRetryNextFetch.log({ url, reason: meta.retryReason });
+    const facts = factsFromPage(site, url, pageText, meta);
+    await onFacts(facts, parserOf(facts), meta.html);
+  };
+
+async function runBrowserDetails(urls: string[], input: DetailRunInput): Promise<void> {
+  await forEachPageParallel(
+    urls,
+    {
+      workers: input.workers,
+      waitMs: input.site.waitMs ?? 2000,
+      profile: detailProfileOf(input.pageHandler),
+    },
+    pageCallback(input),
+  );
+}
+
+// Boards that server-render the whole posting, so no browser and no session
+// cookie are needed. See handlers/CLAUDE.md.
+async function runHttpDetails(urls: string[], input: DetailRunInput): Promise<void> {
+  const callback = pageCallback(input);
+  await runPool(urls, { concurrency: input.workers }, async (url, { stop }) => {
+    try {
+      const { text, html, resolvedUrl, status, title } = await fetchPageHttp(url);
+      log(`[scraper] httpFetch ${url} → ${text.length} chars`);
+      const { wall, retryReason } = judgePageAnswer({ text, title, url: resolvedUrl, status });
+      const meta = { title: '', date: '', resolvedUrl, html, botWall: wall?.kind, retryReason };
+      const cont = await callback(url, text, meta);
+      if (cont === false) stop();
+    } catch (err) {
+      log(
+        `[scraper] httpFetch error for ${url}: ${err instanceof Error ? err.message : String(err)}`,
+        'warn',
+      );
+    }
+  });
+}
+
+/**
+ * Postings the list handler already has in hand — no request at all. Serial
+ * because there is nothing to wait on, except the one provider that hydrates a
+ * missing body over HTTP.
+ */
+async function runCachedDetails(urls: string[], input: DetailRunInput): Promise<void> {
+  const { site, handler } = input;
+  const source = handler.detailSource as Extract<DetailSource, { kind: 'cached' }>;
+  await runPool(urls, { concurrency: 1 }, async (url) => {
+    try {
+      const posting = await source.read(url);
+      if (!posting) return;
+      await input.onFacts({ url, site: site.name, ...posting }, handler, '');
+    } catch (err) {
+      log(
+        `[scraper] cached detail error for ${url}: ${err instanceof Error ? err.message : String(err)}`,
+        'warn',
+      );
+    }
+  });
+}
+
+/** The handler vouches for its links: one entry per URL, no classification. For "status only" sites. */
+async function runNoDetails(
+  urls: string[],
+  { site, handler, submit }: DetailRunInput,
+): Promise<void> {
+  const source = handler.detailSource as Extract<DetailSource, { kind: 'none' }>;
+  for (const url of urls) {
+    await submit({
+      url,
+      site: site.name,
+      text: '',
+      title: source.entryTitle(url),
+      skipClassification: true,
+    });
+  }
+  fmt.scraperLinksStatusOnly.log({ siteName: site.name, links: urls.length, unseen: urls.length });
+}
+
+const DETAIL_RUNNERS: Record<DetailSource['kind'], DetailRunner> = {
+  [DETAIL_SOURCE.browser]: { run: runBrowserDetails, isCountedForHealth: true },
+  [DETAIL_SOURCE.http]: { run: runHttpDetails, isCountedForHealth: true },
+  [DETAIL_SOURCE.cached]: { run: runCachedDetails, isCountedForHealth: true },
+  [DETAIL_SOURCE.none]: { run: runNoDetails, isCountedForHealth: false },
+};
+
 // ── Per-site fetch ────────────────────────────────────────────────────────────
 
 // Concurrent sites share one log file, so withSite tags each record rather than
 // leaving readers to infer the site from the most recent "Checking:" line.
 export function scrapeSite(site: SiteConfig): Promise<FetchResult> {
   return withSite(site.name, () => scrapeSiteInner(site));
+}
+
+/** The claimed, budgeted share of one batch, logged the way site health and the dashboard read it. */
+async function claimBatch(
+  batch: ListBatch,
+  seenPostings: Set<string>,
+  takeBudget: (urls: string[]) => string[],
+  onCounts: (counts: { links: number; jobLinks: number; unseen: number; fetching: number }) => void,
+): Promise<string[]> {
+  const jobLinks = uniquePostingUrls(batch.urls, seenPostings);
+  // The API claims the unseen ones in the same call, so a concurrent site
+  // worker listing the same job gets nothing back for it.
+  const { unseen } = await api.filterLinks(jobLinks);
+  const take = takeBudget(unseen);
+  onCounts({
+    links: batch.listed.length,
+    jobLinks: jobLinks.length,
+    unseen: unseen.length,
+    fetching: take.length,
+  });
+  // Logged before any empty-batch bail — an all-seen batch is what the
+  // dashboard's "seen" view reports.
+  fmt.scraperLinksDebug.log({
+    jobLinks,
+    toFetch: take,
+    unseenLinks: unseen,
+    allLinks: batch.listed,
+  });
+  return take;
 }
 
 async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
@@ -375,35 +422,11 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     // A handler may rewrite the target (Google injects `after:<date>`), and
     // every check below compares the landed URL against this, not site.url.
     const navUrl = handler.resolveUrl?.(site.url) ?? site.url;
-    // A streaming handler pushes links board-by-board via ctx.emitLinks; others
-    // resolve once, through the return value. See handlers/CLAUDE.md.
-    const streaming = !!handler.streamListLinks && !!handler.interactiveExtract;
-    const linkBatches = streaming ? new AsyncQueue<string[]>() : undefined;
-    // A JSON source (the ATS vendor boards) needs no page at all — it returns
-    // its own links, and `text` only has to be non-empty for the checks below.
-    const contentPromise = handler.fetchListLinks
-      ? handler
-          .fetchListLinks()
-          .then((links) => ({ text: 'api', html: '', currentUrl: navUrl, links, wall: null }))
-      : extractPageContent(
-          navUrl,
-          site.selector,
-          site.waitMs,
-          handler ?? undefined,
-          linkBatches ? (batch) => linkBatches.push(batch) : undefined,
-        );
-    // Success or failure, so the consumer's `for await` terminates.
-    if (linkBatches) {
-      void contentPromise.then(
-        () => linkBatches.close(),
-        () => linkBatches.close(),
-      );
-    }
+    const verdict: PageVerdict = (content, isTrusted) =>
+      blockedPageResult(site, handler, navUrl, content, content.currentUrl, isTrusted);
+    const list = runListSource(listSourceOf(handler), { site, handler, navUrl, verdict });
+    const detail = DETAIL_RUNNERS[detailSourceOf(handler).kind];
 
-    // Where navigation actually landed, for auth/bot reporting.
-    let landedUrl = navUrl;
-    // Non-streaming path only: the capped set of URLs to detail-fetch.
-    let precomputedToFetch: string[] = [];
     // Each posting once per site, across the list's batches and the lists found among them.
     const seenPostings = new Set<string>();
     // A list reached as a detail page hands over its postings, fetched after the batch
@@ -423,96 +446,18 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       submitted++;
     };
 
-    if (!streaming) {
-      const content = await contentPromise;
-      const { text, html, currentUrl, links } = content;
-      landedUrl = currentUrl;
-      fmt.scraperLanded.log({ currentUrl, chars: text.length, links: links.length });
-
-      const trustHandlerLinks =
-        !!(handler.interactiveExtract || handler.fetchListLinks) && links.length > 0;
-      const blockedRes = blockedPageResult(
-        site,
-        handler,
-        navUrl,
-        content,
-        currentUrl,
-        trustHandlerLinks,
-      );
-      if (blockedRes) return blockedRes;
-
-      if (!text) {
-        return { site, submitted: 0, error: 'Empty page content' };
-      }
-      // Not a broken parser: most ATS runs find nothing new. Returning without
-      // linkStats leaves site-health alone, the same as a status-only site.
-      if (handler.fetchListLinks && links.length === 0) {
-        return { site, submitted: 0, landedUrl: currentUrl };
-      }
-
-      // skipDetailFetch handlers vouch for their links: no detail fetch, no
-      // classification, one entry per unseen URL. For "status only" sites.
-      if (handler?.skipDetailFetch) {
-        const { unseen } = await api.filterLinks(links);
-        for (const u of unseen) {
-          await submit({
-            url: u,
-            site: site.name,
-            text: '',
-            title: handler.entryTitle?.(u) ?? site.name,
-            skipClassification: true,
-          });
-        }
-        fmt.scraperLinksStatusOnly.log({
-          siteName: site.name,
-          links: links.length,
-          unseen: unseen.length,
-        });
-        return { site, submitted, landedUrl: currentUrl };
-      }
-
-      // An interactiveExtract handler already has its job URLs in `links`.
-      const jobLinks = uniquePostingUrls(
-        handler.parseListPageLinks?.(html, currentUrl) ??
-          (handler.interactiveExtract || handler.fetchListLinks ? links : []),
-        seenPostings,
-      );
-      // The API claims the unseen ones in the same call, so a concurrent site
-      // worker listing the same job gets nothing back for it.
-      const { unseen } = await api.filterLinks(jobLinks);
-      precomputedToFetch = unseen.slice(0, config.maxDetailFetches);
-      logLinks({
-        links: links.length,
-        jobLinks: jobLinks.length,
-        unseen: unseen.length,
-        fetching: precomputedToFetch.length,
-      });
-      fmt.scraperLinksDebug.log({
-        jobLinks,
-        toFetch: precomputedToFetch,
-        unseenLinks: unseen,
-        allLinks: links,
-      });
-    }
-
-    // Pages fetched in parallel, each parsed into facts and handed to the API.
     const workers = handler.maxFetchWorkers
       ? Math.min(handler.maxFetchWorkers, config.fetchWorkers)
       : config.fetchWorkers;
-    const contentOwner = handler.fetchDetailContent ? handler : undefined;
-    const detailCb: DetailCallback = async (url, pageText, meta) => {
-      // A load that said nothing of the posting: unsubmitted, its link is the next fetch's.
-      if (meta.retryReason)
-        return void fmt.scraperRetryNextFetch.log({ url, reason: meta.retryReason });
-      const facts = factsFromPage(site, url, pageText, meta, contentOwner);
+    const onFacts: FactsCallback = async (facts, parser, html) => {
       // Never submitted, so its claim lapses with the run and the next one reads it again.
-      const postings = listedPostings(facts, meta.html);
+      const postings = listedPostings(facts, html);
       if (postings) {
-        fmt.scraperListPage.log({ url, postings: postings.length });
+        fmt.scraperListPage.log({ url: facts.url, postings: postings.length });
         listPageLinks.push(...postings);
         return;
       }
-      const parse = pageParseOf(parserOf(facts, contentOwner), facts);
+      const parse = pageParseOf(parser, facts);
       if (parse) {
         parses.push(parse);
         for (const field of parse.missed.filter((f) => parse.required.includes(f))) {
@@ -521,29 +466,8 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       }
       await submit(facts);
     };
-
-    // By default every detail page uses the LIST handler's profile; an
-    // aggregator uses each URL's own. See handlers/CLAUDE.md.
-    const fetchDetails = (dh: SiteHandler, urls: string[]): Promise<void> => {
-      // The list handler owns this one: only it holds the payload the links
-      // came from, whatever board each URL resolves to.
-      if (handler.fetchDetailContent) {
-        return forEachDetailCached(handler.fetchDetailContent, urls, detailCb);
-      }
-      if (dh.httpFetchDetail) return forEachDetailHttp(urls, workers, detailCb);
-      return forEachPageParallel(
-        urls,
-        workers,
-        site.waitMs ?? 2000,
-        detailCb,
-        dh.networkIdleTimeoutMs,
-        dh.waitForDetailContent ?? waitForDetailContentDefault,
-        dh.humanInput,
-        dh.skipDetailNetworkIdle,
-        dh.clearSessionBeforeFetch,
-        dh.detailFetchRetries,
-      );
-    };
+    const fetchDetails = (pageHandler: SiteHandler, urls: string[]): Promise<void> =>
+      detail.run(urls, { site, handler, pageHandler, workers, submit, onFacts });
 
     // One allowance for every dispatch, streamed batches included.
     let fetchBudget = config.maxDetailFetches;
@@ -553,8 +477,8 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       return allowed;
     };
 
-    // perDomainDetailFetch groups by matching handler and runs the groups
-    // sequentially, so `workers` still bounds total load.
+    // Every detail page uses the LIST handler's profile unless the list spans boards
+    // (handlers/CLAUDE.md); the groups run one after another so `workers` bounds the load.
     const dispatchDetailFetch = async (urls: string[]) => {
       if (urls.length === 0) return;
       if (!handler.perDomainDetailFetch) {
@@ -572,86 +496,29 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     // Claimed only while there is budget to fetch them, so nothing is held for nobody.
     const drainListPages = async (): Promise<void> => {
       while (listPageLinks.length > 0 && fetchBudget > 0) {
-        const batch = listPageLinks.splice(0);
-        const deduped = uniquePostingUrls(batch, seenPostings);
-        const { unseen } = await api.filterLinks(deduped);
-        const take = takeBudget(unseen);
-        logLinks({
-          links: batch.length,
-          jobLinks: deduped.length,
-          unseen: unseen.length,
-          fetching: take.length,
-        });
-        fmt.scraperLinksDebug.log({
-          jobLinks: deduped,
-          toFetch: take,
-          unseenLinks: unseen,
-          allLinks: [],
-        });
-        await dispatchDetailFetch(take);
+        const batch = { urls: listPageLinks.splice(0), listed: [] };
+        await dispatchDetailFetch(await claimBatch(batch, seenPostings, takeBudget, logLinks));
       }
     };
 
-    const fetching = (async () => {
-      if (!streaming) {
-        await dispatchDetailFetch(takeBudget(precomputedToFetch));
-        await drainListPages();
-        return;
-      }
-      for await (const batch of linkBatches!) {
-        if (fetchBudget <= 0) continue; // keep draining the stream, dispatch nothing
-        const deduped = uniquePostingUrls(batch, seenPostings);
-        const { unseen } = await api.filterLinks(deduped);
-        const take = takeBudget(unseen);
-        logLinks({
-          links: batch.length,
-          jobLinks: deduped.length,
-          unseen: unseen.length,
-          fetching: take.length,
-        });
-        // Logged before the empty-batch bail — an all-seen batch is what the
-        // dashboard's "seen" view reports. `batch` is already job links.
-        fmt.scraperLinksDebug.log({
-          jobLinks: deduped,
-          toFetch: take,
-          unseenLinks: unseen,
-          allLinks: [],
-        });
-        if (unseen.length === 0) continue;
-        await dispatchDetailFetch(take);
-        await drainListPages();
-      }
-    })();
-
-    // Included so a sweep failure rejects here; already resolved when not
-    // streaming, so the await is free.
-    await Promise.all([contentPromise, fetching]);
-
-    if (streaming) {
-      const content = await contentPromise;
-      landedUrl = content.currentUrl;
-      fmt.scraperLanded.log({
-        currentUrl: content.currentUrl,
-        chars: content.text.length,
-        links: content.links.length,
-      });
-      // Nothing dispatched, so surface the block reason rather than "0 new jobs".
-      // With links collected we trust them: the landed page is just where it stopped.
-      if (seenPostings.size === 0) {
-        const blockedRes = blockedPageResult(
-          site,
-          handler,
-          navUrl,
-          content,
-          landedUrl,
-          content.links.length > 0,
-        );
-        if (blockedRes) return blockedRes;
-      }
+    for await (const batch of list.batches) {
+      if (fetchBudget <= 0) continue; // keep draining the stream, dispatch nothing
+      await dispatchDetailFetch(await claimBatch(batch, seenPostings, takeBudget, logLinks));
+      await drainListPages();
     }
 
+    const { landedUrl, earlyResult } = await list.landing;
+    // Nothing dispatched, so surface the landing's verdict rather than "0 new jobs".
+    if (earlyResult && seenPostings.size === 0) return earlyResult;
+
     fmt.scraperEntriesSubmitted.log({ siteName: site.name, count: submitted });
-    return { site, submitted, landedUrl, linkStats, parses };
+    return {
+      site,
+      submitted,
+      landedUrl,
+      linkStats: detail.isCountedForHealth ? linkStats : undefined,
+      parses,
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     fmt.scraperSiteError.log({ siteName: site.name, message });
@@ -687,19 +554,7 @@ export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   }
 
   try {
-    const results: FetchResult[] = [];
-    const queue = [...enabled];
-
-    async function worker() {
-      while (queue.length > 0) {
-        const site = queue.shift()!;
-        results.push(await scrapeSite(site));
-      }
-    }
-
-    const workerCount = Math.min(config.scrapeWorkers, enabled.length);
-    await Promise.all(Array.from({ length: workerCount }, worker));
-    return results;
+    return await runPool(enabled, { concurrency: config.scrapeWorkers }, scrapeSite);
   } finally {
     await closeAllTabs();
   }

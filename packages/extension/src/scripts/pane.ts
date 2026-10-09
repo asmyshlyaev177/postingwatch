@@ -1,27 +1,21 @@
 import type { JobFacts } from '@jobbot/api/contract';
-import { htmlToMarkdown } from '@jobbot/api/markdown';
+import { htmlToMarkdown } from '@jobbot/core/html-markdown';
+import {
+  ABOUT_THE_JOB_SELECTOR,
+  DESCRIPTION_FALLBACK_SELECTORS,
+  isPostedDate,
+  skipReasonOf,
+  workTypeOfBadge,
+} from '@jobbot/core/linkedin-rules';
 
 type WorkType = NonNullable<JobFacts['workTypes']>[number];
 
 /** The board's host, which is also the site name the fetcher gives LinkedIn. */
 const SITE = 'www.linkedin.com';
 const TEXT_CAP = 60_000;
-const RELATIVE_DATE = /^(?:just now|\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago)$/i;
-const POSTED = /^(?:Posted|Reposted)\b/i;
 const APPLICANTS = /applicants?|clicked apply/i;
 
-/**
- * In priority order: the logged-in block first, classic and guest layouts after. Substrings in any
- * case, because LinkedIn renames them: data-sdui-component gave way to componentkey on 2026-10-06.
- */
-const DESCRIPTION_SELECTORS = [
-  '[componentkey*="aboutthejob" i], [id*="aboutthejob" i], [data-sdui-component*="aboutthejob" i]',
-  '#job-details',
-  '[class*="jobs-description" i]',
-  '[class*="jobs-box__html" i]',
-  '[class*="description__text" i]',
-  '[class*="show-more-less-html" i]',
-];
+const DESCRIPTION_SELECTORS = [ABOUT_THE_JOB_SELECTOR, ...DESCRIPTION_FALLBACK_SELECTORS];
 
 /** Text nodes joined by spaces: adjacent inline elements do not run together as in textContent. */
 function textOf(el: Element): string {
@@ -173,24 +167,13 @@ function companyOf(pane: Element): string | undefined {
 function metaOf(pane: Element, description: Element): { location?: string; posted?: string } {
   const line = metaLineAbove(pane, description);
   const spans = line ? [...line.querySelectorAll('span')].map(textOf).filter(Boolean) : [];
-  const isDate = (s: string) => POSTED.test(s) || RELATIVE_DATE.test(s);
   return {
-    location: spans.find((s) => !isDate(s) && !APPLICANTS.test(s))?.slice(0, 200),
-    posted: spans.find(isDate),
+    location: spans.find((s) => !isPostedDate(s) && !APPLICANTS.test(s))?.slice(0, 200),
+    posted: spans.find(isPostedDate),
   };
 }
 
-/** The badge is a leaf whose whole text is the arrangement; "Remote-first culture" prose is not. */
-export function workTypeOfBadge(text: string): WorkType | null {
-  const t = text
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .trim()
-    .toLowerCase();
-  if (/^remote(?:$|[ ·])/.test(t)) return 'remote';
-  if (/^hybrid(?:$|[ ·])/.test(t)) return 'hybrid';
-  if (/^(?:on-site|on site|onsite)(?:$|[ ·])/.test(t)) return 'on-site';
-  return null;
-}
+export { workTypeOfBadge };
 
 /** LinkedIn's badge names one arrangement, in the header: the description may list "Remote" too. */
 function workTypesOf(pane: Element, description: Element): WorkType[] | undefined {
@@ -201,21 +184,6 @@ function workTypesOf(pane: Element, description: Element): WorkType[] | undefine
     if (badge) return [badge];
   }
   return undefined;
-}
-
-/** What the LinkedIn handler skips before classification, so the verdicts match. */
-function skipReasonOf(text: string): string | undefined {
-  const lc = text.toLowerCase();
-  // The API reads this reason as a look that found the posting closed (CLOSED_SKIP_REASON).
-  if (lc.includes('no longer accepting applications')) return 'closed';
-  // A repost resets the counter, so a high count is the old posting's.
-  if (/\breposted\b/.test(lc)) return undefined;
-  if (lc.includes('over 100 people clicked apply')) return '>100 clicked apply';
-  const over = lc.match(/\bover\s+(\d[\d,]*)\s+applicants?\b/);
-  if (over) return `>${over[1]} applicants`;
-  const count = lc.match(/(\d[\d,]*)\+?\s+applicants?\b/);
-  const n = count ? Number(count[1]!.replace(/,/g, '')) : 0;
-  return n >= 100 ? `${n} applicants` : undefined;
 }
 
 /** The posting open on the page, and where it sits in it. */

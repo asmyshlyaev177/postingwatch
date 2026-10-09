@@ -4,9 +4,16 @@ import { extractDescription, parseDetailPageGeneric } from './detail-page.js';
 import { parseWorkTypesJsonLd, workTypesOf } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
 
-import { CLOSED_SKIP_REASON } from '@jobbot/core/types';
+import {
+  ABOUT_THE_JOB_SELECTOR,
+  DESCRIPTION_FALLBACK_SELECTORS,
+  isPostedDate,
+  isRelativeDate,
+  skipReasonOf,
+  workTypeOfBadge,
+} from '@jobbot/core/linkedin-rules';
 import type { WorkType } from '@jobbot/core/types';
-import type { SiteHandler, ExtractContext } from './types.js';
+import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 const CARD_SELECTOR = `[aria-label^="Dismiss "][aria-label$=" job"]`;
 const SCROLL_ID = '__jobbot_scroll_target__';
@@ -158,49 +165,17 @@ function shouldSkipDetail(html: string): string | null {
   });
   const pageText = ($.root().text() ?? '').replace(/\s+/g, ' ').trim();
 
-  const lc = pageText.toLowerCase();
-  // "No longer accepting applications" — no point surfacing it.
-  if (lc.includes('no longer accepting applications')) {
-    log(`[linkedin]   detail filter: skipping (no longer accepting applications)`);
-    return CLOSED_SKIP_REASON;
-  }
-  // A repost resets the counter, so a high count reflects the original
-  // posting's competition rather than this refresh.
-  const isReposted = /\breposted\b/.test(lc);
-  if (isReposted) {
-    log(`[linkedin]   detail filter: reposted — bypassing applicant-count check`);
-  } else {
-    if (lc.includes('over 100 people clicked apply')) return '>100 clicked apply';
-    // Before the bare count, or "Over 100 applicants" reports as exactly 100.
-    const over = lc.match(/\bover\s+(\d[\d,]*)\s+applicants?\b/);
-    if (over) return `>${over[1]} applicants`;
-    // "183 applicants" / "100+ applicants": ≥100 is too competitive.
-    const applicantsMatch = lc.match(/(\d[\d,]*)\+?\s+applicants?\b/);
-    if (applicantsMatch) {
-      const n = parseInt(applicantsMatch[1].replace(/,/g, ''), 10);
-      if (Number.isFinite(n) && n >= 100) {
-        log(`[linkedin]   detail filter: skipping (${n} applicants)`);
-        return `${n} applicants`;
-      }
-    }
-  }
-
-  return null;
+  const reason = skipReasonOf(pageText);
+  if (reason) log(`[linkedin]   detail filter: skipping (${reason})`);
+  return reason ?? null;
 }
 
-// In priority order: SDUI's data-sdui-component attributes are stable semantic
-// identifiers, the class-based selectors are fallbacks. Scoping rule in CLAUDE.md.
+// The shared list, plus the two containers only a hydrated page has. Scoping rule in CLAUDE.md.
 const DESCRIPTION_SELECTORS = [
-  '[data-sdui-component$="aboutTheJob"]',
+  ABOUT_THE_JOB_SELECTOR,
   '#workspace',
   '[data-testid="lazy-column"]',
-  '.jobs-description-content__text',
-  '.jobs-description__content',
-  '.jobs-box__html-content',
-  '#job-details',
-  // Static HTTP-fetched HTML (no JS hydration) uses these class names:
-  '.show-more-less-html__markup',
-  '.description__text',
+  ...DESCRIPTION_FALLBACK_SELECTORS,
 ];
 
 function parseDetailPage(
@@ -275,15 +250,13 @@ function parseDetailPage(
 
   // Scoped to this job's anchor, or the date comes off a sidebar card. Both
   // "Posted N ago" and bare "3 weeks ago" forms count.
-  const RELATIVE_BARE = /^\d+\s+(?:hour|day|week|month|year)s?\s+ago$/i;
-  const RELATIVE_PREFIXED = /^(?:Posted|Reposted)\b/i;
   let date: string | undefined;
   const card = $(`a[href*="${jobId}"]`).first();
   if (card.length) {
     card.find('span').each((_, el) => {
       if (date) return;
       const txt = $(el).text().trim();
-      if (RELATIVE_PREFIXED.test(txt) || RELATIVE_BARE.test(txt)) date = txt;
+      if (isPostedDate(txt)) date = txt;
     });
   }
 
@@ -292,7 +265,7 @@ function parseDetailPage(
     $('span').each((_, el) => {
       if (date) return;
       const txt = $(el).text().trim();
-      if (RELATIVE_BARE.test(txt)) date = txt;
+      if (isRelativeDate(txt)) date = txt;
     });
   }
 
@@ -304,26 +277,6 @@ function parseDetailPage(
 function parseWorkTypes(html: string): WorkType[] {
   if (!html) return [];
   const $ = cheerio.load(html);
-
-  const matchBadge = (txt: string): WorkType | null => {
-    // Split camelCase-joined text that SPAs emit ("RemoteFull-time" → "Remote Full-time").
-    const t = txt
-      .trim()
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .toLowerCase();
-    if (t === 'remote' || t.startsWith('remote ') || t.startsWith('remote·')) return 'remote';
-    if (t === 'hybrid' || t.startsWith('hybrid ') || t.startsWith('hybrid·')) return 'hybrid';
-    if (
-      t === 'on-site' ||
-      t === 'on site' ||
-      t === 'onsite' ||
-      t.startsWith('on-site ') ||
-      t.startsWith('on site ') ||
-      t.startsWith('on-site·')
-    )
-      return 'on-site';
-    return null;
-  };
 
   let found: WorkType | null = null;
 
@@ -342,7 +295,7 @@ function parseWorkTypes(html: string): WorkType[] {
         .addBack()
         .each((_, child) => {
           if (found) return false;
-          const r = matchBadge($(child).clone().children().remove().end().text());
+          const r = workTypeOfBadge($(child).clone().children().remove().end().text());
           if (r) found = r;
         });
     });
@@ -352,7 +305,7 @@ function parseWorkTypes(html: string): WorkType[] {
   // Hashed-class fallback: scan all spans and lis for an exact badge match.
   $('span, li').each((_, el) => {
     if (found) return false;
-    const r = matchBadge($(el).clone().children().remove().end().text());
+    const r = workTypeOfBadge($(el).clone().children().remove().end().text());
     if (r) found = r;
   });
 
@@ -374,10 +327,7 @@ function parseLocation(html: string): string | null {
       .find('span')
       .each((_, span) => {
         const txt = $(span).text().trim();
-        if (
-          txt &&
-          !/(just now|\d+\s+(second|minute|hour|day|week|month|year)s?\s+ago)/i.test(txt)
-        ) {
+        if (txt && !isPostedDate(txt)) {
           sdui = txt.slice(0, 200);
           return false;
         }
@@ -433,7 +383,7 @@ async function waitForDetailContent(
 export const linkedinSearchHandler: SiteHandler = {
   name: 'linkedin-search',
   // `humanInput: true` is deliberately absent — see googleHandler.
-  interactiveExtract,
+  listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtract },
   shouldSkipDetail,
   parseDetailPage,
   parseLocation,
@@ -577,7 +527,7 @@ export const linkedinPublicSearchHandler: SiteHandler = {
   // throttled into empty bodies — the browser is not. See CLAUDE.md.
   isAuthRedirect: (currentUrl) =>
     currentUrl.includes('linkedin.com/authwall') || currentUrl.includes('linkedin.com/login'),
-  interactiveExtract: interactiveExtractPublic,
+  listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtractPublic },
   shouldSkipDetail,
   parseDetailPage,
   parseLocation,

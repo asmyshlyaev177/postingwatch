@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { marked } from 'marked';
-import { htmlToMarkdown } from '@jobbot/api/markdown';
+import { htmlToMarkdown } from '@jobbot/core/html-markdown';
 import { markdownToText } from '@jobbot/core/markdown';
 
 // cheerio's .text() fuses words across these in minified markup ("decisions.Mentor").

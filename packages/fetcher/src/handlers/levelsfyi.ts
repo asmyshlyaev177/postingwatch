@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { log } from '@jobbot/core/debug';
 import { extractDescription } from './detail-page.js';
-import type { SiteHandler, ExtractContext } from './types.js';
+import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 import type { WorkType } from '@jobbot/core/types';
 import { singleWorkType } from './work-type.js';
 
@@ -153,9 +153,8 @@ function readWorkType(html: string): WorkType | null {
 export const levelsfyiHandler: SiteHandler = {
   name: 'levelsfyi',
   requiredFields: ['company', 'posted', 'description', 'workType'],
-  // parseListPageLinks intentionally omitted — interactiveExtract handles
-  // pagination and its returned links are used by the scraper.
-  interactiveExtract,
+  // Interactive, not parseListPageLinks: the links appear through pagination.
+  listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtract },
   parseDetailPage,
   parseWorkTypes: singleWorkType(readWorkType),
   networkIdleTimeoutMs: 12000,

@@ -459,6 +459,18 @@ describe('the verdict', () => {
 });
 
 describe('the model check', () => {
+  it('keeps a closure recorded while the model was answering', async () => {
+    const job = queue({ posted: new Date(AT - HOUR).toISOString() });
+    askModel.mockImplementationOnce(async () => {
+      recordRecheck(job.id, true, AT + 5 * HOUR);
+      return '{"ghost": false, "reason": "A named team."}';
+    });
+
+    const after = await checkGhostByModel(job.id);
+    expect(ids(after!)).toEqual(['closed', 'model']);
+    expect(after?.verdict).toBe('ghost');
+  });
+
   it('adds a ghost answer as a signal that makes the verdict, with its reason', async () => {
     const job = queue();
     askModel.mockResolvedValueOnce('{"ghost": true, "reason": "Hires for an unnamed client."}');

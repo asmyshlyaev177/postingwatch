@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { htmlToMarkdown } from '@jobbot/api/markdown';
+import { htmlToMarkdown } from '@jobbot/core/html-markdown';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';

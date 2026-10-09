@@ -50,7 +50,7 @@ describe('e2e fixture postings', () => {
         closest = Math.min(closest, hammingDistance(prints[i], prints[j]));
       }
     }
-    expect(closest).toBeGreaterThan(config.simhashTreshold * 1.5);
+    expect(closest).toBeGreaterThan(config.simhashThreshold * 1.5);
   });
 
   it('read the same on every call, so a repost fingerprints as one', () => {

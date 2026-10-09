@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { workdayHandler, postedDaysAgo } from '#src/handlers/workday.js';
 import type { ExtractContext } from '#src/handlers/types.js';
+import { interactiveExtractOf } from '#src/handlers/types.js';
 
 const fixture = (name: string) =>
   fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
@@ -91,7 +92,7 @@ async function runInPage(postings: Posting[]) {
     },
   } as unknown as ExtractContext;
   const handler = await handlerWithConfig();
-  return { urls: await handler.interactiveExtract!(ctx), calls };
+  return { urls: await interactiveExtractOf(handler)!(ctx), calls };
 }
 
 describe('workdayHandler recency scan', () => {
@@ -156,6 +157,7 @@ describe('postedDaysAgo', () => {
     ['Posted Yesterday', 1],
     ['Posted 12 Days Ago', 12],
     ['Posted 30+ Days Ago', 30],
+    ['Posted 2 Weeks Ago', 14],
     ['Posted 2 Months Ago', 60],
   ])('parses %s as %i days', (text, days) => {
     expect(postedDaysAgo(text)).toBe(days);
@@ -178,24 +180,24 @@ describe('workdayHandler.interactiveExtract', () => {
         postedOn: 'Posted Yesterday',
       },
     ];
-    expect(await workdayHandler.interactiveExtract!(ctxReturning(JSON.stringify(hits)))).toEqual(
+    expect(await interactiveExtractOf(workdayHandler)!(ctxReturning(JSON.stringify(hits)))).toEqual(
       hits.map((h) => h.url),
     );
   });
 
   it('drops a malformed entry instead of throwing', async () => {
     const raw = JSON.stringify([{ postedOn: 'Posted Today' }, { url: 'https://x/job/JR1' }, null]);
-    expect(await workdayHandler.interactiveExtract!(ctxReturning(raw))).toEqual([
+    expect(await interactiveExtractOf(workdayHandler)!(ctxReturning(raw))).toEqual([
       'https://x/job/JR1',
     ]);
   });
 
   it('returns empty for a tenant whose API returned nothing', async () => {
-    expect(await workdayHandler.interactiveExtract!(ctxReturning('[]'))).toEqual([]);
+    expect(await interactiveExtractOf(workdayHandler)!(ctxReturning('[]'))).toEqual([]);
   });
 
   it('survives a non-JSON evaluate result rather than throwing', async () => {
-    expect(await workdayHandler.interactiveExtract!(ctxReturning('undefined'))).toEqual([]);
+    expect(await interactiveExtractOf(workdayHandler)!(ctxReturning('undefined'))).toEqual([]);
   });
 });
 

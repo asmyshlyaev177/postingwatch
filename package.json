@@ -31,7 +31,7 @@
     "test:sidecar": "uv run --script packages/browser-sidecar/test_sidecar.py",
     "open-sites": "tsx scripts/open-sites.ts",
     "prepare": "husky",
-    "find-dependents": "tsx scripts/find-dependents.ts"
+    "find-dependents": "tsx scripts/research/find-dependents.ts"
   },
   "devEngines": {
     "runtime": {

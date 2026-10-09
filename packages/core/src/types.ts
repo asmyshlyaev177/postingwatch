@@ -40,7 +40,7 @@ export interface SiteResult {
 
 /**
  * What a source knows about one posting. Facts only: the classifier applies
- * every policy. Mirrored by `jobFacts` in packages/api/src/contract.ts.
+ * every policy. `jobFacts` in packages/api/src/contract.ts asserts the same shape.
  */
 export interface JobFacts {
   /** The link as listed; the dedup key. */
@@ -53,7 +53,7 @@ export interface JobFacts {
   company?: string;
   /** Raw posting-date text, parsed at classification. */
   posted?: string;
-  /** Handler-parsed body as markdown (`@jobbot/api/markdown`); the LLM input when 200+ chars. */
+  /** Handler-parsed body as markdown (`@jobbot/core/html-markdown`); the LLM input when 200+ chars. */
   description?: string;
   /** Visible page text, a line per block; the fallback LLM input and the keyword screen. */
   text: string;
@@ -73,7 +73,58 @@ export interface JobFacts {
 }
 
 /** A check a person or the solver can clear, or a refusal nothing clears. */
-export type BotWallKind = 'challenge' | 'block';
+export const BOT_WALL_KINDS = ['challenge', 'block'] as const;
+export type BotWallKind = (typeof BOT_WALL_KINDS)[number];
+
+/** The API's zod schemas assert this against the types they mirror, so a field added on one side
+ *  fails to compile. Mutual assignability is not enough: an extra optional field passes it both ways. */
+export type SameShape<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+/** `assertSameShape<A, B>(true)` compiles only while the two shapes agree. */
+export function assertSameShape<A, B>(_isSame: SameShape<A, B>): void {}
+
+export const GHOST_VERDICT = { ghost: 'ghost', clear: 'clear', unknown: 'unknown' } as const;
+export type GhostVerdict = (typeof GHOST_VERDICT)[keyof typeof GHOST_VERDICT];
+
+/** Every ghost signal, in the order a verdict lists them. */
+export const GHOST_SIGNALS = [
+  'closed',
+  'intermediary',
+  'reposted',
+  'stale',
+  'evergreen',
+  'template',
+  'sibling',
+  'newUrl',
+  'model',
+] as const;
+export type GhostSignalId = (typeof GHOST_SIGNALS)[number];
+
+/** What the model answers when asked whether a posting is a ghost. */
+export const MODEL_SAYS = ['ghost', 'real'] as const;
+export type ModelSays = (typeof MODEL_SAYS)[number];
+
+/** A job on record that a signal names. */
+export interface GhostJob {
+  id: number;
+  title: string;
+}
+
+export interface GhostSignal {
+  id: GhostSignalId;
+  detail?: string;
+  /** How many times the evidence came, when more than once: earlier listings, later addresses. */
+  count?: number;
+  /** The jobs the evidence names, which the job page links: a sibling's other listings. */
+  jobs?: GhostJob[];
+  /** The model's answer, kept either way; only a ghost answer weighs. */
+  says?: ModelSays;
+}
+
+export interface GhostAssessment {
+  verdict: GhostVerdict;
+  signals: GhostSignal[];
+}
 
 /** The skip reason LinkedIn's readers give a posting that stopped taking applications. */
 export const CLOSED_SKIP_REASON = 'closed';

@@ -7,7 +7,7 @@ serves the careers page from. No browser, no session, no bot wall, and no
 
 Wired in as [`atsHandler`](../handlers/ats.ts) behind the pseudo-URL
 `https://ats.local/boards` in the job sites. Nothing navigates there; the
-handler declares `fetchListLinks`, which replaces navigation entirely.
+handler declares a `feed` list source, which replaces navigation entirely.
 
 ## Discovery is a by-product, not a list to maintain
 
@@ -126,8 +126,8 @@ would rediscover and re-poll it forever.
 
 Title, company, location, workplace type, posting date **and the body** — so
 the age, keyword and work-type screens all run before a detail page would have
-been fetched, and the survivors need no fetch at all. `fetchDetailContent`
-serves what the list already downloaded.
+been fetched, and the survivors need no fetch at all. The `cached` detail
+source serves what the list already downloaded.
 
 SmartRecruiters is the exception: its list omits the body, so `hydrate` fetches
 it per job — for the handful of URLs that survived dedup, not for every posting
@@ -184,16 +184,16 @@ landing as `scraperDropBlacklistedCompany` for every posting it returned.
   domain, both of which the Google sweep also finds under the vendor URL. Both
   providers rebuild the canonical board URL instead, so dedup keys match across
   sources.
-- **The handler that serves the content parses it.** `screenDetail` normally
-  resolves the detail handler from the URL, which for these is the vendor's own
-  handler — and those insist on their own DOM (`greenhouse` wants
-  `.job__description`), which a synthesized page does not have. A handler
-  declaring `fetchDetailContent` is passed to `screenDetail` as the content
-  owner and parses its own payload. `renderJobPage` still emits a real
-  `JobPosting` JSON-LD, so anything reading the page generically gets the same
-  answer, and a job found here and through Google fingerprints identically for
-  the simhash deduper.
-- **The work type and the place come from the payload too.** The synthesized JSON-LD can say remote and nothing else. Until 2026-10-03 `atsHandler` declared neither hook, so no posting from this sweep carried either fact, and hybrid postings in Hamburg and Berlin passed with the place rules never applied.
+- **The handler that serves the content hands over its facts.** The scraper
+  normally resolves the detail handler from the URL, which for these is the
+  vendor's own handler — and those insist on their own DOM (`greenhouse` wants
+  `.job__description`). Until 2026-10-09 the handler rendered a synthetic page
+  with a `JobPosting` JSON-LD and three stub hooks ignored it to read the payload;
+  the `cached` source's `read` now returns the facts directly. `postingText`
+  still builds the text a browser fetch would have read, so a job found here and
+  through Google fingerprints identically for the simhash deduper
+  ([ats.test.ts](../../tests/handlers/ats.test.ts) pins the exact string).
+- **The work type and the place come from the payload too.** A rendered page's JSON-LD could say remote and nothing else. Until 2026-10-03 `atsHandler` carried neither fact, so no posting from this sweep did either, and hybrid postings in Hamburg and Berlin passed with the place rules never applied.
 - **Vendor flags that look like a work type are not one.** Ashby's `isRemote` and Breezy's `is_remote` are set on hybrid postings too (37 of 37 and 15 of 16, 2026-10-03), so only `workplaceType` and `remote_details.value` count. Workable's `telecommuting` is true for remote only (33 of 33), and its false covers on-site and hybrid alike.
 - **SmartRecruiters has no on-site flag**: both flags false is on-site, as its pages' `workplaceType` says (29 of 29 across 6 boards, 2026-10-03). Greenhouse has no work-type field, so its place's own Remote or Hybrid words decide, as on its board pages.
 

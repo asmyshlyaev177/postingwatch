@@ -3,7 +3,7 @@ import { log } from '@jobbot/core/debug';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import { parseWorkTypesJsonLd } from './work-type.js';
-import type { SiteHandler } from './types.js';
+import { DETAIL_SOURCE, type SiteHandler } from './types.js';
 
 // Static Hugo board; detail pages ship a full JSON-LD JobPosting. Links come off
 // the job cards, not a path match — see CLAUDE.md.
@@ -61,5 +61,5 @@ export const nodeskHandler: SiteHandler = {
   shouldSkipDetail,
   parseWorkTypes: parseWorkTypesJsonLd,
   parseLocation: parseLocationGeneric,
-  httpFetchDetail: true,
+  detailSource: { kind: DETAIL_SOURCE.http },
 };

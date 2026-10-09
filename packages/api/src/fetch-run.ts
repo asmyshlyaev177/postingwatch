@@ -1,12 +1,8 @@
-import { spawn } from 'node:child_process';
 import path from 'node:path';
-import readline from 'node:readline';
-import type { ChildProcess } from 'node:child_process';
-import type { Readable } from 'node:stream';
 import { getLocalApiUrl } from '@jobbot/core/api-address';
+import { spawnTsxChild, type ChildEnd, type TsxChild } from '@jobbot/core/child-process';
 import { config, repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
-import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
 import { reloadSettings } from '@jobbot/core/settings';
 import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
 import {
@@ -15,7 +11,6 @@ import {
   type FetchRunState,
   type RunOutcome,
 } from './contract.js';
-import { TSX_LOADER } from './tsx-loader.js';
 
 /**
  * One fetch run, started from the dashboard. The API is the long-lived
@@ -46,7 +41,7 @@ interface Run {
 
 /** The run in flight, or the last one to have ended — never an earlier one. */
 let run: Run | null = null;
-let child: ChildProcess | null = null;
+let child: TsxChild | null = null;
 // From the clock, not 1: a tab keeps its log cursor across an API restart, and a run id the
 // last process also used would honour it and skip the new run's opening lines.
 let nextRunId = Date.now();
@@ -65,12 +60,6 @@ function push(line: string): void {
   scheduleFlush();
 }
 
-// `debug.write` console-echoes every record above 'debug', so the two streams
-// carry what a terminal shows; readline holds the partial line a chunk ends on.
-function capture(stream: Readable | null): void {
-  if (stream) readline.createInterface({ input: stream }).on('line', push);
-}
-
 function settle(reason: string, outcome: RunOutcome, code: number | null): void {
   if (run) {
     run.outcome = outcome;
@@ -86,11 +75,13 @@ function settle(reason: string, outcome: RunOutcome, code: number | null): void 
   ended?.();
 }
 
-/** How a close reads. The exit code stays what the process reported; `outcome` says how to take it. */
-function endOf(
-  code: number | null,
-  signal: string | null,
-): { reason: string; outcome: RunOutcome; code: number | null } {
+/** How an end reads. The exit code stays what the process reported; `outcome` says how to take it. */
+function endOf({ code, signal, error }: ChildEnd): {
+  reason: string;
+  outcome: RunOutcome;
+  code: number | null;
+} {
+  if (error) return { reason: `could not start: ${error.message}`, outcome: 'failed', code: null };
   if (stopping) {
     return { reason: `stopped (${signal ?? `exit ${code ?? 0}`})`, outcome: 'stopped', code };
   }
@@ -121,9 +112,9 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
   // The child takes its settings from this process's environment, which it treats as set in
   // the shell, so a hand edit to settings.jsonc reaches the run only through this reload.
   reloadSettings();
-  // What `pnpm fetcher` runs, without pnpm: on Windows it can be a .cmd, which spawn() runs only
-  // through a shell, and each process it adds is one more for a stop to reach.
-  const proc = spawn(process.execPath, ['--import', TSX_LOADER, 'src/index.ts'], {
+  // What `pnpm fetcher` runs, without pnpm (spawnTsxChild), in a tree a stop can end.
+  const proc = spawnTsxChild({
+    script: 'src/index.ts',
     cwd: path.join(repoRoot, 'packages', 'fetcher'),
     env: {
       ...process.env,
@@ -135,21 +126,18 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
       // and its report must not clear that outage.
       [RUN_STARTED_AT_ENV]: String(run.startedAt),
     },
-    ...TREE_SPAWN_OPTIONS,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    // `debug.write` console-echoes every record above 'debug', so the two streams carry what a
+    // terminal shows.
+    onLine: push,
+    onEnd: (end) => {
+      if (child !== proc) return; // a run that was replaced settles nothing
+      const read = endOf(end);
+      settle(read.reason, read.outcome, read.code);
+    },
   });
   child = proc;
-  capture(proc.stdout);
-  capture(proc.stderr);
   push(`[run] started (pid ${proc.pid ?? '?'})`);
   log(`[api] fetch run started (pid ${proc.pid ?? '?'})`);
-
-  proc.on('error', (err) => settle(`could not start: ${err.message}`, 'failed', null));
-  proc.on('close', (code, signal) => {
-    if (child !== proc) return; // already settled by the error handler
-    const end = endOf(code, signal);
-    settle(end.reason, end.outcome, end.code);
-  });
   return { ok: true };
 }
 
@@ -160,8 +148,7 @@ export function logToRun(line: string): void {
 
 /** `reason` goes into the run's log, for a stop nobody asked for from the dashboard. */
 export function stopFetchRun(reason?: string): RunResult {
-  const pid = child?.pid;
-  if (!pid) return { ok: false, error: 'No fetch run is in flight.' };
+  if (!child?.pid) return { ok: false, error: 'No fetch run is in flight.' };
   // A second press while the first is still ending found the tree half gone, failed, and turned
   // the stop into a failed run.
   if (stopping) return { ok: true };
@@ -169,8 +156,8 @@ export function stopFetchRun(reason?: string): RunResult {
   stopping = true;
   try {
     // The run's group, which passes the signal on to the sidecar's (forwardExitSignals); on Windows
-    // taskkill takes the whole tree.
-    killProcessTree(pid);
+    // taskkill takes the whole tree. The close it leads to is what settles the run.
+    void child.kill();
   } catch (err) {
     stopping = false;
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

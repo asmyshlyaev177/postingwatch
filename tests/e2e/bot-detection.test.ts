@@ -111,7 +111,8 @@ const PAGES = [
   {
     name: 'a posting in the main browser',
     path: '/main/posting',
-    open: (url: string) => browser.forEachPageParallel([url], 1, WAIT_MS, async () => {}),
+    open: (url: string) =>
+      browser.forEachPageParallel([url], { workers: 1, waitMs: WAIT_MS, profile: {} }, async () => {}),
   },
   {
     name: 'a search page in the search browser',

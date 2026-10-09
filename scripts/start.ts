@@ -28,12 +28,7 @@ const BUNDLES: Bundle[] = [
     output: 'packages/dashboard/dist/index.html',
     inputs: ['packages/dashboard', ...SHARED_INPUTS],
   },
-  // eslint-disable-next-line local/comment-budget
-  // {
-  //   filter: '@jobbot/extension',
-  //   output: 'packages/extension/dist/chrome/manifest.json',
-  //   inputs: ['packages/extension', ...SHARED_INPUTS],
-  // },
+  // The extension is not rebuilt here: it loads unpacked into another browser (`pnpm extension`).
 ];
 
 const SKIPPED_DIRS = new Set(['node_modules', 'dist']);

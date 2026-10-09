@@ -16,7 +16,7 @@ import { MIN_PARSED_DESCRIPTION_CHARS, isLoaded, pageKindOf } from '@jobbot/core
 import * as fmt from '@jobbot/core/log-formats';
 import type { JobFacts } from '@jobbot/core/types';
 import { genericHandler } from './handlers/generic.js';
-import type { SiteHandler } from './handlers/types.js';
+import { DETAIL_SOURCE, type SiteHandler } from './handlers/types.js';
 
 /** One loaded detail page as its handler read it. */
 export interface PageParse {
@@ -26,12 +26,15 @@ export interface PageParse {
   required: readonly ParsedField[];
 }
 
+// A cached source hands over every field its payload names, with no hook to ask.
+const isCachedSource = (h: SiteHandler): boolean => h.detailSource?.kind === DETAIL_SOURCE.cached;
+
 const ANSWERS_FOR: Record<ParsedField, (h: SiteHandler) => boolean> = {
-  company: (h) => h.parseDetailPage !== undefined,
-  posted: (h) => h.parseDetailPage !== undefined,
-  description: (h) => h.parseDetailPage !== undefined,
-  workType: (h) => h.parseWorkTypes !== undefined,
-  location: (h) => h.parseLocation !== undefined,
+  company: (h) => isCachedSource(h) || h.parseDetailPage !== undefined,
+  posted: (h) => isCachedSource(h) || h.parseDetailPage !== undefined,
+  description: (h) => isCachedSource(h) || h.parseDetailPage !== undefined,
+  workType: (h) => isCachedSource(h) || h.parseWorkTypes !== undefined,
+  location: (h) => isCachedSource(h) || h.parseLocation !== undefined,
 };
 
 const FOUND_IN: Record<ParsedField, (facts: JobFacts) => boolean> = {

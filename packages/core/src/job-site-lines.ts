@@ -36,3 +36,12 @@ export function getSiteLines(jobSites: string): SiteLine[] {
     .split('\n')
     .flatMap((line, i) => (isSkippedSiteLine(line) ? [] : [{ number: i + 1, text: line.trim() }]));
 }
+
+/** The front page of a listed board, where a login starts; undefined for a site the lines leave out. */
+export function siteFrontPage(site: string, jobSites: string): string | undefined {
+  const address = getSiteLines(jobSites)
+    .map((line) => line.text)
+    .filter(isWebAddress)
+    .find((text) => new URL(text).hostname === site);
+  return address && `${new URL(address).origin}/`;
+}

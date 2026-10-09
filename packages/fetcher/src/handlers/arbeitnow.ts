@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseWorkTypesJsonLd } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
-import type { SiteHandler } from './types.js';
+import { DETAIL_SOURCE, type SiteHandler } from './types.js';
 
 // Server-rendered Laravel board, German market. Detail pages ship a complete
 // JSON-LD JobPosting in the raw HTML, so they fetch over plain HTTPS.
@@ -56,5 +56,5 @@ export const arbeitnowHandler: SiteHandler = {
   parseDetailPage,
   parseWorkTypes: parseWorkTypesJsonLd,
   parseLocation: parseLocationGeneric,
-  httpFetchDetail: true,
+  detailSource: { kind: DETAIL_SOURCE.http },
 };

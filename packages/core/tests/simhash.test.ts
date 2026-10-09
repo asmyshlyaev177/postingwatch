@@ -123,7 +123,7 @@ describe('hammingDistance', () => {
 describe('near-duplicate detection', () => {
   it('synthetic repost: same body, different header/footer -> a duplicate', () => {
     const dist = hammingDistance(computeSimhash(JOB_REPOST_A), computeSimhash(JOB_REPOST_B));
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('identical text -> distance 0', () => {
@@ -158,7 +158,7 @@ const POSTING_RETYPESET = POSTING_PLAIN.replace(/'/g, '’')
 describe('cosmetic board chrome (the MUI xCharts double-send)', () => {
   it('curly apostrophes, shouted headings and inlined hrefs stay under threshold', () => {
     const dist = hammingDistance(computeSimhash(POSTING_PLAIN), computeSimhash(POSTING_RETYPESET));
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it.each([
@@ -188,7 +188,7 @@ describe('real LinkedIn jobs - measured distances', () => {
       computeSimhash(`${TITLE_GAME_DEV}\n${DESC_GAME_DEV_DE}`),
       computeSimhash(`${TITLE_GAME_DEV}\n${DESC_GAME_DEV_FR}`),
     );
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('game-dev role vs Turing AI evaluator (completely different) -> not a duplicate', () => {
@@ -196,7 +196,7 @@ describe('real LinkedIn jobs - measured distances', () => {
       computeSimhash(`${TITLE_GAME_DEV}\n${DESC_GAME_DEV_DE}`),
       computeSimhash(`${TITLE_TURING}\n${DESC_TURING}`),
     );
-    expect(dist).toBeGreaterThan(config.simhashTreshold);
+    expect(dist).toBeGreaterThan(config.simhashThreshold);
   });
 });
 
@@ -209,55 +209,55 @@ describe('threshold sensitivity - words changed vs Hamming distance', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 2)));
     console.log({ dist2: dist });
 
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('5 words changed -> still a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 5)));
     console.log({ dist5: dist });
 
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('7 words changed -> still a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 7)));
     console.log({ dist7: dist });
 
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('9 words changed -> still a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 9)));
     console.log({ dist9: dist });
 
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('10 words changed -> still a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 10)));
     console.log({ dist10: dist });
 
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('24 words changed -> still a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 24)));
     console.log({ dist24: dist });
 
-    expect(dist).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(dist).toBeLessThanOrEqual(config.simhashThreshold);
   });
 
   it('30 words changed -> no longer a duplicate', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 30)));
     console.log({ dist30: dist });
 
-    expect(dist).toBeGreaterThan(config.simhashTreshold);
+    expect(dist).toBeGreaterThan(config.simhashThreshold);
   });
 
   it('40 words changed -> clearly different', () => {
     const dist = hammingDistance(computeSimhash(base), computeSimhash(replaceWords(base, 40)));
     console.log({ dist40: dist });
 
-    expect(dist).toBeGreaterThan(config.simhashTreshold);
+    expect(dist).toBeGreaterThan(config.simhashThreshold);
   });
 });

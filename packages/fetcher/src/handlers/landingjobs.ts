@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseWorkTypesJsonLd } from './work-type.js';
-import type { SiteHandler } from './types.js';
+import { DETAIL_SOURCE, type SiteHandler } from './types.js';
 
 // Portuguese board. The page-1 results are server-rendered into
 // #jobs-list-results (Vue SSR) and detail pages ship a JSON-LD JobPosting.
@@ -56,5 +56,5 @@ export const landingjobsHandler: SiteHandler = {
   parseWorkTypes: parseWorkTypesJsonLd,
   // No parseLocation — a global-remote posting lists ~250 countries and the
   // generic extractor reports whichever sorts first. See CLAUDE.md.
-  httpFetchDetail: true,
+  detailSource: { kind: DETAIL_SOURCE.http },
 };

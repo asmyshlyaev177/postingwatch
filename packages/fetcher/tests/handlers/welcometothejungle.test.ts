@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { wttjHandler } from '#src/handlers/welcometothejungle.js';
 import type { ExtractContext } from '#src/handlers/types.js';
+import { DETAIL_SOURCE, interactiveExtractOf } from '#src/handlers/types.js';
 
 function makeCtx(count: number | null): ExtractContext {
   return {
@@ -18,32 +19,34 @@ function makeCtx(count: number | null): ExtractContext {
 
 describe('wttjHandler.interactiveExtract', () => {
   it('returns [] when the "All your matches" card is absent (null)', async () => {
-    expect(await wttjHandler.interactiveExtract!(makeCtx(null))).toEqual([]);
+    expect(await interactiveExtractOf(wttjHandler)!(makeCtx(null))).toEqual([]);
   });
 
   it('returns [] when the card shows 0 matches', async () => {
-    expect(await wttjHandler.interactiveExtract!(makeCtx(0))).toEqual([]);
+    expect(await interactiveExtractOf(wttjHandler)!(makeCtx(0))).toEqual([]);
   });
 
   it('returns a date-keyed URL when there are matches', async () => {
-    const [url] = await wttjHandler.interactiveExtract!(makeCtx(2));
+    const [url] = await interactiveExtractOf(wttjHandler)!(makeCtx(2));
     expect(url).toMatch(
       /^https:\/\/app\.welcometothejungle\.com\/jobs#wttj-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}$/,
     );
   });
 
   it('key contains no count — only the timestamp', async () => {
-    const [url] = await wttjHandler.interactiveExtract!(makeCtx(7));
+    const [url] = await interactiveExtractOf(wttjHandler)!(makeCtx(7));
     // Hash must not contain any digit sequence beyond the timestamp components
     const hash = url.split('#')[1];
     expect(hash).toMatch(/^wttj-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}$/);
   });
 });
 
-describe('wttjHandler.entryTitle', () => {
+describe('wttjHandler status-only entries', () => {
   it('returns a fixed label for any URL', () => {
-    expect(
-      wttjHandler.entryTitle!('https://app.welcometothejungle.com/jobs#wttj-2026-05-20-14-30'),
-    ).toBe('New matches on Welcome to the Jungle');
+    const source = wttjHandler.detailSource;
+    if (source?.kind !== DETAIL_SOURCE.none) throw new Error('wttj is a status-only board');
+    expect(source.entryTitle('https://app.welcometothejungle.com/jobs#wttj-2026-05-20-14-30')).toBe(
+      'New matches on Welcome to the Jungle',
+    );
   });
 });

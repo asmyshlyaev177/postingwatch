@@ -11,7 +11,7 @@
  * that score, measured in scripts/CLAUDE.md.
  */
 import fs from 'node:fs';
-import { llmChat } from './llm-bench/llm-client.js';
+import { llmChat } from '../llm-bench/llm-client.js';
 
 
 const PROMPT = `

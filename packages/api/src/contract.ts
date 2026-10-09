@@ -1,25 +1,32 @@
 import { z } from 'zod';
+import type { AtsBoard as CoreAtsBoard } from '@jobbot/core/ats-boards';
+import type { ModelOutage as CoreModelOutage } from '@jobbot/core/model-health';
 import { apiKey, settings } from '@jobbot/core/settings-schema';
+import {
+  assertSameShape,
+  BOT_WALL_KINDS,
+  GHOST_SIGNALS,
+  GHOST_VERDICT,
+  JOB_STATUS,
+  MODEL_SAYS,
+} from '@jobbot/core/types';
+import type {
+  GhostAssessment as CoreGhostAssessment,
+  JobFacts as CoreJobFacts,
+} from '@jobbot/core/types';
+import { WORK_TYPES } from '@jobbot/core/work-types';
 
 /**
  * The API's surface, once: the server validates requests against these
  * schemas, and the fetcher and the dashboard import the inferred types.
  */
 
-export const JOB_STATUSES = [
-  'pending',
-  'processing',
-  'passed',
-  'dropped',
-  'geo',
-  'failed',
-] as const;
-export const jobStatus = z.enum(JOB_STATUSES);
+export const jobStatus = z.enum(JOB_STATUS);
 
 const httpUrl = z.string().regex(/^https?:\/\//, 'must be an http(s) URL');
-const workType = z.enum(['remote', 'hybrid', 'on-site']);
+const workType = z.enum(WORK_TYPES);
 
-/** Mirrors JobFacts in @jobbot/core/types: a new fact goes in both. */
+/** What core's JobFacts says, as the wire accepts it; `SameShape` below holds the two together. */
 export const jobFacts = z.object({
   url: httpUrl,
   resolvedUrl: httpUrl.optional(),
@@ -34,9 +41,10 @@ export const jobFacts = z.object({
   workTypeSkipUnknown: z.boolean().optional(),
   skipReason: z.string().optional(),
   skipClassification: z.boolean().optional(),
-  botWall: z.enum(['challenge', 'block']).optional(),
+  botWall: z.enum(BOT_WALL_KINDS).optional(),
   networkIdleTimedOut: z.boolean().optional(),
 });
+assertSameShape<z.infer<typeof jobFacts>, CoreJobFacts>(true);
 
 export const linksRequest = z.object({ urls: z.array(z.string()).max(10_000) });
 export const linksResponse = z.object({ unseen: z.array(z.string()) });
@@ -88,7 +96,6 @@ export const fetchRunState = z.object({
   lines: z.array(z.string()),
 });
 
-/** Mirrors AtsBoard in @jobbot/core/ats-boards. */
 export const atsBoard = z.object({
   provider: z.string().min(1),
   token: z.string().min(1),
@@ -96,6 +103,7 @@ export const atsBoard = z.object({
   misses: z.number().int().nonnegative(),
   etag: z.string().nullable(),
 });
+assertSameShape<z.infer<typeof atsBoard>, CoreAtsBoard>(true);
 export const atsBoardKey = atsBoard.pick({ provider: true, token: true });
 /** Boards a fetch discovered; those already on record are left as they are. */
 export const registerBoardsRequest = z.object({ boards: z.array(atsBoardKey).max(10_000) });
@@ -103,35 +111,22 @@ export const registerBoardsResponse = z.object({ added: z.number().int() });
 /** How a fetch's reads went; each record replaces the board's. */
 export const recordPollsRequest = z.object({ boards: z.array(atsBoard).max(10_000) });
 
-/** Mirrors GHOST_SIGNALS in @jobbot/core/ghost: a new signal goes in both. */
-export const GHOST_SIGNAL_IDS = [
-  'closed',
-  'intermediary',
-  'reposted',
-  'stale',
-  'evergreen',
-  'template',
-  'sibling',
-  'newUrl',
-  'model',
-] as const;
-
-/** Mirrors GhostAssessment in @jobbot/core/ghost. */
 export const ghostAssessment = z.object({
-  verdict: z.enum(['ghost', 'clear', 'unknown']),
+  verdict: z.enum(GHOST_VERDICT),
   signals: z.array(
     z.object({
-      id: z.enum(GHOST_SIGNAL_IDS),
+      id: z.enum(GHOST_SIGNALS),
       detail: z.string().optional(),
       /** How many times the evidence came, when more than once. */
       count: z.number().int().min(2).optional(),
       /** The jobs the evidence names: a sibling's other listings. */
       jobs: z.array(z.object({ id: z.number().int(), title: z.string() })).optional(),
       /** The model's answer; only a ghost answer weighs. */
-      says: z.enum(['ghost', 'real']).optional(),
+      says: z.enum(MODEL_SAYS).optional(),
     }),
   ),
 });
+assertSameShape<z.infer<typeof ghostAssessment>, CoreGhostAssessment>(true);
 
 /** The second look: the fetcher reads notified postings of a site again for a closure. */
 export const recheckQuery = z.object({ site: z.string().min(1) });
@@ -300,12 +295,13 @@ export const degradedSite = z.object({
 });
 
 /** Jobs in a row got no answer from the model: the fetch run was stopped and the
- *  queue holds until the next run. Mirrors `ModelOutage` in core's model-health. */
+ *  queue holds until the next run. */
 export const modelOutage = z.object({
   since: z.number(),
   jobs: z.number().int(),
   lastError: z.string().nullable(),
 });
+assertSameShape<z.infer<typeof modelOutage>, CoreModelOutage>(true);
 
 /** The Settings button: one tiny request to a model, with a key typed in the form or the stored one. */
 export const modelTestRequest = z.object({

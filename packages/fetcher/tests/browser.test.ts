@@ -38,9 +38,9 @@ vi.mock('#src/terminal-monitor.js', () => ({
   }),
 }));
 
+import { newBackgroundTab, resetTabsAt } from '#src/tab.js';
+import { waitForBrowserClose } from '#src/cdp-endpoint.js';
 import {
-  newBackgroundTab,
-  resetTabsAt,
   readSavedWindowCenter,
   pointInMonitor,
   resolveSearchWindowPlan,
@@ -53,8 +53,7 @@ import {
   getStartupArg,
   BROWSER_WINDOW_CLASS,
   SEARCH_WINDOW_CLASS,
-  waitForBrowserClose,
-} from '#src/browser.js';
+} from '#src/window-placement.js';
 import { config } from '@jobbot/core/config';
 
 describe('pointInMonitor', () => {

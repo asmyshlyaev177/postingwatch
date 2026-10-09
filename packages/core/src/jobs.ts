@@ -175,6 +175,18 @@ export interface JobsQuery {
   limit: number;
 }
 
+const DAY_MS = 86_400_000;
+
+/** The start of a `days` window: `maxAgeDays` when unsaid, no start for 0 (all time). */
+export function sinceOfDays(
+  days: number | undefined,
+  maxAgeDays: number,
+  now = Date.now(),
+): number | undefined {
+  const window = days ?? maxAgeDays;
+  return window > 0 ? now - window * DAY_MS : undefined;
+}
+
 /**
  * The status a job reads as. GHOST_AS_DROPPED shows a passed or geo ghost as dropped,
  * and nothing stored changes, so turning it off undoes it.

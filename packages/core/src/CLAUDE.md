@@ -106,10 +106,16 @@ line wins over it. The snapshot that enforces that is taken in
 both rely on their environment beating whatever is on disk. There is no `.env`
 since 2026-10-09: `dotenv` is gone, and the one file is a JSON object a form can write.
 
-`settings.jsonc` holds every key config reads ([settings.ts](./settings.ts)
-names them; `settings-coverage.test.ts` fails on a key config.ts reads that the
-file cannot hold, bar the two test stand-ins `TELEGRAM_API_BASE` and
-`GOOGLE_SEARCH_URL`). The API writes it at start when it is missing
+Every setting is one entry in [settings-registry.ts](./settings-registry.ts):
+its file key, its default, the note the file shows beside it, and the parse
+rule where its type's is not enough (a blank address means the default, a
+blank list is empty, a notifier toggle left unset follows its credentials).
+`config.ts` builds its object from the registry's reading of the environment
+and reads nothing else from `process.env` bar the two test stand-ins
+`TELEGRAM_API_BASE` and `GOOGLE_SEARCH_URL` (`settings-coverage.test.ts`
+fails on a third); `settings.ts` seeds the file and renders the dashboard's view
+from the same table. Until 2026-10-09 each key was named in five tables kept in
+step by hand, and the mapping carried a misspelling through. The API writes the file at start when it is missing
 (`ensureSettingsFile`, after the store lock), seeded from the shell and the
 defaults with a note beside each key; a save writes the keys it carries. A key
 added later reads its default until the next save writes it in.
@@ -126,17 +132,19 @@ Five things about the write are load-bearing:
   on `,`. A single-line value stays a plain string.
 - **JSONC, edited through `jsonc-parser`'s `modify`, not re-serialized.**
   Comments and any key added by hand survive an edit.
-- **A path or address is stored as written** (`asWritten` in settings.ts:
-  `BROWSER_PATH`, the two profile folders, `DATA_DIR`, `JOBBOT_API_URL`), never
-  as the absolute default it resolves to, or the first save would pin that
-  default into the file. Config reads an address with `||`, so a blank saved
-  from the form is the default.
+- **A path or address is stored as written** (the view reads the registry's
+  parse of the environment, not `config`, whose paths are resolved), never as
+  the absolute default it resolves to, or the first save would pin that default
+  into the file. An address entry is `blankIsDefault`, so a blank saved from
+  the form is the default.
 - **A write is a rename over a temp file**, because that file is the only copy
   of three secrets and a torn write loses them.
 - **The file is never read back to apply a change.** `writeSettings` puts the
   submitted values straight into `process.env` and calls `rebuildConfig()`,
   which re-reads the environment into the object every module already imported.
-  Reading the file instead would reintroduce the precedence bug above.
+  Reading the file instead would reintroduce the precedence bug above. A save
+  deliberately beats a key set in the shell: the e2e suite starts an API under
+  a quiet `JOB_SITES` and then saves the list a test wants the next run to walk.
 
 **A hand edit counts without a restart.** `reloadSettings()` reads the file
 again before a fetch run starts and before `GET /api/settings` answers. A run

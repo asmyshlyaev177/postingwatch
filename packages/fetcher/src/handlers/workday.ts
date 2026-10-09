@@ -5,7 +5,7 @@ import { singleWorkType } from './work-type.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import { config } from '@jobbot/core/config';
-import type { SiteHandler, ExtractContext } from './types.js';
+import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 const PAGE_SIZE = 20;
 const MAX_JOBS = 100;
@@ -37,10 +37,14 @@ const COLLECT_LINKS_JS = (stopWords: string[], maxAgeDays: number) => `(async ()
     if (text.includes('yesterday')) return 1;
     const days = text.match(/(\\d+)\\+?\\s*day/);
     if (days) return Number(days[1]);
+    const weeks = text.match(/(\\d+)\\+?\\s*week/);
+    if (weeks) return Number(weeks[1]) * 7;
     const months = text.match(/(\\d+)\\+?\\s*month/);
     if (months) return Number(months[1]) * 30;
     return Number.MAX_SAFE_INTEGER;
   };
+  // 0 is no limit, as everywhere else maxAgeDays is read.
+  const maxAge = ${maxAgeDays} || Number.MAX_SAFE_INTEGER;
 
   const api = location.origin + '/wday/cxs/' + tenant + '/' + site + '/jobs';
   const searchText = new URLSearchParams(location.search).get('q') ?? '';
@@ -60,7 +64,7 @@ const COLLECT_LINKS_JS = (stopWords: string[], maxAgeDays: number) => `(async ()
 
     let fresh = 0;
     for (const p of postings) {
-      if (ageOf(p.postedOn) > ${maxAgeDays}) continue;
+      if (ageOf(p.postedOn) > maxAge) continue;
       fresh++;
       if (p.externalPath && !(stop && stop.test(p.title ?? ''))) {
         hits.push({
@@ -83,6 +87,8 @@ export function postedDaysAgo(postedOn: string | undefined): number {
   if (text.includes('yesterday')) return 1;
   const days = text.match(/(\d+)\+?\s*day/);
   if (days) return Number(days[1]);
+  const weeks = text.match(/(\d+)\+?\s*week/);
+  if (weeks) return Number(weeks[1]) * 7;
   const months = text.match(/(\d+)\+?\s*month/);
   if (months) return Number(months[1]) * 30;
   return Number.MAX_SAFE_INTEGER;
@@ -148,7 +154,7 @@ function readWorkType(html: string): WorkType | null {
 export const workdayHandler: SiteHandler = {
   name: 'workday',
   requiredFields: ['posted'],
-  interactiveExtract,
+  listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtract },
   parseDetailPage,
   parseWorkTypes: singleWorkType(readWorkType),
   parseLocation: parseLocationGeneric,

@@ -69,7 +69,7 @@ Cross-package imports are `@jobbot/core/<module>` and `@jobbot/fetcher/<module>`
 (each package exports `./*` → `./src/*.ts`; tsx and vitest read the sources, no
 build step). The fetcher, the dashboard and the extension import only types from
 `@jobbot/api/contract`, and the fetcher and the extension write every description
-with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`
+with `@jobbot/core/html-markdown`. The extension also bundles `@jobbot/core/utils`
 (type imports only) and `@jobbot/core/location/excluded` (the country gazetteer,
 no config) to cover LinkedIn's cards by the classifier's own work-type, location
 and blacklist rules, asking the API (`POST /api/places`) how the city list it cannot carry reads each card's place, and the dashboard bundles

@@ -26,9 +26,14 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   `pnpm fetcher`. No cron.
 - `packages/api` (`@jobbot/api`): express. `contract.ts` (zod schemas, the one
   description of the API; types inferred from it), `server.ts` (routes, the
-  dashboard bundle), `live.ts` (the two WebSocket streams), `index.ts` (starts
-  the worker and listens).
-  `pnpm start`.
+  dashboard bundle), `live.ts` (the two WebSocket streams), `fetch-run.ts` and
+  `site-browser.ts` (the fetch run and the login browser, each a tsx child
+  through core's `child-process.ts`), `startup.ts` (the store lock, the settings file, recovery, the
+  ghost backfill, vacuum, in that order), `housekeeping.ts` (the daily
+  scheduler), `events.ts` (worker outcome → `/api/events` frames), `index.ts`
+  (the composition: start-up, the worker, housekeeping, the server, `shutdown`).
+  `/api/health`, `/api/places` and the list window are core's `readHealth`,
+  `placeVerdicts` and `sinceOfDays`; the routes only parse and answer. `pnpm start`.
 - `packages/dashboard` (`@jobbot/dashboard`): React + Vite; one paged list,
   patched live, and a page per job over it. Reads only the API. Own `tsconfig.json` (bundler resolution),
   excluded from the root one.
@@ -49,7 +54,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
   browse LinkedIn with, never the scraping browser: there it would submit
   every posting the fetcher opens.
-- Repo root holds `settings.jsonc` and `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@jobbot/core/<module>`; the fetcher and the dashboard import only types from `@jobbot/api/contract`, and the fetcher and the extension write every description with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`, `@jobbot/core/location/excluded` and `@jobbot/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isBoundByPlace` with `locationVerdict`, `matchesBlacklistedCompany`. The city list stays in the API: the extension asks `POST /api/places` how it reads each card's place and goes by that answer over the gazetteer's. The dashboard bundles `@jobbot/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
+- Repo root holds `settings.jsonc` and `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@jobbot/core/<module>`; the fetcher and the dashboard import only types from `@jobbot/api/contract`, and the fetcher and the extension write every description with `@jobbot/core/html-markdown`. The extension also bundles `@jobbot/core/utils`, `@jobbot/core/location/excluded` and `@jobbot/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isBoundByPlace` with `locationVerdict`, `matchesBlacklistedCompany`. The city list stays in the API: the extension asks `POST /api/places` how it reads each card's place and goes by that answer over the gazetteer's. The dashboard bundles `@jobbot/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
 
 ## Flow
 
@@ -80,7 +85,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    `/api/health` carries the outage. The next run to declare itself active
    clears it.
 5. Digest: every settled job restarts a quiet window (`NOTIFY_DEBOUNCE_MS`,
-   90 s). Window elapsed with an empty queue → the record is aged, then one
+   60 s). Window elapsed with an empty queue → the record is aged, then one
    `sendNotification` of all passed-and-unnotified jobs. `notified_at` is set
    only after delivery. `TELEGRAM_STREAM_ENTRIES` sends per job instead.
 6. Dashboard: `GET /api/jobs?status=&q=&days=&before=&limit=50` for the first
@@ -115,11 +120,11 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 `JobFacts` (`packages/core/src/types.ts`, mirrored by the `jobFacts` schema in
 `packages/api/src/contract.ts`): `url` (the listed link, the dedup key), `site`,
 `text`, plus what the handler parsed — `title`, `company`, `posted`,
-`description`, `location`, `workType`, `workTypeSkipUnknown`, `skipReason`,
+`description`, `location`, `workTypes`, `workTypeSkipUnknown`, `skipReason`,
 `resolvedUrl`, `botWall`, `networkIdleTimedOut`; `skipClassification` for
 status-only sites that vouch for their links.
 
-`description` is markdown, written by `@jobbot/api/markdown` (turndown; a link
+`description` is markdown, written by `@jobbot/core/html-markdown` (turndown; a link
 keeps its text, an image goes) for both sources, and `text` keeps a line per
 block, so the dashboard can show a posting as it was laid out. Every gate reads
 them as stored except simhash, which fingerprints the description's plain text
@@ -134,7 +139,7 @@ closure within three days of posting joins the verdict, as does the extension
 reading a closed posting on record. `GHOST_AS_DROPPED` reads a passed or geo
 ghost as dropped at query time, and nothing stored changes.
 
-## Store: `data/jobbot.db` (better-sqlite3, WAL, `user_version` 7)
+## Store: `data/jobbot.db` (better-sqlite3, WAL, `user_version` 8)
 
 - `jobs(id, status, reason, site, url, title, company, posted, locations JSON,
   facts JSON, created_at, classified_at, notified_at, ghost, ghost_signals
@@ -160,7 +165,7 @@ ghost as dropped at query time, and nothing stored changes.
   (`jobIdKey` is a display id for logs and the digest): another spelling of a
   known posting costs one detail fetch, then simhash merges it. Re-listing
   bumps `last_seen_at`.
-- Housekeeping (`packages/api/src/index.ts`): `vacuumDb` once at start, before
+- Housekeeping (`packages/api/src/startup.ts`, `housekeeping.ts`): `vacuumDb` once at start, before
   the worker and the server (`VACUUM`, then the WAL truncated to zero; a
   failure is logged, not fatal). Then at start and every 24 h:
   `pruneUrls` (URLs past `SEEN_TTL_DAYS`, then jobs left with no URL),
@@ -174,7 +179,7 @@ ghost as dropped at query time, and nothing stored changes.
   first, then swaps, keeping the old file and its WAL as `*.replaced-<stamp>`.
   CLIs: `pnpm backup [--keep N]`, `pnpm restore <archive>` (refuses while the
   API answers).
-- Migration (`user_version` 7): a version-0 file (the run-based layout) has
+- Migration (`user_version` 8): a version-0 file (the run-based layout) has
   its `seen` table copied into `urls`; `runs`, the per-run `jobs` and
   `match_hooks` are dropped. A version-1 file loses `urls.job_key`, the guessed
   id. A version-2 file gains `ats_boards`, filled once from the
@@ -182,7 +187,10 @@ ghost as dropped at query time, and nothing stored changes.
   `site = 'extension'` rows become `www.linkedin.com` (`facts` keeps what was
   sent). A version-4 file gains `rechecked_at`, a version-5 file a sibling's
   listings as data. A version-6 file has each job's own fingerprint taken again
-  from its description, and every other fingerprint dropped.
+  from its description, and every other fingerprint dropped. A version-7 file
+  has `work_type` become `work_types`, every arrangement a posting offers.
+  Only the one store in use is carried forward: a file older than the previous
+  version is refused (`db.ts`).
 
 ## Invariants (do not break)
 
@@ -293,5 +301,14 @@ signals per site, read off the stored facts; the bands are in
   and near-identical copies merged went from 428 to 427. v7 takes the stored
   fingerprints again; details and the measurement are in the core notes.
 - Open: the notification model is "per batch with a
-  debounce, improve later"; `matchesStopWord` is whole-word only although the
-  comment in `config.ts` claims `AngularJS` is rejected.
+  debounce, improve later".
+- 2026-10-09: every setting is one entry in `packages/core/src/settings-registry.ts`
+  (file key, default, note, parse rule); `config.ts` builds its object from it and
+  `settings.ts` seeds the file and renders the view from it. The API's zod
+  schemas assert `SameShape` against the core types they mirror (`JobFacts`,
+  `AtsBoard`, `GhostAssessment`, `ModelOutage`), so a field added on one side
+  fails `tsc`. LinkedIn's text rules (badge, skip reason, dates, description
+  selectors) are `core/linkedin-rules.ts`, read by the handler and the extension
+  alike. The fetcher's `browser.ts` is a barrel over `cdp-endpoint`,
+  `window-placement`, `tab`, `page-wait`, `list-page`, `detail-pool`,
+  `page-verdict` and `pool`.

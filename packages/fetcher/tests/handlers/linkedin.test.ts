@@ -4,6 +4,7 @@ import path from 'node:path';
 import { linkedinSearchHandler, extractJobLinksFromHtml } from '#src/handlers/linkedin.js';
 import { parseDetailPageGeneric } from '#src/handlers/detail-page.js';
 import type { ExtractContext } from '#src/handlers/types.js';
+import { interactiveExtractOf } from '#src/handlers/types.js';
 
 const fixture = (name: string) =>
   fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
@@ -478,7 +479,7 @@ describe('linkedinSearchHandler.interactiveExtract pagination', () => {
     // time and let it bail; that means each page contributes 21 reads (20 poll
     // attempts + 1 post-scroll). Returning 0 for everything beyond cardCounts.
     const { ctx, calls } = makeCtx([]);
-    await linkedinSearchHandler.interactiveExtract!(ctx);
+    await interactiveExtractOf(linkedinSearchHandler)!(ctx);
 
     expect(calls.waitFor).toContain('button[aria-label="Page 2"]');
     // The button is clicked when present.
@@ -487,7 +488,7 @@ describe('linkedinSearchHandler.interactiveExtract pagination', () => {
 
   it('does not throw when the "Page 2" button never appears', async () => {
     const { ctx, calls } = makeCtx([], /* pageButtonExists */ false);
-    await expect(linkedinSearchHandler.interactiveExtract!(ctx)).resolves.toEqual([]);
+    await expect(interactiveExtractOf(linkedinSearchHandler)!(ctx)).resolves.toEqual([]);
     // It tried to wait for the button but never clicked it.
     expect(calls.waitFor).toContain('button[aria-label="Page 2"]');
     expect(calls.humanClick).not.toContain('button[aria-label="Page 2"]');
@@ -522,7 +523,7 @@ describe('linkedinSearchHandler.interactiveExtract pagination', () => {
       alertChallenge: vi.fn().mockResolvedValue(undefined),
     };
 
-    const urls = await linkedinSearchHandler.interactiveExtract!(ctx);
+    const urls = await interactiveExtractOf(linkedinSearchHandler)!(ctx);
     // Two distinct jobIds harvested on each page → 4 total.
     expect(urls.sort()).toEqual([
       'https://www.linkedin.com/jobs/view/p1-1/',

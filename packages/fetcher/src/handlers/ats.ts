@@ -15,7 +15,8 @@ import {
   selectDueBoards,
 } from '../ats/registry.js';
 import type { AtsBoard } from '@jobbot/api/contract';
-import type { SiteHandler } from './types.js';
+import { runPool } from '../pool.js';
+import { DETAIL_SOURCE, LIST_SOURCE, type CachedPosting, type SiteHandler } from './types.js';
 import { workTypesOf } from './work-type.js';
 
 /**
@@ -87,35 +88,6 @@ async function pollBoard(board: AtsBoard): Promise<PollResult> {
     );
     return { outcome: 'error', jobs: [] };
   }
-}
-
-/**
- * At most `concurrency` in flight, and no more often than `perSecond`. Starts
- * are spaced rather than batched, so the rate cap holds across the whole pool.
- */
-async function runPool<T, R>(
-  items: T[],
-  limits: { concurrency: number; perSecond?: number },
-  task: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = new Array<R>(items.length);
-  const minGapMs = limits.perSecond ? 1000 / limits.perSecond : 0;
-  let next = 0;
-  let nextStartAt = 0;
-
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      if (minGapMs > 0) {
-        const wait = Math.max(0, nextStartAt - Date.now());
-        nextStartAt = Math.max(Date.now(), nextStartAt) + minGapMs;
-        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      }
-      results[i] = await task(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limits.concurrency, items.length) }, worker));
-  return results;
 }
 
 /** Polls each vendor in its own pool, so one vendor's cap can't slow the rest. */
@@ -284,26 +256,10 @@ async function fetchListLinks(): Promise<string[]> {
 }
 
 /**
- * A JobPosting JSON-LD plus the body, so a job found here and through the Google
- * sweep fingerprints the same. `<` is escaped: a body may carry `</script>`.
+ * The header and body as a browser fetch reads them, so a job found here and through
+ * the Google sweep fingerprints the same; the header names the arrangement for the classifier.
  */
-export function renderJobPage(job: AtsJob): { html: string; text: string } {
-  const jsonLd: Record<string, unknown> = {
-    '@context': 'https://schema.org',
-    '@type': 'JobPosting',
-    title: job.title,
-    description: job.descriptionHtml,
-    hiringOrganization: { '@type': 'Organization', name: job.company },
-  };
-  if (job.postedAt) jsonLd.datePosted = new Date(job.postedAt).toISOString();
-  if (job.location) {
-    jsonLd.jobLocation = {
-      '@type': 'Place',
-      address: { '@type': 'PostalAddress', addressLocality: job.location },
-    };
-  }
-  if (job.workType === 'remote') jsonLd.jobLocationType = 'TELECOMMUTE';
-
+export function postingText(job: AtsJob): string {
   const header = [
     job.title,
     job.company,
@@ -312,57 +268,40 @@ export function renderJobPage(job: AtsJob): { html: string; text: string } {
   ]
     .filter(Boolean)
     .join(' — ');
-
-  return {
-    html:
-      `<html><head><script type="application/ld+json">` +
-      `${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script></head>` +
-      `<body><main>${job.descriptionHtml}</main></body></html>`,
-    text: `${header}\n\n${htmlToText(job.descriptionHtml)}`.trim(),
-  };
+  return `${header}\n\n${htmlToText(job.descriptionHtml)}`.trim();
 }
 
 /**
- * Serves the posting the list call already downloaded. SmartRecruiters is the
- * one provider whose list omits the body, so it is fetched here — for the
+ * The posting the list call already downloaded, as its facts. SmartRecruiters is
+ * the one provider whose list omits the body, so it is fetched here — for the
  * handful of URLs that survived dedup, not for every posting on the board.
  */
-async function fetchDetailContent(url: string): Promise<{ html: string; text: string } | null> {
+async function readCachedPosting(url: string): Promise<CachedPosting | null> {
   const job = jobsByUrl.get(url);
   if (!job) return null;
   if (!job.descriptionHtml) {
     const provider = providerByName(boardFromUrl(job.url)?.provider ?? '');
     job.descriptionHtml = (await provider?.hydrate?.(job)) ?? '';
   }
-  return renderJobPage(job);
-}
-
-const jobAt = (url?: string): AtsJob | undefined => (url ? jobsByUrl.get(url) : undefined);
-
-/**
- * Reads the posting the list call returned, not the rendered page — each vendor's
- * own handler insists on a DOM the synthesized page does not have.
- */
-function parseDetailPage(_html: string, url?: string) {
-  const job = jobAt(url);
-  if (!job) return {};
-  return {
+  const posting: CachedPosting = {
+    text: postingText(job),
     title: job.title,
     company: job.company,
-    date: job.postedAt ? new Date(job.postedAt).toISOString() : '',
     description: descriptionMarkdown(job.descriptionHtml),
   };
+  if (job.postedAt) posting.posted = new Date(job.postedAt).toISOString();
+  if (job.location) posting.location = job.location;
+  // From the payload: a rendered page's JSON-LD could say remote and nothing else.
+  const workTypes = workTypesOf(job.workType);
+  if (workTypes.length > 0) posting.workTypes = workTypes;
+  return posting;
 }
 
 export const atsHandler: SiteHandler = {
   name: 'ats',
   requiredFields: ['company', 'posted', 'description'],
-  fetchListLinks,
-  fetchDetailContent,
-  parseDetailPage,
-  // From the payload too: the rendered page's JSON-LD cannot say hybrid or on-site.
-  parseWorkTypes: (_html, url) => workTypesOf(jobAt(url)?.workType ?? null),
-  parseLocation: (_html, url) => jobAt(url)?.location || null,
+  listSource: { kind: LIST_SOURCE.feed, fetchLinks: fetchListLinks },
+  detailSource: { kind: DETAIL_SOURCE.cached, read: readCachedPosting },
 };
 
 export const __testing = {
@@ -370,7 +309,6 @@ export const __testing = {
   jobsByUrl,
   matchesTitle,
   withinAgeWindow,
-  runPool,
   tallyProviders,
   brokenProviders,
   reportSweepHealth,

@@ -4,7 +4,7 @@ import { normalizeWorkType } from '../ats/providers.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseWorkTypesJsonLd } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
-import type { SiteHandler } from './types.js';
+import { DETAIL_SOURCE, type SiteHandler } from './types.js';
 
 // Polish/CEE board (Angular, server-rendered). Localized variants (/pl/job/…)
 // are one posting, so all of them normalize to /job/<slug> and dedup together.
@@ -66,5 +66,5 @@ export const nofluffjobsHandler: SiteHandler = {
   parseDetailPage,
   parseWorkTypes,
   parseLocation: parseLocationGeneric,
-  httpFetchDetail: true,
+  detailSource: { kind: DETAIL_SOURCE.http },
 };

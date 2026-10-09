@@ -4,6 +4,8 @@ import path from 'node:path';
 import { pageParseOf } from '#src/handler-health.js';
 import { allHandlers } from '#src/handlers/index.js';
 import type { SiteHandler } from '#src/handlers/index.js';
+import { DETAIL_SOURCE } from '#src/handlers/types.js';
+import type { ParsedField } from '@jobbot/core/health/handler-health';
 import { factsFromPage } from '#src/scraper.js';
 
 const byName = new Map(allHandlers().map((h) => [h.name, h]));
@@ -19,16 +21,19 @@ describe('the handler registry', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it('declares a field required only where a hook of the handler parses it', () => {
+  it('declares a field required only where the handler answers for it', () => {
+    const hookFor: Record<ParsedField, (h: SiteHandler) => unknown> = {
+      company: (h) => h.parseDetailPage,
+      posted: (h) => h.parseDetailPage,
+      description: (h) => h.parseDetailPage,
+      workType: (h) => h.parseWorkTypes,
+      location: (h) => h.parseLocation,
+    };
+    // A cached source hands over its payload's fields, with no hook to ask.
+    const isCached = (h: SiteHandler) => h.detailSource?.kind === DETAIL_SOURCE.cached;
     for (const h of allHandlers()) {
       for (const field of h.requiredFields ?? []) {
-        const hook =
-          field === 'workType'
-            ? h.parseWorkTypes
-            : field === 'location'
-              ? h.parseLocation
-              : h.parseDetailPage;
-        expect(hook, `${h.name} requires ${field}`).toBeDefined();
+        expect(isCached(h) || hookFor[field](h), `${h.name} requires ${field}`).toBeTruthy();
       }
     }
   });

@@ -51,11 +51,14 @@ function rotatingSweep(hooks: {
   return {
     name: 'rotating-sweep',
     useSearchBrowser: true,
-    interactiveExtract: async (ctx) => {
-      await hooks.beforeRotation?.();
-      await ctx.rotateSearchProfile!();
-      await hooks.afterRotation?.();
-      return [];
+    listSource: {
+      kind: 'interactive',
+      extract: async (ctx) => {
+        await hooks.beforeRotation?.();
+        await ctx.rotateSearchProfile!();
+        await hooks.afterRotation?.();
+        return [];
+      },
     },
   };
 }

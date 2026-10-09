@@ -6,7 +6,6 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { execFile, spawn } from 'node:child_process';
-import type { ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,6 +14,8 @@ import os from 'node:os';
 import path from 'node:path';
 import CDP from 'chrome-remote-interface';
 import type { Job, JobsPage, SiteReport } from '@jobbot/api/contract';
+import { spawnTsxChild } from '@jobbot/core/child-process';
+import type { TsxChild } from '@jobbot/core/child-process';
 import { createTestServer, privateViteCache } from './server.js';
 import type { TestServer } from './server.js';
 
@@ -182,10 +183,14 @@ export interface Api {
   dataDir: string;
   env: Record<string, string>;
   json<T>(p: string): Promise<T>;
-  stop(): void;
+  /** Ends the API's tree, then removes its DATA_DIR once the process is gone. */
+  stop(): Promise<void>;
 }
 
 const MAX_PORT_TRIES = 3;
+
+/** What index.ts prints once it listens; a process that loses its port exits instead. */
+const isApiListeningLine = (line: string): boolean => line.includes('[api] listening on');
 
 /**
  * An API process on `env`, once it says itself that it listens. Asking /api/health could reach
@@ -194,56 +199,51 @@ const MAX_PORT_TRIES = 3;
  */
 export async function spawnApi(
   env: Record<string, string>,
-): Promise<{ url: string; child: ChildProcess }> {
+): Promise<{ url: string; child: TsxChild }> {
   for (let tries = 1; ; tries++) {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
-    const child = spawn('pnpm', ['exec', 'tsx', 'packages/api/src/index.ts'], {
+    let sayListening: (isUp: boolean) => void = () => {};
+    const listening = new Promise<boolean>((resolve) => (sayListening = resolve));
+    const child = spawnTsxChild({
+      script: path.join('packages', 'api', 'src', 'index.ts'),
       cwd: ROOT,
-      env: {
-        ...process.env,
-        ...env,
-        DASHBOARD_PORT: String(port),
-        API_HOST: '127.0.0.1',
+      env: { ...process.env, ...env, DASHBOARD_PORT: String(port), API_HOST: '127.0.0.1' },
+      onLine: (line, stream) => {
+        if (stream === 'stdout' && isApiListeningLine(line)) sayListening(true);
       },
-      stdio: ['ignore', 'pipe', 'ignore'],
+      onEnd: () => sayListening(false),
     });
-    if (await isListening(child)) return { url, child };
+    if (await isListening(listening, child)) return { url, child };
     if (tries === MAX_PORT_TRIES) throw new Error(`no API listened on ${tries} free ports`);
   }
 }
 
 /** True once the process prints that it listens, false if it exits first. */
-function isListening(child: ChildProcess): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('the API never listened')), 60_000);
-    let head = '';
-    const onData = (chunk: Buffer) => {
-      head += chunk.toString();
-      if (!head.includes('[api] listening on')) return;
-      clearTimeout(timer);
-      child.stdout?.off('data', onData);
-      // Drained from here on: a full pipe would stall the API's next log line.
-      child.stdout?.resume();
-      resolve(true);
-    };
-    child.stdout?.on('data', onData);
-    child.once('exit', () => {
-      clearTimeout(timer);
-      resolve(false);
-    });
-  });
+async function isListening(listening: Promise<boolean>, child: TsxChild): Promise<boolean> {
+  const timer = new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error('the API never listened')), 60_000),
+  );
+  try {
+    return await Promise.race([listening, timer]);
+  } catch (err) {
+    await child.kill().catch(() => {});
+    throw err;
+  }
 }
 
-/** A fresh API on a fresh DATA_DIR, so no record or link claim crosses tests. */
+/**
+ * A fresh API on a fresh DATA_DIR, so no record or link claim crosses tests. Without a browser
+ * the API has no profile to name, for a file that submits postings over HTTP only.
+ */
 export async function startApi(
-  browser: SuiteBrowser,
+  browser: SuiteBrowser | null,
   extraEnv: Record<string, string> = {},
 ): Promise<Api> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-'));
   const env = {
     ...quietEnv(dataDir),
-    CHROME_USER_DATA_DIR: browser.profileDir,
+    ...(browser ? { CHROME_USER_DATA_DIR: browser.profileDir } : {}),
     ...extraEnv,
   };
   const { url, child } = await spawnApi(env);
@@ -253,8 +253,9 @@ export async function startApi(
     dataDir,
     env,
     json,
-    stop: () => {
-      child.kill();
+    stop: async () => {
+      // Already gone is what a stop asks for.
+      await child.kill().catch(() => {});
       fs.rmSync(dataDir, { recursive: true, force: true });
     },
   };

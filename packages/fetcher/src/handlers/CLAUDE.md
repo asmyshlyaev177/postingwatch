@@ -5,10 +5,27 @@ One handler per job board, registered by hostname in [index.ts](./index.ts);
 scraper calls them in is [types.ts](./types.ts) — this file holds the reasons a
 hook exists and the per-board quirks that are not visible from the markup.
 
+## The two sources
+
+A handler names where its links come from (`listSource`) and how a listed posting is read (`detailSource`); the scraper runs each through one lookup ([../list-source.ts](../list-source.ts), `DETAIL_RUNNERS` in [../scraper.ts](../scraper.ts)) and never infers a source from which hooks exist. Omitting either means the default.
+
+| `listSource.kind` | What runs | Who |
+| --- | --- | --- |
+| `page` (default) | navigate, `applyFilters`, then `parseListPageLinks` over the served HTML; no parser means no links | every board whose links are in the markup |
+| `interactive` | navigate, then `extract(ctx)` drives the live tab; `isStreaming` hands links out per board through `ctx.emitLinks` | linkedin (both searches), levels.fyi, workday, wttj, google (streaming) |
+| `feed` | `fetchLinks()` in Node, no browser; an empty feed ends the site without `linkStats`, so site health is left alone | ats |
+
+| `detailSource.kind` | What runs | Who |
+| --- | --- | --- |
+| `browser` (default) | a main-browser tab under the handler's readiness profile, then the parse hooks | most boards |
+| `http` | plain HTTPS, then the same parse hooks | landing.jobs, nodesk, nofluffjobs, arbeitnow |
+| `cached` | `read(url)` returns the posting's facts from what the list call carried; handler health counts every field as answered | ats |
+| `none` | one entry per unseen URL titled by `entryTitle`, no fetch, no classification, no `linkStats` | wttj |
+
 
 ## Why these hooks exist
 
-- **`parseListPageLinks` over `interactiveExtract`.** The first is unit-testable
+- **`parseListPageLinks` over an interactive `extract`.** The first is unit-testable
   against a saved fixture; the second needs a live browser. Prefer it wherever
   the links are in the served HTML.
 - **`shouldSkipDetail` derives its text through cheerio**, scoped to a selector.
@@ -30,7 +47,7 @@ hook exists and the per-board quirks that are not visible from the markup.
 - **`perDomainDetailFetch`** is for aggregators only. A Google result spans many
   boards, so each URL needs the profile of the handler matching it rather than
   the list handler's.
-- **`streamListLinks`** overlaps main-browser detail fetching with the search
+- **`isStreaming`** on an interactive source overlaps main-browser detail fetching with the search
   browser's later boards. The scraper dedups across boards, so the overlap is safe.
 - **`clearSessionBeforeFetch`** is scoped to the target's registrable domain so
   other sites' logins survive. Never set it on a handler that needs a session.
@@ -64,8 +81,8 @@ A posting carries every arrangement its board states (`parseWorkTypes`, decided 
 | wellfound | DataDome captcha on unauthenticated traffic; the HTML is usually the captcha iframe |
 | linkedin (guest) | Unauthenticated bulk fetches are throttled into empty/challenge bodies |
 
-Everything else with a server-rendered JSON-LD body sets `httpFetchDetail` and
-skips CDP entirely: landing.jobs, nodesk, nofluffjobs, dice, recruitee.
+Everything else with a server-rendered JSON-LD body declares the `http` detail source and
+skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow.
 
 ## Per-board quirks
 
@@ -204,6 +221,13 @@ Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAU
 
 ## LinkedIn
 
+The rules read off a posting's text are `@jobbot/core/linkedin-rules`, shared
+with the extension's pane reader: the work-type badge, the skip reason (closed,
+applicant counts, a repost's count ignored), the relative and `Posted` dates,
+and the description selectors. Before 2026-10-09 each was typed twice, and the
+handler's logged-in description selector missed LinkedIn's 2026-10-06 rename of
+`data-sdui-component` to `componentkey`, which only the extension knew.
+
 The largest handler, and the only one with three entry points: the authenticated
 search, the public guest search, and a detail-only handler used when another
 board's result resolves to a LinkedIn URL.
@@ -229,10 +253,10 @@ board's result resolves to a LinkedIn URL.
   `document.body.scrollHeight` does not fire the XHR — parked at the bottom
   nothing scrolls again and the list stalls at ~60 — so the sweep steps down in
   chunks and clicks "See more jobs" each pass, which grows the list past 160.
-- **No `parseListPageLinks` on the public search handler, deliberately.** The
-  scraper runs `handler.parseListPageLinks?.(html) ?? (handler.interactiveExtract
-  ? links : [])`, so one returning `[]` would NOT fall through to the
-  `interactiveExtract` results already in `links`.
+- **No `parseListPageLinks` on the public search handler, deliberately.** An
+  `interactive` source's links are what `extract` returned; `parseListPageLinks`
+  is read only by the `page` source, so adding one here would be dead code that
+  reads as if it fed the sweep.
 - **Sidebar cards share the selected job's markup**, so anything read from a
   detail page must be scoped to the card whose href carries the current job id.
 
@@ -245,7 +269,7 @@ board's result resolves to a LinkedIn URL.
 2. **OpenGraph / `<title>`** — when a site ships no JSON-LD (workatastartup),
    recover the title from `<meta property="og:title">`, falling back to
    `<title>`. The browser's `htmlExtractor` deliberately prepends `<title>`,
-   `og:title` and head JSON-LD to the body HTML ([browser.ts](../browser.ts)) so
+   `og:title` and head JSON-LD to the body HTML ([detail-pool.ts](../detail-pool.ts)) so
    these are available even though only body HTML is otherwise passed. og:title
    is almost always `"<Title> | <Site Name>"` (LinkedIn: `"Title | Company |
    LinkedIn"`), so **split on `" | "`** and take the relevant part — the shared
@@ -271,7 +295,7 @@ handler parses company itself.
 
 ## `ExtractContext`
 
-Passed to `applyFilters` and `interactiveExtract`: `evaluate(expr)`,
+Passed to `applyFilters` and an interactive source's `extract`: `evaluate(expr)`,
 `sleep(ms)`, `waitMs`, plus three helpers built on `evaluate` —
 `type(selector, text)`, `click(selector)`, `waitFor(selector, timeoutMs=10000)`.
 Prefer the helpers over hand-rolled `evaluate` strings; handlers stay readable.
@@ -285,14 +309,14 @@ in [../CLAUDE.md](../CLAUDE.md).
 
 ## Sources that need no page at all
 
-A handler may declare `fetchListLinks` instead of being navigated to, and
-`fetchDetailContent` instead of having its detail pages fetched.
+A handler may declare a `feed` list source instead of being navigated to, and a
+`cached` detail source instead of having its detail pages fetched.
 [../ats/](../ats/) is the one user: it reads employer boards straight from the
 ATS vendor's public JSON (Greenhouse, Lever, Ashby, SmartRecruiters, Workable,
 Recruitee), discovering the boards from the ATS job URLs every other site
 already yields. See [../ats/CLAUDE.md](../ats/CLAUDE.md) for the vendor limits,
 the age window that is not `MAX_AGE_DAYS`, the retire rule, and why the content
-owner parses its own payload.
+owner hands over its own facts.
 
 ## Adding a site
 
@@ -301,7 +325,12 @@ owner parses its own payload.
 2. Cookie or localStorage filters? The scraper runs in a real browser profile
    (`CHROME_USER_DATA_DIR`), so manual setup persists. No code change.
 3. DOM-driven filters? Write a handler with `applyFilters`. See
-   [euremotejobs.ts](./euremotejobs.ts) for the canonical example.
+   [euremotejobs.ts](./euremotejobs.ts) for the canonical example. Links only
+   reachable by clicking or scrolling? Declare `listSource: { kind: 'interactive', extract }`;
+   the default `page` source reads `parseListPageLinks` over the served HTML, which
+   is the testable one, so prefer it wherever the links are in the markup.
+   A posting read without a tab is `detailSource: { kind: 'http' }`; a board that
+   publishes its list and postings as JSON is `feed` plus `cached`.
 4. Register in [index.ts](./index.ts) and add the bare URL to the job sites; for a
    board a fresh install should walk, to `DEFAULT_JOB_SITES` in core as well. An
    existing `settings.jsonc` keeps its own list, so it gets the board only by hand.

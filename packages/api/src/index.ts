@@ -1,24 +1,17 @@
-import path from 'node:path';
-import { backupIfDue } from '@jobbot/core/backup';
-import { config, settingsFile } from '@jobbot/core/config';
-import { dbPath, getDb, reclaimFreePages, vacuumDb } from '@jobbot/core/db';
-import type { DiskBytes } from '@jobbot/core/db';
+import { config } from '@jobbot/core/config';
 import { log, logEvent, startRun } from '@jobbot/core/debug';
-import { markFetchActive, markFetchIdle, scheduleDigest } from '@jobbot/core/digest';
-import { backfillGhosts, rejudgeGhosts } from '@jobbot/core/ghost';
-import { getJob } from '@jobbot/core/jobs';
-import type { JobRow } from '@jobbot/core/jobs';
+import { markFetchActive, markFetchIdle, scheduleDigest, stopDigest } from '@jobbot/core/digest';
 import * as fmt from '@jobbot/core/log-formats';
 import { clearModelOutage } from '@jobbot/core/model-health';
-import { recoverProcessing, startWorker } from '@jobbot/core/queue';
-import { ensureSettingsFile } from '@jobbot/core/settings';
-import { claimStore } from '@jobbot/core/store-lock';
-import { pruneUrls } from '@jobbot/core/urls';
-import type { ClassifyOutcome, SiteResult } from '@jobbot/core/types';
+import { startWorker } from '@jobbot/core/queue';
+import type { SiteResult } from '@jobbot/core/types';
+import { settledEvents, upsertEvents } from './events.js';
 import { logToRun, stopFetchRun } from './fetch-run.js';
-import { stopSiteBrowsers } from './site-browser.js';
+import { scheduleHousekeeping } from './housekeeping.js';
 import { createApp } from './server.js';
-import type { JobEvent, SiteWall } from './contract.js';
+import { stopSiteBrowsers } from './site-browser.js';
+import { runStartup } from './startup.js';
+import type { SiteWall } from './contract.js';
 
 /** The wire shape carries a site name; the notifier wants a whole SiteConfig. */
 const toSiteResult = (wall: SiteWall): SiteResult => ({
@@ -43,93 +36,8 @@ fmt.setLogEvent((event, fields, msg, level) => {
 });
 startRun(undefined, 'api');
 
-// Before the store is touched: recoverProcessing() would take another API's jobs in flight.
-const claim = claimStore(config.dataDir);
-if (!claim.ok) {
-  const holder = claim.holderPid ? ` (pid ${claim.holderPid})` : '';
-  log(
-    `[api] Another API${holder} is already running on ${config.dataDir}. Stop it first: ` +
-      `each API runs a worker, and two would classify the same jobs.`,
-    'error',
-  );
-  process.exit(1);
-}
-
-// The defaults apply whether or not the file exists, so failing to write it is no reason to stop.
-try {
-  if (ensureSettingsFile()) log(`[settings] wrote ${settingsFile} with the defaults`);
-} catch (err) {
-  log(
-    `[settings] could not write ${settingsFile}: ${err instanceof Error ? err.message : String(err)}`,
-    'error',
-  );
-}
-
-getDb();
-const recovered = recoverProcessing();
-if (recovered > 0)
-  log(`[api] re-queued ${recovered} job(s) left mid-classification by the last process`);
-// Rows from before the ghost check; nothing to do once every row has a verdict.
-const backfill = backfillGhosts();
-if (backfill.assessed > 0) {
-  log(`[ghost] assessed ${backfill.assessed} job(s) on record: ${backfill.ghosts} likely ghost(s)`);
-}
-// A weight lowered since a verdict was stored: the signals stay, the verdict follows the score.
-const rejudged = rejudgeGhosts();
-if (rejudged.cleared > 0)
-  log(`[ghost] cleared ${rejudged.cleared} job(s) the weights no longer flag`);
-
-const mb = (bytes: number): string => `${(bytes / 1_048_576).toFixed(1)} MB`;
-const describeDisk = ({ file, wal }: DiskBytes): string => `${mb(file)} + ${mb(wal)} WAL`;
-
-// Before the worker and the server start, since VACUUM blocks the event loop while it rewrites the
-// file. It is upkeep: a lock another process holds, or a full disk, must not stop the API starting.
-try {
-  const { before, after } = vacuumDb();
-  log(`[db] vacuumed: ${describeDisk(before)} → ${describeDisk(after)}`);
-} catch (err) {
-  log(`[db] vacuum failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
-}
-
-// The API is the one long-lived process, so it is the scheduler: the archive
-// stays a day old at most, whatever the fetch cadence.
-const HOUSEKEEPING_MS = 24 * 3_600_000;
-async function housekeeping(): Promise<void> {
-  pruneUrls();
-  const pages = reclaimFreePages();
-  if (pages > 0) log(`[db] handed ${pages} free page(s) back`);
-  try {
-    const backup = await backupIfDue({
-      source: dbPath(),
-      dir: path.join(config.dataDir, 'backups'),
-      maxAgeMs: HOUSEKEEPING_MS,
-    });
-    if (backup) {
-      const { jobs, urls } = backup.inspection;
-      log(
-        `[backup] ${path.basename(backup.archive)}: ${jobs} jobs / ${urls} urls, ${backup.kept} kept`,
-      );
-    }
-  } catch (err) {
-    log(`[backup] failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
-  }
-}
-void housekeeping();
-setInterval(() => void housekeeping(), HOUSEKEEPING_MS).unref();
-
-const upsert = (id: number): JobEvent[] => {
-  const job = getJob(id);
-  return job ? [{ type: 'upsert', job }] : [];
-};
-
-/** What the dashboards learn when a job settles: its row as it is now, or that it merged into another. */
-function settledEvents(job: JobRow, outcome: ClassifyOutcome | null): JobEvent[] {
-  if (outcome?.status === 'duplicate') {
-    return [{ type: 'remove', id: job.id }, ...upsert(outcome.duplicateOf)];
-  }
-  // A sibling the job named names it back, so its ghost verdict may have changed too.
-  return [job.id, ...(outcome?.siblings ?? [])].flatMap(upsert);
-}
+runStartup();
+const housekeeping = scheduleHousekeeping();
 
 const worker = startWorker({
   onSettled: (job, outcome) => {
@@ -139,7 +47,7 @@ const worker = startWorker({
   // Every posting a run fetches now would only wait in the queue.
   onModelDown: (_outage, held) => {
     stopFetchRun('the AI model is not answering');
-    for (const id of held) for (const event of upsert(id)) app.broadcast(event);
+    for (const id of held) for (const event of upsertEvents(id)) app.broadcast(event);
     app.broadcast({ type: 'model' });
   },
 });
@@ -154,11 +62,11 @@ function resumeAfterModelDown(runStartedAt: number | undefined): void {
 const app = createApp({
   onQueued: (id) => {
     worker.kick();
-    for (const event of upsert(id)) app.broadcast(event);
+    for (const event of upsertEvents(id)) app.broadcast(event);
   },
   onSubmitted: () => scheduleDigest(),
   onRechecked: (id) => {
-    for (const event of upsert(id)) app.broadcast(event);
+    for (const event of upsertEvents(id)) app.broadcast(event);
   },
   onFetchState: ({ active, walls, startedAt }) => {
     if (!active) {
@@ -173,6 +81,7 @@ const app = createApp({
 // Passed jobs a crash left unnotified still go out.
 scheduleDigest();
 
+// The e2e harness waits for this line before it talks to the API.
 const server = app.createServer().listen(config.api.port, config.api.host, () => {
   log(`[api] listening on http://${config.api.host}:${config.api.port}`);
 });
@@ -194,8 +103,10 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 // process on POSIX; on Windows Node's job object ends the fetcher, but not the Python under uv.
 const shutdown = async () => {
   server.close();
+  clearInterval(housekeeping);
   stopFetchRun();
   stopSiteBrowsers();
+  stopDigest();
   await worker.stop();
   process.exit(0);
 };

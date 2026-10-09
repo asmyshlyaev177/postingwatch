@@ -191,7 +191,7 @@ describe('workable cross-host simhash dedup', () => {
       fingerprint(withoutJsonLd(fixture(APPLY))),
       fingerprint(withoutJsonLd(fixture(JOBS))),
     );
-    expect(distance).toBeLessThanOrEqual(config.simhashTreshold);
+    expect(distance).toBeLessThanOrEqual(config.simhashThreshold);
   });
 });
 

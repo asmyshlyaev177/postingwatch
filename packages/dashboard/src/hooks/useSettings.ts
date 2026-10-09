@@ -1,0 +1,41 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchOptions, fetchSettings, saveSettings } from '../api';
+import type { Health, SettingsUpdate } from '../api';
+
+const SETTINGS_KEY = ['settings'] as const;
+
+/** The stored settings, as every form reads them. */
+export function useSettings() {
+  // A form seeds its draft once, so a refetch on focus would only cost a request.
+  return useQuery({ queryKey: SETTINGS_KEY, queryFn: fetchSettings, refetchOnWindowFocus: false });
+}
+
+/** Suggestions only: a form is usable before they land, so it never waits. */
+export function useSettingsOptions() {
+  return useQuery({
+    queryKey: ['options'],
+    queryFn: fetchOptions,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  }).data;
+}
+
+/** One PATCH for every form, and the one refresh a save owes the rest of the app. */
+export function useSaveSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (update: SettingsUpdate) => saveSettings(update),
+    onSuccess: (saved, update) => {
+      queryClient.setQueryData(SETTINGS_KEY, saved);
+      // The setup redirect reads health, and a refetch may still be out: a stored key is the proof.
+      if (update.openrouterApiKey) {
+        queryClient.setQueryData<Health>(['health'], (h) => h && { ...h, needsSetup: false });
+      }
+      // MAX_AGE_DAYS is the list's default window, so the list and its tab
+      // labels are stale the moment it changes.
+      void queryClient.invalidateQueries({ queryKey: ['health'] });
+      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      void queryClient.invalidateQueries({ queryKey: ['counts'] });
+    },
+  });
+}

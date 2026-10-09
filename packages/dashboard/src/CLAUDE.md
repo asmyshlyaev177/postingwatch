@@ -1,8 +1,8 @@
 # Dashboard
 
 Vite + React 19 SPA, Tailwind v3, shadcn-style primitives in `components/ui`.
-Built to `dist/`, which [the API](../../api/src/CLAUDE.md) serves. Three pages
-under React Router: the list, a job's page over it, and the settings form. The
+Built to `dist/`, which [the API](../../api/src/CLAUDE.md) serves. Four pages
+under React Router: the list, a job's page over it, the settings form and the setup wizard. The
 list's own view state still lives in the query string.
 
 | Concern | Where |
@@ -10,6 +10,8 @@ list's own view state still lives in the query string.
 | the routes, and the shell both pages sit in | [App.tsx](./App.tsx), paths in [routes.ts](./routes.ts) |
 | view state (filter, search, range, highlight window) | [useDashboardState.ts](./hooks/useDashboardState.ts) |
 | server state (list, counts, health, one job, the event stream) | [useJobs.ts](./hooks/useJobs.ts) |
+| server state (the stored settings, the suggestions, and the one save every form shares) | [useSettings.ts](./hooks/useSettings.ts) |
+| the settings form's draft: seeding, secrets, the salary unit, and what a save sends | [useSettingsDraft.ts](./hooks/useSettingsDraft.ts) |
 | the query client, and what counts as coming back to the tab | [query-client.ts](./query-client.ts) |
 | pure list logic (filters, counts, patching pages) | [list.ts](./list.ts) |
 | the controls above the list | [ListControls.tsx](./components/ListControls.tsx) |
@@ -25,7 +27,7 @@ list's own view state still lives in the query string.
 | a job's page, and the way back to the list | [pages/JobPage.tsx](./pages/JobPage.tsx) |
 | a job's status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | the columns: each heading and its grid track | `COLUMNS` in [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
-| the settings form, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
+| the settings form's tabs and fields, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
 | the first-run wizard: the model and its key, then the search described in words | [pages/SetupPage.tsx](./pages/SetupPage.tsx), [setup/ModelStep.tsx](./components/setup/ModelStep.tsx), [setup/SearchStep.tsx](./components/setup/SearchStep.tsx) |
 | whether this browser declined the wizard | [lib/setup-skipped.ts](./lib/setup-skipped.ts) |
 | the settings tabs, and the one a `?tab=` opens | [SettingsTabs.tsx](./components/SettingsTabs.tsx), `SETTINGS_TABS` in [routes.ts](./routes.ts) |
@@ -374,7 +376,7 @@ rather than a status list. The list, the cache and the counts all read it:
 
 - `matchesFilter` checks the verdict as well as the status, so `applyEvent` drops a row from Ghost the moment its verdict clears.
 - `/api/jobs/counts` carries `ghost` beside the six statuses. `countOf('all')` sums the statuses only; adding `ghost` would count those jobs twice.
-- `GHOST_AS_DROPPED` moves a ghost into Dropped at read time, on the API. The settings save already invalidates `jobs` and `counts`, so the tabs re-bucket without a reload.
+- `GHOST_AS_DROPPED` moves a ghost into Dropped at read time, on the API. The settings save (`useSaveSettings`) invalidates `jobs` and `counts`, so the tabs re-bucket without a reload.
 
 The chip's tooltip lists each signal with what tripped it (`reposted: Reposted 2 hours ago`), one per line.
 

@@ -1,5 +1,5 @@
 import { log } from '@jobbot/core/debug';
-import type { SiteHandler, ExtractContext } from './types.js';
+import { DETAIL_SOURCE, LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 /**
  * Personalised matches live on a dashboard, where the "All your matches" card
@@ -42,7 +42,7 @@ function entryTitle(_url: string): string {
 
 export const wttjHandler: SiteHandler = {
   name: 'welcometothejungle',
-  interactiveExtract,
-  skipDetailFetch: true,
-  entryTitle,
+  listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtract },
+  // A status-only board: each sweep is one dated entry, never a posting to classify.
+  detailSource: { kind: DETAIL_SOURCE.none, entryTitle },
 };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { htmlToMarkdown } from '#src/markdown.js';
+import { htmlToMarkdown } from '#src/html-markdown.js';
 
 describe('htmlToMarkdown', () => {
   it('keeps headings, paragraphs, lists and emphasis', () => {

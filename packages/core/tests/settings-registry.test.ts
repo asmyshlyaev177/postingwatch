@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { readSetting, readSettingsFromEnv, SETTINGS } from '#src/settings-registry.js';
+
+describe('readSetting', () => {
+  it('reads a flag by its word, and anything else as the default', () => {
+    const spec = SETTINGS.humanInput;
+    expect(readSetting(spec, 'true')).toBe(true);
+    expect(readSetting(spec, '1')).toBe(true);
+    expect(readSetting(spec, 'FALSE')).toBe(false);
+    expect(readSetting(spec, '0')).toBe(false);
+    expect(readSetting(spec, '')).toBe(false);
+    expect(readSetting(spec, 'sometimes')).toBe(false);
+    expect(readSetting(SETTINGS.botFocusTab, 'sometimes')).toBe(true);
+  });
+
+  it('reads a number, keeping the floor the spec names', () => {
+    expect(readSetting(SETTINGS.classifyWorkers, '0')).toBe(1);
+    expect(readSetting(SETTINGS.classifyWorkers, 'many')).toBe(5);
+    expect(readSetting(SETTINGS.classifyWorkers, '')).toBe(5);
+    expect(readSetting(SETTINGS.seenTtlDays, '-3')).toBe(0);
+  });
+
+  it('splits a list on commas and drops blanks', () => {
+    expect(readSetting(SETTINGS.keywords, ' react , ,next.js')).toEqual(['react', 'next.js']);
+    expect(readSetting(SETTINGS.keywords, '')).toEqual([]);
+  });
+
+  it('keeps a blank prose value blank and a blank address at its default', () => {
+    expect(readSetting(SETTINGS.mergedPrompt, '')).toBe('');
+    expect(readSetting(SETTINGS.openrouterUrl, '')).toBe('https://openrouter.ai/api');
+    expect(readSetting(SETTINGS.openrouterUrl, 'http://x.test')).toBe('http://x.test');
+  });
+
+  it('lowercases places and keeps only known work types', () => {
+    expect(readSetting(SETTINGS.excludedLocations, 'Russia, Belarus')).toEqual([
+      'russia',
+      'belarus',
+    ]);
+    expect(readSetting(SETTINGS.workTypes, 'Remote,office,hybrid')).toEqual(['remote', 'hybrid']);
+  });
+});
+
+describe('readSettingsFromEnv', () => {
+  it('follows the credentials when a notifier toggle is unset', () => {
+    const on = readSettingsFromEnv({ TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c' });
+    expect(on.telegramEnabled).toBe(true);
+    expect(readSettingsFromEnv({ TELEGRAM_BOT_TOKEN: 't' }).telegramEnabled).toBe(false);
+    expect(readSettingsFromEnv({ NOTIFY_TO: 'me@x.test', EMAIL_ENABLED: '' }).emailEnabled).toBe(
+      true,
+    );
+    expect(
+      readSettingsFromEnv({ NOTIFY_TO: 'me@x.test', EMAIL_ENABLED: 'false' }).emailEnabled,
+    ).toBe(false);
+  });
+
+  it('reads a key the shell set over the default, as written', () => {
+    const values = readSettingsFromEnv({ DATA_DIR: 'scratch/data', SMTP_SECURE: '1' });
+    expect(values.dataDir).toBe('scratch/data');
+    expect(values.smtpSecure).toBe(true);
+  });
+});

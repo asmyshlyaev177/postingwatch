@@ -1,23 +1,15 @@
 import path from 'node:path';
-import { DEFAULT_API_PORT, getLocalApiUrl } from './api-address.js';
-import { DEFAULT_AREAS, DEFAULT_RELEVANT_AREAS } from './area-lines.js';
-import { DEFAULT_JOB_SITES } from './default-job-sites.js';
-import { DEFAULT_MERGED_PROMPT } from './default-merged-prompt.js';
-import { DEFAULT_MAX_AGE_DAYS } from './job-site-catalog.js';
+import { getLocalApiUrl } from './api-address.js';
 import { repoRoot, resolveFromRoot, settingsFile } from './paths.js';
-import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
+import { parseBotBypassMode } from './bot-bypass-modes.js';
 import type { BotBypassMode } from './bot-bypass-modes.js';
-import { toSearchMatch } from './search-match.js';
 import { readSettingsFile } from './settings-file.js';
-import { MULTILINE_KEYS } from './settings-schema.js';
-import { DEFAULT_PAID_MODEL } from './tested-models.js';
-import type { WorkType } from './types.js';
+import { readSettingsFromEnv, SETTINGS } from './settings-registry.js';
+import type { Settings } from './settings-registry.js';
 
 // Imported from here, a path comes with settings.jsonc applied.
-export { repoRoot, resolveFromRoot, settingsFile };
+export { repoRoot, resolveFromRoot, settingsFile, parseBotBypassMode };
 export type { BotBypassMode };
-
-const VALID_WORK_TYPES = new Set<string>(['remote', 'hybrid', 'on-site']);
 
 const root = repoRoot;
 
@@ -37,334 +29,255 @@ function applySettingsFile(values: Record<string, unknown>): void {
   keysFromSettingsFile = new Set();
   for (const [key, value] of Object.entries(values)) {
     if (shellEnv.has(key) || value === null || value === undefined) continue;
-    const separator = MULTILINE_KEYS.has(key) ? '\n' : ',';
+    const separator = MULTILINE_ENV_KEYS.has(key) ? '\n' : ',';
     process.env[key] = Array.isArray(value) ? value.join(separator) : String(value);
     keysFromSettingsFile.add(key);
   }
 }
 
-/** Unset means "follow the credentials", so a config written before the toggle
- *  existed keeps notifying. */
-const envFlag = (raw: string | undefined, fallback: boolean): boolean =>
-  raw === undefined || raw.trim() === '' ? fallback : raw.trim().toLowerCase() !== 'false';
+const MULTILINE_ENV_KEYS = new Set(
+  [SETTINGS.mergedPrompt, SETTINGS.jobSites, SETTINGS.areas].map((spec) => spec.env),
+);
 
-/** PORTLESS=1 as it was always written, or the true a saved checkbox writes. */
-const isOn = (raw: string | undefined): boolean =>
-  ['1', 'true'].includes((raw ?? '').trim().toLowerCase());
-
-/** Unrecognised values fall back to the documented default rather than
- *  silently disabling captcha handling. */
-export function parseBotBypassMode(raw: string | undefined): BotBypassMode {
-  const mode = (raw ?? '').trim().toLowerCase();
-  return BOT_BYPASS_MODES.find((m) => m === mode) ?? 'manual';
-}
+/** A path setting resolved against the repo root, or the default under data/ when blank. */
+const pathUnderRoot = (written: string, fallback: string): string =>
+  written ? resolveFromRoot(written) : path.resolve(root, 'data', fallback);
 
 function buildConfig() {
-  // `||`, not `??`, for an address: a blank saved from the form means the default.
-  const _apiHost = process.env.API_HOST || '127.0.0.1';
-  const _apiPort = Number(process.env.DASHBOARD_PORT || DEFAULT_API_PORT);
+  const s: Settings = readSettingsFromEnv(process.env);
 
   // SEARCH_PROFILE_COUNT>1 spreads Google query volume over a pool of aged
   // profiles so no single one looks like a metronome.
-  const _searchProfileBase = process.env.SEARCH_USER_DATA_DIR
-    ? resolveFromRoot(process.env.SEARCH_USER_DATA_DIR)
-    : path.resolve(root, 'data', 'google-profile');
-  const _searchProfileCount = Math.max(1, Number(process.env.SEARCH_PROFILE_COUNT ?? 1));
+  const _searchProfileBase = pathUnderRoot(s.searchUserDataDir, 'google-profile');
   const _searchProfileDirs =
-    _searchProfileCount <= 1
+    s.searchProfileCount <= 1
       ? [_searchProfileBase]
-      : Array.from({ length: _searchProfileCount }, (_, i) => `${_searchProfileBase}-${i + 1}`);
+      : Array.from({ length: s.searchProfileCount }, (_, i) => `${_searchProfileBase}-${i + 1}`);
 
   return {
-    chromeCdpUrl: process.env.CHROME_CDP_URL || 'http://localhost:9223',
+    chromeCdpUrl: s.chromeCdpUrl,
     /** The browser binary to launch in place of Brave; '' looks for Brave. */
-    browserPath: process.env.BROWSER_PATH ? resolveFromRoot(process.env.BROWSER_PATH) : '',
+    browserPath: s.browserPath ? resolveFromRoot(s.browserPath) : '',
     /** A jobbot-owned profile, so it can always bind --remote-debugging-port.
      *  Point at your real Brave profile to reuse its cookies (close it first). */
-    chromeUserDataDir: process.env.CHROME_USER_DATA_DIR
-      ? resolveFromRoot(process.env.CHROME_USER_DATA_DIR)
-      : path.resolve(root, 'data', 'browser-profile'),
+    chromeUserDataDir: pathUnderRoot(s.chromeUserDataDir, 'browser-profile'),
     /** One window class for every browser jobbot launches, in place of jobbot-browser and
      *  jobbot-search, so one compositor rule places them all; '' keeps each browser's own. */
-    windowClass: process.env.WINDOW_CLASS ?? '',
+    windowClass: s.windowClass,
 
     /** Google queries only: an automated search can flag the ACCOUNT, not just
      *  the IP, so they never run on your login. Sign a throwaway account in once. */
-    searchCdpUrl: process.env.SEARCH_CDP_URL || 'http://localhost:9224',
-    searchLaunchPort: Number(process.env.SEARCH_LAUNCH_PORT ?? 9224),
+    searchCdpUrl: s.searchCdpUrl,
+    searchLaunchPort: s.searchLaunchPort,
     searchUserDataDir: _searchProfileBase,
     /** Aged profiles to rotate between, one random pick per run. Single entry
      *  (default) = no rotation. Google only. */
     searchProfileDirs: _searchProfileDirs,
     /** Google queries per profile before the sweep rotates mid-run, jittered
      *  within [3, this] so it is no fixed cadence. Needs SEARCH_PROFILE_COUNT>1. */
-    searchesPerProfile: Math.max(1, Number(process.env.SEARCHES_PER_PROFILE ?? 5)),
-    /** --disk-cache-size cap (MB): cache is the bulk of a profile, and cookies
-     *  are kept for reputation. 0 = Chromium default; relaunch trims an old one. */
-    searchDiskCacheMb: Math.max(0, Number(process.env.SEARCH_DISK_CACHE_MB ?? 200)),
+    searchesPerProfile: s.searchesPerProfile,
+    /** --disk-cache-size cap (MB). 0 = Chromium default; relaunch trims an old one. */
+    searchDiskCacheMb: s.searchDiskCacheMb,
     /** Connector ("HDMI-A-1") or `xrandr --listmonitors` index; '' = don't pin.
      *  Forces XWayland: native Wayland forbids an app setting its own position. */
-    searchMonitor: process.env.SEARCH_MONITOR ?? '',
+    searchMonitor: s.searchMonitor,
     /** "x,y" override, takes precedence over searchMonitor. */
-    searchWindowPosition: process.env.SEARCH_WINDOW_POSITION ?? '',
+    searchWindowPosition: s.searchWindowPosition,
     /** "w,h" for the pinned window. Empty = fill the target monitor. */
-    searchWindowSize: process.env.SEARCH_WINDOW_SIZE ?? '',
+    searchWindowSize: s.searchWindowSize,
 
     /** The job titles every board is searched for, combined as googleSearchMatch says. */
-    googleSearchKeywords: (process.env.GOOGLE_SEARCH_KEYWORDS ?? 'Frontend,Fullstack')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    googleSearchKeywords: s.googleSearchKeywords,
     /** "any": a search per title, `("Frontend" OR "Fullstack")` on Google. "all": one search
      *  holding every title, `"Senior" "Firmware"`, and an ATS title must hold them all. */
-    googleSearchMatch: toSearchMatch(process.env.GOOGLE_SEARCH_MATCH),
+    googleSearchMatch: s.googleSearchMatch,
     /** The e2e suite points the sweep at its fixture search page and wall. */
     googleSearchUrl: process.env.GOOGLE_SEARCH_URL ?? 'https://www.google.com/search',
 
-    /**
-     * Bezier-curve mouse moves, real CDP key events, wheel-burst scrolling and
-     * the stealth shim. Costs ~1–3 s per page in input delays.
-     */
-    humanInput: (process.env.HUMAN_INPUT ?? 'false').toLowerCase() !== 'false',
+    /** Bezier-curve mouse moves, real CDP key events, wheel-burst scrolling and the stealth
+     *  shim. Costs ~1–3 s per page in input delays. */
+    humanInput: s.humanInput,
 
     /** The listing pages the fetcher walks, a line each; blank and `//` lines are skipped. */
-    jobSites: process.env.JOB_SITES ?? DEFAULT_JOB_SITES,
+    jobSites: s.jobSites,
 
     //   off    - ignore; site marked failed via the botBlocked path.
     //   manual - focus the tab (raising the window), notify, poll (default).
     botBypass: {
-      mode: parseBotBypassMode(process.env.BOT_BYPASS_MODE),
-      manualTimeoutMs: Number(process.env.BOT_MANUAL_TIMEOUT_MS ?? 60_000),
-      // Indeed re-flashes the challenge for a second pass before letting the
-      // real listing through, so settling takes longer than the clear itself.
-      settleTimeoutMs: Number(process.env.BOT_SETTLE_TIMEOUT_MS ?? 30_000),
+      mode: s.botBypassMode,
+      manualTimeoutMs: s.botManualTimeoutMs,
+      settleTimeoutMs: s.botSettleTimeoutMs,
       // Off for runs nobody watches, the e2e suite's: fronting a challenged tab
       // takes the keyboard from whoever is at the machine.
-      focusTab: envFlag(process.env.BOT_FOCUS_TAB, true),
+      focusTab: s.botFocusTab,
     },
 
     /** The model every gate asks: OpenRouter, or any OpenAI-compatible API at `url`. */
     openrouter: {
       /** Bare base (gets `/v1/chat/completions` appended) or a full endpoint. */
-      url: process.env.OPENROUTER_URL || 'https://openrouter.ai/api',
+      url: s.openrouterUrl,
       /** Blank holds the queue while a gate needs the model. */
-      apiKey: process.env.OPENROUTER_API_KEY ?? '',
-      paidModel: process.env.OPENROUTER_PAID_MODEL || DEFAULT_PAID_MODEL,
+      apiKey: s.openrouterApiKey,
+      paidModel: s.openrouterPaidModel,
     },
 
     llm: {
       /** Page text per model call, URL line included. */
-      maxPageChars: Number(process.env.LLM_MAX_PAGE_CHARS ?? 20_000),
-      /** Headers AND body. Node's fetch has no usable default, so this is all
-       *  that stops a silent provider wedging a classify worker. */
-      timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 120_000),
+      maxPageChars: s.llmMaxPageChars,
+      /** Headers AND body: all that stops a silent provider wedging a classify worker. */
+      timeoutMs: s.llmTimeoutMs,
     },
 
     /** Page text the fetcher extracts. Wider than what the model reads, so the
      *  keyword checks cover more of the page. */
-    maxExtractChars: Number(process.env.MAX_EXTRACT_CHARS ?? 60_000),
+    maxExtractChars: s.maxExtractChars,
 
     /** Ignore entries posted more than this many days ago (0 = no limit). */
-    maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? DEFAULT_MAX_AGE_DAYS),
+    maxAgeDays: s.maxAgeDays,
 
     /** Forget URLs not listed for this many days; 0 means MAX_AGE_DAYS × 10 (urls.ts). */
-    seenTtlDays: Math.max(0, Number(process.env.SEEN_TTL_DAYS ?? 0)),
+    seenTtlDays: s.seenTtlDays,
 
     /** Vendor JSON (src/ats/). Boards are mined from ATS URLs other sites yield,
      *  so the registry grows itself; a run reads the least-recently-polled slice. */
     ats: {
-      /** 0 = every board each run. Only SmartRecruiters publishes a limit, and
-       *  its pool paces that: a cap here bounds transfer, not anyone's quota. */
-      boardsPerRun: Math.max(0, Number(process.env.ATS_BOARDS_PER_RUN ?? 0)),
+      /** 0 = every board each run. */
+      boardsPerRun: s.atsBoardsPerRun,
       /** Per-provider, for the ones publishing no limit of their own. */
-      concurrency: Math.max(1, Number(process.env.ATS_BOARD_CONCURRENCY ?? 6)),
+      concurrency: s.atsBoardConcurrency,
       /** Consecutive 404/410s before a board is left out of the rotation. */
-      maxMisses: Math.max(1, Number(process.env.ATS_BOARD_MAX_MISSES ?? 5)),
+      maxMisses: s.atsBoardMaxMisses,
     },
 
     /** Max detail pages to fetch per site per fetch, newest listed first. */
-    maxDetailFetches: Number(process.env.MAX_DETAIL_FETCHES ?? 50),
+    maxDetailFetches: s.maxDetailFetches,
 
     telegram: {
-      enabled: envFlag(
-        process.env.TELEGRAM_ENABLED,
-        Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
-      ),
-      botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
-      chatId: process.env.TELEGRAM_CHAT_ID ?? '',
+      enabled: s.telegramEnabled,
+      botToken: s.telegramBotToken,
+      chatId: s.telegramChatId,
       /** Overridable so a test can point the sender at a local stand-in. */
       apiBase: (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.org').replace(/\/$/, ''),
       /** Send each passing job immediately instead of one batch at the end. */
-      streamEntries: (process.env.TELEGRAM_STREAM_ENTRIES ?? 'false').toLowerCase() !== 'false',
+      streamEntries: s.telegramStreamEntries,
     },
 
     smtp: {
-      host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
-      port: Number(process.env.SMTP_PORT ?? 587),
-      secure: process.env.SMTP_SECURE === 'true',
-      user: process.env.SMTP_USER ?? '',
-      pass: process.env.SMTP_PASS ?? '',
+      host: s.smtpHost,
+      port: s.smtpPort,
+      secure: s.smtpSecure,
+      user: s.smtpUser,
+      pass: s.smtpPass,
     },
 
     notify: {
-      enabled: envFlag(process.env.EMAIL_ENABLED, Boolean(process.env.NOTIFY_TO)),
-      to: process.env.NOTIFY_TO ?? '',
-      from: process.env.NOTIFY_FROM ?? 'JobBot <noreply@localhost>',
+      enabled: s.emailEnabled,
+      to: s.notifyTo,
+      from: s.notifyFrom,
     },
 
-    dataDir: process.env.DATA_DIR
-      ? resolveFromRoot(process.env.DATA_DIR)
-      : path.resolve(root, 'data'),
+    dataDir: s.dataDir ? resolveFromRoot(s.dataDir) : path.resolve(root, 'data'),
 
     /** The classifier API. The fetcher and the browser extension submit to it;
      *  the dashboard reads from it. */
     api: {
-      host: _apiHost,
-      port: _apiPort,
+      host: s.apiHost,
+      port: s.apiPort,
       /** Where the fetcher submits: the API these same settings start, unless set apart. */
-      url: process.env.JOBBOT_API_URL || getLocalApiUrl(_apiHost, _apiPort),
+      url: s.fetcherApiUrl || getLocalApiUrl(s.apiHost, s.apiPort),
     },
     /** `pnpm start` also serves the dashboard at jobbot.localhost through a portless proxy. */
-    portless: isOn(process.env.PORTLESS),
+    portless: s.portless,
 
     /** Quiet period — no submission, no job settling, no fetch in flight — before
      *  the batch notification goes out, so a session's jobs arrive as one digest. */
-    notifyDebounceMs: Number(process.env.NOTIFY_DEBOUNCE_MS ?? 60_000),
+    notifyDebounceMs: s.notifyDebounceMs,
 
     /** How long a declared fetch run holds the digest back without saying anything
      *  further. The backstop for a fetcher that dies before it reports its end. */
-    fetchActiveTtlMs: Number(process.env.FETCH_ACTIVE_TTL_MS ?? 15 * 60_000),
+    fetchActiveTtlMs: s.fetchActiveTtlMs,
 
-    /** Jobs the API classifies concurrently. At 3, a run's postings waited minutes behind the
-     *  model's calls, even those it never reads (measured in ./CLAUDE.md). */
-    classifyWorkers: Math.max(1, Number(process.env.CLASSIFY_WORKERS ?? 5)),
+    /** Jobs the API classifies concurrently. */
+    classifyWorkers: s.classifyWorkers,
     /** The wait before a job the model gave no answer for is tried again. */
-    llmRetryMs: Number(process.env.LLM_RETRY_MS ?? 30_000),
+    llmRetryMs: s.llmRetryMs,
 
     /** Injected into every prompt; a posting must hold `minKeywords` of them. */
-    keywords: (process.env.KEYWORDS ?? 'react.js,react,next.js,frontend,typescript')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    keywords: s.keywords,
     /** Distinct keywords a posting's title and page must hold together; 0 lets any through. */
-    minKeywords: Number(process.env.MIN_KEYWORDS ?? 1),
+    minKeywords: s.minKeywords,
 
-    /**
-     * Rejects a TITLE holding one as a whole word (tests/stop-word.test.ts): "Java"
-     * also rejects "Java/Kotlin", not "JavaScript". Descriptions mention unrelated stacks.
-     */
-    stopWords: (process.env.STOP_WORDS ?? 'Angular')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    /** Rejects a TITLE holding one as a whole word (tests/stop-word.test.ts): "Java"
+     *  also rejects "Java/Kotlin", not "JavaScript". Descriptions mention unrelated stacks. */
+    stopWords: s.stopWords,
 
     /** The areas the model sorts a posting into, a `label: definition` line each (area-lines.ts). */
-    areas: process.env.AREAS ?? DEFAULT_AREAS,
+    areas: s.areas,
     /** The area labels the relevance gate keeps; empty turns it off. */
-    relevantAreas: (process.env.RELEVANT_AREAS ?? DEFAULT_RELEVANT_AREAS.join(','))
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    relevantAreas: s.relevantAreas,
     /** Of the model's 100 duty-split points, how many the relevant areas must hold; 0 disables. */
-    minRelevantShare: Number(process.env.MIN_RELEVANT_SHARE ?? 50),
+    minRelevantShare: s.minRelevantShare,
 
-    /**
-     * Dropped before dedup. Word-boundary, case- and whitespace-insensitive:
-     * "Acme Corp" also drops "Acme  Corp Inc", not "Acmecorp".
-     */
-    blacklistedCompanies: (process.env.BLACKLISTED_COMPANIES ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    /** Dropped before dedup. Word-boundary, case- and whitespace-insensitive:
+     *  "Acme Corp" also drops "Acme  Corp Inc", not "Acmecorp". */
+    blacklistedCompanies: s.blacklistedCompanies,
 
     /** Full names, e.g. "English,Russian". Empty disables the check. */
-    allowedLanguages: (process.env.ALLOWED_LANGUAGES ?? 'English')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    allowedLanguages: s.allowedLanguages,
 
     /** LLM gate dropping jobs that require a language not in allowedLanguages. */
-    checkLanguageRequirements: envFlag(process.env.CHECK_LANGUAGE_REQUIREMENTS, true),
+    checkLanguageRequirements: s.checkLanguageRequirements,
 
     /** Page text fed to the language detector (title + lead body). */
-    languageDetectChars: Number(process.env.LANGUAGE_DETECT_CHARS ?? 2000),
+    languageDetectChars: s.languageDetectChars,
 
-    /**
-     * Detector boundary, not a skip threshold: shorter goes to cld3 (accurate
-     * on dense CJK), longer to franc (synchronous, so no WASM in the common case).
-     */
-    languageMinChars: Number(process.env.LANGUAGE_MIN_CHARS ?? 1000),
+    /** Detector boundary, not a skip threshold: shorter goes to cld3, longer to franc. */
+    languageMinChars: s.languageMinChars,
 
-    /**
-     * An unhydrated LinkedIn page is ~500 chars of chrome, too sparse to classify.
-     * Page text below this is kept unread and the other filters still apply; a
-     * parsed description is always asked, whatever its length.
-     */
-    relevanceMinChars: Number(process.env.RELEVANCE_MIN_CHARS ?? 800),
+    /** Page text below this is kept unread and the other filters still apply; a
+     *  parsed description is always asked, whatever its length. */
+    relevanceMinChars: s.relevanceMinChars,
 
-    /**
-     * One prompt per job answering every gate (src/merged-prompt.ts). Supports
-     * {{langs}} / {{minMonthly}} / {{minAnnual}} / {{minHourly}}; blank turns the
-     * model gates off.
-     */
-    mergedPrompt: process.env.MERGED_PROMPT ?? DEFAULT_MERGED_PROMPT,
+    /** One prompt per job answering every gate (src/merged-prompt.ts). Supports
+     *  {{langs}} / {{minMonthly}} / {{minAnnual}} / {{minHourly}}; blank turns the model gates off. */
+    mergedPrompt: s.mergedPrompt,
 
-    /**
-     * Distinct regions a limited posting needs to count as cross-border ("EU /
-     * LatAm / US" = 3). Fewer is held back unless one is in ALLOWED_LOCATIONS.
-     */
-    remoteScopeMinLocations: Number(process.env.REMOTE_SCOPE_MIN_LOCATIONS ?? 3),
+    /** Distinct regions a limited posting needs to count as cross-border ("EU /
+     *  LatAm / US" = 3). Fewer is held back unless one is in ALLOWED_LOCATIONS. */
+    remoteScopeMinLocations: s.remoteScopeMinLocations,
 
     /** A likely ghost that passed or was held for geography reads as dropped, so it
      *  is never notified. Read at query time: the stored status never changes. */
-    ghostAsDropped: envFlag(process.env.GHOST_AS_DROPPED, false),
+    ghostAsDropped: s.ghostAsDropped,
 
-    /**
-     * MONTHLY USD floor (annual ÷ 12, hourly × ~173 first). Only drops a stated
-     * pay clearly below it; a posting with no salary is always kept. 0 disables.
-     */
-    minMonthlySalaryUsd: Number(process.env.MIN_MONTHLY_SALARY_USD ?? 0),
+    /** MONTHLY USD floor (annual ÷ 12, hourly × ~173 first). Only drops a stated
+     *  pay clearly below it; a posting with no salary is always kept. 0 disables. */
+    minMonthlySalaryUsd: s.minMonthlySalaryUsd,
 
     /** Word-boundary, case-insensitive match against the detected location. */
-    excludedLocations: (process.env.EXCLUDED_LOCATIONS ?? '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
+    excludedLocations: s.excludedLocations,
 
-    /**
-     * Ask the LLM to resolve a location string the offline gazetteer couldn't pin
-     * to a country. No effect unless EXCLUDED_LOCATIONS is set.
-     */
-    locationLlmFallback: (process.env.LOCATION_LLM_FALLBACK ?? 'true').toLowerCase() !== 'false',
+    /** Ask the LLM to resolve a location string the offline gazetteer couldn't pin
+     *  to a country. No effect unless EXCLUDED_LOCATIONS is set. */
+    locationLlmFallback: s.locationLlmFallback,
 
-    /**
-     * Hybrid/on-site only — remote jobs skip it, and an undetectable location is
-     * kept. Case-insensitive substring match.
-     */
-    allowedLocations: (process.env.ALLOWED_LOCATIONS ?? '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
+    /** Hybrid/on-site only — remote jobs skip it, and an undetectable location is
+     *  kept. Case-insensitive substring match. */
+    allowedLocations: s.allowedLocations,
 
     /** Sites scraped in parallel. */
-    scrapeWorkers: Number(process.env.SCRAPE_WORKERS ?? 3),
+    scrapeWorkers: s.scrapeWorkers,
 
     /** Browser tabs fetching detail pages in parallel, per site. */
-    fetchWorkers: Number(process.env.FETCH_WORKERS ?? 3),
+    fetchWorkers: s.fetchWorkers,
 
-    /** remote | hybrid | on-site, comma-separated. Empty accepts any. */
-    workTypes: (process.env.WORK_TYPES ?? 'remote')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter((s): s is WorkType => VALID_WORK_TYPES.has(s)),
+    /** remote | hybrid | on-site. Empty accepts any. */
+    workTypes: s.workTypes,
 
-    // One vote per distinct word (simhash.ts). On the 2026-09-27 store, 99% of near-identical
-    // copies sat within 16 bits and the closest two unrelated postings 25 bits apart.
-    simhashTreshold: Number.parseInt(String(process.env.SIMHASH_THRESHOLD || 16)),
+    simhashThreshold: s.simhashThreshold,
 
-    // Consecutive zero-link runs before the dashboard flags a handler broken. No
-    // healthy site reached 2 in the logs; raise it for a legitimately quiet board.
-    siteHealthZeroRuns: Number.parseInt(String(process.env.SITE_HEALTH_ZERO_RUNS || 2)),
+    /** Consecutive zero-link runs before the dashboard flags a handler broken. */
+    siteHealthZeroRuns: s.siteHealthZeroRuns,
   };
 }
 

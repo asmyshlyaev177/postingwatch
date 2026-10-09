@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { parseAreaLines } from '@jobbot/core/area-lines';
+import { useMutation } from '@tanstack/react-query';
 import { DEFAULT_JOB_SITES } from '@jobbot/core/default-job-sites';
 import {
   buildSiteUrls,
@@ -13,9 +12,11 @@ import { getSiteLines } from '@jobbot/core/job-site-lines';
 import { searchQueries } from '@jobbot/core/search-match';
 import { WORK_TYPES } from '@jobbot/core/work-types';
 import { Link } from 'react-router';
-import { fetchOptions, fetchSearchDraft, fetchSettings, saveSettings } from '../../api';
+import { fetchSearchDraft } from '../../api';
 import type { SearchDraft, SettingsUpdate } from '../../api';
 import { JOBS_PATH } from '../../routes';
+import { useSaveSettings, useSettings, useSettingsOptions } from '../../hooks/useSettings';
+import { areaLabelsOf, staleRelevantAreasOf, toggledWorkTypes } from '../../hooks/useSettingsDraft';
 import { LineCommentTextarea } from '../LineCommentTextarea';
 import {
   Check,
@@ -37,8 +38,9 @@ const BRIEF_MIN_CHARS = 20;
 
 const siteKey = (site: CatalogSite): string => site.host;
 
-/** What the save sends: the draft's fields, and the ticked boards when they are to replace the sites. */
-function toUpdate(
+/** The wizard's save: the drafted fields plus the ticked boards rendered as job sites; the
+ *  form's own (`toSettingsUpdate`) strips untouched secrets instead, which a draft never holds. */
+function toSearchUpdate(
   draft: SearchDraft,
   sites: CatalogSite[],
   replaceSites: boolean,
@@ -55,20 +57,15 @@ const hasShippedSites = (jobSites: string | undefined): boolean =>
 
 /** The brief, the draft the model made of it, and the boards that fit: saved as one update. */
 export function SearchStep({ onDone }: { onDone: () => void }) {
-  const queryClient = useQueryClient();
   const [brief, setBrief] = useState(BRIEF_EXAMPLE);
   const [draft, setDraft] = useState<SearchDraft | null>(null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   // Until the box is touched: the shipped sites are replaced, a list tuned by hand is kept.
   const [replaceChoice, setReplaceChoice] = useState<boolean | null>(null);
 
-  const stored = useQuery({ queryKey: ['settings'], queryFn: fetchSettings }).data;
-  const options = useQuery({
-    queryKey: ['options'],
-    queryFn: fetchOptions,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-  }).data;
+  const stored = useSettings().data;
+  const options = useSettingsOptions();
+  const save = useSaveSettings();
 
   const generate = useMutation({
     mutationFn: (text: string) => fetchSearchDraft(text),
@@ -84,26 +81,11 @@ export function SearchStep({ onDone }: { onDone: () => void }) {
     },
   });
 
-  const save = useMutation({
-    mutationFn: (update: SettingsUpdate) => saveSettings(update),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['settings'], saved);
-      void queryClient.invalidateQueries({ queryKey: ['health'] });
-      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      void queryClient.invalidateQueries({ queryKey: ['counts'] });
-      onDone();
-    },
-  });
-
   const set = <K extends keyof SearchDraft>(key: K, value: SearchDraft[K]) =>
     setDraft((d) => (d ? { ...d, [key]: value } : d));
 
   const toggleWorkType = (type: (typeof WORK_TYPES)[number], on: boolean) =>
-    setDraft((d) =>
-      d
-        ? { ...d, workTypes: on ? [...d.workTypes, type] : d.workTypes.filter((t) => t !== type) }
-        : d,
-    );
+    setDraft((d) => (d ? { ...d, workTypes: toggledWorkTypes(d.workTypes, type, on) } : d));
 
   const toggleSite = (key: string, on: boolean) =>
     setTicked((s) => {
@@ -122,11 +104,9 @@ export function SearchStep({ onDone }: { onDone: () => void }) {
   const queries = draft ? searchQueries(titles, draft.googleSearchMatch) : [];
   // Each board's day filter follows the age window the install keeps, as its own list does.
   const days = stored?.maxAgeDays;
-  const areaLabels = parseAreaLines(draft?.areas ?? '').map((a) => a.label);
-  // A relevant area the areas no longer name matches nothing, and every posting would be dropped.
-  const staleRelevantAreas = (draft?.relevantAreas ?? []).filter(
-    (area) => !areaLabels.includes(area.trim().toLowerCase()),
-  );
+  const areaLabels = areaLabelsOf(draft?.areas ?? '');
+  // Left stale, every posting would be dropped, so the save waits on it.
+  const staleRelevantAreas = staleRelevantAreasOf(draft?.relevantAreas ?? [], areaLabels);
   const tickedSites = sites.filter((site) => ticked.has(siteKey(site)));
   const noBoardTicked = replaceSites && tickedSites.length === 0;
   const canSave =
@@ -333,7 +313,11 @@ export function SearchStep({ onDone }: { onDone: () => void }) {
             <Button
               type="button"
               disabled={!canSave}
-              onClick={() => save.mutate(toUpdate(draft, tickedSites, replaceSites, days))}
+              onClick={() =>
+                save.mutate(toSearchUpdate(draft, tickedSites, replaceSites, days), {
+                  onSuccess: onDone,
+                })
+              }
             >
               {save.isPending ? 'Saving…' : 'Save and finish'}
             </Button>

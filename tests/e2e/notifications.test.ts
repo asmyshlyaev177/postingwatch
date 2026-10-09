@@ -7,13 +7,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { JobsPage } from '@jobbot/api/contract';
-import { quietEnv, spawnApi, startFakeTelegram, telegramEnv } from './harness.js';
-import type { FakeTelegram } from './harness.js';
+import { startApi, startFakeTelegram, telegramEnv } from './harness.js';
+import type { Api, FakeTelegram } from './harness.js';
 
 /** Short enough that a whole case runs in seconds, long enough to tell the
  *  phases apart on a loaded machine. */
@@ -39,14 +35,12 @@ async function waitFor<T>(read: () => Promise<T>, ok: (v: T) => boolean, ms = 30
 }
 
 let telegram: FakeTelegram;
-let api: ChildProcess;
-let apiUrl: string;
-let dataDir: string;
+let api: Api;
 
 const sent = () => telegram.calls.filter((c) => c.method === 'sendMessage');
 
 const post = (p: string, body: unknown) =>
-  fetch(`${apiUrl}${p}`, {
+  fetch(`${api.url}${p}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -66,38 +60,29 @@ const settled = (page: JobsPage) =>
 
 const jobsSettled = () =>
   waitFor(
-    async () => (await fetch(`${apiUrl}/api/jobs?limit=200&days=0`)).json() as Promise<JobsPage>,
+    async () => api.json<JobsPage>('/api/jobs?limit=200&days=0'),
     settled,
   );
 
-async function startApi(env: Record<string, string>): Promise<void> {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-notify-'));
-  const started = await spawnApi({
-    // Every LLM gate off and no live config file read, so a plain posting
-    // passes on structure alone and the only Telegram is the stand-in.
-    ...quietEnv(dataDir),
-    MAX_AGE_DAYS: '0',
-    ...telegramEnv(telegram),
-    NOTIFY_DEBOUNCE_MS: String(DEBOUNCE_MS),
-    ...env,
-  });
-  apiUrl = started.url;
-  api = started.child;
-}
+/** No browser: the postings are submitted over HTTP, and the only Telegram is the stand-in. */
+const apiEnv = (): Record<string, string> => ({
+  MAX_AGE_DAYS: '0',
+  ...telegramEnv(telegram),
+  NOTIFY_DEBOUNCE_MS: String(DEBOUNCE_MS),
+});
 
 beforeEach(async () => {
   telegram = await startFakeTelegram();
 });
 
 afterEach(async () => {
-  api?.kill();
+  await api?.stop();
   await telegram.close();
-  fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
 describe('when the digest goes out', () => {
   it('holds everything until the fetch run reports it has finished', async () => {
-    await startApi({});
+    api = await startApi(null, apiEnv());
     await post('/api/fetch/state', { active: true, walls: [] });
 
     await submitPosting(1);
@@ -134,7 +119,7 @@ describe('when the digest goes out', () => {
   });
 
   it('gives up on a run that died without reporting, so nothing is stuck', async () => {
-    await startApi({ FETCH_ACTIVE_TTL_MS: String(DEBOUNCE_MS) });
+    api = await startApi(null, { ...apiEnv(), FETCH_ACTIVE_TTL_MS: String(DEBOUNCE_MS) });
     await post('/api/fetch/state', { active: true, walls: [] });
 
     await submitPosting(1);

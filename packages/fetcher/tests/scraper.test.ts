@@ -18,7 +18,7 @@ vi.mock('#src/client.js', () => ({
   knownUrls: vi.fn().mockResolvedValue([]),
 }));
 
-// Boards with httpFetchDetail read their postings over plain HTTP, with no browser.
+// Boards with an http detail source read their postings over plain HTTP, with no browser.
 vi.mock('#src/http-page.js', () => ({ fetchPageHttp: vi.fn() }));
 
 // Mock debug log — no file I/O
@@ -45,10 +45,11 @@ import * as browserMod from '#src/browser.js';
 import * as httpPage from '#src/http-page.js';
 import { getHandler } from '#src/handlers/index.js';
 import type { SiteHandler } from '#src/handlers/index.js';
+import { LIST_SOURCE, DETAIL_SOURCE } from '#src/handlers/types.js';
+import type { DetailSource, ListSource } from '#src/handlers/types.js';
 import { linkedinSearchHandler } from '#src/handlers/linkedin.js';
 import { atsHandler, __testing as atsTesting } from '#src/handlers/ats.js';
 import { providerByName } from '#src/ats/providers.js';
-import { wttjHandler } from '#src/handlers/welcometothejungle.js';
 import type { JobFacts, SiteConfig } from '@jobbot/core/types';
 
 const extractPageContent = vi.mocked(browserMod.extractPageContent);
@@ -83,7 +84,7 @@ const fetchedBatches = () =>
 function servePages(
   pages: Record<string, { text: string; title?: string; date?: string; html?: string }>,
 ) {
-  forEachPageParallel.mockImplementation(async (urls, _workers, _waitMs, callback) => {
+  forEachPageParallel.mockImplementation(async (urls, _options, callback) => {
     for (const url of urls) {
       const page = pages[url] ?? { text: '' };
       await callback(url, page.text, {
@@ -177,17 +178,19 @@ describe('a board whose postings are read over plain HTTP', () => {
 describe('a handler that fetches its own list and detail content', () => {
   const site = () => makeSite({ url: 'https://ats.local/boards', name: 'ats.local' });
   const jobUrl = 'https://job-boards.greenhouse.io/acme/jobs/1';
+  const atsFeed = atsHandler.listSource as Extract<ListSource, { kind: typeof LIST_SOURCE.feed }>;
+  const atsCache = atsHandler.detailSource as Extract<
+    DetailSource,
+    { kind: typeof DETAIL_SOURCE.cached }
+  >;
 
-  it('never navigates and never fetches a detail page, and parses its own payload', async () => {
-    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([jobUrl]);
-    vi.spyOn(atsHandler, 'fetchDetailContent').mockResolvedValue({
-      html: '<html><body>x</body></html>',
+  it('never navigates and never fetches a detail page, and submits its own facts', async () => {
+    vi.spyOn(atsFeed, 'fetchLinks').mockResolvedValue([jobUrl]);
+    vi.spyOn(atsCache, 'read').mockResolvedValue({
       text: BODY,
-    });
-    vi.spyOn(atsHandler, 'parseDetailPage').mockReturnValue({
       title: 'Senior React Developer',
       company: 'Acme',
-      date: '2026-09-01',
+      posted: '2026-09-01',
       description: BODY,
     });
 
@@ -208,21 +211,19 @@ describe('a handler that fetches its own list and detail content', () => {
 
   it('asks the API about each canonical link once, whatever its query string', async () => {
     const otherShape = 'https://job-boards.greenhouse.io/acme/careers/1-dev';
-    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([
-      jobUrl,
-      `${jobUrl}?gh_src=x`,
-      otherShape,
-    ]);
+    vi.spyOn(atsFeed, 'fetchLinks').mockResolvedValue([jobUrl, `${jobUrl}?gh_src=x`, otherShape]);
     filterLinks.mockResolvedValue({ unseen: [] });
     await scrapeSite(site());
     expect(filterLinks).toHaveBeenCalledWith([jobUrl, otherShape]);
   });
 
   it('reports no error when the rotation found nothing', async () => {
-    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([]);
+    vi.spyOn(atsFeed, 'fetchLinks').mockResolvedValue([]);
     const result = await scrapeSite(site());
     expect(result.error).toBeUndefined();
     expect(result.submitted).toBe(0);
+    // Silence is not a broken parser: no linkStats leaves site health alone.
+    expect(result.linkStats).toBeUndefined();
   });
 
   // 2026-10-03: no ATS posting carried either, so the place rules never applied
@@ -245,7 +246,7 @@ describe('a handler that fetches its own list and detail content', () => {
       'acme',
     );
     atsTesting.jobsByUrl.set(job.url, job);
-    vi.spyOn(atsHandler, 'fetchListLinks').mockResolvedValue([job.url]);
+    vi.spyOn(atsFeed, 'fetchLinks').mockResolvedValue([job.url]);
     try {
       await scrapeSite(site());
     } finally {
@@ -351,7 +352,7 @@ describe('scrapeSite', () => {
   it.each(['challenge', 'block'] as const)(
     'submits a detail page behind a bot %s as such, so the drop is recorded',
     async (botWall) => {
-      forEachPageParallel.mockImplementation(async (_urls, _workers, _waitMs, callback) => {
+      forEachPageParallel.mockImplementation(async (_urls, _options, callback) => {
         await callback(JOB_URL, '', {
           title: '',
           date: '',
@@ -598,8 +599,10 @@ describe('a status-only site', () => {
       url: links[0],
       site: 'wttj',
       skipClassification: true,
-      title: wttjHandler.entryTitle!(links[0]),
+      title: 'New matches on Welcome to the Jungle',
     });
+    // A status-only board never starts a zero-link streak.
+    expect(result.linkStats).toBeUndefined();
   });
 });
 
@@ -774,7 +777,7 @@ describe('handler registry', () => {
   it('routes linkedin jobs/collections to linkedinSearchHandler', () => {
     const handler = getHandler('https://www.linkedin.com/jobs/collections/remote-jobs');
     expect(handler).toBe(linkedinSearchHandler);
-    expect(handler.interactiveExtract).toBeDefined();
+    expect(handler.listSource?.kind).toBe(LIST_SOURCE.interactive);
   });
 
   it('routes linkedin jobs/search-results to linkedinSearchHandler', () => {

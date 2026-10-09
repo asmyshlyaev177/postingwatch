@@ -7,11 +7,11 @@ import {
 } from '#src/ats/providers.js';
 import { applyPollResult, boardKey, selectDueBoards, type PollOutcome } from '#src/ats/registry.js';
 import type { AtsBoard } from '@jobbot/api/contract';
-import { atsHandler, renderJobPage, __testing } from '#src/handlers/ats.js';
+import { atsHandler, __testing } from '#src/handlers/ats.js';
+import { DETAIL_SOURCE, type DetailSource } from '#src/handlers/types.js';
+import { runPool } from '#src/pool.js';
 import { config } from '@jobbot/core/config';
-import { parseDetailPageGeneric } from '#src/handlers/detail-page.js';
-import { parseLocationGeneric } from '#src/handlers/location.js';
-import { parseWorkTypesJsonLd } from '#src/handlers/work-type.js';
+import type { WorkType } from '@jobbot/core/types';
 
 const parse = (provider: string, payload: unknown, token: string) =>
   providerByName(provider)!.parse(payload, token);
@@ -515,57 +515,69 @@ describe('normalizeWorkType', () => {
   });
 });
 
-describe('renderJobPage', () => {
+describe('the cached posting', () => {
   const job = {
     url: 'https://jobs.lever.co/acme/1',
     title: 'Senior Frontend Engineer',
     company: 'Acme',
     postedAt: Date.parse('2026-09-01T00:00:00Z'),
     location: 'Berlin, Germany',
-    workType: 'remote' as const,
-    descriptionHtml: '<p>Build things with React.</p>',
+    workType: 'remote' as WorkType | null,
+    descriptionHtml:
+      '<h2>About</h2><p>Build things with <b>React</b>.</p><ul><li>TypeScript</li>' +
+      '<li>Vite &amp; Vitest</li></ul><p>see </script>x</p>',
   };
-
-  it('renders a page the existing per-vendor detail parsers can read', () => {
-    const { html } = renderJobPage(job);
-    expect(parseDetailPageGeneric(html)).toMatchObject({
-      title: 'Senior Frontend Engineer',
-      company: 'Acme',
-      date: '2026-09-01T00:00:00.000Z',
-    });
-    expect(parseLocationGeneric(html)).toBe('Berlin, Germany');
-    expect(parseWorkTypesJsonLd(html)).toEqual(['remote']);
-  });
-
-  it('escapes a description that would otherwise close the JSON-LD block', () => {
-    const { html } = renderJobPage({
-      ...job,
-      descriptionHtml: '<p>see </script><script>alert(1)</script></p>',
-    });
-    // One script element, and it is still the JSON-LD one.
-    expect(html.match(/<script/g)).toHaveLength(2);
-    expect(parseDetailPageGeneric(html).title).toBe('Senior Frontend Engineer');
-  });
-
-  it('puts the arrangement in the text the classifier reads', () => {
-    expect(renderJobPage({ ...job, workType: 'hybrid' }).text).toContain('Workplace: hybrid');
-  });
-
-  // The vendor handlers each insist on their own DOM (greenhouse wants
-  // `.job__description`), so the handler that served the content parses it.
-  it('reads the posting back out of the payload, not the rendered page', () => {
-    __testing.jobsByUrl.set(job.url, job);
+  const cache = atsHandler.detailSource as Extract<
+    DetailSource,
+    { kind: typeof DETAIL_SOURCE.cached }
+  >;
+  const read = async (j: typeof job) => {
+    __testing.jobsByUrl.set(j.url, j);
     try {
-      expect(atsHandler.parseDetailPage?.('', job.url)).toEqual({
-        title: 'Senior Frontend Engineer',
-        company: 'Acme',
-        date: '2026-09-01T00:00:00.000Z',
-        description: 'Build things with React.',
-      });
-      expect(atsHandler.parseDetailPage?.('', 'https://jobs.lever.co/other/9')).toEqual({});
+      return await cache.read(j.url);
     } finally {
       __testing.jobsByUrl.clear();
     }
+  };
+
+  // The simhash fingerprint is taken off `text`; these strings are what the rendered-page
+  // path produced on 2026-10-09, so a stored posting still merges with its relisting.
+  it('keeps the fingerprint text the rendered page produced', async () => {
+    expect((await read(job))!.text).toBe(
+      'Senior Frontend Engineer — Acme — Berlin, Germany — Workplace: remote\n\n' +
+        'About\nBuild things with React.\nTypeScript\nVite & Vitest\nsee x',
+    );
+    expect((await read({ ...job, workType: null, location: '', postedAt: 0 }))!.text).toBe(
+      'Senior Frontend Engineer — Acme\n\nAbout\nBuild things with React.\nTypeScript\n' +
+        'Vite & Vitest\nsee x',
+    );
+  });
+
+  it('puts the arrangement in the text the classifier reads', async () => {
+    expect((await read({ ...job, workType: 'hybrid' }))!.text).toContain('Workplace: hybrid');
+  });
+
+  // The vendor handlers each insist on their own DOM (greenhouse wants
+  // `.job__description`), so the handler that served the content hands over the facts.
+  it('hands over the payload as facts, not a page to parse', async () => {
+    expect(await read(job)).toEqual({
+      text: expect.any(String),
+      title: 'Senior Frontend Engineer',
+      company: 'Acme',
+      posted: '2026-09-01T00:00:00.000Z',
+      description:
+        '## About\n\nBuild things with **React**.\n\n-   TypeScript\n-   Vite & Vitest\n\nsee x',
+      location: 'Berlin, Germany',
+      workTypes: ['remote'],
+    });
+    expect(await cache.read('https://jobs.lever.co/other/9')).toBeNull();
+  });
+
+  it('leaves a missing date, place and arrangement out', async () => {
+    const posting = await read({ ...job, workType: null, location: '', postedAt: 0 });
+    expect(posting).not.toHaveProperty('posted');
+    expect(posting).not.toHaveProperty('location');
+    expect(posting).not.toHaveProperty('workTypes');
   });
 });
 
@@ -650,7 +662,7 @@ describe('runPool', () => {
   it('never exceeds the concurrency it was given', async () => {
     let inFlight = 0;
     let peak = 0;
-    await __testing.runPool(
+    await runPool(
       Array.from({ length: 30 }, (_, i) => i),
       { concurrency: 4 },
       async () => {
@@ -665,7 +677,7 @@ describe('runPool', () => {
   // Spaced starts, not batches: 12 starts at 50/s cannot finish inside 220ms.
   it('paces starts to the documented request rate', async () => {
     const t0 = Date.now();
-    await __testing.runPool(
+    await runPool(
       Array.from({ length: 12 }, (_, i) => i),
       { concurrency: 12, perSecond: 50 },
       async () => {},
@@ -674,7 +686,7 @@ describe('runPool', () => {
   });
 
   it('keeps results in input order regardless of completion order', async () => {
-    const out = await __testing.runPool([30, 1, 20, 2], { concurrency: 4 }, async (ms) => {
+    const out = await runPool([30, 1, 20, 2], { concurrency: 4 }, async (ms) => {
       await new Promise((r) => setTimeout(r, ms));
       return ms;
     });

@@ -1,6 +1,6 @@
 /**
  * 1-3 detail pages per handler site, scrubbed, into packages/fetcher/tests/fixtures/locations/
- * <site>-detail-<n>.html, for writing location parsers. Skips sites needing auth or skipDetailFetch.
+ * <site>-detail-<n>.html, for writing location parsers. Skips sites needing auth or with a `none` detail source.
  */
 
 import fs from 'node:fs';

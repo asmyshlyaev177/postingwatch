@@ -32,6 +32,7 @@
     "nodemailer": "^8.0.7",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
+    "turndown": "^7.2.4",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -39,6 +40,7 @@
     "@types/node-notifier": "^8.0.5",
     "@types/nodemailer": "^6.4.15",
     "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3"
+    "@types/react-dom": "^19.2.3",
+    "@types/turndown": "^5.0.6"
   }
 }

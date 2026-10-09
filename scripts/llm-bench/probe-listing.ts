@@ -24,11 +24,8 @@ const MODELS = (process.env.EVAL_MODELS ?? 'openai/gpt-oss-120b')
   .map((m) => m.trim())
   .filter(Boolean);
 
-const allowed = (process.env.ALLOWED_LOCATIONS ?? 'Georgia,Tbilisi')
-  .split(',')
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
-const minLocations = Number(process.env.REMOTE_SCOPE_MIN_LOCATIONS ?? 3);
+const allowed = config.allowedLocations;
+const minLocations = config.remoteScopeMinLocations;
 const maxChars = config.llm.maxPageChars;
 
 /** Strips a fetched page down to the text the classifier would see. */

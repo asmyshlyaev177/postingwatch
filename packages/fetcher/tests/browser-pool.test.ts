@@ -93,14 +93,15 @@ vi.mock('#src/anti-bot/challenge.js', () => ({
   solveChallengeWidget: vi.fn().mockResolvedValue(false),
 }));
 
-import { forEachPageParallel } from '#src/browser.js';
+import { forEachPageParallel } from '#src/detail-pool.js';
 
 const urls = (n: number) => Array.from({ length: n }, (_, i) => `https://example.com/job/${i}`);
 
 // humanInput off and skipNetworkIdle on: the stub emits no CDP network events,
 // so the idle wait would only burn its stall timeout.
+const QUIET = { humanInput: false, skipDetailNetworkIdle: true };
 const run = (list: string[], workers: number, cb: (url: string) => Promise<void>): Promise<void> =>
-  forEachPageParallel(list, workers, 10, cb, undefined, undefined, false, true);
+  forEachPageParallel(list, { workers, waitMs: 10, profile: QUIET }, cb);
 
 beforeEach(() => {
   closed.length = 0;
@@ -164,15 +165,10 @@ describe('forEachPageParallel on a tab that never got its page', () => {
 
     await forEachPageParallel(
       urls(1),
-      1,
-      10,
+      { workers: 1, waitMs: 10, profile: QUIET },
       async (_url, _text, meta) => {
         reasons.push(meta.retryReason);
       },
-      undefined,
-      undefined,
-      false,
-      true,
     );
 
     expect(reasons).toEqual(['tab died']);
@@ -199,17 +195,14 @@ describe('forEachPageParallel on a bot wall', () => {
 
     await forEachPageParallel(
       [BLOCKED, CHALLENGED],
-      1,
-      10,
+      {
+        workers: 1,
+        waitMs: 10,
+        profile: { ...QUIET, clearSessionBeforeFetch: false, detailFetchRetries: 2 },
+      },
       async (url, _text, meta) => {
         walls.set(url, meta.botWall);
       },
-      undefined,
-      undefined,
-      false,
-      true,
-      false,
-      2,
     );
 
     expect(walls).toEqual(

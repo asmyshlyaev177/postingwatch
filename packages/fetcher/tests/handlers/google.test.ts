@@ -13,6 +13,7 @@ import path from 'node:path';
 import { googleHandler, buildBoardSearchUrl, extractResultLinks } from '#src/handlers/google.js';
 import type { ExtractContext } from '#src/handlers/types.js';
 import { config } from '@jobbot/core/config';
+import { LIST_SOURCE, interactiveExtractOf } from '#src/handlers/types.js';
 
 const fixture = (name: string) =>
   fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
@@ -101,7 +102,7 @@ describe('googleHandler config', () => {
     expect(googleHandler.skipTextBlockCheck).toBe(true);
     expect(googleHandler.maxFetchWorkers).toBe(1);
     // interactiveExtract drives the search sweep — parseListPageLinks would override it.
-    expect(googleHandler.interactiveExtract).toBeDefined();
+    expect(googleHandler.listSource?.kind).toBe(LIST_SOURCE.interactive);
     expect(googleHandler.parseListPageLinks).toBeUndefined();
   });
 });
@@ -190,7 +191,7 @@ describe('googleHandler.interactiveExtract', () => {
       return []; // every other board: empty page 1 → skip deeper pages
     });
 
-    const links = await googleHandler.interactiveExtract!(ctx);
+    const links = await interactiveExtractOf(googleHandler)!(ctx);
 
     expect(links).toEqual(['https://acme.com/careers/aaa', 'https://acme.com/careers/bbb']);
     // lever paged past page 1 (had results); every other board fetched once only.
@@ -215,7 +216,7 @@ describe('googleHandler.interactiveExtract', () => {
     ];
     const { ctx } = makeCtx((board) => (board === 'lever.co' ? urls : []));
 
-    expect(await googleHandler.interactiveExtract!(ctx)).toEqual(urls);
+    expect(await interactiveExtractOf(googleHandler)!(ctx)).toEqual(urls);
     expect(registered).toEqual([
       { provider: 'lever', token: 'acme' },
       { provider: 'greenhouse', token: 'beta' },
@@ -232,7 +233,7 @@ describe('googleHandler.interactiveExtract', () => {
         { blockedOnNav: 2 }, // wall never clears
       );
 
-      const links = await googleHandler.interactiveExtract!(ctx);
+      const links = await interactiveExtractOf(googleHandler)!(ctx);
 
       // Links gathered before the wall are still returned, not discarded.
       expect(links).toEqual(['https://acme.com/careers/aaa']);
@@ -255,7 +256,7 @@ describe('googleHandler.interactiveExtract', () => {
         rotateCalls++;
       };
 
-      await googleHandler.interactiveExtract!(ctx);
+      await interactiveExtractOf(googleHandler)!(ctx);
 
       // One navigation per board (empty page 1 → no pagination), so navigations
       // count === the number of boards swept.
@@ -295,7 +296,7 @@ describe('googleHandler.interactiveExtract', () => {
           : [],
       );
 
-      const links = await googleHandler.interactiveExtract!(ctx);
+      const links = await interactiveExtractOf(googleHandler)!(ctx);
 
       expect(links).toEqual(['https://acme.com/careers/aaa', 'https://acme.com/careers/bbb']);
       // Resolved wrappers are cached for the sweep: page 2 repeats them for free.
@@ -311,7 +312,7 @@ describe('googleHandler.interactiveExtract', () => {
       board === 'lever.co' ? ['https://acme.com/careers/x1'] : [],
     );
     // Must complete the whole sweep without throwing on the missing optional hook.
-    const links = await googleHandler.interactiveExtract!(ctx);
+    const links = await interactiveExtractOf(googleHandler)!(ctx);
     expect(links).toEqual(['https://acme.com/careers/x1']);
   });
 
@@ -331,7 +332,7 @@ describe('googleHandler.interactiveExtract', () => {
         { blockedOnNav: 2, clearWallAfterChecks: 1 },
       );
 
-      const links = await googleHandler.interactiveExtract!(ctx);
+      const links = await interactiveExtractOf(googleHandler)!(ctx);
 
       // 'bbb' only comes from the walled page — its presence proves the sweep
       // resumed and re-sampled that query after the wall cleared.
@@ -365,7 +366,7 @@ describe('googleHandler bot wall in auto mode', () => {
       solver: 'clears',
     });
 
-    const links = await googleHandler.interactiveExtract!(ctx);
+    const links = await interactiveExtractOf(googleHandler)!(ctx);
 
     expect(solveCalls()).toBe(1);
     // 'bbb' only comes from the walled query, so it proves the sweep resumed.
@@ -385,7 +386,7 @@ describe('googleHandler bot wall in auto mode', () => {
       solver: 'clicks',
     });
 
-    const links = await googleHandler.interactiveExtract!(ctx);
+    const links = await interactiveExtractOf(googleHandler)!(ctx);
 
     expect(solveCalls()).toBe(1);
     expect(alerts).toHaveLength(1);
@@ -404,7 +405,7 @@ describe('googleHandler bot wall in auto mode', () => {
       solver: 'clicks',
     });
 
-    const links = await googleHandler.interactiveExtract!(ctx);
+    const links = await interactiveExtractOf(googleHandler)!(ctx);
 
     expect(alerts).toEqual([]);
     expect(links).toEqual(['https://acme.com/careers/aaa', 'https://acme.com/careers/bbb']);
@@ -416,7 +417,7 @@ describe('googleHandler bot wall in auto mode', () => {
     // No `solver`, so the hook returns false exactly as it does outside auto.
     const { ctx, alerts } = makeCtx(walledSerp, { blockedOnNav: 2, clearWallAfterChecks: 1 });
 
-    await googleHandler.interactiveExtract!(ctx);
+    await interactiveExtractOf(googleHandler)!(ctx);
 
     expect(alerts).toHaveLength(1);
   });

@@ -107,7 +107,7 @@ describe('simhash dedup', () => {
   });
 
   it('matches within the threshold, nearest first, and not beyond it', () => {
-    config.simhashTreshold = 6;
+    config.simhashThreshold = 6;
     const a = queued(A);
     const b = queued(B);
     rememberSimhash(A, flipBits(HASH, 4));

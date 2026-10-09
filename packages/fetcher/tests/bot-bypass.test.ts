@@ -4,12 +4,11 @@ import type CDP from 'chrome-remote-interface';
 import { log } from '@jobbot/core/debug';
 import {
   detectBotWall,
-  evaluateIsolated,
-  EVALUATE_TIMEOUT_MS,
   WALL_MARKERS,
   WALL_PHRASES,
   type PageSignals,
 } from '#src/anti-bot/bot-bypass.js';
+import { EVALUATE_TIMEOUT_MS, evaluateIsolated } from '#src/tab.js';
 
 vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
 

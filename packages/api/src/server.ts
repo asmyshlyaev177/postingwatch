@@ -13,15 +13,13 @@ import {
   getJobDetail,
   listJobs,
   releaseLinkClaims,
+  sinceOfDays,
   submitJob,
 } from '@jobbot/core/jobs';
-import { degradedSites } from '@jobbot/core/health/site-health';
-import { cityReadings } from '@jobbot/core/location/cities';
-import { locationExclusion } from '@jobbot/core/location/excluded';
-import { locationVerdict } from '@jobbot/core/location/place-resolve';
-import { getModelOutage } from '@jobbot/core/model-health';
+import { readHealth } from '@jobbot/core/health/api-health';
+import { placeVerdicts } from '@jobbot/core/location/place-verdicts';
 import { listMonitors } from '@jobbot/core/monitors';
-import { llmInUse, testModelConnection } from '@jobbot/core/llm';
+import { testModelConnection } from '@jobbot/core/llm';
 import { draftSearchSettings } from '@jobbot/core/search-brief';
 import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
 import { siteReport } from '@jobbot/core/health/site-report';
@@ -53,7 +51,7 @@ import {
 } from './contract.js';
 import type { MonitorList, OpenedBrowser } from './contract.js';
 import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
-import { openSiteBrowser, siteFrontPage } from './site-browser.js';
+import { configuredSiteFrontPage, openSiteBrowser } from './site-browser.js';
 import { createLiveUpdates } from './live.js';
 import type { LiveUpdates } from './live.js';
 import type {
@@ -79,11 +77,10 @@ import type {
 } from './contract.js';
 
 const STATIC_DIR = path.join(repoRoot, 'packages', 'dashboard', 'dist');
-const DAY_MS = 86_400_000;
 
-/** The start of a `days` window: MAX_AGE_DAYS when unsaid, no start for 0. */
-const sinceOf = (days = config.maxAgeDays): number | undefined =>
-  days > 0 ? Date.now() - days * DAY_MS : undefined;
+/** The list's default window, read off the settings at each request so a PATCH counts. */
+const sinceOf = (days: number | undefined): number | undefined =>
+  sinceOfDays(days, config.maxAgeDays);
 
 // The dashboard is same-origin; a page on any other site must not be able to
 // queue jobs or spend LLM calls.
@@ -143,14 +140,7 @@ export function createApp(hooks: ServerHooks = {}): App {
   });
 
   app.get('/api/health', (_req, res) => {
-    const body: Health = {
-      ok: true,
-      degraded: degradedSites(),
-      threshold: config.siteHealthZeroRuns,
-      maxAgeDays: config.maxAgeDays,
-      modelOutage: getModelOutage(),
-      needsSetup: llmInUse() && !config.openrouter.apiKey,
-    };
+    const body: Health = readHealth();
     res.json(body);
   });
 
@@ -278,7 +268,7 @@ export function createApp(hooks: ServerHooks = {}): App {
     if (!requireJson(req, res)) return;
     const body = parse(openBrowserRequest, req.body, res);
     if (!body) return;
-    const url = siteFrontPage(body.site);
+    const url = configuredSiteFrontPage(body.site);
     if (!url) {
       res.status(404).json({ error: `no job site on ${body.site}` });
       return;
@@ -362,11 +352,7 @@ export function createApp(hooks: ServerHooks = {}): App {
     const body = parse(placesRequest, req.body, res);
     if (!body) return;
     const answer: PlacesResponse = {
-      verdicts: body.places.map((place) => ({
-        place,
-        allowed: locationVerdict(place, body.allowedLocations, cityReadings),
-        excluded: locationExclusion(place, body.excludedLocations, cityReadings),
-      })),
+      verdicts: placeVerdicts(body.places, body.allowedLocations, body.excludedLocations),
     };
     res.json(answer);
   });

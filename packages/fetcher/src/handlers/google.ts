@@ -4,7 +4,7 @@ import { log } from '@jobbot/core/debug';
 import { AUTO_CLEAR_TIMEOUT_MS } from '../anti-bot/challenge.js';
 import { boardFromUrl } from '../ats/providers.js';
 import * as api from '../client.js';
-import type { SiteHandler, ExtractContext } from './types.js';
+import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 /**
  * Modelled on briansjobsearch.com: one Google query per ATS domain
@@ -381,17 +381,15 @@ async function interactiveExtract(ctx: ExtractContext): Promise<string[]> {
 
 export const googleHandler: SiteHandler = {
   name: 'google',
-  // Lands on the first board's first page; interactiveExtract sweeps the rest.
+  // Lands on the first board's first page; the extractor sweeps the rest, streamed
+  // board by board so main-browser detail fetching overlaps the remaining sweep.
   resolveUrl: () => buildBoardSearchUrl(SITE_TARGETS[0], config.maxAgeDays),
-  interactiveExtract,
+  listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtract, isStreaming: true },
   // The throwaway-profile browser, never the user's Google login. CLAUDE.md
   // covers why `humanInput` is deliberately absent here.
   useSearchBrowser: true,
   // Results span many ATS boards — fetch each detail page with its own handler.
   perDomainDetailFetch: true,
-  // Board-by-board, so main-browser detail fetching overlaps the remaining
-  // sweep instead of waiting it out.
-  streamListLinks: true,
   // SERP snippets trip the phrase heuristics; the auth-redirect and /sorry
   // checks still apply.
   skipTextBlockCheck: true,

@@ -4,6 +4,7 @@ import {
   getSiteLines,
   isSkippedSiteLine,
   isWebAddress,
+  siteFrontPage,
 } from '#src/job-site-lines.js';
 
 describe('isWebAddress', () => {
@@ -53,5 +54,28 @@ describe('getSiteLines', () => {
   it('reads a note after an address as part of the line, for the check to refuse', () => {
     expect(isSkippedSiteLine('https://a.example/jobs // flaky')).toBe(false);
     expect(isSkippedSiteLine('\t')).toBe(true);
+  });
+});
+
+describe('siteFrontPage', () => {
+  const jobSites = [
+    '// needs a login',
+    'https://www.indeed.com/jobs?q=react',
+    'https://www.indeed.com/jobs?q=vue',
+    'https://boards.greenhouse.io/acme/jobs?x=1 // a note',
+    'not a site',
+  ].join('\n');
+
+  it("is the origin of the board's first listed address, with a trailing slash", () => {
+    expect(siteFrontPage('www.indeed.com', jobSites)).toBe('https://www.indeed.com/');
+  });
+
+  it('names no page for a site the lines leave out', () => {
+    expect(siteFrontPage('evil.example', jobSites)).toBeUndefined();
+  });
+
+  // The address with a note is no web address, so a line the check refuses opens nothing.
+  it('passes a line that is not a web address', () => {
+    expect(siteFrontPage('boards.greenhouse.io', jobSites)).toBeUndefined();
   });
 });

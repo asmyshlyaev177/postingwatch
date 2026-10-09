@@ -17,6 +17,7 @@ import { closeDb, getDb, openDb } from '#src/db.js';
 import { markFetchActive, markFetchIdle, runDigest, scheduleDigest } from '#src/digest.js';
 import {
   countJobs,
+  sinceOfDays,
   filterLinks,
   getJob,
   listJobs,
@@ -498,5 +499,26 @@ describe('the digest', () => {
 
     expect(await runDigest(123)).toBe(true);
     expect(sent()).toEqual([{ site: wallSite, newEntries: [], authRequired: true }]);
+  });
+});
+
+describe('the list window', () => {
+  const NOW = 1_700_000_000_000;
+  const DAY = 86_400_000;
+
+  it('starts MAX_AGE_DAYS back when days is unsaid', () => {
+    expect(sinceOfDays(undefined, 14, NOW)).toBe(NOW - 14 * DAY);
+  });
+
+  it('starts the asked days back', () => {
+    expect(sinceOfDays(3, 14, NOW)).toBe(NOW - 3 * DAY);
+  });
+
+  it('has no start for 0, all time', () => {
+    expect(sinceOfDays(0, 14, NOW)).toBeUndefined();
+  });
+
+  it('reads a MAX_AGE_DAYS of 0 as all time too', () => {
+    expect(sinceOfDays(undefined, 0, NOW)).toBeUndefined();
   });
 });
