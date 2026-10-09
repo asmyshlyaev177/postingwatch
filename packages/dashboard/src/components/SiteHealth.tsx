@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import {
@@ -7,6 +8,7 @@ import {
   FileCheck,
   FileQuestion,
   FileX,
+  LogIn,
   TextSearch,
   Unplug,
   X,
@@ -26,6 +28,7 @@ import type {
 } from '../api';
 import { DAYS_OF_RANGE, useDashboardState } from '../hooks/useDashboardState';
 import type { Range } from '../hooks/useDashboardState';
+import { openSiteBrowser } from '../api';
 import { useHandlerHealth, useSiteHealth } from '../hooks/useJobs';
 import { percentOf, useSiteHealthRead } from '../hooks/useSiteHealthRead';
 import { cn } from '../lib/utils';
@@ -53,9 +56,9 @@ const PROBLEM_HINT: Record<SiteProblem, string> = {
   [SITE_PROBLEMS.listingStale]:
     'No job links from this listing for days while other sites kept working: the fetch is walled or erroring, or the board is gone.',
   [SITE_PROBLEMS.authWall]:
-    'The listing redirected to a login page, so the fetch read nothing from it. Log in to the site in the jobbot browser (pnpm start-browser); the next fetch that gets past clears this.',
+    'The listing redirected to a login page, so the fetch read nothing from it. Open the site in the jobbot browser (the button under Walled listings), log in and close the browser; the next fetch that gets past clears this.',
   [SITE_PROBLEMS.botWall]:
-    'The listing stayed behind a CAPTCHA the solver could not clear, so the fetch read nothing from it. Clear it by hand in the jobbot browser (pnpm start-browser), or wait for the next fetch.',
+    'The listing stayed behind a CAPTCHA the solver could not clear, so the fetch read nothing from it. Open the site in the jobbot browser (the button under Walled listings) and clear it by hand, or wait for the next fetch.',
   [SITE_PROBLEMS.pagesUnloaded]:
     'Many posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
   [SITE_PROBLEMS.descriptionUnparsed]:
@@ -277,9 +280,30 @@ interface WallLineProps {
   unread: boolean;
 }
 
+/** The API runs `pnpm start-browser` on the board's front page; the person logs in and closes it. */
+function OpenSiteButton({ site }: { site: string }) {
+  const open = useMutation({ mutationFn: () => openSiteBrowser(site) });
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <Button
+        type="button"
+        size="sm"
+        className="gap-1.5 font-medium"
+        onClick={() => open.mutate()}
+        disabled={open.isPending}
+      >
+        <LogIn className="h-3.5 w-3.5" aria-hidden />
+        {open.isPending ? 'Opening…' : 'Open in jobbot browser'}
+      </Button>
+      {open.isSuccess && <span>Opened. Log in there, then close the browser.</span>}
+      {open.isError && <span className="text-destructive">{open.error.message}</span>}
+    </span>
+  );
+}
+
 function WallLine({ site, wall, problem, unread }: WallLineProps) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="font-mono text-foreground">{site}</span>
       <Badge variant={unread ? 'destructive' : 'secondary'}>{PROBLEM_LABEL[problem]}</Badge>
       <span>since {dayjs(wall.since).fromNow()}</span>
@@ -288,6 +312,7 @@ function WallLine({ site, wall, problem, unread }: WallLineProps) {
           {`landed on ${pageOf(wall.landedUrl)}`}
         </span>
       )}
+      <OpenSiteButton site={site} />
     </li>
   );
 }
@@ -326,8 +351,9 @@ function Walls({ sites, unreadOf }: WallsProps) {
         ))}
       </ul>
       <p className="mt-1.5">
-        A fetch reads nothing from these until it gets past the wall. Log in, or clear the check, in
-        the jobbot browser: <code className="whitespace-nowrap">pnpm start-browser</code>.
+        A fetch reads nothing from these until it gets past the wall. Open the board in the jobbot
+        browser, log in or clear the check, then close the browser; from a terminal,{' '}
+        <code className="whitespace-nowrap">pnpm start-browser &lt;url&gt;</code> does the same.
       </p>
     </section>
   );

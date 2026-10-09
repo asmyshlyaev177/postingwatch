@@ -42,6 +42,7 @@ import {
   jobsQuery,
   linksRequest,
   modelTestRequest,
+  openBrowserRequest,
   placesRequest,
   searchBriefRequest,
   recheckQuery,
@@ -50,8 +51,9 @@ import {
   registerBoardsRequest,
   siteHealthQuery,
 } from './contract.js';
-import type { MonitorList } from './contract.js';
+import type { MonitorList, OpenedBrowser } from './contract.js';
 import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
+import { openSiteBrowser, siteFrontPage } from './site-browser.js';
 import { createLiveUpdates } from './live.js';
 import type { LiveUpdates } from './live.js';
 import type {
@@ -244,6 +246,24 @@ export function createApp(hooks: ServerHooks = {}): App {
     }
     const state: FetchRunState = readFetchRun(query);
     res.status(202).json(state);
+  });
+
+  // ── The jobbot browser: a walled board, opened for a login by hand ────────
+
+  // JSON only, as the run control: the profile holds every board login, so no cross-site page
+  // may open a page in it. Only a configured board can be opened, for the same reason.
+  app.post('/api/browser', (req, res) => {
+    if (!requireJson(req, res)) return;
+    const body = parse(openBrowserRequest, req.body, res);
+    if (!body) return;
+    const url = siteFrontPage(body.site);
+    if (!url) {
+      res.status(404).json({ error: `no job site on ${body.site}` });
+      return;
+    }
+    openSiteBrowser(url);
+    const opened: OpenedBrowser = { url };
+    res.status(202).json(opened);
   });
 
   // ── The ATS board registry: the fetcher's, kept here so it outlives the URL record

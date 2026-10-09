@@ -16,6 +16,7 @@ import { claimStore } from '@jobbot/core/store-lock';
 import { pruneUrls } from '@jobbot/core/urls';
 import type { ClassifyOutcome, SiteResult } from '@jobbot/core/types';
 import { logToRun, stopFetchRun } from './fetch-run.js';
+import { stopSiteBrowsers } from './site-browser.js';
 import { createApp } from './server.js';
 import type { JobEvent, SiteWall } from './contract.js';
 
@@ -190,6 +191,7 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 const shutdown = async () => {
   server.close();
   stopFetchRun();
+  stopSiteBrowsers();
   await worker.stop();
   process.exit(0);
 };

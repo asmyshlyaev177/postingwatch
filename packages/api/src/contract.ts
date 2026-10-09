@@ -238,6 +238,14 @@ export {
 } from '@jobbot/core/settings-schema';
 
 /** The setup wizard's description of the search, drafted into settings by the model. */
+// ── The jobbot browser: a walled board opened for a login by hand ───────────
+
+/** The site as site health names it, the hostname of a configured job site. */
+export const openBrowserRequest = z.object({ site: z.string().min(1) });
+export const openedBrowser = z.object({ url: z.string() });
+export type OpenBrowserRequest = z.infer<typeof openBrowserRequest>;
+export type OpenedBrowser = z.infer<typeof openedBrowser>;
+
 export const searchBriefRequest = z.object({
   brief: z.string().trim().min(20).max(5000),
 });

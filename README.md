@@ -112,7 +112,7 @@ pnpm start --open   # the same, then opens the dashboard in the default browser
 pnpm fetcher        # one fetch: walk every board, submit to the API, exit
 pnpm api            # the same API, without the setup steps `pnpm start` runs first
 pnpm dashboard      # rebuild the dashboard bundle; the running API serves it on the next reload
-pnpm start-browser  # launch the scraping browser to log into a board by hand
+pnpm start-browser [url…]  # the scraping browser, each URL in a tab, to log into a board by hand
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
 pnpm restore <file> # put a snapshot back, with the API stopped
@@ -267,7 +267,7 @@ grows with the jobs on record, each keeping its page text, until
 A site that redirects to a login page is detected, skipped, and reported by the
 fetcher in its own message when the fetch ends, with a link to sign in. The
 dashboard's Site health dialog lists it under Walled listings until a fetch gets
-past the wall. Log in once through `pnpm start-browser` and the next fetch works.
+past the wall. Each line has a button that opens the board in the scraping browser; log in once, close the browser, and the next fetch works (`pnpm start-browser <url>` does the same from a terminal).
 
 A board that changes its markup breaks more quietly: the page loads, the fetch
 succeeds, and the handler parses zero links every time. Two consecutive

@@ -53,6 +53,7 @@ import {
   getStartupArg,
   BROWSER_WINDOW_CLASS,
   SEARCH_WINDOW_CLASS,
+  waitForBrowserClose,
 } from '#src/browser.js';
 import { config } from '@jobbot/core/config';
 
@@ -415,5 +416,19 @@ describe('resetTabsAt', () => {
 
     // One page stays: closing the last would exit the browser.
     expect(closed().sort()).toEqual(['B', 'C']);
+  });
+});
+
+describe('waitForBrowserClose', () => {
+  it('returns once the endpoint stops answering, polling until then', async () => {
+    cdpList
+      .mockClear()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    await waitForBrowserClose('127.0.0.1', 9222, 1);
+
+    expect(cdpList).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,8 +1,6 @@
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import readline from 'node:readline';
-import { pathToFileURL } from 'node:url';
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { getLocalApiUrl } from '@jobbot/core/api-address';
@@ -17,15 +15,13 @@ import {
   type FetchRunState,
   type RunOutcome,
 } from './contract.js';
+import { TSX_LOADER } from './tsx-loader.js';
 
 /**
  * One fetch run, started from the dashboard. The API is the long-lived
  * process, so it owns the child; the run itself reports its own progress the
  * ordinary way, through `/api/fetch/state` and the postings it submits.
  */
-
-/** A URL, because `--import` would read a Windows path's drive letter as a scheme. */
-const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
 /**
  * A whole run's output, which is what the dashboard shows — bounded only so a

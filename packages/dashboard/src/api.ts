@@ -11,6 +11,7 @@ import type {
   ModelTestRequest,
   ModelTestResult,
   MonitorList,
+  OpenedBrowser,
   SearchDraft,
   SettingsOptions,
   SettingsUpdate,
@@ -175,6 +176,10 @@ export const startFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('POST', `/api/fetch/run?${runParams(at)}`);
 export const stopFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('DELETE', `/api/fetch/run?${runParams(at)}`);
+
+/** Opens the board's front page in the scraping browser, for a login by hand. */
+export const openSiteBrowser = (site: string): Promise<OpenedBrowser> =>
+  sendJson('POST', '/api/browser', { site });
 
 // Sockets, not EventSource: two streams a tab used up the six connections a browser keeps per
 // origin for all its tabs (dashboard CLAUDE.md). A relative URL opens on the page's origin.

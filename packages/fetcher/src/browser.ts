@@ -254,6 +254,20 @@ async function isListening(host: string, port: number): Promise<boolean> {
   }
 }
 
+// A closed window answers nothing on CDP; nothing announces it, so it is polled.
+const BROWSER_CLOSE_POLL_MS = 2000;
+
+/** Resolves once the browser stops answering: closed by hand, or gone with its sidecar. */
+export async function waitForBrowserClose(
+  host: string,
+  port: number,
+  pollMs = BROWSER_CLOSE_POLL_MS,
+): Promise<void> {
+  while (await isListening(host, port)) {
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 export async function resolveCdpEndpoint(): Promise<CdpEndpoint> {
   if (resolvedHost && resolvedPort) return { host: resolvedHost, port: resolvedPort };
 

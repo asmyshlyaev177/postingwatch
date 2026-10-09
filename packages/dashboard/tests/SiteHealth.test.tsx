@@ -7,10 +7,15 @@ import React from 'react';
 import type { HandlerDrift, JobSignals, SiteReport } from '@jobbot/api/contract';
 import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
 
-const api = vi.hoisted(() => ({ fetchSiteHealth: vi.fn(), fetchHandlerHealth: vi.fn() }));
+const api = vi.hoisted(() => ({
+  fetchSiteHealth: vi.fn(),
+  fetchHandlerHealth: vi.fn(),
+  openSiteBrowser: vi.fn(),
+}));
 vi.mock('#src/api.js', () => ({
   fetchSiteHealth: api.fetchSiteHealth,
   fetchHandlerHealth: api.fetchHandlerHealth,
+  openSiteBrowser: api.openSiteBrowser,
 }));
 
 import { SiteHealth } from '#src/components/SiteHealth.js';
@@ -193,6 +198,37 @@ describe('walled listings', () => {
     expect(lines[0].textContent).toContain('since 2 hours ago');
     // The query holds the session and the way back; the host and path say it is a login page.
     expect(within(lines[0]).getByText('landed on secure.indeed.com/auth').title).toBe(LANDED);
+  });
+
+  it('open the board in the jobbot browser from the line, and say what to do there', async () => {
+    api.fetchSiteHealth.mockResolvedValue([...REPORT, walled()]);
+    api.openSiteBrowser.mockResolvedValue({ url: 'https://www.indeed.com/' });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*3$/ }));
+    const line = within(screen.getByRole('region', { name: 'Walled listings' })).getByRole(
+      'listitem',
+    );
+
+    fireEvent.click(within(line).getByRole('button', { name: 'Open in jobbot browser' }));
+
+    expect(
+      await within(line).findByText('Opened. Log in there, then close the browser.'),
+    ).toBeTruthy();
+    expect(api.openSiteBrowser).toHaveBeenCalledWith('www.indeed.com');
+  });
+
+  it('show why the browser did not open', async () => {
+    api.fetchSiteHealth.mockResolvedValue([...REPORT, walled()]);
+    api.openSiteBrowser.mockRejectedValue(new Error('no job site on www.indeed.com'));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /^Site health\s*3$/ }));
+    const line = within(screen.getByRole('region', { name: 'Walled listings' })).getByRole(
+      'listitem',
+    );
+
+    fireEvent.click(within(line).getByRole('button', { name: 'Open in jobbot browser' }));
+
+    expect(await within(line).findByText('no job site on www.indeed.com')).toBeTruthy();
   });
 
   it('leave no section behind while nothing is walled', async () => {
