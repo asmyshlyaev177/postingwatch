@@ -33,7 +33,7 @@ export interface JobQuery {
 
 const jobsKey = ({ filter, q, days }: JobQuery) => ['jobs', filter, q, days] as const;
 const countsKey = (q: string, days?: number) => ['counts', q, days] as const;
-const jobKey = (id: number) => ['job', id] as const;
+export const jobKey = (id: number) => ['job', id] as const;
 /** Every query an event on the stream refreshes; the settings form is not among them. */
 const STREAMED_KEYS = [
   ['jobs'],

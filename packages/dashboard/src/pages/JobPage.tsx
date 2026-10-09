@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { Link, useLocation, useNavigate } from 'react-router';
 import type { GhostAssessment, JobDetail } from '../api';
-import { useJob } from '../hooks/useJobs';
+import { checkGhost } from '../api';
+import { jobKey, useJob } from '../hooks/useJobs';
 import { DATE_FONT, DATE_TIME, formatPosted } from '../lib/dates';
 import { isLikelyGhost } from '../list';
 import { JOBS_PATH, jobPath, oneStepFurther, stepsToList } from '../routes';
@@ -115,6 +117,23 @@ function JobSummary({ job }: { job: JobDetail }) {
   );
 }
 
+/** One model call per press; the answer lands on the job's ghost signals, so the fact above shows it. */
+function AskModelButton({ job }: { job: JobDetail }) {
+  const client = useQueryClient();
+  const ask = useMutation({
+    mutationFn: () => checkGhost(job.id),
+    onSuccess: (ghost) => client.setQueryData<JobDetail>(jobKey(job.id), { ...job, ghost }),
+  });
+  return (
+    <div className="space-y-1">
+      <Button type="button" size="sm" onClick={() => ask.mutate()} disabled={ask.isPending}>
+        {ask.isPending ? 'Checking…' : 'Check with AI'}
+      </Button>
+      {ask.isError && <p className="break-words text-destructive">{ask.error.message}</p>}
+    </div>
+  );
+}
+
 function JobDetails({ job }: { job: JobDetail }) {
   const { facts, ghost } = job;
   const aliases = job.urls.filter((u) => u !== job.url);
@@ -137,7 +156,7 @@ function JobDetails({ job }: { job: JobDetail }) {
         <Fact label="Classified">
           {job.classifiedAt !== null && <Time ms={job.classifiedAt} />}
         </Fact>
-        <Fact label="Ghost check">
+        <Fact label="Ghost check" action={<AskModelButton job={job} />}>
           {ghost && (
             <>
               {VERDICT_LABEL[ghost.verdict]}
@@ -229,17 +248,25 @@ function JobLinks({ jobs }: { jobs: GhostJob[] }) {
   );
 }
 
-type FactProps = { label: string; children: React.ReactNode };
+type FactProps = {
+  label: string;
+  /** Under the label: the one thing a reader can do about the fact. */
+  action?: React.ReactNode;
+  children: React.ReactNode;
+};
 
 const hasValue = (children: React.ReactNode) =>
   children !== null && children !== undefined && children !== false && children !== '';
 
 /** One labelled line, left out when the job has nothing for it. */
-function Fact({ label, children }: FactProps) {
-  if (!hasValue(children)) return null;
+function Fact({ label, action, children }: FactProps) {
+  if (!hasValue(children) && !action) return null;
   return (
     <div className="flex gap-3">
-      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
+      <dt className="w-28 shrink-0 text-muted-foreground">
+        <span>{label}</span>
+        {action && <div className="mt-1.5">{action}</div>}
+      </dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );

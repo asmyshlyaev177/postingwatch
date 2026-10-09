@@ -4,9 +4,16 @@ import { Badge } from './ui/badge';
 
 type GhostSignal = GhostAssessment['signals'][number];
 
+const MODEL_SAYS: Record<'ghost' | 'real', string> = {
+  ghost: 'model: likely ghost',
+  real: 'model: a real opening',
+};
+
 /** The signal with what tripped it: "reposted: Reposted 2 hours ago". */
-export const describeSignal = (signal: GhostSignal): string =>
-  signal.detail ? `${signal.id}: ${signal.detail}` : signal.id;
+export function describeSignal(signal: GhostSignal): string {
+  const head = signal.says ? MODEL_SAYS[signal.says] : signal.id;
+  return signal.detail ? `${head}: ${signal.detail}` : head;
+}
 
 /** The likely-ghost chip. Its tooltip names each signal, one per line. */
 export function GhostChip({ ghost, className }: { ghost: GhostAssessment; className?: string }) {

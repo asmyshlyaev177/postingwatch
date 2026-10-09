@@ -113,6 +113,7 @@ export const GHOST_SIGNAL_IDS = [
   'template',
   'sibling',
   'newUrl',
+  'model',
 ] as const;
 
 /** Mirrors GhostAssessment in @jobbot/core/ghost. */
@@ -126,6 +127,8 @@ export const ghostAssessment = z.object({
       count: z.number().int().min(2).optional(),
       /** The jobs the evidence names: a sibling's other listings. */
       jobs: z.array(z.object({ id: z.number().int(), title: z.string() })).optional(),
+      /** The model's answer; only a ghost answer weighs. */
+      says: z.enum(['ghost', 'real']).optional(),
     }),
   ),
 });

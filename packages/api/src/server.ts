@@ -6,7 +6,7 @@ import type { ZodError, ZodType } from 'zod';
 import { config, repoRoot } from '@jobbot/core/config';
 import { listBoards, recordPolls, registerBoards } from '@jobbot/core/ats-boards';
 import { log } from '@jobbot/core/debug';
-import { listRecheckCandidates, recordRecheck } from '@jobbot/core/ghost';
+import { checkGhostByModel, listRecheckCandidates, recordRecheck } from '@jobbot/core/ghost';
 import {
   countJobs,
   filterLinks,
@@ -58,6 +58,7 @@ import { createLiveUpdates } from './live.js';
 import type { LiveUpdates } from './live.js';
 import type {
   AtsBoard,
+  GhostAssessment,
   FetchRunState,
   FetchStateRequest,
   HandlerDrift,
@@ -209,6 +210,27 @@ export function createApp(hooks: ServerHooks = {}): App {
     }
     hooks.onRechecked?.(params.id);
     res.status(204).end();
+  });
+
+  // One model call per press, so JSON only like the connection test: it spends money.
+  app.post('/api/jobs/:id/ghost-check', async (req, res) => {
+    if (!requireJson(req, res)) return;
+    const params = parse(jobIdParams, req.params, res);
+    if (!params) return;
+    let ghost: GhostAssessment | null;
+    try {
+      ghost = await checkGhostByModel(params.id);
+    } catch (err) {
+      // The model, not the request: a refusal, a timeout, or an answer that was not a verdict.
+      res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    if (!ghost) {
+      res.status(404).json({ error: `no job ${params.id}` });
+      return;
+    }
+    hooks.onRechecked?.(params.id);
+    res.json(ghost);
   });
 
   // ── The run control: the dashboard starting and stopping a fetch run ──────

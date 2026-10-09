@@ -45,6 +45,7 @@ const { JOB, DETAIL } = vi.hoisted(() => {
 });
 
 const fetchJob = vi.fn();
+const checkGhost = vi.fn();
 const subscribers: Array<(event: JobEvent) => void> = [];
 vi.mock('#src/api.js', () => ({
   fetchJobs: vi.fn().mockResolvedValue({ items: [JOB], next: null }),
@@ -53,6 +54,7 @@ vi.mock('#src/api.js', () => ({
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
   fetchHandlerHealth: vi.fn().mockResolvedValue([]),
   fetchJob: (...args: unknown[]) => fetchJob(...args) as unknown,
+  checkGhost: (...args: unknown[]) => checkGhost(...args) as unknown,
   subscribe: (onEvent: (event: JobEvent) => void) => {
     subscribers.push(onEvent);
     return () => subscribers.splice(subscribers.indexOf(onEvent), 1);
@@ -155,7 +157,7 @@ describe("a job's page", () => {
   /** Each description list's terms, in order: the key facts first, then the rest of the record. */
   const factLists = (page: HTMLElement) =>
     [...page.querySelectorAll('dl')].map((dl) =>
-      [...dl.querySelectorAll('dt')].map((dt) => dt.textContent),
+      [...dl.querySelectorAll('dt')].map((dt) => dt.firstChild?.textContent),
     );
 
   // The heading is in the body, over the facts a reader checks first; the header bar carries
@@ -328,10 +330,9 @@ describe("a sibling in a job's ghost check", () => {
     ...DETAIL,
     ghost: { verdict: 'ghost', signals },
   });
-  /** The Ghost check fact's value, beside its label. */
+  /** The Ghost check fact: its label with the button under it, and its value beside. */
   const ghostCheck = async () =>
-    (await within(await waitFor(jobPage)).findByText('Ghost check'))
-      .nextElementSibling as HTMLElement;
+    (await within(await waitFor(jobPage)).findByText('Ghost check')).closest('div') as HTMLElement;
   const linkNames = (check: HTMLElement) =>
     within(check)
       .getAllByRole('link')
@@ -353,12 +354,41 @@ describe("a sibling in a job's ghost check", () => {
     expect(fewer.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('asks the model from the fact, and shows its answer among the signals', async () => {
+    checkGhost.mockResolvedValue({
+      verdict: 'ghost',
+      signals: [
+        { id: 'reposted', detail: 'Reposted 2 hours ago' },
+        { id: 'model', detail: 'Hires for an unnamed client.', says: 'ghost' },
+      ],
+    });
+    at('/jobs/7');
+    const check = await ghostCheck();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Check with AI' }));
+
+    expect(
+      await within(check).findByText('model: likely ghost: Hires for an unnamed client.'),
+    ).toBeTruthy();
+    expect(checkGhost).toHaveBeenCalledWith(7);
+  });
+
+  it('shows why the model gave no answer', async () => {
+    checkGhost.mockRejectedValue(new Error('openrouter 429: slow down'));
+    at('/jobs/7');
+    const check = await ghostCheck();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Check with AI' }));
+
+    expect(await within(check).findByText('openrouter 429: slow down')).toBeTruthy();
+  });
+
   it('shows three listings whole, with no button', async () => {
     fetchJob.mockResolvedValue(withSignals([sibling(3)]));
     at('/jobs/7');
     const check = await ghostCheck();
     expect(linkNames(check)).toHaveLength(3);
-    expect(within(check).queryByRole('button')).toBeNull();
+    expect(within(check).queryByRole('button', { name: /Show/ })).toBeNull();
   });
 
   // A listing opens over the list like the job did, one more step from it in history.

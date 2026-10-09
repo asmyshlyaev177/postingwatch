@@ -7,6 +7,7 @@ import { getDb } from './db.js';
 import { daysSincePosted, postedAt } from './format-date.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import * as fmt from './log-formats.js';
+import { askGhostModel, type ModelSays } from './ghost-model.js';
 import { CLOSED_SKIP_REASON, JOB_STATUS } from './types.js';
 import type { JobFacts } from './types.js';
 
@@ -23,6 +24,7 @@ export const GHOST_SIGNALS = [
   'template',
   'sibling',
   'newUrl',
+  'model',
 ] as const;
 export type GhostSignalId = (typeof GHOST_SIGNALS)[number];
 
@@ -39,6 +41,8 @@ export interface GhostSignal {
   count?: number;
   /** The jobs the evidence names, which the job page links: a sibling's other listings. */
   jobs?: GhostJob[];
+  /** The model's answer, kept either way; only a ghost answer weighs. */
+  says?: ModelSays;
 }
 
 export interface GhostAssessment {
@@ -57,6 +61,7 @@ const WEIGHT: Record<GhostSignalId, number> = {
   template: 1,
   sibling: 1,
   newUrl: 1,
+  model: 2,
 };
 const GHOST_SCORE = 2;
 // A second address counts twice: relisted once may be a copy, twice is on purpose. Earlier
@@ -64,7 +69,9 @@ const GHOST_SCORE = 2;
 const REPEATS_COUNTED: Partial<Record<GhostSignalId, number>> = { newUrl: 2 };
 
 const weightOf = (signal: GhostSignal): number =>
-  WEIGHT[signal.id] * Math.min(signal.count ?? 1, REPEATS_COUNTED[signal.id] ?? 1);
+  signal.says === 'real'
+    ? 0
+    : WEIGHT[signal.id] * Math.min(signal.count ?? 1, REPEATS_COUNTED[signal.id] ?? 1);
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -433,6 +440,26 @@ export function recordRecheck(
     noteGhost(row.url, assessment);
     return assessment;
   })();
+}
+
+/**
+ * The model's answer on job `id`, asked from the job page and kept beside the signals; a ghost
+ * answer joins the verdict, a real one is shown. Null for no such job; throws what the model did.
+ */
+export async function checkGhostByModel(id: number): Promise<GhostAssessment | null> {
+  const row = subjectRow(id);
+  if (!row) return null;
+  const subject = subjectOf(row);
+  const check = await askGhostModel(subject.facts);
+  const own = readGhost(row) ?? assessGhost(subject);
+  const others = own.signals.filter((signal) => signal.id !== 'model');
+  const assessment = judge(subject.facts, [
+    ...others,
+    { id: 'model', detail: check.reason, says: check.says },
+  ]);
+  writeGhost(id, assessment);
+  noteGhost(row.url, assessment);
+  return assessment;
 }
 
 export interface RecheckCandidate {

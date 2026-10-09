@@ -211,6 +211,7 @@ drop a job.
 | `template` | 1 | LinkedIn's generator headings: Company Description, Role Description, Qualifications |
 | `sibling` | 1, however many listings it names | same site, company and `titleKey`, created 1-60 days earlier, with a parsed body; or a job whose text fingerprints alike, kept as its own row, from any site on any day (each names the other) |
 | `newUrl` | 1 per relisting, 2 at most | a merge from the same `site` 3+ days after the job |
+| `model` | 2 when it says ghost, 0 when real | the model's answer to [ghost-model.ts](./ghost-model.ts)'s question, asked once per press of the job page's button and replaced by the next press; never asked unprompted (about $0.0009 and 3.6 s a call, 18 of 20 labelled postings right on 2026-10-09, developer/jobbot-ghost-research) |
 
 - A score of 2 is a ghost. Below it, a page too thin for the relevance gate is `unknown`. A status-only entry or a bot wall is always `unknown`.
 - A LinkedIn "Reposted" label predicts a posting that stays up, not one that vanishes: of 636 sent LinkedIn postings looked at again in the month to 2026-10-09, 1 of 62 reposted ones had closed within 3 days against 90 of 574 others, and 11 of 14 checked live were long-open roles at real employers (LivePerson since August). It keeps weight 1. The generator headings (`template`) closed fast on 8 of 13.

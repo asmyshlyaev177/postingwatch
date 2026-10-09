@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
 import {
   backfillGhosts,
+  checkGhostByModel,
   rejudgeGhosts,
   listRecheckCandidates,
   recordRecheck,
@@ -11,6 +12,13 @@ import {
 } from '#src/ghost.js';
 import type { GhostAssessment } from '#src/ghost.js';
 import { getJob, submitJob } from '#src/jobs.js';
+import { AnswerCutError } from '#src/llm.js';
+
+const askModel = vi.hoisted(() => vi.fn());
+vi.mock('#src/llm.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#src/llm.js')>()),
+  askModel: (...args: unknown[]) => askModel(...args) as Promise<string>,
+}));
 import { completeJob } from '#src/queue.js';
 import { CLOSED_SKIP_REASON } from '#src/types.js';
 import type { JobFacts } from '#src/types.js';
@@ -447,6 +455,68 @@ describe('the verdict', () => {
       signals: [],
     });
     expect(assess({ ...loud, botWall: 'block' })).toEqual({ verdict: 'unknown', signals: [] });
+  });
+});
+
+describe('the model check', () => {
+  it('adds a ghost answer as a signal that makes the verdict, with its reason', async () => {
+    const job = queue();
+    askModel.mockResolvedValueOnce('{"ghost": true, "reason": "Hires for an unnamed client."}');
+
+    expect(await checkGhostByModel(job.id)).toEqual({
+      verdict: 'ghost',
+      signals: [{ id: 'model', detail: 'Hires for an unnamed client.', says: 'ghost' }],
+    });
+    expect(getJob(job.id)?.ghost?.verdict).toBe('ghost');
+    const [prompt, posting, options] = askModel.mock.calls[0] as [string, string, object];
+    expect(prompt).toContain('"ghost": true|false');
+    expect(posting).toContain('Company: Acme');
+    expect(options).toEqual({ maxTokens: 1500 });
+  });
+
+  it('keeps a real answer beside the signals without changing the verdict', async () => {
+    const job = queue({ posted: 'Reposted 2 hours ago' });
+    askModel.mockResolvedValueOnce('{"ghost": false, "reason": "Names its own product."}');
+
+    const after = await checkGhostByModel(job.id);
+
+    expect(after?.verdict).toBe('clear');
+    expect(after?.signals).toEqual([
+      { id: 'reposted', detail: 'Reposted 2 hours ago' },
+      { id: 'model', detail: 'Names its own product.', says: 'real' },
+    ]);
+  });
+
+  it('replaces an earlier answer on a second ask', async () => {
+    const job = queue();
+    askModel.mockResolvedValueOnce('{"ghost": true, "reason": "first"}');
+    await checkGhostByModel(job.id);
+    askModel.mockResolvedValueOnce('{"ghost": false, "reason": "second"}');
+
+    const after = await checkGhostByModel(job.id);
+
+    expect(after?.signals).toEqual([{ id: 'model', detail: 'second', says: 'real' }]);
+    expect(after?.verdict).toBe('clear');
+  });
+
+  // A reasoning model thinks before it answers; 7 of 20 answers were cut at 400 tokens.
+  it('asks once more with twice the room when the answer was cut, then gives up', async () => {
+    const job = queue();
+    askModel.mockRejectedValueOnce(new AnswerCutError('cut'));
+    askModel.mockResolvedValueOnce('{"ghost": false, "reason": "ok"}');
+    expect((await checkGhostByModel(job.id))?.signals[0]?.says).toBe('real');
+    expect(askModel.mock.calls.at(-1)?.[2]).toEqual({ maxTokens: 3000 });
+
+    askModel.mockRejectedValueOnce(new AnswerCutError('cut'));
+    askModel.mockRejectedValueOnce(new AnswerCutError('cut'));
+    await expect(checkGhostByModel(job.id)).rejects.toThrow('The model ran long twice; try again.');
+  });
+
+  it('refuses an answer that is not a verdict, and names a missing job', async () => {
+    const job = queue();
+    askModel.mockResolvedValueOnce('{"reason": "no verdict"}');
+    await expect(checkGhostByModel(job.id)).rejects.toThrow('no usable answer');
+    expect(await checkGhostByModel(999_999)).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import ReconnectingWebSocket from 'partysocket/ws';
 import type {
   FetchRunState,
+  GhostAssessment,
   HandlerDrift,
   Health,
   JobCounts,
@@ -176,6 +177,10 @@ export const startFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('POST', `/api/fetch/run?${runParams(at)}`);
 export const stopFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('DELETE', `/api/fetch/run?${runParams(at)}`);
+
+/** One model call about the job, from its page: the answer joins its ghost signals. */
+export const checkGhost = (id: number): Promise<GhostAssessment> =>
+  sendJson('POST', `/api/jobs/${id}/ghost-check`, {});
 
 /** Opens the board's front page in the scraping browser, for a login by hand. */
 export const openSiteBrowser = (site: string): Promise<OpenedBrowser> =>
