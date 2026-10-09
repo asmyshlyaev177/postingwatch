@@ -20,6 +20,7 @@ import { cityReadings } from '@jobbot/core/location/cities';
 import { locationExclusion } from '@jobbot/core/location/excluded';
 import { locationVerdict } from '@jobbot/core/location/place-resolve';
 import { getModelOutage } from '@jobbot/core/model-health';
+import { listMonitors } from '@jobbot/core/monitors';
 import { testModelConnection } from '@jobbot/core/llm';
 import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
 import { siteReport } from '@jobbot/core/health/site-report';
@@ -47,6 +48,7 @@ import {
   registerBoardsRequest,
   siteHealthQuery,
 } from './contract.js';
+import type { MonitorList } from './contract.js';
 import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
 import { createLiveUpdates } from './live.js';
 import type { LiveUpdates } from './live.js';
@@ -329,6 +331,12 @@ export function createApp(hooks: ServerHooks = {}): App {
   // classifier can actually match.
   app.get('/api/options', (_req, res) => {
     const body: SettingsOptions = readOptions();
+    res.json(body);
+  });
+
+  // The Identify monitors button beside the Monitor setting.
+  app.get('/api/monitors', (_req, res) => {
+    const body: MonitorList = listMonitors();
     res.json(body);
   });
 

@@ -3,8 +3,6 @@ import type { Server } from 'node:http';
 
 vi.hoisted(() => {
   process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-run-${process.pid}.jsonc`;
-  // Not the live .env either: its keys would decide the address a test here checks.
-  process.env.ENV_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-run-${process.pid}.env`;
 });
 
 vi.mock('@jobbot/core/debug', () => ({

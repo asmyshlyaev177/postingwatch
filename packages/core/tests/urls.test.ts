@@ -23,6 +23,7 @@ import {
   pruneUrls,
   rememberSimhash,
   touchUrl,
+  getSeenTtlDays,
 } from '#src/urls.js';
 
 const A = 'https://example.com/jobs/1001';
@@ -158,7 +159,7 @@ describe('moveUrls', () => {
 });
 
 describe('pruneUrls', () => {
-  const ttl = config.seenTtlDays * DAY;
+  const ttl = getSeenTtlDays() * DAY;
 
   it('forgets URLs past the TTL, and the jobs left with no address', () => {
     const a = queued(A);

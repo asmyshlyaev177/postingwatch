@@ -8,12 +8,11 @@ import { parse as parseJsonc } from 'jsonc-parser';
 // initialized, so the paths are built from `process` alone.
 const files = vi.hoisted(() => {
   const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-settings-${process.pid}`;
-  process.env.ENV_FILE = `${dir}/.env`;
   process.env.SETTINGS_FILE = `${dir}/settings.jsonc`;
   delete process.env.JOB_SITES;
   // Set in the shell, as a scratch run would: a reload of the file must leave it be.
   process.env.GOOGLE_SEARCH_KEYWORDS = 'Frontend';
-  return { dir, env: `${dir}/.env`, settings: `${dir}/settings.jsonc` };
+  return { dir, settings: `${dir}/settings.jsonc` };
 });
 
 vi.mock('#src/debug.js', () => ({ log: vi.fn(), logEvent: vi.fn() }));
@@ -65,14 +64,14 @@ describe('writeSettings', () => {
     writeSettings({ maxAgeDays: 4 });
     const withExtra = fs
       .readFileSync(files.settings, 'utf8')
-      .replace('{\n', '{\n  // mine\n  "SCRAPE_WORKERS": 9,\n');
+      .replace('{\n', '{\n  // mine\n  "CRON_SCHEDULE": "0 9 * * *",\n');
     fs.writeFileSync(files.settings, withExtra);
 
     writeSettings({ maxAgeDays: 30 });
     const text = fs.readFileSync(files.settings, 'utf8');
 
     expect(read().MAX_AGE_DAYS).toBe(30);
-    expect(read().SCRAPE_WORKERS).toBe(9);
+    expect(read().CRON_SCHEDULE).toBe('0 9 * * *');
     expect(text).toContain('// mine');
     expect(text).toContain('// Ignore postings older than');
   });
@@ -274,13 +273,13 @@ describe('reloadSettings', () => {
     expect(readSettings().jobSites).toBe('// by hand\nhttps://hand.example/jobs');
   });
 
-  it('lets a key the file no longer holds fall back to .env or its default', () => {
+  it('lets a key the file no longer holds fall back to its default', () => {
     handEdit({ MAX_AGE_DAYS: 21, JOB_SITES: ['https://hand.example/jobs'] });
     reloadSettings();
     handEdit({});
     reloadSettings();
 
-    expect(config.maxAgeDays).toBe(7);
+    expect(config.maxAgeDays).toBe(3);
     expect(config.jobSites).toBe(DEFAULT_JOB_SITES);
   });
 
@@ -391,5 +390,23 @@ describe('a multi-line prompt', () => {
     writeSettings({ keywords: ['react', 'vue'] });
     expect(read().KEYWORDS).toEqual(['react', 'vue']);
     expect(config.keywords).toEqual(['react', 'vue']);
+  });
+});
+
+describe('a path saved from the form', () => {
+  it('is stored as written, never as the absolute default it resolves to', () => {
+    delete process.env.DATA_DIR;
+    rebuildConfig();
+    expect(readSettings().dataDir).toBe('');
+    writeSettings({ dataDir: '' });
+    expect(read().DATA_DIR).toBe('');
+    expect(config.dataDir).toMatch(/[\\/]data$/);
+
+    writeSettings({ dataDir: 'scratch/data' });
+    expect(read().DATA_DIR).toBe('scratch/data');
+    expect(readSettings().dataDir).toBe('scratch/data');
+    expect(config.dataDir).toMatch(/[\\/]scratch[\\/]data$/);
+    delete process.env.DATA_DIR;
+    rebuildConfig();
   });
 });

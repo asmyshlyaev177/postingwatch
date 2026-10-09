@@ -41,7 +41,6 @@ vi.mock('#src/terminal-monitor.js', () => ({
 import {
   newBackgroundTab,
   resetTabsAt,
-  parseXrandrMonitors,
   readSavedWindowCenter,
   pointInMonitor,
   resolveSearchWindowPlan,
@@ -56,36 +55,6 @@ import {
   SEARCH_WINDOW_CLASS,
 } from '#src/browser.js';
 import { config } from '@jobbot/core/config';
-
-// Real `xrandr --listmonitors` output from a 3-monitor Wayland/XWayland setup.
-const XRANDR = `Monitors: 3
- 0: +*eDP-1 1920/344x1080/194+1920+188  eDP-1
- 1: +DP-9 1920/527x1080/296+3840+0  DP-9
- 2: +HDMI-A-1 1920/597x1080/336+0+367  HDMI-A-1`;
-
-describe('parseXrandrMonitors', () => {
-  const monitors = parseXrandrMonitors(XRANDR);
-
-  it('parses every monitor line with geometry and connector name', () => {
-    expect(monitors).toHaveLength(3);
-    expect(monitors.map((m) => m.name)).toEqual(['eDP-1', 'DP-9', 'HDMI-A-1']);
-  });
-
-  it('extracts width/height and the +X+Y screen offset (physical mm ignored)', () => {
-    const hdmi = monitors.find((m) => m.name === 'HDMI-A-1')!;
-    expect(hdmi).toMatchObject({ index: 2, x: 0, y: 367, width: 1920, height: 1080 });
-    const dp = monitors.find((m) => m.name === 'DP-9')!;
-    expect(dp).toMatchObject({ index: 1, x: 3840, y: 0 });
-    // The primary (starred) monitor's `*` must not leak into the name.
-    const edp = monitors.find((m) => m.name === 'eDP-1')!;
-    expect(edp).toMatchObject({ index: 0, x: 1920, y: 188 });
-  });
-
-  it('ignores the header and any malformed lines', () => {
-    expect(parseXrandrMonitors('Monitors: 0')).toEqual([]);
-    expect(parseXrandrMonitors('garbage\n\n')).toEqual([]);
-  });
-});
 
 describe('pointInMonitor', () => {
   const hdmi = { index: 2, name: 'HDMI-A-1', x: 0, y: 367, width: 1920, height: 1080 };

@@ -49,7 +49,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
   browse LinkedIn with, never the scraping browser: there it would submit
   every posting the fetcher opens.
-- Repo root holds `.env`, `settings.jsonc`, `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@jobbot/core/<module>`; the fetcher and the dashboard import only types from `@jobbot/api/contract`, and the fetcher and the extension write every description with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`, `@jobbot/core/location/excluded` and `@jobbot/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isBoundByPlace` with `locationVerdict`, `matchesBlacklistedCompany`. The city list stays in the API: the extension asks `POST /api/places` how it reads each card's place and goes by that answer over the gazetteer's. The dashboard bundles `@jobbot/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
+- Repo root holds `settings.jsonc` and `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@jobbot/core/<module>`; the fetcher and the dashboard import only types from `@jobbot/api/contract`, and the fetcher and the extension write every description with `@jobbot/api/markdown`. The extension also bundles `@jobbot/core/utils`, `@jobbot/core/location/excluded` and `@jobbot/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isBoundByPlace` with `locationVerdict`, `matchesBlacklistedCompany`. The city list stays in the API: the extension asks `POST /api/places` how it reads each card's place and goes by that answer over the gazetteer's. The dashboard bundles `@jobbot/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
 
 ## Flow
 
@@ -219,15 +219,13 @@ ghost as dropped at query time, and nothing stored changes.
   stream all read through; the stored status never changes.
 - Every request body and query is parsed with the contract's zod schema before
   a handler sees it; a 400 names each issue.
-- The API reads `.env` once, at start. Nothing reloads it: a reload takes
-  `.env` over the process environment, and a test or a scratch run relies on
-  that environment to keep the model and the notifier out of the loop.
-  `settings.jsonc` is read again before a fetch run and before
-  `GET /api/settings`, never over a key set in the shell, so a hand edit counts
-  without a restart.
+- `settings.jsonc` is the one config file. The API reads it at start, again
+  before a fetch run and before `GET /api/settings`, never over a key set in
+  the shell: a hand edit counts without a restart, and a test or a scratch run
+  keeps the model and the notifier out of the loop through its environment.
 - Logs (`data/api-*.log`, `data/fetch-*.log`) are debug only. The dashboard
   reads the database through the API.
-- The API binds to `127.0.0.1` unless `.env` sets `API_HOST=0.0.0.0` for the
+- The API binds to `127.0.0.1` unless the settings put `API_HOST` at `0.0.0.0` for the
   phone (port 1356, see the API notes); no auth, so ufw decides who reaches it;
   CORS only for extension origins.
 - The root script is `pnpm fetcher` (`pnpm fetch` is a pnpm built-in).
@@ -255,9 +253,9 @@ signals per site, read off the stored facts; the bands are in
   `DATA_DIR` with every LLM gate off (links, submit, repost merged by simhash,
   list, filters, 400s, SSE); the migration run against a backup of the live
   `data/jobbot.db` (5468 URLs carried over).
-- `reloadConfig` is gone: the health route briefly reloaded `.env` with
-  override on, which put the real model route and Telegram back into a
-  gates-off smoke run. The API now reads `.env` only at start.
+- `reloadConfig` is gone: the health route briefly reloaded the config file
+  with override on, which put the real model route and Telegram back into a
+  gates-off smoke run. A reload never overrides a key set in the shell.
 - Added afterwards: incremental auto-vacuum, the daily housekeeping pass and
   the backup/restore scripts, both run against a copy of the live store.
 - Not run yet: `pnpm test:e2e` (rewritten around `/api/jobs`, no browser was
@@ -296,5 +294,4 @@ signals per site, read off the stored facts; the bands are in
   fingerprints again; details and the measurement are in the core notes.
 - Open: the notification model is "per batch with a
   debounce, improve later"; `matchesStopWord` is whole-word only although the
-  comment in `config.ts` claims `AngularJS` is rejected; `.env` still carries
-  an unused `CRON_SCHEDULE`.
+  comment in `config.ts` claims `AngularJS` is rejected.

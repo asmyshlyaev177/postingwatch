@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 // runs the code's default against the stand-in provider below.
 vi.hoisted(() => {
   const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-classify-parallel-${process.pid}`;
-  process.env.ENV_FILE = `${dir}/none.env`;
   process.env.SETTINGS_FILE = `${dir}/none.jsonc`;
   delete process.env.CLASSIFY_WORKERS;
 });

@@ -11,7 +11,7 @@ vi.mock('#src/debug.js', () => {
 });
 vi.mock('#src/notifier.js', () => ({
   notifyDesktop: vi.fn(),
-  // The worker chains .catch() on it when TELEGRAM_STREAM_ENTRIES is on in .env.
+  // The worker chains .catch() on it when TELEGRAM_STREAM_ENTRIES is on in the settings.
   sendEntryTelegram: vi.fn(async () => undefined),
 }));
 // Deterministic verdicts, no model. Every gate opens unless a test closes it.
@@ -459,7 +459,7 @@ describe('the gates, in order', () => {
       return { settled, held, worker, until };
     }
 
-    // The stored row, not the view: GHOST_AS_DROPPED in .env would rename the status.
+    // The stored row, not the view: GHOST_AS_DROPPED in the settings would rename the status.
     const stored = (id: number) =>
       getDb().prepare('SELECT status, reason FROM jobs WHERE id = ?').get(id) as Pick<
         JobRow,

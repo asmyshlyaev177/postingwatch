@@ -1,12 +1,12 @@
-// `pnpm start`: from a fresh clone to a running API in one command, on any OS. Creates .env (and on
-// Windows and macOS the desktop shortcut), installs uv and the sidecar's packages, rebuilds stale
-// bundles, runs the API here unless one already answers, and with `--open` shows the dashboard.
+// `pnpm start`: from a fresh clone to a running API in one command, on any OS. On Windows and macOS
+// a first run adds the desktop shortcut; every run installs uv and the sidecar's packages, rebuilds
+// stale bundles, runs the API here unless one already answers, and with `--open` shows the dashboard.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { getLocalApiUrl, isApiAnswering } from '@jobbot/core/api-address';
-import { envFile, repoRoot } from '@jobbot/core/paths';
+import { repoRoot, settingsFile } from '@jobbot/core/paths';
 import { RUNDLL32 } from '@jobbot/core/windows-programs';
 import { findUv, installUv, syncSidecar } from '@jobbot/fetcher/uv';
 import { createDesktopShortcut } from './desktop-shortcut.js';
@@ -39,20 +39,6 @@ const BUNDLES: Bundle[] = [
 const SKIPPED_DIRS = new Set(['node_modules', 'dist']);
 
 const say = (message: string): void => console.log(`[start] ${message}`);
-
-/** True when it created `target`. COPYFILE_EXCL makes the no-overwrite check and the copy one step. */
-export function ensureEnvFile(
-  target = envFile,
-  example = path.join(repoRoot, '.env.example'),
-): boolean {
-  try {
-    fs.copyFileSync(example, target, fs.constants.COPYFILE_EXCL);
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw err;
-  }
-}
 
 function getNewestChange(input: string): number {
   const stat = fs.statSync(input, { throwIfNoEntry: false });
@@ -105,9 +91,7 @@ function buildIfStale({ filter, output, inputs }: Bundle): void {
 function registerPortless(url: string, port: number): string | null {
   // portless dials 127.0.0.1, where an API bound to one LAN address or to ::1 is not listening.
   if (!url.startsWith('http://127.0.0.1:')) {
-    say(
-      'WARNING: PORTLESS=1 needs API_HOST at 127.0.0.1 or 0.0.0.0; no jobbot.localhost this time',
-    );
+    say('WARNING: PORTLESS needs API_HOST at 127.0.0.1 or 0.0.0.0; no jobbot.localhost this time');
     return null;
   }
   // Plain HTTP on 1355: under 1024 portless asks for sudo, and HTTPS adds a CA to the trust store.
@@ -204,12 +188,11 @@ async function openDashboardWhenUp(url: string): Promise<void> {
 
 async function main(): Promise<void> {
   const shouldOpenDashboard = process.argv.includes('--open');
-  // The run that creates .env is the install, so Windows and macOS get the desktop shortcut once, here.
-  const isFirstRun = ensureEnvFile();
-  if (isFirstRun) say(`created ${envFile} from .env.example`);
+  // The run that finds no settings.jsonc is the install, so Windows and macOS get the desktop
+  // shortcut once, here; the API writes the file itself once it holds the store.
+  const isFirstRun = !fs.existsSync(settingsFile);
   const shortcut = isFirstRun ? createDesktopShortcut() : null;
   if (shortcut) say(`added ${shortcut}: it starts jobbot and opens the dashboard`);
-  // Only now: config.ts reads .env when it loads.
   const { config } = await import('@jobbot/core/config');
   const url = getLocalApiUrl(config.api.host, config.api.port);
   if (await isApiAnswering(url)) {
@@ -219,7 +202,7 @@ async function main(): Promise<void> {
   }
   await prepareSidecar();
   for (const bundle of BUNDLES) buildIfStale(bundle);
-  const proxyPort = process.env.PORTLESS === '1' ? registerPortless(url, config.api.port) : null;
+  const proxyPort = config.portless ? registerPortless(url, config.api.port) : null;
   say(`starting the API: the dashboard is at ${url}`);
   await import('@jobbot/api/index');
   if (proxyPort) void announcePortlessName(proxyPort);

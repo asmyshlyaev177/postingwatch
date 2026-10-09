@@ -9,7 +9,7 @@
 #   - chrome-remote-interface CLI: npx chrome-remote-interface list
 #   - Inspect a tab:  npx chrome-remote-interface inspect --port=9223
 #
-# The scraper reads CHROME_CDP_URL=http://localhost:9223 from .env and will
+# The scraper reads CHROME_CDP_URL=http://localhost:9223 from settings.jsonc and will
 # attach to this instance rather than launching its own browser. This means
 # the Opera session keeps its LinkedIn cookies/login so auth is preserved.
 #

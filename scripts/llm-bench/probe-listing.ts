@@ -56,7 +56,7 @@ if (!target) throw new Error('usage: probe-listing <url> | --file <path>');
 
 const body = (await loadBody(target, fileMode)).slice(0, maxChars);
 const prompt = buildMergedPrompt();
-if (!prompt.trim()) throw new Error('MERGED_PROMPT is blank in .env');
+if (!prompt.trim()) throw new Error('MERGED_PROMPT is blank in settings.jsonc');
 
 console.log(`\nlisting: ${target}`);
 console.log(`body: ${body.length} chars (cap ${maxChars})   allowed: [${allowed}] minLoc: ${minLocations}\n`);

@@ -33,7 +33,7 @@ interface Case {
 }
 
 // The applicant's ALLOWED_LOCATIONS / threshold, pinned so the bench score doesn't
-// move when .env does (same as isremote.eval.ts).
+// move when settings.jsonc does (same as isremote.eval.ts).
 const ALLOWED = ['georgia', 'tbilisi'];
 const MIN_LOCATIONS = 3;
 // The relevance policy the cases were labelled under; the areas themselves reach the

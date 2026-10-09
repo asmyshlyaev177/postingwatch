@@ -7,6 +7,7 @@ const LABELS: Record<SettingsTab, string> = {
   ai: 'AI settings',
   notifications: 'Notifications',
   sites: 'Job sites',
+  advanced: 'Advanced',
 };
 
 // The WAI-ARIA tabs pattern: the arrows wrap, Home and End jump to the ends.

@@ -12,6 +12,7 @@ import pRetry from 'p-retry';
 import { z } from 'zod';
 import { config } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
+import { parseXrandrMonitors, type Monitor } from '@jobbot/core/monitors';
 import { withTimeout } from '@jobbot/core/utils';
 import type { BotWallKind } from '@jobbot/core/types';
 import {
@@ -286,15 +287,6 @@ export async function resolveCdpEndpoint(): Promise<CdpEndpoint> {
 
 // ── Search-window placement (pin to a fixed monitor) ───────────────────────────
 
-interface Monitor {
-  index: number;
-  name: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 interface WindowPlacement {
   x: number;
   y: number;
@@ -373,28 +365,6 @@ function clearSavedSession(userDataDir: string): void {
       'warn',
     );
   }
-}
-
-/**
- * A data line is ` 2: +*HDMI-A-1 1920/597x1080/336+0+367  HDMI-A-1`, geometry
- * `W/mmWxH/mmH+X+Y`. Exported so the unit tests need no X server.
- */
-export function parseXrandrMonitors(output: string): Monitor[] {
-  const monitors: Monitor[] = [];
-  for (const line of output.split('\n')) {
-    // `<idx>: +[*]<name> <W>/<mm>x<H>/<mm>+<X>+<Y>  <name>`
-    const m = line.match(/^\s*(\d+):\s+\+\*?(\S+)\s+(\d+)\/\d+x(\d+)\/\d+\+(-?\d+)\+(-?\d+)/);
-    if (!m) continue;
-    monitors.push({
-      index: Number(m[1]),
-      name: m[2],
-      width: Number(m[3]),
-      height: Number(m[4]),
-      x: Number(m[5]),
-      y: Number(m[6]),
-    });
-  }
-  return monitors;
 }
 
 /**

@@ -671,7 +671,7 @@ export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   const reachable = await isBrowserReachable();
   if (!reachable) {
     throw new Error(
-      'Cannot reach or launch a browser. ' + 'Install Chrome/Brave or set CHROME_CDP_URL in .env.',
+      'Cannot reach or launch a browser. Install Chrome/Brave or set CHROME_CDP_URL in settings.jsonc.',
     );
   }
 

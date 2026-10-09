@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -16,11 +16,12 @@ import { parseAreaLines } from '@jobbot/core/area-lines';
 import { PAID_MODEL_NOTE, TESTED_MODELS } from '@jobbot/core/tested-models';
 import { JOBS_PATH, SETTINGS_TABS, settingsTabOf, type SettingsTab } from '../routes';
 import { SettingsTabList, SettingsTabPanel } from '../components/SettingsTabs';
-import { ChipInput, type ChipInputProps } from '../components/ChipInput';
+import { Check, ChipField, Field, Section } from '../components/settings-fields';
 import { LineCommentTextarea } from '../components/LineCommentTextarea';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
+import { AdvancedSettings } from './AdvancedSettings';
 
 const WORK_TYPES = ['remote', 'hybrid', 'on-site'] as const;
 
@@ -54,24 +55,6 @@ function firstInvalidField(form: HTMLFormElement): Element | undefined {
   );
 }
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block space-y-1">
-      <span className="text-xs font-medium text-foreground">{label}</span>
-      {children}
-      {hint && <span className="block text-[11px] leading-snug text-muted-foreground">{hint}</span>}
-    </label>
-  );
-}
-
 /** What the last press of Test connection learned, until the model or the key changes. */
 function ModelTestOutcome({
   result,
@@ -89,52 +72,6 @@ function ModelTestOutcome({
     <span className="text-[11px] text-muted-foreground">
       Answered in {(result.ms / 1000).toFixed(1)} s.
     </span>
-  );
-}
-
-function ChipField({ label, hint, ...chip }: { label: string; hint?: string } & ChipInputProps) {
-  const id = useId();
-  return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-foreground">
-        {label}
-      </label>
-      <ChipInput id={id} {...chip} />
-      {hint && <span className="block text-[11px] leading-snug text-muted-foreground">{hint}</span>}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
-function Check({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-xs text-foreground">
-      <input
-        type="checkbox"
-        className="h-3.5 w-3.5 accent-primary"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      {label}
-    </label>
   );
 }
 
@@ -509,7 +446,7 @@ export function SettingsPage() {
                   </div>
                   <Field
                     label="Merged prompt"
-                    hint="One prompt per job answering every gate. A backtick cannot be saved here — .env cannot quote it."
+                    hint="One prompt per job answering every gate. Blank turns the model gates off."
                   >
                     <Textarea
                       rows={20}
@@ -545,6 +482,11 @@ export function SettingsPage() {
                       />
                     </Field>
                   </div>
+                  <Check
+                    label="Send each job as it passes, not one digest at the end"
+                    checked={draft.telegramStreamEntries}
+                    onChange={(v) => set('telegramStreamEntries', v)}
+                  />
                 </Section>
 
                 <Section title="Email">
@@ -634,6 +576,10 @@ export function SettingsPage() {
                     onChange={(v) => set('humanInput', v)}
                   />
                 </Section>
+              </SettingsTabPanel>
+
+              <SettingsTabPanel tab="advanced" active={tab}>
+                <AdvancedSettings draft={draft} set={set} />
               </SettingsTabPanel>
             </>
           )}

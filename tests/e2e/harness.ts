@@ -23,13 +23,12 @@ const execFileAsync = promisify(execFile);
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 
 /**
- * Every LLM gate and notifier off. The live .env and settings.jsonc hold real
- * Telegram and OpenRouter credentials, so neither is read: both point into the
- * scratch data dir, where the API seeds the settings file from this environment.
+ * Every LLM gate and notifier off. The live settings.jsonc holds real Telegram and
+ * OpenRouter credentials, so it is not read: SETTINGS_FILE points into the scratch
+ * data dir, where the API seeds the settings file from this environment.
  */
 export function quietEnv(dataDir: string): Record<string, string> {
   return {
-    ENV_FILE: path.join(dataDir, 'none.env'),
     SETTINGS_FILE: path.join(dataDir, 'none.jsonc'),
     DATA_DIR: dataDir,
     KEYWORDS: '',

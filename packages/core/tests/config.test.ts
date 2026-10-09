@@ -2,14 +2,16 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 
-// Neither live file is read, so each case sees only the variables it sets.
+// The live file is not read, so each case sees only the variables it sets.
 vi.hoisted(() => {
   const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-config-${process.pid}`;
-  process.env.ENV_FILE = `${dir}/none.env`;
   process.env.SETTINGS_FILE = `${dir}/none.jsonc`;
 });
 
 const { config, parseBotBypassMode, rebuildConfig, repoRoot } = await import('#src/config.js');
+const { getSeenTtlDays } = await import('#src/urls.js');
+const { DEFAULT_MERGED_PROMPT } = await import('#src/default-merged-prompt.js');
+const { DEFAULT_PAID_MODEL } = await import('#src/tested-models.js');
 
 describe('parseBotBypassMode', () => {
   it('defaults to manual when the variable is unset or blank', () => {
@@ -102,5 +104,56 @@ describe('paths from the environment', () => {
     const absolute = path.join(os.tmpdir(), 'jobbot-data');
     setEnv({ DATA_DIR: absolute });
     expect(config.dataDir).toBe(absolute);
+  });
+});
+
+describe('what settings.jsonc may hold', () => {
+  it('reads PORTLESS as the 1 it was always written, or the true a checkbox saves', () => {
+    const cases: [string | undefined, boolean][] = [
+      ['1', true],
+      ['true', true],
+      ['TRUE', true],
+      ['0', false],
+      ['false', false],
+      ['', false],
+      [undefined, false],
+    ];
+    for (const [raw, expected] of cases) {
+      setEnv({ PORTLESS: raw });
+      expect(config.portless, String(raw)).toBe(expected);
+    }
+  });
+
+  // A form field left blank is saved blank, and a blank address dials nothing.
+  it('takes a blank address or port as the default', () => {
+    setEnv({
+      JOBBOT_API_URL: '',
+      CHROME_CDP_URL: '',
+      SEARCH_CDP_URL: '',
+      OPENROUTER_URL: '',
+      API_HOST: '',
+      DASHBOARD_PORT: '',
+    });
+    expect(config.api).toEqual({ host: '127.0.0.1', port: 1356, url: 'http://127.0.0.1:1356' });
+    expect(config.chromeCdpUrl).toBe('http://localhost:9223');
+    expect(config.searchCdpUrl).toBe('http://localhost:9224');
+    expect(config.openrouter.url).toBe('https://openrouter.ai/api');
+  });
+
+  it('keeps SEEN_TTL_DAYS as written, 0 meaning ten times the max age', () => {
+    setEnv({ SEEN_TTL_DAYS: undefined, MAX_AGE_DAYS: '4' });
+    expect(config.seenTtlDays).toBe(0);
+    expect(getSeenTtlDays()).toBe(40);
+    setEnv({ SEEN_TTL_DAYS: '70' });
+    expect(config.seenTtlDays).toBe(70);
+    expect(getSeenTtlDays()).toBe(70);
+  });
+
+  it('asks the shipped prompt and model until the settings say otherwise', () => {
+    setEnv({ MERGED_PROMPT: undefined, OPENROUTER_PAID_MODEL: undefined });
+    expect(config.mergedPrompt).toBe(DEFAULT_MERGED_PROMPT);
+    expect(config.openrouter.paidModel).toBe(DEFAULT_PAID_MODEL);
+    setEnv({ MERGED_PROMPT: '' });
+    expect(config.mergedPrompt).toBe('');
   });
 });

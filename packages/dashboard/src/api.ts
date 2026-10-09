@@ -10,6 +10,7 @@ import type {
   JobsPage,
   ModelTestRequest,
   ModelTestResult,
+  MonitorList,
   SettingsOptions,
   SettingsUpdate,
   SettingsView,
@@ -31,6 +32,7 @@ export type {
   ModelTestResult,
 } from '@jobbot/api/contract';
 export type {
+  MonitorList,
   SecretKey,
   Settings,
   SettingsOptions,
@@ -136,6 +138,11 @@ export function fetchOptions(): Promise<SettingsOptions> {
  *  settings as they now stand, so the form never guesses what it saved. */
 export function saveSettings(update: SettingsUpdate): Promise<SettingsView> {
   return sendJson('PATCH', '/api/settings', update);
+}
+
+/** The monitors the sweep window can be pinned to, as xrandr names them on the API's machine. */
+export function fetchMonitors(): Promise<MonitorList> {
+  return getJson('/api/monitors');
 }
 
 /** One tiny request to a model, nothing saved: the key typed in the form, else the stored one. */

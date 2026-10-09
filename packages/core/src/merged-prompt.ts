@@ -4,8 +4,8 @@
  * Facts only, so a threshold moves in the policy modules without re-benchmarking
  * the prompt.
  *
- * Placeholders are {{name}}, not ${name} — a dotenv value is a plain string, and
- * ${...} invites dotenv-expand interpolation at the wrong layer.
+ * Placeholders are {{name}}, not ${name}: the prompt is a plain string wherever it is
+ * stored, and ${...} reads as a template to every editor and shell along the way.
  *
  * Bench with `pnpm eval:merged`; it calls buildMergedPrompt() too, so it
  * measures what production sends.

@@ -54,7 +54,7 @@ const MAX_AGE_DAYS = 3;
 
 /**
  * The handler reads config at call time, so the gate is tested against fixed
- * keywords rather than whatever .env happens to hold.
+ * keywords rather than whatever the settings happen to hold.
  */
 async function handlerWithConfig() {
   vi.resetModules();

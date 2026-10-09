@@ -1,6 +1,5 @@
 // Opens the boards that answer with a login wall, in the scraper's own browser
 // and profile, so a session set up here is the one a run reuses.
-import 'dotenv/config';
 import CDP from 'chrome-remote-interface';
 import { loadSiteConfigs } from '@jobbot/fetcher/sites';
 import { resolveCdpEndpoint } from '@jobbot/fetcher/browser';

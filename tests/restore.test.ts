@@ -78,7 +78,6 @@ describe('pnpm restore', () => {
 
     const run = await runRestore(archive, {
       DATA_DIR: dir,
-      ENV_FILE: path.join(dir, 'none.env'),
       SETTINGS_FILE: path.join(dir, 'none.jsonc'),
       // Nothing listens here: the refusal must come from the lock, not from asking an address.
       JOBBOT_API_URL: 'http://127.0.0.1:9',

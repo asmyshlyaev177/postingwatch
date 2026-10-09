@@ -5,7 +5,6 @@ import path from 'node:path';
 // Neither live config file is read: each test names the settings file it means.
 const dir = vi.hoisted(() => {
   const scratch = `${process.env.TMPDIR ?? '/tmp'}/jobbot-sites-${process.pid}`;
-  process.env.ENV_FILE = `${scratch}/none.env`;
   process.env.SETTINGS_FILE = `${scratch}/none.jsonc`;
   delete process.env.JOB_SITES;
   return scratch;

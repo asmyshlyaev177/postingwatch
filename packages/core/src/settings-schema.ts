@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { getAreaLineProblems } from './area-lines.js';
+import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
 import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
 
 // Imports nothing but zod and two import-free line modules: the API re-exports this file,
 // so anything reachable from here lands in the dashboard's typecheck (see CLAUDE.md).
 
-/** The knobs that change with a search rather than with a deployment; the rest
- *  of .env stays hand-edited. */
+/** Every setting, typed: the file, the form and a fetch run's environment all go through it. */
 
 const WORK_TYPES = ['remote', 'hybrid', 'on-site'] as const;
 
@@ -66,6 +66,12 @@ const areaLines = envText.superRefine((text, ctx) => {
   );
 });
 
+const port = z.number().int().min(1).max(65_535);
+const ms = z.number().int().min(0).max(86_400_000);
+const webAddress = line.refine(isWebAddress, 'not a web address');
+/** "x,y" for a window position or "w,h" for its size; blank leaves it to the monitor. */
+const pair = line.regex(/^(\d+,\d+)?$/, 'two numbers separated by a comma, or blank');
+
 export const settings = z.object({
   maxAgeDays: count.max(3650),
   workTypes: z.array(z.enum(WORK_TYPES)).max(WORK_TYPES.length),
@@ -101,6 +107,53 @@ export const settings = z.object({
   smtpSecure: z.boolean(),
   smtpUser: line,
   smtpPass: line,
+
+  // The rest reached the process from .env until 2026-10-09: the dashboard's Advanced tab.
+  scrapeWorkers: z.number().int().min(1).max(20),
+  fetchWorkers: z.number().int().min(1).max(20),
+  maxDetailFetches: z.number().int().min(1).max(10_000),
+  maxExtractChars: z.number().int().min(1_000).max(1_000_000),
+  seenTtlDays: count.max(3650),
+  atsBoardsPerRun: count.max(100_000),
+  atsBoardConcurrency: z.number().int().min(1).max(50),
+  atsBoardMaxMisses: z.number().int().min(1).max(100),
+  browserPath: line,
+  chromeUserDataDir: line,
+  chromeCdpUrl: webAddress,
+  windowClass: line,
+  searchCdpUrl: webAddress,
+  searchLaunchPort: port,
+  searchUserDataDir: line,
+  searchProfileCount: z.number().int().min(1).max(50),
+  searchesPerProfile: z.number().int().min(1).max(100),
+  searchDiskCacheMb: count.max(100_000),
+  searchMonitor: line,
+  searchWindowPosition: pair,
+  searchWindowSize: pair,
+  botBypassMode: z.enum(BOT_BYPASS_MODES),
+  botManualTimeoutMs: ms,
+  botSettleTimeoutMs: ms,
+  botFocusTab: z.boolean(),
+  openrouterUrl: webAddress,
+  llmTimeoutMs: z.number().int().min(1_000).max(86_400_000),
+  llmMaxPageChars: z.number().int().min(1_000).max(1_000_000),
+  llmRetryMs: ms,
+  classifyWorkers: z.number().int().min(1).max(50),
+  relevanceMinChars: count.max(100_000),
+  checkLanguageRequirements: z.boolean(),
+  languageDetectChars: z.number().int().min(100).max(100_000),
+  languageMinChars: count.max(100_000),
+  locationLlmFallback: z.boolean(),
+  simhashThreshold: count.max(128),
+  siteHealthZeroRuns: z.number().int().min(1).max(100),
+  notifyDebounceMs: ms,
+  fetchActiveTtlMs: ms,
+  telegramStreamEntries: z.boolean(),
+  apiHost: z.string().trim().min(1).max(255),
+  apiPort: port,
+  fetcherApiUrl: line.refine((v) => v === '' || isWebAddress(v), 'not a web address'),
+  dataDir: line,
+  portless: z.boolean(),
 });
 
 export type Settings = z.infer<typeof settings>;

@@ -53,7 +53,7 @@ dies before it reports the end; `tests/e2e/notifications.test.ts` covers both.
   bucket holds only jobs that were otherwise a match.
 - A posting stating no geography at all passes (fail-open) — silence is not a
   restriction.
-- **Global-hiring signals are the model's to read** (Alex, 2026-10-03). FACT 3 of `MERGED_PROMPT` ranks a hire-anywhere claim above a location line, since a board's field often cannot say worldwide, tells a "Work From Anywhere" perk from where the applicant may live, and reads "we cannot consider applicants outside the UK" as a restriction. The regexes that overrode or pre-empted the model (`hasGlobalHiringClaim`, `isWorldwideRegion`'s borderless phrases, `hasOutsideExclusion`) missed wordings and every language but English; their cases are bench cases in `merged-cases.json`, with results above the prompt in `.env.example`.
+- **Global-hiring signals are the model's to read** (Alex, 2026-10-03). FACT 3 of `MERGED_PROMPT` ranks a hire-anywhere claim above a location line, since a board's field often cannot say worldwide, tells a "Work From Anywhere" perk from where the applicant may live, and reads "we cannot consider applicants outside the UK" as a restriction. The regexes that overrode or pre-empted the model (`hasGlobalHiringClaim`, `isWorldwideRegion`'s borderless phrases, `hasOutsideExclusion`) missed wordings and every language but English; their cases are bench cases in `merged-cases.json`. On z-ai/glm-5.3-flashx over 43 cases the old order missed 2 of 86 runs (a one-country location line beside "we hire anywhere"); this one missed none of 258, bar one unparseable answer.
 - **A region is not one place.** [location/regions.ts](./location/regions.ts)
   maps the region names postings hire by (EMEA, Europe, CEE, CIS, LatAm, APAC, EU,
   Nordics, DACH…) to their member countries; a region that COVERS an
@@ -79,7 +79,8 @@ Bench: `pnpm --filter @jobbot/llm-bench eval:merged` scores both halves, with ev
 
 [llm.ts](./llm.ts) sends every model call as a plain `fetch` to `OPENROUTER_URL` (`POST …/v1/chat/completions`, Bearer `OPENROUTER_API_KEY`, model `OPENROUTER_PAID_MODEL`, JSON mode). OpenRouter is the default, and any OpenAI-compatible API works by pointing `OPENROUTER_URL` at it. There is no other route: the local llm-queue/Ollama route, its six per-gate prompts and the free-model rotation were removed on 2026-10-04, because local models needed a prompt per gate and still fell short (Alex).
 
-- **One prompt per job.** `MERGED_PROMPT` asks every gate's facts at once; [merged-prompt.ts](./merged-prompt.ts) only fills its `{{langs}}`/`{{minMonthly}}`/`{{minAnnual}}`/`{{minHourly}}` placeholders and the three `AREAS` builds (`{{}}`, not `${}`, so nothing downstream tries to expand them). Bench an edit with `pnpm --filter @jobbot/llm-bench eval:merged`, which reads the same value and defaults to `OPENROUTER_PAID_MODEL`, so it measures what production sends.
+- **One prompt per job.** `MERGED_PROMPT` asks every gate's facts at once; [merged-prompt.ts](./merged-prompt.ts) only fills its `{{langs}}`/`{{minMonthly}}`/`{{minAnnual}}`/`{{minHourly}}` placeholders and the three `AREAS` builds (`{{}}`, not `${}`, so nothing downstream tries to expand them). The prompt ships in [default-merged-prompt.ts](./default-merged-prompt.ts), and the setting replaces it. Bench an edit with `pnpm --filter @jobbot/llm-bench eval:merged`, which reads the same value and defaults to `OPENROUTER_PAID_MODEL`, so it measures what production sends. 2026-10-09, after FACT 4 moved to the `AREAS` placeholders, on z-ai/glm-5.3-flashx: 99% on 43 cases, 42 perfect; the one miss (Maple Thistle GTM, relevance) answered fullstack at a 70 share on three re-asks, a single-run flip. The prompt before that change scored 100% the same morning.
+- **Where a fact sits matters as much as its wording.** A model of this size weights the start and the end of the prompt most. FACT 8 (workSplit) first written inside FACT 4 answered its own question and broke two unrelated gates, the Qcells geo case 8/8 → 0/8 and the CACI relevance case 8/8 → 2/8; moved to the tail, its field last in the JSON shape and half as long, both came back to 8/8. Add a fact at the END, keep it short, and re-bench the whole fixture rather than one case. The tail is finite: restating the opening "report FACTS, do not judge" line after FACT 8 measured worse three ways (95.8% → 93.9-95.1%, Qcells 16/16 → 8/16), because the added text displaced FACT 8 and FACT 3 from the position earning their accuracy.
 - **A blank `MERGED_PROMPT` turns every model gate off**: each answers its keep-the-job default without a call. Salary and the language requirement also need their own switch (`MIN_MONTHLY_SALARY_USD` > 0, `CHECK_LANGUAGE_REQUIREMENTS`). A fact the answer leaves out keeps the job, except relevance: no `area` scores as not relevant.
 - **One call per job, not per gate.** `classifyJob` ([classify.ts](./classify.ts)) runs under `withJobFacts()`, an `AsyncLocalStorage` scope holding one memoized promise: the first gate to run issues the call and the others read fields off it, so the gates keep their signatures and drop order. `classifyLocationCountry` is a separate short call, made only when the gazetteer cannot place a location and `EXCLUDED_LOCATIONS` names a country.
 - **Nothing retries inside a call.** A 429, a 5xx or a timeout is an unanswered try like any other, and the worker asks again after `LLM_RETRY_MS`. The in-call 429 retry the free tier needed never fired on the paid model: no 429 in 807 merged calls over 25 API logs (2026-10-04). Re-check with `grep -h 'failed (.* 429:' data/api-*.log | wc -l`.
@@ -97,37 +98,39 @@ Only a run launched after the outage began is the go-ahead, and its report says 
 
 **One API per store.** The model's streak and the link claims live in the API's memory, and its start re-queues whatever a dead process left mid-classification, so a second API on the store would take the first one's jobs in flight and split its counts (on 2026-09-28 two did, and neither stopped the run). `claimStore` ([store-lock.ts](./store-lock.ts)) takes `data/api.lock` before anything touches the store; a second API exits naming the first one's pid. The lock is SQLite's exclusive locking mode, an OS file lock, rather than a pid file: the OS lets go of it however the process ends, `kill -9` included, so nothing goes stale and no reused pid can hold it.
 
-## Settings: two files, one order of precedence
+## Settings: one file, one order of precedence
 
-Configuration is read from three places, and the later one wins: **`.env`**,
-then **`settings.jsonc`**, then an explicit `VAR=x` on the command line. The
-snapshot that enforces the last step is taken in
-[config.ts](./config.ts) before either file is read — a test and a scratch run
-both rely on their environment beating whatever is on disk.
+Configuration is **`settings.jsonc`**, and an explicit `VAR=x` on the command
+line wins over it. The snapshot that enforces that is taken in
+[config.ts](./config.ts) before the file is read — a test and a scratch run
+both rely on their environment beating whatever is on disk. There is no `.env`
+since 2026-10-09: `dotenv` is gone, and the one file is a JSON object a form can write.
 
-`settings.jsonc` holds only the keys the dashboard can edit
-([settings.ts](./settings.ts) names them). The API writes it at start when it
-is missing (`ensureSettingsFile`, after the store lock), and a save writes it
-too, seeded from whatever the shell, `.env` and the defaults then provide, so
-there is nothing to migrate by hand; the `.env` copies of those keys stop
-deciding anything from that point. A key added later reads its default until
-the next save writes it in.
+`settings.jsonc` holds every key config reads ([settings.ts](./settings.ts)
+names them; `settings-coverage.test.ts` fails on a key config.ts reads that the
+file cannot hold, bar the two test stand-ins `TELEGRAM_API_BASE` and
+`GOOGLE_SEARCH_URL`). The API writes it at start when it is missing
+(`ensureSettingsFile`, after the store lock), seeded from the shell and the
+defaults with a note beside each key; a save writes the keys it carries. A key
+added later reads its default until the next save writes it in.
 It is gitignored — it holds the API key, the bot token and the SMTP password —
 and written `0600`, the temp file included.
 
-Four things about the write are load-bearing:
+Five things about the write are load-bearing:
 
-- **`MERGED_PROMPT` is stored as an array of lines**, joined with `\n` on read
-  and split again on write. JSONC has no multi-line string — a backtick is a
-  parse error, not a template literal — so the alternative is one escaped run
-  the length of the prompt, which nobody can read or edit in place. The split
-  is keyed on `MULTILINE_KEYS`; every other array is a list and joins on `,`.
-  A single-line prompt stays a plain string.
+- **`MERGED_PROMPT`, `JOB_SITES` and `AREAS` are stored as arrays of lines**,
+  joined with `\n` on read and split again on write (`MULTILINE_KEYS`). JSONC
+  has no multi-line string — a backtick is a parse error, not a template
+  literal — so the alternative is one escaped run the length of the prompt,
+  which nobody can read or edit in place. Every other array is a list and joins
+  on `,`. A single-line value stays a plain string.
 - **JSONC, edited through `jsonc-parser`'s `modify`, not re-serialized.**
-  Comments and any key added by hand survive an edit. `.env` cannot hold these
-  values at all: dotenv strips backtick quotes without unescaping and rewrites
-  the body inside double ones, so a prompt containing a code fence — which
-  `MERGED_PROMPT` is the obvious candidate for — has no spelling that round-trips.
+  Comments and any key added by hand survive an edit.
+- **A path or address is stored as written** (`asWritten` in settings.ts:
+  `BROWSER_PATH`, the two profile folders, `DATA_DIR`, `JOBBOT_API_URL`), never
+  as the absolute default it resolves to, or the first save would pin that
+  default into the file. Config reads an address with `||`, so a blank saved
+  from the form is the default.
 - **A write is a rename over a temp file**, because that file is the only copy
   of three secrets and a torn write loses them.
 - **The file is never read back to apply a change.** `writeSettings` puts the
@@ -140,10 +143,12 @@ again before a fetch run starts and before `GET /api/settings` answers. A run
 takes its settings from the API's environment, which it counts as set in the
 shell, so without the reload it walked the list the API started with; and a form
 seeded from that copy wrote it back over the edit on save. The reload never
-reads `.env` and never touches a key set in the shell (`reloadSettingsFile` in
-config.ts), a key the file drops falls back to `.env` or its default, and a
-file that does not parse is skipped with a warning. What it cannot catch is a hand edit
-made while the Settings page is open, which that page's save still overwrites.
+touches a key set in the shell (`reloadSettingsFile` in config.ts), a key the
+file drops falls back to its default, and a file that does not parse is skipped
+with a warning. What it cannot catch is a hand edit made while the Settings page
+is open, which that page's save still overwrites. Five keys are read once at
+start, and their notes say so: `API_HOST`, `DASHBOARD_PORT`, `DATA_DIR`,
+`CLASSIFY_WORKERS`, `PORTLESS`.
 
 A change reaches a running worker because nothing captures `config` at import time — every read is `config.x` at call time, the model's key and name included.
 

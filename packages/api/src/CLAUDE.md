@@ -1,7 +1,7 @@
 # API
 
 Express, one process, with the classifier worker started beside it
-([index.ts](./index.ts)). It binds to `127.0.0.1` unless `.env` sets `API_HOST`
+([index.ts](./index.ts)). It binds to `127.0.0.1` unless the settings move `API_HOST`
 (the phone's way in, below), and has no auth. CORS is
 answered only for `chrome-extension://` / `moz-extension://` origins, and bodies
 are JSON, so a page on any other site cannot queue jobs or spend LLM calls.
@@ -30,14 +30,12 @@ descriptions the extension had stored by 2026-09-25, so a whole posting read as
 a cut one. Every button in the fetcher's saved fixture pages is page UI (Apply,
 Save, Show more), so none carries posting text.
 
-`.env` is read once, at start, and nothing reloads it — a reload takes the file
-over the process environment, and a test or a scratch run relies on that
-environment to keep the model and the notifier out of the loop. The settings the
-dashboard edits live in `settings.jsonc` instead (see
-[core](../../core/src/CLAUDE.md)), and `PATCH /api/settings` applies them to the
-running process without one. That file, and only that one, is read again before
-a fetch run starts and before `GET /api/settings` answers, so a hand edit to it
-counts without a restart; keys set in the shell stay as they are.
+`settings.jsonc` holds every setting (see [core](../../core/src/CLAUDE.md)), and
+`PATCH /api/settings` applies a save to the running process. The file is read
+again before a fetch run starts and before `GET /api/settings` answers, so a
+hand edit to it counts without a restart; a key set in the shell stays as it is,
+which is how a test or a scratch run keeps the model and the notifier out of the
+loop.
 
 ## Routes
 
@@ -158,15 +156,15 @@ The API serves the dashboard bundle (`packages/dashboard/dist`), answers 503 unt
 
 | Command | Serves | URL |
 | --- | --- | --- |
-| `pnpm start` | [scripts/start.ts](../../../scripts/start.ts): creates `.env`, installs uv and the sidecar's packages, rebuilds a stale bundle, then runs the API in its own process | `http://127.0.0.1:1356` |
+| `pnpm start` | [scripts/start.ts](../../../scripts/start.ts): installs uv and the sidecar's packages, rebuilds a stale bundle, then runs the API in its own process | `http://127.0.0.1:1356` |
 | `pnpm api` | the API alone, with none of that | the same |
 | `pnpm dashboard` | only builds the bundle, which the running API serves | the same |
-| `pnpm start` with `PORTLESS=1` in `.env` | the same API, with a portless alias | also `http://jobbot.localhost:1355` |
-| a phone on the LAN | the API itself, once `.env` sets `API_HOST=0.0.0.0` | `http://<laptop-ip>:1356` |
+| `pnpm start` with `PORTLESS` on in the settings | the same API, with a portless alias | also `http://jobbot.localhost:1355` |
+| a phone on the LAN | the API itself, once the settings put `API_HOST` at `0.0.0.0` | `http://<laptop-ip>:1356` |
 
 - `pnpm start` probes `/api/health` first and stands down when an API answers: that one holds the queue and every open dashboard, so it is never restarted by accident.
 - A second API on the store would run a second worker: on 2026-09-28 two of them split the model's failures, and neither counted enough to stop the run. One now refuses to start: `claimStore` in core takes an OS file lock on the store before anything touches it.
-- Then the API writes a missing `settings.jsonc` from the shell, `.env` and the defaults, the job sites among them, so a fresh install has every key to read and edit. After the lock, so an API that refuses to start writes nothing; a failed write is logged, since the defaults apply without the file.
+- Then the API writes a missing `settings.jsonc` from the shell and the defaults, the job sites among them, so a fresh install has every key to read and edit. After the lock, so an API that refuses to start writes nothing; a failed write is logged, since the defaults apply without the file.
 - The default URL names `127.0.0.1`, never `localhost`, which may resolve to `::1` while the API holds 127.0.0.1. A wildcard `API_HOST` is dialled on loopback (`getLocalApiUrl`).
 - Node cannot resolve `*.localhost` names on Windows ([nodejs/node#50871](https://github.com/nodejs/node/issues/50871)), which is why portless is opt-in.
 - HMR: `pnpm api` in one shell and `pnpm --filter @jobbot/dashboard dev` in another (port 5173, `/api` proxied to the API). The dev server stays off portless: behind the proxy it has to reach the API as a second named app and rewrite `Host`, or the proxy loops back into vite.

@@ -78,7 +78,7 @@ describe('isAllowedLanguage', () => {
   });
 
   it('allowed-list check is case-insensitive', async () => {
-    // .env may carry "English,Russian"; detectors return lowercase. Must match.
+    // The settings may carry "English,Russian"; detectors return lowercase. Must match.
     mc.allowedLanguages = ['English', 'Russian'];
     expect((await isAllowedLanguage(LONG_ENGLISH, url)).ok).toBe(true);
   });

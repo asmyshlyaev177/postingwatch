@@ -72,7 +72,7 @@ domains and feeds the results back through the same pipeline.
 
 - **Node.js 24+** and **pnpm**
 - **Brave**, visible rather than headless — the fetcher launches it if none is
-  running. `BROWSER_PATH` in `.env` names another Chromium browser instead
+  running. "Browser binary" under Settings → Advanced names another Chromium browser instead
 - **An OpenRouter API key**, or a key for any OpenAI-compatible API that `OPENROUTER_URL` points at. Without one, submitted postings stay queued instead of being mailed unfiltered.
 - **An SMTP account** for the email (a Gmail App Password works), or a Telegram
   bot token
@@ -95,7 +95,7 @@ sudo apt install libnotify-bin wmctrl     # Debian/Ubuntu
 
 ```bash
 pnpm install
-pnpm start     # the first run creates .env from .env.example, where every variable is documented
+pnpm start     # the first run writes settings.jsonc with the defaults, a note beside every key
 ```
 
 On Windows and macOS, that first run also puts a JobBot shortcut on the desktop: it opens a terminal that runs `pnpm start --open`, which shows the dashboard in your default browser once the API answers, so later starts take a double-click. A double-click while jobbot runs only opens the dashboard, and its terminal window closes again. On macOS, the window of a jobbot stopped with Ctrl+C closes too. An error keeps the window open. `pnpm shortcut` adds it again.
@@ -121,7 +121,7 @@ pnpm build          # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
 
-`pnpm start` first does what a fresh clone lacks: `.env`, uv and the sidecar's packages, and a dashboard or extension build older than its sources. Then it runs the API in the same terminal. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With `PORTLESS=1` in `.env`, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
+`pnpm start` first does what a fresh clone lacks: uv and the sidecar's packages, and a dashboard or extension build older than its sources. Then it runs the API in the same terminal, which writes `settings.jsonc` when there is none. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With the portless switch on under Settings → Advanced, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
 
 On Windows and macOS, the two browsers a fetch drives open side by side on the screen that shows jobbot's terminal. Move or resize them, and the next fetch opens them where you left them, unless that screen has been unplugged since.
 
@@ -142,12 +142,9 @@ handler in `packages/fetcher/src/handlers/`; see the CLAUDE.md there.
 
 ## Configuration
 
-Everything lives in `.env`, and `.env.example` documents each variable where it
-is defined. The API reads it once at start, so restart `pnpm start` after an
-edit; the fetcher is a new process each time and needs nothing. The ones worth
-knowing about:
+Everything lives in `settings.jsonc`, edited under Settings in the dashboard or by hand, with a note beside each key. A save applies at once, and a hand edit counts from the next fetch run or Settings load. Five keys are read only at start and need `pnpm start` run again: `API_HOST`, `DASHBOARD_PORT`, `DATA_DIR`, `CLASSIFY_WORKERS` and `PORTLESS`. A key set in the shell (`VAR=x pnpm start`) wins over the file for that run. The keys worth knowing about:
 
-| Variable | Default | What it does |
+| Key | Default | What it does |
 | --- | --- | --- |
 | `KEYWORDS` | `react.js,react,next.js,frontend,typescript` | A page must contain one to reach the LLM |
 | `MIN_KEYWORDS` | `1` | How many distinct keywords a page must hold; spellings of one (React, react.js) count once, and a number past the list's own asks for all of them |
@@ -159,22 +156,22 @@ knowing about:
 | `ALLOWED_LOCATIONS` | — | For hybrid and on-site roles; a role that may be remote skips it |
 | `EXCLUDED_LOCATIONS` | — | Dropped when every place a posting lists is certainly in one, remote postings included; an uncertain place goes to the model |
 | `MIN_MONTHLY_SALARY_USD` | `0` | Drops a job only when it states pay below this |
-| `MAX_AGE_DAYS` | `7` | Ignore anything posted earlier; also how far back the dashboard shows by default |
+| `MAX_AGE_DAYS` | `3` | Ignore anything posted earlier; also how far back the dashboard shows by default |
 | `GHOST_AS_DROPPED` | `false` | Show likely ghost jobs as dropped and keep them out of the email and Telegram. Nothing stored changes, so `false` brings them back |
 | `MAX_DETAIL_FETCHES` | `50` | Detail pages per site per fetch, newest listed first |
-| `NOTIFY_DEBOUNCE_MS` | `90000` | Quiet period before the digest goes out |
-| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `google/gemini-3.1-flash-lite` | The model every gate asks; both are needed while `MERGED_PROMPT` is set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
+| `NOTIFY_DEBOUNCE_MS` | `60000` | Quiet period before the digest goes out |
+| `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `z-ai/glm-5.3-flashx` | The model every gate asks; both are needed while `MERGED_PROMPT` is set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
 | `OPENROUTER_URL` | `https://openrouter.ai/api` | OpenRouter, or the base URL of any OpenAI-compatible API |
-| `MERGED_PROMPT` | — | The one prompt per job that answers every model gate; blank turns them off |
+| `MERGED_PROMPT` | the shipped prompt | The one prompt per job that answers every model gate; blank turns them off |
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
 | `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
 | `SEARCH_PROFILE_COUNT` | `1` | Aged Google-sweep profiles to rotate between |
-| `BOT_BYPASS_MODE` | `manual` | `off` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
+| `BOT_BYPASS_MODE` | `manual` | `off`, `auto` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
 | `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
 | `DASHBOARD_PORT` | `1356` | The API port |
 | `JOBBOT_API_URL` | `http://127.0.0.1:<DASHBOARD_PORT>` | Where the fetcher submits |
-| `PORTLESS` | — | `1` also serves the dashboard at `http://jobbot.localhost:1355` |
+| `PORTLESS` | `false` | `true` also serves the dashboard at `http://jobbot.localhost:1355` |
 
 ## Data files
 

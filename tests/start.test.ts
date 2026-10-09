@@ -6,15 +6,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { RUNDLL32 } from '@jobbot/core/windows-programs';
-import { ensureEnvFile, getUrlOpener, isStale } from '../scripts/start.js';
-
-// config.ts reads .env when it loads, so start.ts must load it only after creating .env. A
-// static import of config there would run this factory while the import above resolves.
-const loaded = vi.hoisted(() => ({ config: false }));
-vi.mock('@jobbot/core/config', () => {
-  loaded.config = true;
-  return {};
-});
+import { getUrlOpener, isStale } from '../scripts/start.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SHORTCUT_FILES: Partial<Record<NodeJS.Platform, string>> = {
@@ -76,29 +68,23 @@ function runStart(
 }
 
 describe('pnpm start', () => {
-  it('loads no config on import, so a first run reads the .env it has just created', () => {
-    expect(loaded.config).toBe(false);
-  });
-
-  it('creates .env on a first run, then stands down beside an API that already answers', async () => {
+  it('stands down beside an API that already answers, writing nothing', async () => {
     const dir = makeTempDir();
     const port = await startFakeApi();
-    const envFile = path.join(dir, '.env');
+    const settingsFile = path.join(dir, 'settings.jsonc');
 
     const run = await runStart({
-      ENV_FILE: envFile,
-      SETTINGS_FILE: path.join(dir, 'settings.jsonc'),
+      SETTINGS_FILE: settingsFile,
       DATA_DIR: path.join(dir, 'data'),
       JOBBOT_SHORTCUT_DIR: makeTempDir(),
       API_HOST: '127.0.0.1',
       DASHBOARD_PORT: String(port),
     });
 
-    expect(run.out).toContain(`created ${envFile}`);
     expect(run.out).toContain(`an API already answers at http://127.0.0.1:${port}`);
     expect(run.code).toBe(0);
-    const example = fs.readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8');
-    expect(fs.readFileSync(envFile, 'utf8')).toBe(example);
+    // The API writes the settings file once it holds the store; this run started none.
+    expect(fs.existsSync(settingsFile)).toBe(false);
     expect(fs.existsSync(path.join(dir, 'data'))).toBe(false);
   }, 30_000);
 
@@ -115,7 +101,6 @@ describe('pnpm start', () => {
 
       await runStart(
         {
-          ENV_FILE: path.join(dir, '.env'),
           SETTINGS_FILE: path.join(dir, 'settings.jsonc'),
           DATA_DIR: path.join(dir, 'data'),
           JOBBOT_SHORTCUT_DIR: makeTempDir(),
@@ -134,13 +119,12 @@ describe('pnpm start', () => {
   );
 
   describe.runIf(SHORTCUT_FILES[process.platform])('on Windows and macOS', () => {
-    /** A start against its own .env and desktop folder, beside a fake API, which it leaves be. */
-    async function startWithDesktop(envFile: string): Promise<string> {
+    /** A start against its own settings file and desktop folder, beside a fake API, which it leaves be. */
+    async function startWithDesktop(settingsFile: string): Promise<string> {
       const desktop = makeTempDir();
       await runStart({
-        ENV_FILE: envFile,
-        SETTINGS_FILE: path.join(path.dirname(envFile), 'settings.jsonc'),
-        DATA_DIR: path.join(path.dirname(envFile), 'data'),
+        SETTINGS_FILE: settingsFile,
+        DATA_DIR: path.join(path.dirname(settingsFile), 'data'),
         JOBBOT_SHORTCUT_DIR: desktop,
         API_HOST: '127.0.0.1',
         DASHBOARD_PORT: String(await startFakeApi()),
@@ -148,18 +132,18 @@ describe('pnpm start', () => {
       return desktop;
     }
 
-    it('adds the JobBot shortcut on the first run, which is the install', async () => {
-      const desktop = await startWithDesktop(path.join(makeTempDir(), '.env'));
+    it('adds the JobBot shortcut on the first run, the one with no settings file yet', async () => {
+      const desktop = await startWithDesktop(path.join(makeTempDir(), 'settings.jsonc'));
 
       expect(fs.readdirSync(desktop)).toEqual([SHORTCUT_FILES[process.platform]]);
     }, 60_000);
 
     // A shortcut the user deleted stays deleted; `pnpm shortcut` brings it back.
     it('adds none on a later start', async () => {
-      const envFile = path.join(makeTempDir(), '.env');
-      fs.writeFileSync(envFile, '');
+      const settingsFile = path.join(makeTempDir(), 'settings.jsonc');
+      fs.writeFileSync(settingsFile, '{}\n');
 
-      const desktop = await startWithDesktop(envFile);
+      const desktop = await startWithDesktop(settingsFile);
 
       expect(fs.readdirSync(desktop)).toEqual([]);
     }, 60_000);
@@ -172,27 +156,6 @@ describe('getUrlOpener', () => {
   it('hands the URL to the system with no shell between, where & or ^ would mean something', () => {
     expect(getUrlOpener(url, 'win32')).toEqual([RUNDLL32, ['url.dll,FileProtocolHandler', url]]);
     expect(getUrlOpener(url, 'darwin')).toEqual(['/usr/bin/open', [url]]);
-  });
-});
-
-describe('ensureEnvFile', () => {
-  it('copies .env.example into place on a fresh clone', () => {
-    const dir = makeTempDir();
-    const example = write(dir, '.env.example', 0);
-    const target = path.join(dir, '.env');
-
-    expect(ensureEnvFile(target, example)).toBe(true);
-    expect(fs.readFileSync(target, 'utf8')).toBe(fs.readFileSync(example, 'utf8'));
-  });
-
-  it('never touches an existing .env, which holds the live secrets', () => {
-    const dir = makeTempDir();
-    const example = write(dir, '.env.example', 0);
-    const target = path.join(dir, '.env');
-    fs.writeFileSync(target, 'OPENROUTER_API_KEY=mine\n');
-
-    expect(ensureEnvFile(target, example)).toBe(false);
-    expect(fs.readFileSync(target, 'utf8')).toBe('OPENROUTER_API_KEY=mine\n');
   });
 });
 

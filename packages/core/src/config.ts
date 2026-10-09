@@ -1,43 +1,30 @@
-import { config as dotenvLoad } from 'dotenv';
-import fs from 'node:fs';
 import path from 'node:path';
-import { parse as parseJsonc } from 'jsonc-parser';
-import type { ParseError } from 'jsonc-parser';
 import { DEFAULT_API_PORT, getLocalApiUrl } from './api-address.js';
 import { DEFAULT_AREAS, DEFAULT_RELEVANT_AREAS } from './area-lines.js';
 import { DEFAULT_JOB_SITES } from './default-job-sites.js';
-import { envFile, repoRoot, resolveFromRoot, settingsFile } from './paths.js';
+import { DEFAULT_MERGED_PROMPT } from './default-merged-prompt.js';
+import { repoRoot, resolveFromRoot, settingsFile } from './paths.js';
+import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
+import type { BotBypassMode } from './bot-bypass-modes.js';
+import { readSettingsFile } from './settings-file.js';
 import { MULTILINE_KEYS } from './settings-schema.js';
+import { DEFAULT_PAID_MODEL } from './tested-models.js';
 import type { WorkType } from './types.js';
 
-// Imported from here, a path comes with .env loaded.
-export { envFile, repoRoot, resolveFromRoot, settingsFile };
+// Imported from here, a path comes with settings.jsonc applied.
+export { repoRoot, resolveFromRoot, settingsFile };
+export type { BotBypassMode };
 
 const VALID_WORK_TYPES = new Set<string>(['remote', 'hybrid', 'on-site']);
 
 const root = repoRoot;
 
-// Taken before either file is read: an explicit VAR=x outranks both, which is
+// Taken before the file is read: an explicit VAR=x outranks it, which is
 // what every test and scratch run relies on.
 const shellEnv = new Set(Object.keys(process.env));
 
-/** settings.jsonc as it stands; `parses` is false on a syntax error, when the values
- *  are jsonc-parser's best reading of it. */
-function readSettingsFile(): { values: Record<string, unknown>; parses: boolean } {
-  if (!fs.existsSync(settingsFile)) return { values: {}, parses: true };
-  const errors: ParseError[] = [];
-  const parsed: unknown = parseJsonc(fs.readFileSync(settingsFile, 'utf8'), errors, {
-    allowTrailingComma: true,
-  });
-  const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
-  return {
-    values: isObject ? (parsed as Record<string, unknown>) : {},
-    parses: errors.length === 0,
-  };
-}
-
-/** settings.jsonc outranks .env, so the file the dashboard owns is the one that
- *  decides. Values become env strings, leaving the parsing below untouched. */
+/** A key set in the shell outranks the file; the rest of it becomes env strings,
+ *  leaving the parsing below untouched. */
 function applySettingsFile(values: Record<string, unknown>): void {
   for (const key of keysFromSettingsFile) {
     if (key in values) continue;
@@ -59,8 +46,9 @@ function applySettingsFile(values: Record<string, unknown>): void {
 const envFlag = (raw: string | undefined, fallback: boolean): boolean =>
   raw === undefined || raw.trim() === '' ? fallback : raw.trim().toLowerCase() !== 'false';
 
-const BOT_BYPASS_MODES = ['off', 'auto', 'manual'] as const;
-export type BotBypassMode = (typeof BOT_BYPASS_MODES)[number];
+/** PORTLESS=1 as it was always written, or the true a saved checkbox writes. */
+const isOn = (raw: string | undefined): boolean =>
+  ['1', 'true'].includes((raw ?? '').trim().toLowerCase());
 
 /** Unrecognised values fall back to the documented default rather than
  *  silently disabling captcha handling. */
@@ -70,8 +58,9 @@ export function parseBotBypassMode(raw: string | undefined): BotBypassMode {
 }
 
 function buildConfig() {
-  const _apiHost = process.env.API_HOST ?? '127.0.0.1';
-  const _apiPort = Number(process.env.DASHBOARD_PORT ?? DEFAULT_API_PORT);
+  // `||`, not `??`, for an address: a blank saved from the form means the default.
+  const _apiHost = process.env.API_HOST || '127.0.0.1';
+  const _apiPort = Number(process.env.DASHBOARD_PORT || DEFAULT_API_PORT);
 
   // SEARCH_PROFILE_COUNT>1 spreads Google query volume over a pool of aged
   // profiles so no single one looks like a metronome.
@@ -85,7 +74,7 @@ function buildConfig() {
       : Array.from({ length: _searchProfileCount }, (_, i) => `${_searchProfileBase}-${i + 1}`);
 
   return {
-    chromeCdpUrl: process.env.CHROME_CDP_URL ?? 'http://localhost:9223',
+    chromeCdpUrl: process.env.CHROME_CDP_URL || 'http://localhost:9223',
     /** The browser binary to launch in place of Brave; '' looks for Brave. */
     browserPath: process.env.BROWSER_PATH ? resolveFromRoot(process.env.BROWSER_PATH) : '',
     /** A jobbot-owned profile, so it can always bind --remote-debugging-port.
@@ -99,7 +88,7 @@ function buildConfig() {
 
     /** Google queries only: an automated search can flag the ACCOUNT, not just
      *  the IP, so they never run on your login. Sign a throwaway account in once. */
-    searchCdpUrl: process.env.SEARCH_CDP_URL ?? 'http://localhost:9224',
+    searchCdpUrl: process.env.SEARCH_CDP_URL || 'http://localhost:9224',
     searchLaunchPort: Number(process.env.SEARCH_LAUNCH_PORT ?? 9224),
     searchUserDataDir: _searchProfileBase,
     /** Aged profiles to rotate between, one random pick per run. Single entry
@@ -153,10 +142,10 @@ function buildConfig() {
     /** The model every gate asks: OpenRouter, or any OpenAI-compatible API at `url`. */
     openrouter: {
       /** Bare base (gets `/v1/chat/completions` appended) or a full endpoint. */
-      url: process.env.OPENROUTER_URL ?? 'https://openrouter.ai/api',
+      url: process.env.OPENROUTER_URL || 'https://openrouter.ai/api',
       /** Blank holds the queue while a gate needs the model. */
       apiKey: process.env.OPENROUTER_API_KEY ?? '',
-      paidModel: process.env.OPENROUTER_PAID_MODEL ?? 'google/gemini-3.1-flash-lite',
+      paidModel: process.env.OPENROUTER_PAID_MODEL || DEFAULT_PAID_MODEL,
     },
 
     llm: {
@@ -172,10 +161,10 @@ function buildConfig() {
     maxExtractChars: Number(process.env.MAX_EXTRACT_CHARS ?? 60_000),
 
     /** Ignore entries posted more than this many days ago (0 = no limit). */
-    maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? 7),
+    maxAgeDays: Number(process.env.MAX_AGE_DAYS ?? 3),
 
-    /** Forget URLs not listed for this many days. Defaults to MAX_AGE_DAYS × 10. */
-    seenTtlDays: Number(process.env.SEEN_TTL_DAYS ?? Number(process.env.MAX_AGE_DAYS ?? 7) * 10),
+    /** Forget URLs not listed for this many days; 0 means MAX_AGE_DAYS × 10 (urls.ts). */
+    seenTtlDays: Math.max(0, Number(process.env.SEEN_TTL_DAYS ?? 0)),
 
     /** Vendor JSON (src/ats/). Boards are mined from ATS URLs other sites yield,
      *  so the registry grows itself; a run reads the least-recently-polled slice. */
@@ -229,8 +218,10 @@ function buildConfig() {
       host: _apiHost,
       port: _apiPort,
       /** Where the fetcher submits: the API these same settings start, unless set apart. */
-      url: process.env.JOBBOT_API_URL ?? getLocalApiUrl(_apiHost, _apiPort),
+      url: process.env.JOBBOT_API_URL || getLocalApiUrl(_apiHost, _apiPort),
     },
+    /** `pnpm start` also serves the dashboard at jobbot.localhost through a portless proxy. */
+    portless: isOn(process.env.PORTLESS),
 
     /** Quiet period — no submission, no job settling, no fetch in flight — before
      *  the batch notification goes out, so a session's jobs arrive as one digest. */
@@ -289,7 +280,7 @@ function buildConfig() {
       .filter(Boolean),
 
     /** LLM gate dropping jobs that require a language not in allowedLanguages. */
-    checkLanguageRequirements: process.env.CHECK_LANGUAGE_REQUIREMENTS === 'true',
+    checkLanguageRequirements: envFlag(process.env.CHECK_LANGUAGE_REQUIREMENTS, true),
 
     /** Page text fed to the language detector (title + lead body). */
     languageDetectChars: Number(process.env.LANGUAGE_DETECT_CHARS ?? 2000),
@@ -312,7 +303,7 @@ function buildConfig() {
      * {{langs}} / {{minMonthly}} / {{minAnnual}} / {{minHourly}}; blank turns the
      * model gates off.
      */
-    mergedPrompt: process.env.MERGED_PROMPT ?? '',
+    mergedPrompt: process.env.MERGED_PROMPT ?? DEFAULT_MERGED_PROMPT,
 
     /**
      * Distinct regions a limited posting needs to count as cross-border ("EU /
@@ -373,17 +364,16 @@ function buildConfig() {
   };
 }
 
-dotenvLoad({ path: envFile });
-// What a key falls back to once settings.jsonc stops holding it: the shell's value or .env's.
+// What a key falls back to once settings.jsonc stops holding it: the shell's value, or nothing.
 const envBeforeSettingsFile: NodeJS.ProcessEnv = { ...process.env };
 let keysFromSettingsFile = new Set<string>();
 // A file that does not parse at start still gives what it can; there is nothing better yet.
-applySettingsFile(readSettingsFile().values);
+applySettingsFile(readSettingsFile(settingsFile).values);
 
 export const config = buildConfig();
 
 /** Re-read `process.env` into the object every module already holds, so a
- *  settings change lands without a restart. .env is never re-read (CLAUDE.md). */
+ *  settings change lands without a restart. */
 export function rebuildConfig(): void {
   Object.assign(config, buildConfig());
 }
@@ -391,7 +381,7 @@ export function rebuildConfig(): void {
 /** settings.jsonc read again, so a hand edit counts without a restart. A key set in the shell
  *  keeps its value, and a file that does not parse is skipped: false then, the old values stay. */
 export function reloadSettingsFile(): boolean {
-  const { values, parses } = readSettingsFile();
+  const { values, parses } = readSettingsFile(settingsFile);
   if (!parses) return false;
   applySettingsFile(values);
   rebuildConfig();

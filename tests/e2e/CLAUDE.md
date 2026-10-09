@@ -11,7 +11,7 @@
 
 ## What the harness keeps apart ([harness.ts](harness.ts))
 
-- **Neither live config file is read.** `.env` and `settings.jsonc` hold real Telegram and OpenRouter credentials, and an env key the harness does not name would come from them. `ENV_FILE` and `SETTINGS_FILE` point into the scratch data dir; the API seeds the settings file there from the quiet environment.
+- **The live settings file is not read.** `settings.jsonc` holds real Telegram and OpenRouter credentials, and an env key the harness does not name would come from it. `SETTINGS_FILE` points into the scratch data dir; the API seeds the settings file there from the quiet environment, which outranks any file.
 - **No run walks the default job sites**, which are real boards. `quietEnv` blanks `JOB_SITES`, `runFetch` hands each run its list, and a run started from the dashboard takes the API's: a test that changes it mid-way saves it through `PATCH /api/settings`, as `model-outage.test.ts` does.
 - **Each file holds its own browser on a scratch profile** (`startSuiteBrowser`). On 2026-09-23 a suite on the live profile launched and closed the browser a real fetch was attached to, and that fetch died mid-run. Runs attach through the profile's endpoint record.
 - **Nothing is shared between files, so they run side by side.** Each file has its own browser, fixture server and Vite cache (`privateViteCache`), and each test its own API. Tests within a file share its browser, and two runs on one browser read each other's tabs, so they go one at a time. A file that grows long is split, since the longest file sets the length of the run.

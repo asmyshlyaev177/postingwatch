@@ -75,11 +75,10 @@ no config) to cover LinkedIn's cards by the classifier's own work-type, location
 and blacklist rules, asking the API (`POST /api/places`) how the city list it cannot carry reads each card's place, and the dashboard bundles
 `@jobbot/core/health/site-problems` for the site-health problem names. Inside a
 package, tests import `#src/<module>.js`.
-`.env`, `settings.jsonc` and `data/` live at the repo root —
+`settings.jsonc` and `data/` live at the repo root —
 `repoRoot` in `packages/core/src/config.ts` — never inside a package, so
-`pnpm --filter` cwd changes nothing. `settings.jsonc` is the part of the
-configuration the dashboard edits, and it wins over the same keys in `.env`; an
-explicit `VAR=x` still wins over both. See
+`pnpm --filter` cwd changes nothing. `settings.jsonc` holds every setting and
+the dashboard edits it; an explicit `VAR=x` in the shell still wins over it. See
 [packages/core/src/CLAUDE.md](packages/core/src/CLAUDE.md).
 
 ## The facts contract

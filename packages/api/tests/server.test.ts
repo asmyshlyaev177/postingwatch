@@ -31,6 +31,13 @@ vi.mock('@jobbot/core/llm', () => ({
       : { ok: true, ms: 4 },
   ),
 }));
+// What xrandr would list on a machine with one panel; the route only hands it on.
+vi.mock('@jobbot/core/monitors', () => ({
+  listMonitors: () => ({
+    monitors: [{ index: 0, name: 'eDP-1', width: 1920, height: 1080, x: 0, y: 0 }],
+    note: null,
+  }),
+}));
 vi.mock('@jobbot/core/health/site-health', () => ({
   degradedSites: () => [],
   loadHealth: () => ({ 'quiet.test': { zeroRuns: 5, lastLinks: 40 } }),
@@ -659,6 +666,24 @@ describe('settings', () => {
     }
     expect(config.openrouter.apiKey).toBe('sk-kept');
   });
+
+  it('applies a key that used to live in .env through the same route, typed', async () => {
+    const { status, json } = await call('PATCH', '/api/settings', {
+      scrapeWorkers: 5,
+      botBypassMode: 'off',
+      chromeCdpUrl: 'http://127.0.0.1:1',
+    });
+
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ scrapeWorkers: 5, botBypassMode: 'off' });
+    expect(config.scrapeWorkers).toBe(5);
+    expect(config.botBypass.mode).toBe('off');
+    expect(config.chromeCdpUrl).toBe('http://127.0.0.1:1');
+
+    const refused = await call('PATCH', '/api/settings', { botBypassMode: 'sometimes' });
+    expect(refused.status).toBe(400);
+    expect(config.botBypass.mode).toBe('off');
+  });
 });
 
 describe('job sites in settings', () => {
@@ -740,6 +765,15 @@ describe('the Settings connection test', () => {
 });
 
 describe('the settings form options', () => {
+  it('names the monitors the sweep window can be pinned to', async () => {
+    const { status, json } = await call('GET', '/api/monitors');
+    expect(status).toBe(200);
+    expect(json).toEqual({
+      monitors: [{ index: 0, name: 'eDP-1', width: 1920, height: 1080, x: 0, y: 0 }],
+      note: null,
+    });
+  });
+
   it('suggests languages the detectors know and places on record', async () => {
     const { status, json } = await call('GET', '/api/options');
     const body = json as { languages: string[]; locations: string[]; companies: string[] };

@@ -1,17 +1,17 @@
-import { fileURLToPath, URL } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { DEFAULT_API_PORT, getLocalApiUrl } from '@jobbot/core/api-address';
+import { settingsFile } from '@jobbot/core/paths';
+import { readSettingsFile } from '@jobbot/core/settings-file';
 
-// The repo's .env, the one the API reads, and only the two keys asked for: it holds secrets.
-const env = loadEnv('', fileURLToPath(new URL('../..', import.meta.url)), [
-  'API_HOST',
-  'DASHBOARD_PORT',
-]);
+// settings.jsonc, the file the API reads, and only the two keys asked for: it holds secrets.
+const stored = readSettingsFile(settingsFile).values;
+const setting = (key: string): string =>
+  process.env[key] ?? (stored[key] === undefined ? '' : String(stored[key]));
 /** Where `pnpm start` or `pnpm api` listens. */
 const API_URL = getLocalApiUrl(
-  env.API_HOST || '127.0.0.1',
-  Number(env.DASHBOARD_PORT || DEFAULT_API_PORT),
+  setting('API_HOST') || '127.0.0.1',
+  Number(setting('DASHBOARD_PORT') || DEFAULT_API_PORT),
 );
 
 export default defineConfig({

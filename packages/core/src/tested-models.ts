@@ -10,3 +10,7 @@ export const TESTED_MODELS = [
 
 /** Beside the model setting, in settings.jsonc and on the Settings page alike. */
 export const PAID_MODEL_NOTE = `The model every gate asks, as OpenRouter (or the API at OPENROUTER_URL) names it. Tested, best first: ${TESTED_MODELS.join(', ')} (weakest).`;
+
+/** What an install asks until the setting is changed: the model the bench figures in
+ *  CLAUDE.md were measured on. */
+export const DEFAULT_PAID_MODEL = 'z-ai/glm-5.3-flashx';

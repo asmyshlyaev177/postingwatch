@@ -255,6 +255,23 @@ export const settingsOptions = z.object({
 });
 export type SettingsOptions = z.infer<typeof settingsOptions>;
 
+/** The monitors SEARCH_MONITOR can name, read from xrandr; `note` says why the list is empty
+ *  or why the setting does nothing on this machine. */
+export const monitorList = z.object({
+  monitors: z.array(
+    z.object({
+      index: z.number().int(),
+      name: z.string(),
+      width: z.number().int(),
+      height: z.number().int(),
+      x: z.number().int(),
+      y: z.number().int(),
+    }),
+  ),
+  note: z.string().nullable(),
+});
+export type MonitorList = z.infer<typeof monitorList>;
+
 export const degradedSite = z.object({
   site: z.string(),
   zeroRuns: z.number().int(),

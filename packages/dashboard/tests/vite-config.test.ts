@@ -1,5 +1,16 @@
-import { describe, it, expect } from 'vitest';
-import config from '../vite.config.js';
+import { describe, it, expect, vi } from 'vitest';
+
+// Written before the config is imported: it reads the settings file as it loads.
+await vi.hoisted(async () => {
+  const fs = await import('node:fs');
+  const file = `${process.env.TMPDIR ?? '/tmp'}/jobbot-vite-${process.pid}.jsonc`;
+  fs.writeFileSync(file, '// scratch\n{ "API_HOST": "0.0.0.0", "DASHBOARD_PORT": 4100 }\n');
+  process.env.SETTINGS_FILE = file;
+  delete process.env.API_HOST;
+  delete process.env.DASHBOARD_PORT;
+});
+
+const { default: config } = await import('../vite.config.js');
 
 describe('the dev server', () => {
   // Vite's string form sets `changeOrigin`: the API then sees the API's own Host under the
@@ -8,5 +19,9 @@ describe('the dev server', () => {
     const api = config.server?.proxy?.['/api'];
     expect(api).toMatchObject({ ws: true });
     expect(api).not.toHaveProperty('changeOrigin');
+  });
+
+  it('dials the API where settings.jsonc puts it, on loopback for a wildcard bind', () => {
+    expect(config.server?.proxy?.['/api']).toMatchObject({ target: 'http://127.0.0.1:4100' });
   });
 });

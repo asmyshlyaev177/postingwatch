@@ -97,13 +97,16 @@ export function moveUrls(fromJobId: number, toJobId: number): void {
   getDb().prepare('UPDATE urls SET job_id = ? WHERE job_id = ?').run(toJobId, fromJobId);
 }
 
+/** SEEN_TTL_DAYS, or ten times MAX_AGE_DAYS while it is 0: well past the window a listing is read in. */
+export function getSeenTtlDays(): number {
+  return config.seenTtlDays > 0 ? config.seenTtlDays : config.maxAgeDays * 10;
+}
+
 /** Forget URLs not listed for SEEN_TTL_DAYS, and the jobs left with no address. */
 export function pruneUrls(now = Date.now()): void {
   const db = getDb();
   db.transaction(() => {
-    db.prepare('DELETE FROM urls WHERE last_seen_at < ?').run(
-      now - config.seenTtlDays * 86_400_000,
-    );
+    db.prepare('DELETE FROM urls WHERE last_seen_at < ?').run(now - getSeenTtlDays() * 86_400_000);
     db.prepare(
       'DELETE FROM jobs WHERE NOT EXISTS (SELECT 1 FROM urls WHERE urls.job_id = jobs.id)',
     ).run();

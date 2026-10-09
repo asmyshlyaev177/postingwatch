@@ -38,6 +38,51 @@ const VIEW = vi.hoisted(() => ({
   smtpSecure: false,
   smtpUser: '',
   smtpPass: '',
+  telegramStreamEntries: false,
+  scrapeWorkers: 3,
+  fetchWorkers: 3,
+  maxDetailFetches: 50,
+  maxExtractChars: 60000,
+  seenTtlDays: 0,
+  atsBoardsPerRun: 0,
+  atsBoardConcurrency: 6,
+  atsBoardMaxMisses: 5,
+  browserPath: '',
+  chromeUserDataDir: '',
+  chromeCdpUrl: 'http://localhost:9223',
+  windowClass: '',
+  searchCdpUrl: 'http://localhost:9224',
+  searchLaunchPort: 9224,
+  searchUserDataDir: '',
+  searchProfileCount: 1,
+  searchesPerProfile: 5,
+  searchDiskCacheMb: 200,
+  searchMonitor: '',
+  searchWindowPosition: '',
+  searchWindowSize: '',
+  botBypassMode: 'manual',
+  botManualTimeoutMs: 60000,
+  botSettleTimeoutMs: 30000,
+  botFocusTab: true,
+  openrouterUrl: 'https://openrouter.ai/api',
+  llmTimeoutMs: 120000,
+  llmMaxPageChars: 20000,
+  llmRetryMs: 30000,
+  classifyWorkers: 5,
+  relevanceMinChars: 800,
+  checkLanguageRequirements: false,
+  languageDetectChars: 2000,
+  languageMinChars: 1000,
+  locationLlmFallback: true,
+  simhashThreshold: 16,
+  siteHealthZeroRuns: 2,
+  notifyDebounceMs: 60000,
+  fetchActiveTtlMs: 900000,
+  apiHost: '127.0.0.1',
+  apiPort: 1356,
+  fetcherApiUrl: '',
+  dataDir: '',
+  portless: false,
   secretsSet: { openrouterApiKey: true, telegramBotToken: true, smtpPass: false },
 }));
 
@@ -49,17 +94,20 @@ const OPTIONS = vi.hoisted(() => ({
 
 const saveSettings = vi.fn();
 const testModel = vi.fn();
+const fetchMonitors = vi.fn();
 vi.mock('#src/api.js', () => ({
   fetchSettings: () => Promise.resolve(VIEW),
   fetchOptions: () => Promise.resolve(OPTIONS),
   saveSettings: (...args: unknown[]) => saveSettings(...args) as unknown,
   testModel: (...args: unknown[]) => testModel(...args) as unknown,
+  fetchMonitors: () => fetchMonitors() as unknown,
 }));
 
 import { SettingsPage } from '#src/pages/SettingsPage.js';
 
 beforeEach(() => {
   testModel.mockReset();
+  fetchMonitors.mockReset();
   saveSettings.mockReset();
   // The API answers with the settings as they now stand, so the form re-seeds.
   saveSettings.mockResolvedValue(VIEW);
@@ -293,6 +341,7 @@ describe('SettingsPage', () => {
         'AI settings',
         'Notifications',
         'Job sites',
+        'Advanced',
       ]);
       expect(tab('Filtering').getAttribute('aria-selected')).toBe('true');
       expect(screen.queryByRole('button', { name: 'Test connection' })).toBeNull();
@@ -333,14 +382,14 @@ describe('SettingsPage', () => {
       open();
       await screen.findByLabelText('Keywords');
       fireEvent.keyDown(tab('Filtering'), { key: 'ArrowLeft' });
-      expect(document.activeElement).toBe(tab('Job sites'));
-      expect(tab('Job sites').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tab('Advanced'));
+      expect(tab('Advanced').getAttribute('aria-selected')).toBe('true');
 
-      fireEvent.keyDown(tab('Job sites'), { key: 'ArrowRight' });
+      fireEvent.keyDown(tab('Advanced'), { key: 'ArrowRight' });
       expect(document.activeElement).toBe(tab('Filtering'));
       fireEvent.keyDown(tab('Filtering'), { key: 'End' });
-      expect(document.activeElement).toBe(tab('Job sites'));
-      fireEvent.keyDown(tab('Job sites'), { key: 'Home' });
+      expect(document.activeElement).toBe(tab('Advanced'));
+      fireEvent.keyDown(tab('Advanced'), { key: 'Home' });
       expect(document.activeElement).toBe(tab('Filtering'));
       // One stop in the Tab order: the arrows move within the list.
       expect(tab('Filtering').tabIndex).toBe(0);
@@ -378,6 +427,71 @@ describe('SettingsPage', () => {
       fireEvent.invalid(port);
       expect(tab('Notifications').getAttribute('aria-selected')).toBe('true');
       expect(port.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(false);
+    });
+  });
+
+  describe('the keys that used to live in .env', () => {
+    it('edits one under Advanced and sends it typed, as the API stores it', async () => {
+      open();
+      await openTab('Advanced');
+      const workers = screen.getByLabelText(/Sites in parallel/) as HTMLInputElement;
+      expect(workers.value).toBe('3');
+      fireEvent.change(workers, { target: { value: '5' } });
+      fireEvent.change(screen.getByLabelText(/On a captcha/), { target: { value: 'off' } });
+      fireEvent.change(screen.getByLabelText(/Attach to a browser at/), {
+        target: { value: 'http://127.0.0.1:9333' },
+      });
+      fireEvent.click(screen.getByLabelText(/Front the challenged tab/));
+      save();
+
+      await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+      expect(sent().scrapeWorkers).toBe(5);
+      expect(sent().botBypassMode).toBe('off');
+      expect(sent().chromeCdpUrl).toBe('http://127.0.0.1:9333');
+      expect(sent().botFocusTab).toBe(false);
+      expect(sent().dataDir).toBe('');
+    });
+
+    it('lists the monitors xrandr names on request, and a click fills the field', async () => {
+      fetchMonitors.mockResolvedValue({
+        monitors: [
+          { index: 0, name: 'eDP-1', width: 1920, height: 1080, x: 0, y: 0 },
+          { index: 2, name: 'HDMI-A-1', width: 1920, height: 1080, x: 3840, y: 0 },
+        ],
+        note: null,
+      });
+      open();
+      await openTab('Advanced');
+      fireEvent.click(screen.getByRole('button', { name: 'Identify monitors' }));
+      fireEvent.click(await screen.findByRole('button', { name: /HDMI-A-1/ }));
+
+      expect((screen.getByLabelText(/^Monitor/) as HTMLInputElement).value).toBe('HDMI-A-1');
+      save();
+      await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+      expect(sent().searchMonitor).toBe('HDMI-A-1');
+    });
+
+    it('says why there is no monitor to pick', async () => {
+      fetchMonitors.mockResolvedValue({
+        monitors: [],
+        note: 'No X server (DISPLAY is unset), so the window cannot be pinned.',
+      });
+      open();
+      await openTab('Advanced');
+      fireEvent.click(screen.getByRole('button', { name: 'Identify monitors' }));
+
+      expect(await screen.findByText(/No X server/)).toBeTruthy();
+      expect(saveSettings).not.toHaveBeenCalled();
+    });
+
+    it('keeps the Telegram stream switch beside the bot', async () => {
+      open();
+      await openTab('Notifications');
+      fireEvent.click(screen.getByLabelText(/Send each job as it passes/));
+      save();
+
+      await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+      expect(sent().telegramStreamEntries).toBe(true);
     });
   });
 });

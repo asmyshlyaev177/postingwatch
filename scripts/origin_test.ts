@@ -2,7 +2,7 @@
  * One-off experiment: can an LLM infer a writer's national origin from rhetoric
  * and L1-transfer features alone? Not wired into the bot — run it by hand:
  *
- *   MODELS=z-ai/glm-5.3-flash RUNS=3 npx tsx -r dotenv/config scripts/origin_test.ts
+ *   OPENROUTER_API_KEY=... MODELS=z-ai/glm-5.3-flash RUNS=3 npx tsx scripts/origin_test.ts
  *
  * Cases: 25 Reddit comments, 5 each from India, Israel, China, the USA and Russia
  * (llm-bench/fixtures/origin-cases.json). Best: z-ai/glm-5.3-flash at 0.4, 41/60 over 3 runs.
