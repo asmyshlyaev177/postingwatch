@@ -2,7 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
-import { backfillGhosts, listRecheckCandidates, recordRecheck, titleKey } from '#src/ghost.js';
+import {
+  backfillGhosts,
+  rejudgeGhosts,
+  listRecheckCandidates,
+  recordRecheck,
+  titleKey,
+} from '#src/ghost.js';
 import type { GhostAssessment } from '#src/ghost.js';
 import { getJob, submitJob } from '#src/jobs.js';
 import { completeJob } from '#src/queue.js';
@@ -353,9 +359,9 @@ describe('a sibling', () => {
     expect(ids(assess(role))).toEqual(['sibling']);
   });
 
-  // Once is a copy; twice is a role the company keeps relisting. The job page links
-  // each earlier listing, so the signal names them as data as well as in its text.
-  it('counts a role listed twice before as a ghost on its own', () => {
+  // The job page links each earlier listing, so the signal names them as data as well as in
+  // its text; however many there are, they never make a ghost alone.
+  it('names every earlier listing, and stays clear on them alone', () => {
     const role = { title: 'React Developer', company: 'Scoutit' };
     const first = queue(role, 4);
     const second = queue(role, 2);
@@ -370,7 +376,7 @@ describe('a sibling', () => {
       ],
     });
     expect(assess(role)).toEqual({
-      verdict: 'ghost',
+      verdict: 'clear',
       signals: [
         {
           id: 'sibling',
@@ -441,6 +447,24 @@ describe('the verdict', () => {
       signals: [],
     });
     expect(assess({ ...loud, botWall: 'block' })).toEqual({ verdict: 'unknown', signals: [] });
+  });
+});
+
+describe('the re-judge', () => {
+  it('clears a stored ghost whose signals no longer reach the score, keeping them', () => {
+    const job = queue();
+    const twice = JSON.stringify([
+      { id: 'sibling', detail: '#1 React Developer, #2 React Developer', count: 2 },
+    ]);
+    getDb()
+      .prepare("UPDATE jobs SET ghost = 'ghost', ghost_signals = ? WHERE id = ?")
+      .run(twice, job.id);
+    const kept = queue({ posted: '3 months ago' });
+
+    expect(rejudgeGhosts()).toEqual({ cleared: 1 });
+    expect(getJob(job.id)?.ghost).toEqual({ verdict: 'clear', signals: JSON.parse(twice) });
+    expect(getJob(kept.id)?.ghost?.verdict).toBe('ghost');
+    expect(rejudgeGhosts()).toEqual({ cleared: 0 });
   });
 });
 

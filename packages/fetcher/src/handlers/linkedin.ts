@@ -248,11 +248,18 @@ function parseDetailPage(
     }
   }
 
+  // A platform's posting (Jobgether, Wiraa, TalentHop) has no company link and none in <title>,
+  // but the page still names the poster in its hiring line: 422 of 573 such rows on 2026-10-09.
+  const companyFromHiringLine = $('body')
+    .text()
+    .match(/See who (.+?) has hired for this role/)?.[1]
+    ?.trim();
   const company: string | undefined =
     (generic.company &&
       companyRaw &&
       companyRaw.replace(/\s*\d[\d,]*\s+followers?.*$/i, '').trim()) ||
-    companyFromTitle;
+    companyFromTitle ||
+    companyFromHiringLine;
 
   // JSON-LD is present only on the canonical URL (see CLAUDE.md), so generic.*
   // is empty for a bare-id URL and the selector fallbacks stay.

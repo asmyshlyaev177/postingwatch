@@ -286,6 +286,19 @@ describe('linkedinSearchHandler.parseDetailPage title/company', () => {
     expect(r.company).toBe('Acme');
   });
 
+  // A posting by a hiring platform names no company anywhere but in the line under the apply
+  // button, and the blacklist gate reads nothing from a missing name.
+  it('reads the poster off the hiring line when <title> and JSON-LD name none', () => {
+    const r = linkedinSearchHandler.parseDetailPage!(
+      `<html><head><title>(3) Senior Frontend Engineer | LinkedIn</title></head>
+       <body><p>Be among the first 25 applicants</p>
+       <a href="/jobs/search/">See who Jobgether has hired for this role</a>
+       <p>This position is listed on behalf of a partner company.</p></body></html>`,
+      URL,
+    );
+    expect(r.company).toBe('Jobgether');
+  });
+
   it('takes the description from markup when no JSON-LD is present', () => {
     const body =
       'We are hiring a frontend engineer to build our onboarding funnel and design system.';

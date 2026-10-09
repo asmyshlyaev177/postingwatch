@@ -5,7 +5,7 @@ import { dbPath, getDb, reclaimFreePages, vacuumDb } from '@jobbot/core/db';
 import type { DiskBytes } from '@jobbot/core/db';
 import { log, logEvent, startRun } from '@jobbot/core/debug';
 import { markFetchActive, markFetchIdle, scheduleDigest } from '@jobbot/core/digest';
-import { backfillGhosts } from '@jobbot/core/ghost';
+import { backfillGhosts, rejudgeGhosts } from '@jobbot/core/ghost';
 import { getJob } from '@jobbot/core/jobs';
 import type { JobRow } from '@jobbot/core/jobs';
 import * as fmt from '@jobbot/core/log-formats';
@@ -74,6 +74,10 @@ const backfill = backfillGhosts();
 if (backfill.assessed > 0) {
   log(`[ghost] assessed ${backfill.assessed} job(s) on record: ${backfill.ghosts} likely ghost(s)`);
 }
+// A weight lowered since a verdict was stored: the signals stay, the verdict follows the score.
+const rejudged = rejudgeGhosts();
+if (rejudged.cleared > 0)
+  log(`[ghost] cleared ${rejudged.cleared} job(s) the weights no longer flag`);
 
 const mb = (bytes: number): string => `${(bytes / 1_048_576).toFixed(1)} MB`;
 const describeDisk = ({ file, wal }: DiskBytes): string => `${mb(file)} + ${mb(wal)} WAL`;

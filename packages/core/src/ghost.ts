@@ -59,11 +59,12 @@ const WEIGHT: Record<GhostSignalId, number> = {
   newUrl: 1,
 };
 const GHOST_SCORE = 2;
-// Listed once before may be a copy; listed twice before, the role is relisted on purpose.
-const REPEATS_COUNTED = 2;
+// A second address counts twice: relisted once may be a copy, twice is on purpose. Earlier
+// listings count once and never alone: checked live 2026-10-09, most were an employer's other teams.
+const REPEATS_COUNTED: Partial<Record<GhostSignalId, number>> = { newUrl: 2 };
 
 const weightOf = (signal: GhostSignal): number =>
-  WEIGHT[signal.id] * Math.min(signal.count ?? 1, REPEATS_COUNTED);
+  WEIGHT[signal.id] * Math.min(signal.count ?? 1, REPEATS_COUNTED[signal.id] ?? 1);
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -466,6 +467,26 @@ export function listRecheckCandidates(site: string, now = Date.now()): RecheckCa
 }
 
 /** Assesses every row from before the check, oldest first, each from when it reached us. */
+/**
+ * Stored ghosts whose signals no longer reach the score under today's weights, judged again
+ * from those signals: a fresh assessment would lose a second look's `closed` and a merge's `newUrl`.
+ */
+export function rejudgeGhosts(): { cleared: number } {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT ${SUBJECT_COLUMNS} FROM jobs WHERE ghost = ? ORDER BY id`)
+    .all(GHOST_VERDICT.ghost) as SubjectRow[];
+  const cleared = db.transaction(() =>
+    rows.filter((row) => {
+      const assessment = judge(subjectOf(row).facts, readGhost(row)?.signals ?? []);
+      if (assessment.verdict === GHOST_VERDICT.ghost) return false;
+      writeGhost(row.id, assessment);
+      return true;
+    }),
+  )();
+  return { cleared: cleared.length };
+}
+
 export function backfillGhosts(): { assessed: number; ghosts: number } {
   const db = getDb();
   const rows = db
