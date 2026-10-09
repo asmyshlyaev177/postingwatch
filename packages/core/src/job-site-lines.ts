@@ -17,6 +17,13 @@ export function isWebAddress(text: string): boolean {
   return protocol === 'http:' || protocol === 'https:';
 }
 
+// Past this, a pasted page would make the 400 as long as the page.
+const QUOTED_CHARS_MAX = 120;
+
+/** A bad line as an error message quotes it, cut short. */
+export const quoteLine = (text: string): string =>
+  text.length > QUOTED_CHARS_MAX ? `${text.slice(0, QUOTED_CHARS_MAX)}…` : text;
+
 export interface SiteLine {
   /** Counted from 1, as an editor counts. */
   number: number;

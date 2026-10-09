@@ -20,6 +20,7 @@ vi.mock('#src/debug.js', () => ({ log: vi.fn(), logEvent: vi.fn() }));
 
 const { config, rebuildConfig } = await import('#src/config.js');
 const { DEFAULT_JOB_SITES } = await import('#src/default-job-sites.js');
+const { DEFAULT_AREAS } = await import('#src/area-lines.js');
 const { getSiteLines } = await import('#src/job-site-lines.js');
 const { getLlmConn } = await import('#src/llm.js');
 const { log } = await import('#src/debug.js');
@@ -147,6 +148,26 @@ describe('writeSettings', () => {
     expect(config.jobSites).toBe(jobSites);
     expect(view.jobSites).toBe(jobSites);
     expect(siteUrls(config.jobSites)).toEqual(['https://a.example/boards', 'https://b.example/']);
+  });
+
+  it('stores the areas a line each, the relevant ones as a list, and applies both live', () => {
+    const areas =
+      '// what the model sorts a posting into\nsales: closes deals\nsupport: answers tickets';
+    writeSettings({ areas, relevantAreas: ['sales'], minRelevantShare: 70 });
+    expect(read().AREAS).toEqual(areas.split('\n'));
+    expect(read().RELEVANT_AREAS).toEqual(['sales']);
+    expect(config.areas).toBe(areas);
+    expect(config.relevantAreas).toEqual(['sales']);
+    expect(config.minRelevantShare).toBe(70);
+  });
+
+  it('names an area line that is not `label: definition`, leaving the file alone', () => {
+    writeSettings({ maxAgeDays: 9 });
+    const before = fs.readFileSync(files.settings, 'utf8');
+    expect(() => writeSettings({ areas: 'sales: closes deals\nsupport' })).toThrow(
+      /line 2 needs `label: what belongs to it`: support/,
+    );
+    expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
   });
 
   it('names a job-sites line that is not a web address, leaving the file alone', () => {
@@ -291,9 +312,10 @@ describe('reloadSettings', () => {
 });
 
 describe('ensureSettingsFile', () => {
-  // A save above put its JOB_SITES into the process, as a save does.
+  // A save above put its JOB_SITES and AREAS into the process, as a save does.
   beforeEach(() => {
     delete process.env.JOB_SITES;
+    delete process.env.AREAS;
     rebuildConfig();
   });
 
@@ -316,6 +338,12 @@ describe('ensureSettingsFile', () => {
 
   // A fresh install saves them back unchanged on its first save; a line the check
   // refused would turn that save into a 400.
+  it('seeds default areas that a save accepts as they are', () => {
+    ensureSettingsFile();
+    expect(read().AREAS).toEqual(DEFAULT_AREAS.split('\n'));
+    expect(() => writeSettings({ areas: readSettings().areas })).not.toThrow();
+  });
+
   it('seeds default job sites that a save accepts as they are', () => {
     expect(() => writeSettings({ jobSites: DEFAULT_JOB_SITES })).not.toThrow();
     expect(siteUrls(DEFAULT_JOB_SITES).length).toBeGreaterThan(0);

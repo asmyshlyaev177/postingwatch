@@ -56,6 +56,10 @@ vi.mock('#src/config.js', () => ({
     // Read by scoreRemote() when it turns the model's facts into a verdict.
     allowedLocations: ['georgia'],
     remoteScopeMinLocations: 3,
+    // The prompt lists these, and scoreRelevance() reads the policy the same way.
+    areas: 'frontend: browser UI\nfullstack: UI and a Node server',
+    relevantAreas: ['frontend', 'fullstack'],
+    minRelevantShare: 50,
   },
 }));
 
@@ -133,7 +137,6 @@ describe('one merged call per job', () => {
       hiringScope: 'worldwide',
       locations: [],
       area: 'frontend',
-      mainFrontendFw: 'React',
       requiresGovEligibility: false,
       requiresOtherLanguage: false,
       belowMinSalary: true,

@@ -1,145 +1,102 @@
 import { describe, it, expect } from 'vitest';
 import { scoreRelevance } from '#src/relevance-score.js';
 
-// Every case here is a real posting. The merged bench (scripts/llm-bench/merged.eval.ts)
-// measures whether the model extracts these fields correctly; these tests pin what
-// the scoring does with them once extracted, without needing a model.
+// The merged bench (scripts/llm-bench/merged.eval.ts) measures whether the model sorts a
+// posting into the right area; these tests pin what the policy does with the facts once
+// extracted, for any taxonomy a user configures, without a model.
+
+const FRONTEND = { relevantAreas: ['frontend', 'fullstack'], minRelevantShare: 50 };
+const SALES = { relevantAreas: ['sales', 'customer success'], minRelevantShare: 50 };
 
 describe('scoreRelevance', () => {
   describe('area gate', () => {
-    it('keeps a frontend role', () => {
-      expect(scoreRelevance({ area: 'frontend', mainFrontendFw: 'React' }, '').isRelevant).toBe(
+    it('keeps a posting whose area is one the applicant wants', () => {
+      expect(scoreRelevance({ area: 'frontend' }, FRONTEND)).toEqual({
+        isRelevant: true,
+        reason: 'frontend',
+      });
+      expect(scoreRelevance({ area: 'sales' }, SALES).isRelevant).toBe(true);
+    });
+
+    it('drops every other area, whatever the taxonomy', () => {
+      for (const area of ['backend', 'mobile', 'devops', 'qa', 'sales', 'management']) {
+        expect(scoreRelevance({ area }, FRONTEND), area).toEqual({
+          isRelevant: false,
+          reason: area,
+        });
+      }
+      expect(scoreRelevance({ area: 'frontend' }, SALES).isRelevant).toBe(false);
+    });
+
+    it('reads the label as the model may echo it: any case, stray spaces', () => {
+      expect(scoreRelevance({ area: ' Frontend ' }, FRONTEND).isRelevant).toBe(true);
+      expect(scoreRelevance({ area: 'Customer  Success' }, SALES).isRelevant).toBe(true);
+    });
+
+    it('drops an unknown or blank area rather than guessing', () => {
+      expect(scoreRelevance({ area: '' }, FRONTEND)).toEqual({
+        isRelevant: false,
+        reason: 'unknown',
+      });
+      expect(scoreRelevance({}, FRONTEND).isRelevant).toBe(false);
+      expect(scoreRelevance({ area: 'other' }, FRONTEND).isRelevant).toBe(false);
+    });
+
+    it('is off, keeping everything, while no area is marked relevant', () => {
+      const off = { relevantAreas: [], minRelevantShare: 50 };
+      expect(scoreRelevance({ area: 'devops' }, off)).toEqual({ isRelevant: true, reason: 'off' });
+      expect(scoreRelevance({}, off).isRelevant).toBe(true);
+    });
+  });
+
+  describe('the duty split, so a title cannot carry a posting whose week is elsewhere', () => {
+    const infraHeavy = {
+      area: 'fullstack',
+      workSplit: { frontend: 30, fullstack: 20, backend: 10, devops: 40 },
+    };
+
+    it('drops a relevant area whose relevant share is under the minimum', () => {
+      expect(scoreRelevance(infraHeavy, { ...FRONTEND, minRelevantShare: 60 })).toEqual({
+        isRelevant: false,
+        reason: 'fullstack[share 50]',
+      });
+    });
+
+    it('keeps it at the minimum and above', () => {
+      expect(scoreRelevance(infraHeavy, FRONTEND)).toEqual({
+        isRelevant: true,
+        reason: 'fullstack[share 50]',
+      });
+    });
+
+    it('reads the points as a share of what the model handed out, not raw', () => {
+      const lopsided = { area: 'sales', workSplit: { sales: 60, support: 60, other: 0 } };
+      expect(scoreRelevance(lopsided, SALES).reason).toBe('sales[share 50]');
+      expect(scoreRelevance(lopsided, { ...SALES, minRelevantShare: 51 }).isRelevant).toBe(false);
+    });
+
+    it('matches split keys the way it matches the area', () => {
+      const split = { area: 'sales', workSplit: { 'Customer Success': 70, Support: 30 } };
+      expect(scoreRelevance(split, SALES).reason).toBe('sales[share 70]');
+    });
+
+    it('leaves the gate untouched without a split, with an empty one, or at minimum 0', () => {
+      expect(scoreRelevance({ area: 'fullstack' }, FRONTEND)).toEqual({
+        isRelevant: true,
+        reason: 'fullstack',
+      });
+      expect(scoreRelevance({ area: 'fullstack', workSplit: {} }, FRONTEND).isRelevant).toBe(true);
+      expect(scoreRelevance({ area: 'fullstack', workSplit: 'n/a' }, FRONTEND).isRelevant).toBe(
+        true,
+      );
+      expect(scoreRelevance(infraHeavy, { ...FRONTEND, minRelevantShare: 0 }).isRelevant).toBe(
         true,
       );
     });
 
-    it('drops backend, mobile, devops, qa and aitraining roles', () => {
-      for (const area of ['backend', 'mobile', 'devops', 'qa', 'aitraining', 'cms', 'data']) {
-        expect(scoreRelevance({ area }, '').isRelevant).toBe(false);
-      }
-    });
-
-    it('drops an unknown/blank area rather than guessing', () => {
-      expect(scoreRelevance({ area: '' }, '').isRelevant).toBe(false);
-    });
-  });
-
-  describe('fullstack, scored by its primary server language', () => {
-    it('keeps a Node/TypeScript fullstack role (smava)', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'Node.js', mainFrontendFw: 'React' },
-        'TypeScript/Node.js services and a TypeScript React-based UI',
-      );
-      expect(r).toEqual({ isRelevant: true, reason: 'fullstack[js] 3' });
-    });
-
-    it('drops a Kotlin-core fullstack role (SD Solutions)', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'Kotlin', mainFrontendFw: 'React' },
-        'Strong Kotlin/JVM backend skills; solid React/TypeScript frontend skills',
-      );
-      expect(r).toEqual({ isRelevant: false, reason: 'fullstack[other] 1' });
-    });
-
-    it('drops a Python-core fullstack role (Valon)', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'Python', mainFrontendFw: 'React' },
-        'Scale backend services using Python, Docker, and Kubernetes',
-      );
-      expect(r.isRelevant).toBe(false);
-    });
-
-    it('drops a Node role that advertises a backend tilt (Whering)', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'TypeScript', mainFrontendFw: 'React' },
-        "You're backend-heavy and full-stack capable. Your home base is backend (TypeScript/NestJS)",
-      );
-      expect(r).toEqual({ isRelevant: false, reason: 'fullstack[js] 1' });
-    });
-
-    it('matches the tilt phrase in its other spellings', () => {
-      for (const phrase of [
-        'Senior Golang Developer (Fullstack, BE-Heavy)',
-        'a backend-leaning product engineer',
-        'you will be primarily server-side',
-        'occasional frontend components',
-      ]) {
-        const r = scoreRelevance(
-          { area: 'fullstack', mainBackendLang: 'Node.js', mainFrontendFw: 'React' },
-          phrase,
-        );
-        expect(r.isRelevant, phrase).toBe(false);
-      }
-    });
-
-    it('keeps a fullstack role with no named server language', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'none', mainFrontendFw: 'Vue' },
-        'build product features end to end',
-      );
-      expect(r).toEqual({ isRelevant: true, reason: 'fullstack[none] 3' });
-    });
-  });
-
-  describe('overrides that ignore the area label', () => {
-    it('drops a cloud-infrastructure role titled Full Stack (AWS posting)', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'none', mainFrontendFw: 'React', cloudHeavy: true },
-        'provision CloudFront, EC2, Lambda, S3, CloudFormation',
-      );
-      expect(r).toEqual({ isRelevant: false, reason: 'devops[cloud]' });
-    });
-
-    it('drops a fullstack role whose week is infra with the UI a footnote (Recrutopia)', () => {
-      const r = scoreRelevance(
-        {
-          area: 'fullstack',
-          mainBackendLang: 'Node.js',
-          mainFrontendFw: 'React',
-          cloudHeavy: false,
-          workSplit: { frontend: 30, backend: 30, fullstack: 20, devops: 20 },
-        },
-        'Software Developer — Full-Stack & DevOps. Build user interfaces using React. Azure DevOps, pipelines, container services.',
-      );
-      expect(r).toEqual({ isRelevant: false, reason: 'devops[share 20/ui 30]' });
-    });
-
-    it('keeps a fullstack role with the same devops share but a real UI half (smava)', () => {
-      const r = scoreRelevance(
-        {
-          area: 'fullstack',
-          mainBackendLang: 'Node.js',
-          mainFrontendFw: 'React',
-          cloudHeavy: false,
-          workSplit: { frontend: 40, backend: 40, fullstack: 0, devops: 20 },
-        },
-        'TypeScript/Node.js services and a TypeScript React-based UI on AWS, including DevOps responsibilities',
-      );
-      expect(r).toEqual({ isRelevant: true, reason: 'fullstack[js] 3' });
-    });
-
-    it('leaves the gate untouched when the answer carries no workSplit', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'Node.js', mainFrontendFw: 'React' },
-        'build features end to end with Node and React',
-      );
-      expect(r).toEqual({ isRelevant: true, reason: 'fullstack[js] 3' });
-    });
-
-    it('drops an Angular role the model labelled frontend (CAI posting)', () => {
-      const r = scoreRelevance(
-        { area: 'frontend', mainBackendLang: 'none', mainFrontendFw: 'Angular' },
-        'develop and unit test frontend solutions using Angular (v17+)',
-      );
-      expect(r).toEqual({ isRelevant: false, reason: 'angular[stack]' });
-    });
-
-    it('does not treat "JavaScript" as the Java backend', () => {
-      const r = scoreRelevance(
-        { area: 'fullstack', mainBackendLang: 'JavaScript', mainFrontendFw: 'React' },
-        'build features in JavaScript across the stack',
-      );
-      expect(r.isRelevant).toBe(true);
+    it('never rescues an area outside the relevant set', () => {
+      const uiHeavyDevops = { area: 'devops', workSplit: { frontend: 90, devops: 10 } };
+      expect(scoreRelevance(uiHeavyDevops, FRONTEND).isRelevant).toBe(false);
     });
   });
 });

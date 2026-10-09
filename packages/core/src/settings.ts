@@ -24,6 +24,9 @@ const ENV_KEYS: Record<SettingKey, string> = {
   minKeywords: 'MIN_KEYWORDS',
   googleSearchKeywords: 'GOOGLE_SEARCH_KEYWORDS',
   stopWords: 'STOP_WORDS',
+  areas: 'AREAS',
+  relevantAreas: 'RELEVANT_AREAS',
+  minRelevantShare: 'MIN_RELEVANT_SHARE',
   blacklistedCompanies: 'BLACKLISTED_COMPANIES',
   allowedLanguages: 'ALLOWED_LANGUAGES',
   allowedLocations: 'ALLOWED_LOCATIONS',
@@ -72,6 +75,9 @@ export function readSettings(): SettingsView {
     minKeywords: config.minKeywords,
     googleSearchKeywords: config.googleSearchKeywords,
     stopWords: config.stopWords,
+    areas: config.areas,
+    relevantAreas: config.relevantAreas,
+    minRelevantShare: config.minRelevantShare,
     blacklistedCompanies: config.blacklistedCompanies,
     allowedLanguages: config.allowedLanguages,
     allowedLocations: config.allowedLocations,
@@ -133,6 +139,11 @@ const NOTES: Record<string, string> = {
   GOOGLE_SEARCH_KEYWORDS: 'For the Google ATS sweep; several are quoted and ORed together.',
   STOP_WORDS:
     'Rejects a title holding one as a whole word: "Java" also rejects "Java/Kotlin", not "JavaScript".',
+  AREAS:
+    'What the model sorts a posting into, a "label: what belongs to it" line each, tried in order; a posting fitting none is other. // starts a note.',
+  RELEVANT_AREAS: 'The areas a posting must fall into. Empty turns the relevance gate off.',
+  MIN_RELEVANT_SHARE:
+    'Of the 100 points the model splits across the areas by duties, how many the relevant areas must hold together. 0 disables.',
   BLACKLISTED_COMPANIES: 'Dropped before dedup. Word-boundary, case-insensitive.',
   ALLOWED_LANGUAGES: 'Full names, e.g. English. Empty disables the check.',
   ALLOWED_LOCATIONS: 'Where you can work from: hybrid/on-site must name one.',

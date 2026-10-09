@@ -32,9 +32,9 @@ per site), and submits what the site's handler parsed out of each: title,
 company, date, description, location, work type. It decides nothing. The API's
 worker takes each posting through the gates in order: the URL and title checks,
 the work-type and location policy, a fingerprint match against every page seen
-before, then the LLM gates — is this a job page, is it remote, is it relevant
-to the stack, does it require citizenship or a language you don't speak, is the
-stated pay below your floor. A posting whose text fingerprints like one already
+before, then the LLM gates — is this a job page, is it remote, does it fall
+into one of the areas you want, does it require citizenship or a language you
+don't speak, is the stated pay below your floor. A posting whose text fingerprints like one already
 on record is not a new job: it becomes another address of that job. Once the
 queue has been quiet for a moment, everything that passed goes out in one
 email.
@@ -152,6 +152,9 @@ knowing about:
 | `KEYWORDS` | `react.js,react,next.js,frontend,typescript` | A page must contain one to reach the LLM |
 | `MIN_KEYWORDS` | `1` | How many distinct keywords a page must hold; spellings of one (React, react.js) count once, and a number past the list's own asks for all of them |
 | `STOP_WORDS` | `Angular` | Rejected in a job TITLE, at word boundaries |
+| `AREAS` | a frontend taxonomy | What the model sorts each posting into, a `label: what belongs to it` line each, tried in order; any field, not only engineering. Edited under Settings → Role areas |
+| `RELEVANT_AREAS` | `frontend,fullstack` | The areas a posting must fall into; empty turns the relevance gate off |
+| `MIN_RELEVANT_SHARE` | `50` | Of the 100 points the model splits across the areas by duties, how many the relevant ones must hold; 0 disables |
 | `WORK_TYPES` | `remote` | `remote` / `hybrid` / `on-site`; empty accepts any |
 | `ALLOWED_LOCATIONS` | — | For hybrid and on-site roles; a role that may be remote skips it |
 | `EXCLUDED_LOCATIONS` | — | Dropped when every place a posting lists is certainly in one, remote postings included; an uncertain place goes to the model |

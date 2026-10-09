@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { getSiteLines, isWebAddress } from './job-site-lines.js';
+import { getAreaLineProblems } from './area-lines.js';
+import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
 
-// Imports nothing but zod and job-site-lines.ts, which imports nothing: the API re-exports
-// this file, so anything reachable from here lands in the dashboard's typecheck (see CLAUDE.md).
+// Imports nothing but zod and two import-free line modules: the API re-exports this file,
+// so anything reachable from here lands in the dashboard's typecheck (see CLAUDE.md).
 
 /** The knobs that change with a search rather than with a deployment; the rest
  *  of .env stays hand-edited. */
@@ -32,26 +33,37 @@ const envText = z
     `at most ${ENV_TEXT_MAX} characters: a fetch run is handed it as an environment variable`,
   );
 
-// Past these, a pasted page would make the 400 as long as the page.
+// Past this, a pasted page would make the 400 as long as the page.
 const REPORTED_LINES_MAX = 5;
-const QUOTED_CHARS_MAX = 120;
 
-const quoteLine = (text: string): string =>
-  text.length > QUOTED_CHARS_MAX ? `${text.slice(0, QUOTED_CHARS_MAX)}…` : text;
+/** The first few problems, then a count: never one issue per line of a paste. */
+function reportLines(ctx: z.RefinementCtx, messages: string[]): void {
+  for (const message of messages.slice(0, REPORTED_LINES_MAX)) {
+    ctx.addIssue({ code: 'custom', message });
+  }
+  if (messages.length > REPORTED_LINES_MAX) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `and ${messages.length - REPORTED_LINES_MAX} more lines like them`,
+    });
+  }
+}
 
 /** Listing pages, one per line; a comment line keeps a note or a site switched off. */
 const jobSites = envText.superRefine((text, ctx) => {
   const bad = getSiteLines(text).filter((siteLine) => !isWebAddress(siteLine.text));
-  for (const siteLine of bad.slice(0, REPORTED_LINES_MAX)) {
-    const message = `line ${siteLine.number} is not a web address: ${quoteLine(siteLine.text)}`;
-    ctx.addIssue({ code: 'custom', message });
-  }
-  if (bad.length > REPORTED_LINES_MAX) {
-    ctx.addIssue({
-      code: 'custom',
-      message: `and ${bad.length - REPORTED_LINES_MAX} more lines like them`,
-    });
-  }
+  reportLines(
+    ctx,
+    bad.map((l) => `line ${l.number} is not a web address: ${quoteLine(l.text)}`),
+  );
+});
+
+/** The areas the model sorts a posting into, a `label: definition` line each (area-lines.ts). */
+const areaLines = envText.superRefine((text, ctx) => {
+  reportLines(
+    ctx,
+    getAreaLineProblems(text).map((p) => p.message),
+  );
 });
 
 export const settings = z.object({
@@ -61,6 +73,9 @@ export const settings = z.object({
   minKeywords: count.max(20),
   googleSearchKeywords: list,
   stopWords: list,
+  areas: areaLines,
+  relevantAreas: list,
+  minRelevantShare: count.max(100),
   blacklistedCompanies: list,
   allowedLanguages: list,
   allowedLocations: list,
@@ -95,7 +110,7 @@ export type SettingKey = keyof Settings;
  * Stored as an array of lines so the file keeps real newlines rather than one
  * escaped run. Joined with "\n", never ",": a prompt or a URL may hold a comma.
  */
-export const MULTILINE_KEYS = new Set(['MERGED_PROMPT', 'JOB_SITES']);
+export const MULTILINE_KEYS = new Set(['MERGED_PROMPT', 'JOB_SITES', 'AREAS']);
 
 /** Write-only: a read returns '' for these and reports only whether one is set. */
 export const SECRET_KEYS = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'] as const;

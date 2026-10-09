@@ -10,6 +10,7 @@
  * Bench with `pnpm eval:merged`; it calls buildMergedPrompt() too, so it
  * measures what production sends.
  */
+import { OTHER_AREA, parseAreaLines } from './area-lines.js';
 import { config } from './config.js';
 
 /** In the order the prompt lists them. */
@@ -19,12 +20,10 @@ export const MERGED_FIELDS = [
   'hiringScope',
   'locations',
   'area',
-  'mainBackendLang',
-  'mainFrontendFw',
-  'cloudHeavy',
   'requiresGovEligibility',
   'requiresOtherLanguage',
   'belowMinSalary',
+  'workSplit',
 ] as const;
 
 export function mergedPromptConfigured(): boolean {
@@ -39,7 +38,18 @@ export function hasMergedFacts(parsed: Record<string, unknown>): boolean {
   return MERGED_FIELDS.some((field) => parsed[field] !== undefined);
 }
 
-/** MERGED_PROMPT with the applicant's thresholds filled in. */
+/** The applicant's AREAS as the prompt's enum, its definitions and its workSplit shape. */
+function getAreaPromptValues(): Record<string, string> {
+  const areas = parseAreaLines(config.areas);
+  const labels = [...areas.map((a) => a.label), OTHER_AREA];
+  return {
+    areas: labels.join('|'),
+    areaDefinitions: areas.map((a) => `${a.label} (${a.definition})`).join(' > '),
+    areaShares: `{${labels.map((label) => `"${label}": <0-100>`).join(', ')}}`,
+  };
+}
+
+/** MERGED_PROMPT with the applicant's thresholds and areas filled in. */
 export function buildMergedPrompt(): string {
   const minMonthly = config.minMonthlySalaryUsd;
   const values: Record<string, string> = {
@@ -47,6 +57,7 @@ export function buildMergedPrompt(): string {
     minMonthly: String(minMonthly),
     minAnnual: String(minMonthly * 12),
     minHourly: String(Math.round((minMonthly * 12) / 2080)),
+    ...getAreaPromptValues(),
   };
   return config.mergedPrompt.replace(
     /\{\{(\w+)\}\}/g,

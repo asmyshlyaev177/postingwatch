@@ -1,96 +1,60 @@
 /**
- * Relevance scoring for MERGED_PROMPT's relevance facts.
+ * Relevance scoring for MERGED_PROMPT's `area` and `workSplit` facts.
  *
- * The prompt asks for facts only and every judgement happens here, so the policy
- * moves without re-benching the prompt.
- *
- * Policy below: a fullstack role survives on a Node/TypeScript server side with
- * no advertised backend tilt; a JVM/Go/.NET/Python/Ruby core takes it out.
+ * The prompt sorts a posting into the areas AREAS defines, for any field — engineering,
+ * sales, management — and the policy here is only which labels pass and how much of the
+ * duty split they must hold. A user's taxonomy is data; no stack is named in code.
  */
+import { normalizeAreaLabel } from './area-lines.js';
+import { config } from './config.js';
 
-/** Areas that count as relevant for a Frontend/React engineer. */
-export const FRONTEND_AREAS = new Set(['frontend', 'frontend-web', 'fullstack']);
-
-/** Server-side stacks that keep a fullstack role in scope (same TS/JS world). */
-export const JS_BACKEND_RE =
-  /\b(node(\.?js)?|nest(\.?js)?|express(\.?js)?|fastify|deno|bun|hono|koa|next(\.?js)?|remix|nuxt|typescript|javascript)\b/i;
-
-/** Server-side stacks that take a fullstack role out of scope. */
-export const OTHER_BACKEND_RE =
-  /\b(python|django|flask|fastapi|go|golang|java|spring|kotlin|ktor|scala|c#|csharp|\.net|dotnet|asp\.net|ruby|rails|php|laravel|symfony|rust|elixir|phoenix|perl|c\+\+)\b/i;
-
-/** Browser UI frameworks that count toward the frontend side. */
-export const FRONTEND_FW_RE =
-  /\b(react|next(\.?js)?|vue|nuxt|svelte|angular|ember|solid(\.?js)?)\b/i;
-
-/**
- * A posting stating its own backend tilt: the one signal marking a Node-stack
- * role too backend-focused. Matched on body text, where a title cannot override.
- */
-export const BACKEND_FOCUS_RE =
-  /\b(back[- ]?end[- ](heavy|leaning|focused|first)|be[- ]heavy|mostly ap[is]s?|primarily server[- ]side|server[- ]side[- ]heavy|occasional front[- ]?end|home base is back[- ]?end)\b/i;
-
-/**
- * This much infrastructure with the UI below `MIN_FRONTEND_SHARE` is a devops
- * job however it labels itself. Read off MERGED_PROMPT's `workSplit`.
- *
- * Both halves are needed: `area` alone answers `fullstack` on a Node backend,
- * and the devops share alone cannot separate one from a keep. The tests pin both.
- *
- * Re-benching has two traps: production sends `URL: <url>\n\n<body>` and the bare
- * body moves the numbers, and WHERE the ask sits in MERGED_PROMPT moves them too.
- */
-const MAX_DEVOPS_SHARE = 20;
-const MIN_FRONTEND_SHARE = 35;
+export interface RelevancePolicy {
+  /** The area labels that pass; empty turns the gate off. */
+  relevantAreas: string[];
+  /** Of the model's 100 duty-split points, how many the relevant areas must hold; 0 disables. */
+  minRelevantShare: number;
+}
 
 export interface RelevanceScore {
   isRelevant: boolean;
-  /** For the logs: the resolved area, plus the score for fullstack. */
+  /** For the logs: the resolved area, with the relevant share when the split was answered. */
   reason: string;
 }
 
-/**
- * Scores {area, mainBackendLang, mainFrontendFw, cloudHeavy, workSplit}.
- *
- * A fullstack role starts at 2 and has to survive its own stack; relevant at
- * >= 2. Every adjustment below is pinned by tests/relevance-score.test.ts.
- */
-export function scoreRelevance(parsed: Record<string, unknown>, body: string): RelevanceScore {
-  const area = String(parsed.area ?? '')
-    .toLowerCase()
-    .trim();
-  const backend = String(parsed.mainBackendLang ?? '');
-  const frontend = String(parsed.mainFrontendFw ?? '');
+const getPolicyFromConfig = (): RelevancePolicy => ({
+  relevantAreas: config.relevantAreas,
+  minRelevantShare: config.minRelevantShare,
+});
 
-  // Out of scope whatever the title claims ("Senior AWS Full Stack Developer").
-  if (parsed.cloudHeavy === true) return { isRelevant: false, reason: 'devops[cloud]' };
-
-  // An answer without workSplit reads both shares as 0, which leaves this gate a no-op.
-  const split = parsed.workSplit as Record<string, unknown> | undefined;
-  const devopsShare = Number(split?.devops ?? 0);
-  const frontendShare = Number(split?.frontend ?? 0);
-  if (split && devopsShare >= MAX_DEVOPS_SHARE && frontendShare < MIN_FRONTEND_SHARE) {
-    return { isRelevant: false, reason: `devops[share ${devopsShare}/ui ${frontendShare}]` };
+/** The relevant areas' points as a share of all points handed out; null without a usable split. */
+function getRelevantShare(split: unknown, relevant: Set<string>): number | null {
+  if (!split || typeof split !== 'object') return null;
+  let total = 0;
+  let held = 0;
+  for (const [label, points] of Object.entries(split)) {
+    const n = Number(points);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    total += n;
+    if (relevant.has(normalizeAreaLabel(label))) held += n;
   }
+  return total > 0 ? Math.round((100 * held) / total) : null;
+}
 
-  // Angular is excluded by policy and the model labels it "frontend", so the
-  // stack decides. Only the PRIMARY framework is reported, so React is safe.
-  if (frontend && FRONTEND_FW_RE.test(frontend) && /\bangular/i.test(frontend)) {
-    return { isRelevant: false, reason: 'angular[stack]' };
-  }
+/** Scores {area, workSplit}. Every branch is pinned by tests/relevance-score.test.ts. */
+export function scoreRelevance(
+  parsed: Record<string, unknown>,
+  policy: RelevancePolicy = getPolicyFromConfig(),
+): RelevanceScore {
+  const relevant = new Set(policy.relevantAreas.map(normalizeAreaLabel));
+  if (relevant.size === 0) return { isRelevant: true, reason: 'off' };
 
-  if (area !== 'fullstack') {
-    return { isRelevant: FRONTEND_AREAS.has(area), reason: area || 'unknown' };
-  }
+  // No area is not relevant: a model that could not place the role does not get the benefit.
+  const area = normalizeAreaLabel(parsed.area);
+  if (!relevant.has(area)) return { isRelevant: false, reason: area || 'unknown' };
 
-  let score = 2;
-  if (FRONTEND_FW_RE.test(frontend)) score += 1;
-  if (OTHER_BACKEND_RE.test(backend)) score -= 2;
-  if (BACKEND_FOCUS_RE.test(body)) score -= 2;
-  const family = OTHER_BACKEND_RE.test(backend)
-    ? 'other'
-    : JS_BACKEND_RE.test(backend)
-      ? 'js'
-      : 'none';
-  return { isRelevant: score >= 2, reason: `fullstack[${family}] ${score}` };
+  // The split guards the label: a title can put a role in an area its week is spent outside of.
+  const share = getRelevantShare(parsed.workSplit, relevant);
+  if (share === null) return { isRelevant: true, reason: area };
+  const isRelevant = policy.minRelevantShare <= 0 || share >= policy.minRelevantShare;
+  return { isRelevant, reason: `${area}[share ${share}]` };
 }

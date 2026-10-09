@@ -409,14 +409,14 @@ export async function classifyJobLanguageReq(
   }));
 }
 
-// The prompt emits facts and scoreRelevance() decides (src/relevance-score.ts), so
-// the policy moves without re-benching the prompt.
+// The prompt sorts the role into the applicant's areas and scoreRelevance() decides
+// (src/relevance-score.ts), so the policy moves without re-benching the prompt.
 export async function classifyJobRelevance(
   url: string,
   pageText: string,
 ): Promise<JobRelevance | null> {
   return fromMergedFacts(url, pageText, { isRelevant: true }, (f) => {
-    const { isRelevant, reason } = scoreRelevance(f, pageText);
+    const { isRelevant, reason } = scoreRelevance(f);
     log(`[LLM] classifyJobRelevance ${url} → ${reason} (${isRelevant})`, 'debug');
     return { isRelevant };
   });

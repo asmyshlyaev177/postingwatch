@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import type { ParseError } from 'jsonc-parser';
 import { DEFAULT_API_PORT, getLocalApiUrl } from './api-address.js';
+import { DEFAULT_AREAS, DEFAULT_RELEVANT_AREAS } from './area-lines.js';
 import { DEFAULT_JOB_SITES } from './default-job-sites.js';
 import { envFile, repoRoot, resolveFromRoot, settingsFile } from './paths.js';
 import { MULTILINE_KEYS } from './settings-schema.js';
@@ -261,6 +262,16 @@ function buildConfig() {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+
+    /** The areas the model sorts a posting into, a `label: definition` line each (area-lines.ts). */
+    areas: process.env.AREAS ?? DEFAULT_AREAS,
+    /** The area labels the relevance gate keeps; empty turns it off. */
+    relevantAreas: (process.env.RELEVANT_AREAS ?? DEFAULT_RELEVANT_AREAS.join(','))
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    /** Of the model's 100 duty-split points, how many the relevant areas must hold; 0 disables. */
+    minRelevantShare: Number(process.env.MIN_RELEVANT_SHARE ?? 50),
 
     /**
      * Dropped before dedup. Word-boundary, case- and whitespace-insensitive:

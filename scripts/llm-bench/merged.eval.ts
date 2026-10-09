@@ -36,6 +36,9 @@ interface Case {
 // move when .env does (same as isremote.eval.ts).
 const ALLOWED = ['georgia', 'tbilisi'];
 const MIN_LOCATIONS = 3;
+// The relevance policy the cases were labelled under; the areas themselves reach the
+// prompt from AREAS, as in production.
+const RELEVANCE = { relevantAreas: ['frontend', 'fullstack'], minRelevantShare: 50 };
 
 // Comma-separated models give a head-to-head in one table; EVAL_MODEL stays valid for one.
 const MODELS = (process.env.EVAL_MODELS ?? model)
@@ -102,7 +105,7 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
       return { got: {}, parsed: false };
     }
     const remote = scoreRemote(parsed, ALLOWED, MIN_LOCATIONS);
-    const rel = scoreRelevance(parsed, input.body);
+    const rel = scoreRelevance(parsed, RELEVANCE);
     const got: Record<Field, boolean> = {
       isRemote: remote.isRemote,
       geoOk: remote.geoOk,

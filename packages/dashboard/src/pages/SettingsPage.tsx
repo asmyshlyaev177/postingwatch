@@ -12,6 +12,7 @@ import type {
   SettingsUpdate,
   SettingsView,
 } from '../api';
+import { parseAreaLines } from '@jobbot/core/area-lines';
 import { PAID_MODEL_NOTE, TESTED_MODELS } from '@jobbot/core/tested-models';
 import { JOBS_PATH, SETTINGS_TABS, settingsTabOf, type SettingsTab } from '../routes';
 import { SettingsTabList, SettingsTabPanel } from '../components/SettingsTabs';
@@ -234,6 +235,12 @@ export function SettingsPage() {
   const secretPlaceholder = (key: SecretKey) =>
     view?.secretsSet?.[key] ? 'stored — type to replace' : 'not set';
 
+  // A relevant area the areas no longer name matches nothing, silently, so the form says so.
+  const areaLabels = parseAreaLines(draft?.areas ?? '').map((a) => a.label);
+  const staleRelevantAreas = (draft?.relevantAreas ?? []).filter(
+    (area) => !areaLabels.includes(area.trim().toLowerCase()),
+  );
+
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
@@ -377,6 +384,49 @@ export function SettingsPage() {
                     value={draft.stopWords}
                     onChange={(next) => set('stopWords', next)}
                   />
+                </Section>
+
+                <Section title="Role areas">
+                  <Field
+                    label="Areas"
+                    hint="One per line as label: what belongs to it, tried in this order: the first that fits wins, and a posting fitting none is other. A line starting with // is a note."
+                  >
+                    <LineCommentTextarea
+                      rows={10}
+                      spellCheck={false}
+                      className="font-mono text-[11px]"
+                      value={draft.areas}
+                      onChange={(next) => set('areas', next)}
+                    />
+                  </Field>
+                  <ChipField
+                    label="Relevant areas"
+                    hint="The areas a posting must fall into. Empty turns the relevance gate off."
+                    value={draft.relevantAreas}
+                    onChange={(next) => set('relevantAreas', next)}
+                    options={areaLabels}
+                    allowCustom={false}
+                  />
+                  {staleRelevantAreas.map((area) => (
+                    <span key={area} className="block text-[11px] text-destructive">
+                      {area} is not one of the areas above, so nothing will match it.
+                    </span>
+                  ))}
+                  <Field
+                    label="Min relevant share"
+                    hint="Of the 100 points the model splits across the areas by duties, how many the relevant areas must hold together. 0 disables."
+                  >
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={draft.minRelevantShare}
+                      onChange={(e) => set('minRelevantShare', Number(e.target.value))}
+                    />
+                  </Field>
+                </Section>
+
+                <Section title="Companies and locations">
                   <ChipField
                     label="Blacklisted companies"
                     hint="Dropped before dedup. Suggests every company on record; anything else can be typed."

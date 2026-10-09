@@ -12,6 +12,9 @@ const VIEW = vi.hoisted(() => ({
   minKeywords: 1,
   googleSearchKeywords: ['Frontend'],
   stopWords: ['Angular'],
+  areas: 'frontend: browser UI\nsales: closes deals',
+  relevantAreas: ['frontend'],
+  minRelevantShare: 50,
   blacklistedCompanies: [],
   allowedLanguages: ['English'],
   allowedLocations: ['georgia'],
@@ -190,6 +193,22 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().minMonthlySalaryUsd).toBe(5000);
+  });
+
+  it('offers the area labels as the relevant areas, and flags one the areas no longer name', async () => {
+    open();
+    const relevant = await screen.findByLabelText('Relevant areas');
+    fireEvent.focus(relevant);
+    fireEvent.change(relevant, { target: { value: 'sal' } });
+    fireEvent.click(screen.getByRole('option', { name: 'sales' }));
+    const areas = screen.getByRole('textbox', { name: /^Areas/ });
+    fireEvent.change(areas, { target: { value: 'ui: browser UI\nsales: closes deals' } });
+    expect(screen.getByText(/frontend is not one of the areas above/)).toBeTruthy();
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().relevantAreas).toEqual(['frontend', 'sales']);
+    expect(sent().areas).toBe('ui: browser UI\nsales: closes deals');
   });
 
   it('saves a company picked from the ones already seen', async () => {

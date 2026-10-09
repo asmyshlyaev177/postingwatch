@@ -7,9 +7,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // asserting its wording here would just duplicate the file. What matters is that
 // the placeholders resolve and the field list stays in sync with the gates.
 const TEMPLATE = `Report FACTS as JSON:
-{"isJob": bool, "isRemote": bool, "hiringScope": str, "locations": [], "area": str,
- "mainBackendLang": str, "mainFrontendFw": str, "cloudHeavy": bool,
- "requiresGovEligibility": bool, "requiresOtherLanguage": bool, "belowMinSalary": bool}
+{"isJob": bool, "isRemote": bool, "hiringScope": str, "locations": [], "area": "<{{areas}}>",
+ "requiresGovEligibility": bool, "requiresOtherLanguage": bool, "belowMinSalary": bool,
+ "workSplit": {{areaShares}}}
+FACT 4 — area, first match wins: {{areaDefinitions}}
 FACT 6 — requiresOtherLanguage: a language OTHER THAN {{langs}}?
 FACT 7 — belowMinSalary: below {{minMonthly}} USD per MONTH (= {{minAnnual}} USD/year = about {{minHourly}} USD/hour)?
 Unknown placeholder stays put: {{nope}}`;
@@ -18,6 +19,7 @@ vi.mock('#src/config.js', () => ({
   config: {
     allowedLanguages: ['English', 'Russian'],
     minMonthlySalaryUsd: 3300,
+    areas: '// the taxonomy\nFrontend: browser UI\n\nsales: closes deals, carries a quota',
     get mergedPrompt() {
       return template;
     },
@@ -38,6 +40,20 @@ describe('buildMergedPrompt', () => {
     for (const field of MERGED_FIELDS) {
       expect(prompt).toContain(`"${field}"`);
     }
+  });
+
+  it('lists the configured areas, with other for what fits none, in the shape and the split', () => {
+    const prompt = buildMergedPrompt();
+    expect(prompt).toContain('"area": "<frontend|sales|other>"');
+    expect(prompt).toContain(
+      '"workSplit": {"frontend": <0-100>, "sales": <0-100>, "other": <0-100>}',
+    );
+  });
+
+  it('spells each area out in the order the lines give, which is the priority', () => {
+    expect(buildMergedPrompt()).toContain(
+      'first match wins: frontend (browser UI) > sales (closes deals, carries a quota)',
+    );
   });
 
   it('interpolates the allowed languages', () => {
