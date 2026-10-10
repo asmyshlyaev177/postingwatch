@@ -24,6 +24,7 @@ export function ListControls({ counts, maxAgeDays }: ListControlsProps) {
   // every component calling this hook reads and writes the same one.
   const { state, updateUrl } = useDashboardState();
   const { filter, search, range } = state;
+  const isSearching = search.trim() !== '';
 
   return (
     <div className="shrink-0 px-6 py-3 border-b border-border flex items-center gap-3 flex-wrap">
@@ -44,7 +45,8 @@ export function ListControls({ counts, maxAgeDays }: ListControlsProps) {
         value={range}
         onChange={(range) => updateUrl({ range })}
         maxAgeDays={maxAgeDays}
-        label="How far back the list goes"
+        label={isSearching ? 'A search covers all time' : 'How far back the list goes'}
+        disabled={isSearching}
         className="ml-auto"
       />
       <select

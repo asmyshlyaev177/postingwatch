@@ -8,7 +8,6 @@ export const SITE_PROBLEMS = {
   botWall: 'bot-wall',
   pagesUnloaded: 'pages-unloaded',
   descriptionUnparsed: 'description-unparsed',
-  titleMissing: 'title-missing',
 } as const;
 
 export type SiteProblem = (typeof SITE_PROBLEMS)[keyof typeof SITE_PROBLEMS];

@@ -30,6 +30,10 @@ export const DAYS_OF_RANGE: Record<Range, number | undefined> = {
 
 export const isRange = (value: string): value is Range => value in DAYS_OF_RANGE;
 
+/** A search covers every job: a posting sent again keeps the date it was first stored under. */
+export const daysOf = (range: Range, q: string): number | undefined =>
+  q ? DAYS_OF_RANGE.all : DAYS_OF_RANGE[range];
+
 /** The URL is a trust boundary: anyone can type `?fresh=9999`. */
 export const isFreshWindow = (value: unknown): value is FreshWindow =>
   FRESH_WINDOWS.includes(value as FreshWindow);

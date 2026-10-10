@@ -68,7 +68,7 @@ describe('siteReport', () => {
     const report = siteReport(0, HEALTH);
     expect(Object.fromEntries(report.map((r) => [r.site, r.problems]))).toEqual({
       'shell.test': [SITE_PROBLEMS.pagesUnloaded],
-      'blurb.test': [SITE_PROBLEMS.titleMissing],
+      'blurb.test': [],
       'noselector.test': [SITE_PROBLEMS.descriptionUnparsed],
       'quiet.test': [SITE_PROBLEMS.noJobLinks],
       'stale.test': [SITE_PROBLEMS.listingStale],
@@ -77,11 +77,11 @@ describe('siteReport', () => {
       'tiny.test': [],
     });
     expect(report.map((r) => r.site)).toEqual([
-      'blurb.test',
       'noselector.test',
       'shell.test',
       'quiet.test',
       'stale.test',
+      'blurb.test',
       'good.test',
       'tiny.test',
       'fresh.test',
@@ -103,19 +103,23 @@ describe('siteReport', () => {
     });
   });
 
-  it('flags pages unloaded and titles missing past 30%, and not at 30%', () => {
+  it('flags pages unloaded past 30%, and not at 30%', () => {
     seed('unloaded-at.test', 10, mixed(3, shell));
     seed('unloaded-past.test', 10, mixed(4, shell));
-    seed('blurb-at.test', 10, mixed(3, blurb));
-    seed('blurb-past.test', 10, mixed(4, blurb));
 
     const report = siteReport(0, {});
     expect(Object.fromEntries(report.map((r) => [r.site, r.problems]))).toEqual({
       'unloaded-at.test': [],
       'unloaded-past.test': [SITE_PROBLEMS.pagesUnloaded],
-      'blurb-at.test': [],
-      'blurb-past.test': [SITE_PROBLEMS.titleMissing],
     });
+  });
+
+  it('counts descriptions without a title word, and never names it a problem', () => {
+    seed('blurb.test', 10, blurb);
+
+    const [report] = siteReport(0, {});
+    expect(report).toMatchObject({ judged: 10, titleMissing: 10, problems: [], shares: {} });
+    expect(report.samples.titleMissing).toHaveLength(5);
   });
 
   // The dashboard's Mark read compares these, so a share is what the threshold was read on.
@@ -128,7 +132,7 @@ describe('siteReport', () => {
     const shares = Object.fromEntries(siteReport(0, HEALTH).map((r) => [r.site, r.shares]));
     expect(shares).toEqual({
       'shell.test': { [SITE_PROBLEMS.pagesUnloaded]: 4 / 6 },
-      'blurb.test': { [SITE_PROBLEMS.titleMissing]: 4 / 6 },
+      'blurb.test': {},
       'noselector.test': { [SITE_PROBLEMS.descriptionUnparsed]: 3 / 6 },
       'quiet.test': {},
       'stale.test': {},

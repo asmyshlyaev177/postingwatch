@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
 import React from 'react';
 
-import type { Job } from '#src/api.js';
+import { fetchCounts, fetchJobs, type Job } from '#src/api.js';
 
 const JOBS = vi.hoisted(() => {
   const base = {
@@ -142,6 +142,24 @@ describe('the list', () => {
     open();
     const table = await screen.findByRole('table');
     expect(screen.getByRole('main').contains(table)).toBe(true);
+  });
+});
+
+describe('a search', () => {
+  it('covers every job, whatever the range, and says the range is off', async () => {
+    open();
+    const range = await screen.findByRole('combobox', { name: 'How far back the list goes' });
+    expect(fetchJobs).toHaveBeenLastCalledWith(expect.objectContaining({ days: undefined }));
+    expect((range as HTMLSelectElement).disabled).toBe(false);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Bentley' } });
+    await waitFor(() =>
+      expect(fetchJobs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'Bentley', days: 0 }),
+      ),
+    );
+    expect(fetchCounts).toHaveBeenLastCalledWith({ q: 'Bentley', days: 0 });
+    expect((range as HTMLSelectElement).disabled).toBe(true);
   });
 });
 

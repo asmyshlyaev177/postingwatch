@@ -59,7 +59,8 @@ content word, so read title-missing against `judged`.
 | `listing-stale` | last job links over 3 days behind the newest working listing |
 | `pages-unloaded` | unloaded over 30% of fetched postings (status-only left out) |
 | `description-unparsed` | unparsed over 25% of loaded pages |
-| `title-missing` | title-missing over 30% of judged descriptions |
+
+Title-missing is a count with sample links, never a problem. Postings that never repeat their title tripped it at 30%: whoishiring.io read 40% on 2026-10-10 (`pnpm handler-quality --days 7`) with descriptions at 0.80 of the page text. A handler returning the blurb still shows as a high count beside a low desc/text.
 
 A wall is recorded because the streak cannot see one: a walled run never counts
 toward it. On 2026-09-27 every Indeed search landed on `secure.indeed.com/auth`

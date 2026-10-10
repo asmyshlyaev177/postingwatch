@@ -11,11 +11,19 @@ interface RangeSelectProps {
   /** The API's own window, for the first option's label; null until health loads. */
   maxAgeDays: number | null;
   label: string;
+  disabled?: boolean;
   className?: string;
 }
 
 /** How far back a view goes; the list and the site-health dialog offer the same choices. */
-export function RangeSelect({ value, onChange, maxAgeDays, label, className }: RangeSelectProps) {
+export function RangeSelect({
+  value,
+  onChange,
+  maxAgeDays,
+  label,
+  disabled,
+  className,
+}: RangeSelectProps) {
   return (
     <select
       value={value}
@@ -24,7 +32,8 @@ export function RangeSelect({ value, onChange, maxAgeDays, label, className }: R
       }}
       aria-label={label}
       title={label}
-      className={cn(SELECT_CLASS, className)}
+      disabled={disabled}
+      className={cn(SELECT_CLASS, 'disabled:opacity-50', className)}
     >
       <option value="recent">{maxAgeDays ? `Last ${maxAgeDays} days` : 'Recent'}</option>
       {maxAgeDays !== 7 && <option value="week">Last 7 days</option>}

@@ -12,11 +12,10 @@ import type { SiteProblem } from './site-problems.js';
 
 /** One bad page in two is noise; a share is read only past this many pages. */
 const MIN_SAMPLE = 5;
-// Healthy sites measured 0–4% unparsed, 0–12% unloaded and 0–15% title-missing (2026-09-23,
-// ./CLAUDE.md), broken ones 67–74%; at 30% a handler failing a third of its pages warns too.
+// Healthy sites measured 0–4% unparsed and 0–12% unloaded (2026-09-23, ./CLAUDE.md), broken
+// ones 67–74%; at 30% a handler failing a third of its pages warns too.
 const MAX_UNLOADED_SHARE = 0.3;
 const MAX_UNPARSED_SHARE = 0.25;
-const MAX_TITLE_MISSING_SHARE = 0.3;
 // A blocked or erroring run never counts toward the zero streak; a listing this
 // far behind the newest working one is read as walled instead.
 const LISTING_STALE_MS = 3 * 86_400_000;
@@ -62,7 +61,7 @@ function parseProblems(q: SiteParseQuality): Array<[SiteProblem, number]> {
   const checks: Array<[SiteProblem, number | null]> = [
     [SITE_PROBLEMS.pagesUnloaded, shareOver(q.unloaded, fetched, MAX_UNLOADED_SHARE)],
     [SITE_PROBLEMS.descriptionUnparsed, shareOver(q.unparsed, loaded, MAX_UNPARSED_SHARE)],
-    [SITE_PROBLEMS.titleMissing, shareOver(q.titleMissing, q.judged, MAX_TITLE_MISSING_SHARE)],
+    // No title-missing check: real postings that never repeat their title tripped it (./CLAUDE.md).
   ];
   return checks.filter((check): check is [SiteProblem, number] => check[1] !== null);
 }

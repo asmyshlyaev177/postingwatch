@@ -4,7 +4,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import { AlertCircle, Settings as SettingsIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import type { Job } from '../api';
-import { DAYS_OF_RANGE, freshWindowOf, useDashboardState } from '../hooks/useDashboardState';
+import { daysOf, freshWindowOf, useDashboardState } from '../hooks/useDashboardState';
 import { useHealth, useJobCounts, useJobList, useJobStream } from '../hooks/useJobs';
 import { useReadIds } from '../hooks/useReadIds';
 import { DATE_FONT, formatPosted } from '../lib/dates';
@@ -65,9 +65,9 @@ const CARD_LINE =
 export function JobsPage() {
   const { state } = useDashboardState();
   const { filter, search, range } = state;
-  const days = DAYS_OF_RANGE[range];
   const fresh = freshWindowOf(state);
   const [q, setQ] = useState(search.trim());
+  const days = daysOf(range, q);
   const [now, setNow] = useState(() => Date.now());
   const { isRead, markRead } = useReadIds();
 

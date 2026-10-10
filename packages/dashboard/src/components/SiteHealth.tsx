@@ -47,7 +47,6 @@ const PROBLEM_LABEL: Record<SiteProblem, string> = {
   [SITE_PROBLEMS.botWall]: 'bot wall',
   [SITE_PROBLEMS.pagesUnloaded]: 'pages not loading',
   [SITE_PROBLEMS.descriptionUnparsed]: 'description not parsed',
-  [SITE_PROBLEMS.titleMissing]: 'title missing from description',
 };
 
 const PROBLEM_HINT: Record<SiteProblem, string> = {
@@ -63,8 +62,6 @@ const PROBLEM_HINT: Record<SiteProblem, string> = {
     'Many posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
   [SITE_PROBLEMS.descriptionUnparsed]:
     "Many loaded pages had no description parsed: the handler's description selector no longer matches the markup.",
-  [SITE_PROBLEMS.titleMissing]:
-    'Many parsed descriptions hold no word of the title: the handler likely returns the company blurb instead of the posting.',
 };
 
 const SAMPLE_KINDS: SampleKind[] = ['unloaded', 'unparsed', 'titleMissing'];
@@ -155,8 +152,8 @@ function Metrics({ site, unread }: { site: SiteReport; unread: SiteProblem[] }) 
       <Metric
         icon={TextSearch}
         value={`${site.titleMissing}/${site.judged}`}
-        hint={`${site.titleMissing} of ${site.judged} judged descriptions hold no word of the title: likely the company blurb`}
-        alert={isUnread(SITE_PROBLEMS.titleMissing)}
+        hint={`${site.titleMissing} of ${site.judged} judged descriptions hold no word of the title: many real postings never repeat it, so this only points at pages to open`}
+        alert={false}
       />
     </>
   );

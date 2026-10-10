@@ -336,8 +336,8 @@ describe('marking site health read', () => {
 
     const blurbToo: SiteReport = {
       ...indeed(7, 10),
-      problems: [SITE_PROBLEMS.descriptionUnparsed, SITE_PROBLEMS.titleMissing],
-      shares: { [SITE_PROBLEMS.descriptionUnparsed]: 0.7, [SITE_PROBLEMS.titleMissing]: 0.6 },
+      problems: [SITE_PROBLEMS.descriptionUnparsed, SITE_PROBLEMS.pagesUnloaded],
+      shares: { [SITE_PROBLEMS.descriptionUnparsed]: 0.7, [SITE_PROBLEMS.pagesUnloaded]: 0.6 },
     };
     await answer(client, [blurbToo]);
     expect(unreadCount()).toBe('1');
