@@ -1,5 +1,5 @@
-// What a guest fetches from the host: install.sh, this working tree as a git repo it can clone
-// over plain HTTP, and the files an unattended OS install reads.
+// What a guest fetches from the host: install.sh or install.ps1, this working tree as a git repo it
+// can clone over plain HTTP, and the files an unattended OS install reads.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -78,3 +78,4 @@ export async function serveFiles(routes: Record<string, string>): Promise<FileSe
 }
 
 export const INSTALLER = path.join(REPO_ROOT, 'install.sh');
+export const WINDOWS_INSTALLER = path.join(REPO_ROOT, 'install.ps1');

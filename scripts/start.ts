@@ -1,6 +1,6 @@
 // `pnpm start`: a fresh clone to a running API on any OS. A first run adds the shortcut; every run
 // installs uv and the sidecar's packages, rebuilds stale bundles and runs the API unless one answers.
-// `--open` shows the dashboard; `--prepare` stops before the API, as install.sh's last step.
+// `--open` shows the dashboard; `--prepare` stops before the API, as the installers' last step.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

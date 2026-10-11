@@ -1,8 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { linkedinSearchHandler, extractJobLinksFromHtml } from '#src/handlers/linkedin.js';
+import type { SiteConfig } from '@jobbot/core/types';
+import {
+  linkedinSearchHandler,
+  linkedinPublicSearchHandler,
+  extractJobLinksFromHtml,
+} from '#src/handlers/linkedin.js';
 import { parseDetailPageGeneric } from '#src/handlers/detail-page.js';
+import { factsFromPage } from '#src/scraper.js';
 import type { ExtractContext } from '#src/handlers/types.js';
 import { interactiveExtractOf } from '#src/handlers/types.js';
 
@@ -309,6 +315,73 @@ describe('linkedinSearchHandler.parseDetailPage title/company', () => {
       URL,
     );
     expect(r.description).toBe(body);
+  });
+});
+
+// The guest page's header, cut from saved pages (jobs 4477238009 and 4477242647, 2026-10-11)
+// with the names swapped. It ships no JSON-LD, and the fetcher opens it at the slug URL the
+// search card links, so the id is not right after /jobs/view/.
+describe('linkedinPublicSearchHandler guest posting company', () => {
+  const site: SiteConfig = {
+    key: 'linkedin',
+    name: 'www.linkedin.com',
+    url: 'https://www.linkedin.com/jobs/search/',
+    enabled: true,
+  };
+  const guestPage = (head: string, orgName: string, place: string, posted: string) => `
+    <html><head><title>${head}</title><meta property="og:title" content="${head}"></head><body>
+    <div class="sub-nav-cta__sub-text-container">${orgName}<span class="sub-nav-cta__meta-text">${place}</span></div>
+    <h1 class="top-card-layout__title topcard__title">Frontend Developer</h1>
+    <h4 class="top-card-layout__second-subline">
+      <div class="topcard__flavor-row">
+        <span class="topcard__flavor"> ${orgName} </span>
+        <span class="topcard__flavor topcard__flavor--bullet"> ${place} </span>
+      </div>
+      <div class="topcard__flavor-row">
+        <span class="posted-time-ago__text topcard__flavor--metadata"> ${posted} </span>
+        <span class="num-applicants__caption topcard__flavor--metadata topcard__flavor--bullet"> 103 applicants </span>
+      </div>
+    </h4>
+    <div class="show-more-less-html__markup">Build our onboarding funnel and design system in React.</div>
+    <ul class="similar-jobs__list"><li><div class="base-search-card__info">
+      <h4 class="base-search-card__subtitle"><a href="https://www.linkedin.com/company/other-co?trk=public_jobs_similar-jobs_main-jobs-card-subtitle">Other Co</a></h4>
+    </div></li></ul>
+    </body></html>`;
+  const factsOf = (url: string, html: string) =>
+    factsFromPage(
+      site,
+      url,
+      'Frontend Developer',
+      { title: 'Frontend Developer', date: '', resolvedUrl: url, html },
+      linkedinPublicSearchHandler,
+    );
+
+  it('reads a company that has no LinkedIn page, so no /company/ link', () => {
+    const url = 'https://in.linkedin.com/jobs/view/frontend-developer-4477238009';
+    const html = guestPage(
+      'Frontend Developer at Ivory Otter — Coimbatore, Tamil Nadu, India | LinkedIn Jobs',
+      'Ivory Otter',
+      'Coimbatore, Tamil Nadu, India',
+      '19 hours ago',
+    );
+    const facts = factsOf(url, html);
+    expect(facts.company, JSON.stringify(facts)).toBe('Ivory Otter');
+    expect(facts.posted).toBe('19 hours ago');
+  });
+
+  it('reads the company off a localised page, whose <title> names it after "en"', () => {
+    const url =
+      'https://cl.linkedin.com/jobs/view/chief-javascript-full-stack-engineer-at-hazel-heron-4477242647';
+    const org =
+      '<a class="topcard__org-name-link topcard__flavor--black-link" href="https://www.linkedin.com/company/hazel-heron?trk=public_jobs_topcard-org-name"> Hazel Heron </a>';
+    const html = guestPage(
+      'Frontend Developer en Hazel Heron — Chile | Empleos de LinkedIn',
+      org,
+      'Chile',
+      'Hace 11 horas',
+    );
+    const facts = factsOf(url, html);
+    expect(facts.company, JSON.stringify(facts)).toBe('Hazel Heron');
   });
 });
 

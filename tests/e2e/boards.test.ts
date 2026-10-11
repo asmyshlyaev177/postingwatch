@@ -91,15 +91,16 @@ describe('Indeed, whose searches all share the path /jobs', () => {
       suite.api,
       [
         at(INDEED_HOST, '/jobs?q=alpha'),
-        // Between the two, so the second search starts while the first is loading.
-        `${suite.server.url}/generic/jobs`,
+        // Between the two, so the second search starts while the first is loading. Plain HTML with
+        // one posting: the React list, built on demand, outlasted the hold in the Windows VM.
+        `${suite.server.url}/pitfalls/boards/a/jobs`,
         at(INDEED_HOST, '/jobs?q=beta'),
       ],
       { SCRAPE_WORKERS: '2' },
     );
 
     // Without the overlap this test proves nothing, so it is checked first.
-    expect(indeedOverlap.releasedBy).toBe('beta');
+    expect(indeedOverlap.releasedBy, `held ${indeedOverlap.heldMs} ms`).toBe('beta');
     const titles = outcome.jobs.map((j) => j.title ?? '');
     for (const p of [...INDEED_SEARCHES.alpha, ...INDEED_SEARCHES.beta]) {
       expect(
@@ -148,8 +149,9 @@ describe('a board that changes its markup under its handler', () => {
     );
     const flagged = (field: string) =>
       expect.objectContaining({ field, required: true, missed: 8, missedRuns: 2 });
+    // Ashby postings listed by the generic handler, so they count apart from Ashby's own listings.
     expect(await drift()).toEqual([
-      { handler: 'ashby', fields: [flagged('company'), flagged('posted')] },
+      { handler: 'ashby via generic', fields: [flagged('company'), flagged('posted')] },
     ]);
     expect(second.events.filter((e) => e === 'handlerDriftFlagged')).toHaveLength(2);
     // The redesign took the place too, but Ashby postings may name none: no warning per page.

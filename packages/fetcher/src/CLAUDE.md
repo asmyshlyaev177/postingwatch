@@ -44,6 +44,8 @@ Four things about the SeleniumBase call are load-bearing, each read out of its s
 
 SeleniumBase's defaults carry the three flags that matter most here: `--disable-background-timer-throttling`, `--disable-renderer-backgrounding` and `--disable-backgrounding-occluded-windows`. Without them an occluded window's timers are throttled to ~1/min, which stalls hydration in parallel detail tabs, so check they are still in `Config._default_browser_args` after a SeleniumBase upgrade. The sidecar drops one default, `--disable-setuid-sandbox`: without the setuid helper Brave needs user namespaces, which Ubuntu 23.10+ denies it through AppArmor, and every launch on Ubuntu 26.04 aborted with "No usable sandbox!" (found by `pnpm test:install ubuntu`, 2026-10-10). A stop ends the browser's whole process tree (`_stop_browser`): SeleniumBase ends only the pid it started, which for Brave's .deb is `/usr/bin/brave-browser`, a script that does not exec, so every stop left Brave running and the next rotation adopted it, last session and all. `launchVisibleBrowser` adds only what the defaults miss, never `--user-data-dir` or `--remote-debugging-port`, which the sidecar call sets, and its window flags come last so they win on last-flag-wins.
 
+On Windows, Brave learns whether the account's password is blank by signing in with an empty one, once per user-data dir, and Windows logs that as a failed sign-in. Windows 11 locks the account after ten in ten minutes, and the e2e suite's fresh profiles did exactly that in the Windows VM (2026-10-11): the user's own login would have been locked too. The sidecar writes the answer into the profile's `Local State` before each launch (`_answer_blank_password_check`), only when Brave has cached none. SeleniumBase rewrites `Default/Preferences` but leaves `Local State` alone.
+
 ### The captcha solver clicks, and that is all it does
 
 `BOT_BYPASS_MODE=auto` sends the challenged tab's target id to the sidecar, which calls SeleniumBase's `tab.solve_captcha()`: a CDP mouse click at a fixed offset, no real cursor, on a Cloudflare Turnstile, reCAPTCHA, Incapsula hCaptcha or Friendly Captcha widget. `handleBotChallenge` reaches it after a navigation; `ctx.solveChallenge` reaches it mid-sweep and passes the tab id that survives a profile rotation rather than the one the sweep started on.
@@ -160,12 +162,19 @@ Raising the window is two paths, because Wayland forbids a client raising its ow
 - **A newly launched browser window is placed and focused by the compositor**, which no CDP call or Chromium flag can override. The search browser relaunches once per profile rotation (`SEARCH_PROFILE_COUNT` > 1, plus mid-run rotations), so on a tiling compositor it landed on the focused monitor 5-6 times a run. It therefore launches as `--class=jobbot-search` (`SEARCH_WINDOW_CLASS` in [window-placement.ts](./window-placement.ts)), and a rule pins that one window without touching the user's own Brave. On the development machine (Hyprland 0.56, Lua config):
 
   ```lua
-  o.window("^(jobbot-search)$", { workspace = "3 silent", no_initial_focus = true })
+  o.window("^(jobbot-search|jobbot-e2e)$", { no_initial_focus = true })
+  hl.on("window.open_early", function(w)
+    if w.class ~= "jobbot-search" and w.class ~= "jobbot-e2e" then return end
+    local ws = hl.get_active_workspace("HDMI-A-1")
+    if ws then hl.dispatch(hl.dsp.window.move({ workspace = tostring(ws.id), follow = false, window = "address:" .. w.address })) end
+  end)
   ```
 
-  The main browser launches as `--class=jobbot-browser` (`BROWSER_WINDOW_CLASS`) so a session-restore tool can leave both jobbot browsers out by class; here that is `exclude` in `~/.config/omarchy/last-session.ini`. `WINDOW_CLASS` gives every browser one class in place of both: the e2e suite sets `jobbot-e2e`, which a second rule of the same form sends to workspace 3, and which that `exclude` lists too. The obvious spellings were measured, and fail:
+  The main browser launches as `--class=jobbot-browser` (`BROWSER_WINDOW_CLASS`) so a session-restore tool can leave both jobbot browsers out by class; here that is `exclude` in `~/.config/omarchy/last-session.ini`. `WINDOW_CLASS` gives every browser one class in place of both: the e2e suite sets `jobbot-e2e`, which the same hook places, and which that `exclude` lists too. The obvious spellings were measured, and fail:
 
-  - **`monitor = "<name>"` places the window but still moves focus** to that monitor, `no_initial_focus` or not; with `no_focus` added, focus landed on whatever else lived there. Only the workspace form takes `silent`, the flag that means "place it, change nothing else". Workspace 3 is HDMI-A-1's here.
+  - **`monitor = "<name>"` places the window but still moves focus** to that monitor, `no_initial_focus` or not (rechecked on 0.56.2, 2026-10-11); with `no_focus` added, focus landed on whatever else lived there.
+  - **`workspace = "3 silent"` pins a workspace number, not a monitor.** A numbered workspace lives on whichever monitor first created it, so once workspace 3 was made on DP-9 every search window opened there, on the workspace in use (2026-10-11). The hook reads the monitor's visible workspace at each launch instead.
+  - **`no_initial_focus` holds only off the focused workspace.** A tiled window that lands on the workspace in use still takes the focus; a floating one does not (2026-10-11).
   - **Native Wayland, not XWayland.** `--class` is the app_id there too, so the rule still matches, while an XWayland window asked for activation seconds after mapping and took the foreground despite the rule. Blocking that with `focus_on_activate = false` also blocks the Google `/sorry` wall from raising its window, which manual mode wants.
   - **`SEARCH_MONITOR` and its `--window-position` seeding do nothing here.** Hyprland ignores both, as it does Chromium's own saved bounds, so `resolveSearchWindowPlan` returns `{ useX11: false, seed: null }` under it.
 

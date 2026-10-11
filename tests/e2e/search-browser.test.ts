@@ -10,7 +10,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { SiteHandler } from '@jobbot/fetcher/handlers/types';
-import { listenOnFreePort, openTabs, quietEnv, removeProfileOnceClosed } from './harness.js';
+import {
+  listenOnFreePort,
+  openTabs,
+  quietEnv,
+  removeProfileOnceClosed,
+  removeStoppedDir,
+} from './harness.js';
 
 // Chrome writes a navigation into the session file a few seconds after it
 // happens; a profile stopped sooner would have nothing to restore.
@@ -88,7 +94,7 @@ afterAll(async () => {
   await sidecar?.shutdownSidecar();
   await probe?.close();
   for (const n of [1, 2]) await removeProfileOnceClosed(profile(n));
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  removeStoppedDir(dataDir);
 });
 
 describe('a search profile the sweep rotates back onto', () => {

@@ -755,12 +755,14 @@ describe('a registered board’s pages feed handler health', () => {
     expect(result.parses).toEqual([
       {
         handler: 'lever',
+        listedBy: 'generic',
         found: ['company', 'posted', 'description', 'workType'],
         missed: ['location'],
         required: REQUIRED,
       },
       {
         handler: 'lever',
+        listedBy: 'generic',
         found: ['company', 'posted'],
         missed: ['description', 'workType', 'location'],
         required: REQUIRED,

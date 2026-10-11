@@ -457,7 +457,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
         listPageLinks.push(...postings);
         return;
       }
-      const parse = pageParseOf(parser, facts);
+      const parse = pageParseOf(parser, facts, handler);
       if (parse) {
         parses.push(parse);
         for (const field of parse.missed.filter((f) => parse.required.includes(f))) {

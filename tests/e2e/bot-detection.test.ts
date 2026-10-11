@@ -11,7 +11,12 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { listenOnFreePort, quietEnv, removeProfileOnceClosed } from './harness.js';
+import {
+  listenOnFreePort,
+  quietEnv,
+  removeProfileOnceClosed,
+  removeStoppedDir,
+} from './harness.js';
 
 const resolvePackageFile = createRequire(import.meta.url).resolve;
 
@@ -112,7 +117,11 @@ const PAGES = [
     name: 'a posting in the main browser',
     path: '/main/posting',
     open: (url: string) =>
-      browser.forEachPageParallel([url], { workers: 1, waitMs: WAIT_MS, profile: {} }, async () => {}),
+      browser.forEachPageParallel(
+        [url],
+        { workers: 1, waitMs: WAIT_MS, profile: {} },
+        async () => {},
+      ),
   },
   {
     name: 'a search page in the search browser',
@@ -146,7 +155,7 @@ afterAll(async () => {
   for (const dir of ['main-profile', 'search-profile']) {
     await removeProfileOnceClosed(path.join(dataDir, dir));
   }
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  removeStoppedDir(dataDir);
 });
 
 describe('BotD', () => {
@@ -160,7 +169,9 @@ describe('BotD', () => {
 
 // whoishiring.io's map throws without WebGL and renders nothing (2026-10-03). Omarchy's
 // brave-flags.conf passes --use-gl=desktop, which leaves a Wayland browser no GL context.
-describe('WebGL', () => {
+// JOBBOT_E2E_NO_GPU=1 skips it on a machine with no GPU at all, as a Windows guest in QEMU is:
+// Chromium no longer falls back to software WebGL by itself (tests/install/windows.test.ts).
+describe.skipIf(process.env.JOBBOT_E2E_NO_GPU === '1')('WebGL', () => {
   it.each(PAGES)('creates a context on $name', ({ path: pagePath }) => {
     expect(probe.reports.get(pagePath)?.webgl).toMatch(/^WebGL/);
   });

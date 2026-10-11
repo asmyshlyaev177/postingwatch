@@ -155,11 +155,35 @@ describe('recordParses', () => {
     expect(loadHandlerHealth().lever.company?.required).toBeUndefined();
   });
 
-  it('drops the record of a handler the registry no longer holds', () => {
-    recordParses([{ ...page('company', true), handler: 'ashby' }], KNOWN, RUN_1);
-    recordParses(hits(1), new Set(['lever']), RUN_2);
+  it('keeps each listing’s own record, so another source’s mix of postings is not read as drift', () => {
+    // Indeed, 2026-10-11: its remote search had a work type on 77% of pages, while the
+    // onsite postings the Google sweep found there have none, and flagged it after 10.
+    const viaGoogle = (p: PageParse): PageParse => ({ ...p, listedBy: 'google' });
+    recordParses(hits(30, 'workType', false), KNOWN, RUN_1);
+    recordParses(misses(10, 'workType', false).map(viaGoogle), KNOWN, RUN_2);
+    recordParses(misses(10, 'workType', false).map(viaGoogle), KNOWN, RUN_3);
 
-    expect(Object.keys(loadHandlerHealth())).toEqual(['lever']);
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+    expect(Object.keys(loadHandlerHealth()).sort()).toEqual(['lever', 'lever via google']);
+  });
+
+  it('drops the records of a handler the registry no longer holds, as page or listing', () => {
+    const before = new Set([...KNOWN, 'google', 'workable']);
+    recordParses(
+      [
+        { ...page('company', true), handler: 'ashby' },
+        { ...page('company', true), handler: 'ashby', listedBy: 'google' },
+        { ...page('company', true), listedBy: 'google' },
+        { ...page('company', true), listedBy: 'workable' },
+      ],
+      before,
+      RUN_1,
+    );
+    expect(Object.keys(loadHandlerHealth())).toHaveLength(4);
+
+    recordParses(hits(1), new Set(['lever', 'google']), RUN_2);
+
+    expect(Object.keys(loadHandlerHealth()).sort()).toEqual(['lever', 'lever via google']);
   });
 });
 
@@ -189,6 +213,12 @@ describe('pageParseOf', () => {
       missed: ['location'],
       required: ['company', 'description'],
     });
+  });
+
+  it('names the listing that found the page when it is another handler’s', () => {
+    const google: SiteHandler = { name: 'google' };
+    expect(pageParseOf(board, facts(), google)?.listedBy).toBe('google');
+    expect(pageParseOf(board, facts(), board)).not.toHaveProperty('listedBy');
   });
 
   it('counts a description under the classifier’s 200-character floor as missing', () => {

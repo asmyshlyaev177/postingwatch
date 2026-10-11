@@ -29,6 +29,16 @@ export interface FieldHealth {
 
 export type HandlerHealthState = Record<string, Partial<Record<ParsedField, FieldHealth>>>;
 
+const LISTED_BY = ' via ';
+
+/** The record a page counts toward: its handler's, or its handler's under another handler's listing,
+ *  whose postings differ in kind (Google's sweep found onsite Indeed postings, with no work type). */
+export const healthKeyOf = (handler: string, listedBy?: string): string =>
+  listedBy ? `${handler}${LISTED_BY}${listedBy}` : handler;
+
+/** The handlers a record depends on, both of which must still be registered. */
+export const handlersOfKey = (key: string): string[] => key.split(LISTED_BY);
+
 // In the backtest 5 also flagged a weworkremotely batch without dates, and 12 missed
 // workatastartup's two-day breakage.
 const MIN_MISSED_PAGES = 8;

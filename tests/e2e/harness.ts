@@ -5,7 +5,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
-import { execFile, spawn } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -19,7 +19,8 @@ import type { TsxChild } from '@jobbot/core/child-process';
 import { createTestServer, privateViteCache } from './server.js';
 import type { TestServer } from './server.js';
 
-const execFileAsync = promisify(execFile);
+// Through the shell, as a user types it: on Windows pnpm is a .cmd shim, which execFile cannot start.
+const execAsync = promisify(exec);
 
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 
@@ -138,8 +139,13 @@ export async function removeProfileOnceClosed(profileDir: string): Promise<void>
       20_000,
     ).catch(() => {});
   }
-  fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  removeStoppedDir(profileDir);
 }
+
+/** Removes a folder a process just let go of. Windows keeps a dead process's files locked a moment
+ *  longer, and an at-once removal failed with EPERM (Windows VM, 2026-10-11). */
+export const removeStoppedDir = (dir: string): void =>
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 
 /**
  * The main browser for a file's runs, on a profile of its own. A run on the live
@@ -159,7 +165,9 @@ export async function startSuiteBrowser(): Promise<SuiteBrowser> {
  * run that was killed leaves one behind.
  */
 export function holdProfile(profileDir: string): { ready: Promise<void>; stop: () => void } {
-  const child = spawn('pnpm', ['exec', 'tsx', path.join(import.meta.dirname, 'hold-profile.ts')], {
+  // Node itself, not `pnpm exec`: on Windows pnpm is a .cmd shim, which spawn cannot start.
+  const holder = path.join(import.meta.dirname, 'hold-profile.ts');
+  const child = spawn(process.execPath, ['--import', 'tsx', holder], {
     cwd: ROOT,
     env: { ...process.env, ...quietEnv(profileDir), CHROME_USER_DATA_DIR: profileDir },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -256,7 +264,7 @@ export async function startApi(
     stop: async () => {
       // Already gone is what a stop asks for.
       await child.kill().catch(() => {});
-      fs.rmSync(dataDir, { recursive: true, force: true });
+      removeStoppedDir(dataDir);
     },
   };
 }
@@ -338,7 +346,7 @@ export async function runFetch(
   let output: string;
   let exitCode = 0;
   try {
-    const { stdout, stderr } = await execFileAsync('pnpm', ['fetcher'], {
+    const { stdout, stderr } = await execAsync('pnpm fetcher', {
       cwd: ROOT,
       env: {
         ...process.env,

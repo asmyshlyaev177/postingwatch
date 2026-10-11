@@ -1,7 +1,9 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.11,<3.15"
 # dependencies = ["seleniumbase>=4.44", "psutil>=7"]
 # ///
+# Capped because uv downloads the newest Python when the machine has none, and the first weeks of a
+# release have no Windows wheels to install: PyYAML needed a C compiler on 3.15.0 (2026-10-11).
 """Launches jobbot's browsers through SeleniumBase CDP Mode and reports each
 remote-debugging endpoint. One JSON command per stdin line, one reply per line."""
 
@@ -11,6 +13,7 @@ import json
 import pathlib
 import sys
 import threading
+import time
 from typing import Any, NamedTuple
 
 import mycdp as cdp
@@ -43,6 +46,10 @@ DISCLAIM = pathlib.Path(__file__).with_name("disclaim.py")
 # bounds are read while it runs, for the next launch to open the window where the user left it.
 WINDOW_POLL_SECONDS = 2.0
 
+IS_WINDOWS = sys.platform == "win32"
+# Chromium's clock: microseconds since 1601, where Unix time starts this many seconds in.
+_WINDOWS_EPOCH_OFFSET_SECONDS = 11_644_473_600
+
 _start_browser = cdp_util.Browser.start
 
 
@@ -71,6 +78,28 @@ class _SandboxedConfig(cdp_util.Config):
 
 
 cdp_util.Config = _SandboxedConfig
+
+
+def _answer_blank_password_check(user_data_dir: pathlib.Path) -> None:
+    """Brave on Windows asks whether the account's password is blank by signing in with an empty one,
+    once per user-data dir, and Windows counts that as a failed sign-in. The e2e suite's fresh profiles
+    locked the account out (ten in ten minutes, Windows 11 VM, 2026-10-11). An answer in Local State
+    skips the sign-in; a password changed after it gets checked again."""
+    local_state = user_data_dir / "Local State"
+    try:
+        state = json.loads(local_state.read_text(encoding="utf-8")) if local_state.exists() else {}
+        manager = state.setdefault("password_manager", {})
+        if int(manager.get("os_password_last_changed", "0")) > 0:
+            return
+    except (OSError, ValueError, AttributeError):
+        # Brave's own file, unreadable or unexpected: left alone, Brave just asks.
+        return
+    now = int((time.time() + _WINDOWS_EPOCH_OFFSET_SECONDS) * 1_000_000)
+    # Chromium keeps int64 prefs as strings, and reads a number as 0, which asks again.
+    manager.update(os_password_blank=False, os_password_last_changed=str(now))
+    with contextlib.suppress(OSError):
+        user_data_dir.mkdir(parents=True, exist_ok=True)
+        local_state.write_text(json.dumps(state), encoding="utf-8")
 
 
 @contextlib.contextmanager
@@ -137,6 +166,8 @@ async def _launch(req: dict) -> dict:
     if not binary and not (host and port):
         raise ValueError("launch needs an explicit browser binary")
 
+    if IS_WINDOWS and not (host and port):
+        _answer_blank_password_check(pathlib.Path(req["userDataDir"]))
     disclaimed = _answering_for_itself() if sys.platform == "darwin" else contextlib.nullcontext()
     with disclaimed:
         browser = await cdp_util.start(

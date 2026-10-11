@@ -8,12 +8,9 @@ import path from 'node:path';
 
 export const VM_DIR =
   process.env.JOBBOT_VM_DIR || path.join(os.homedir(), '.local', 'share', 'jobbot-vms');
-/** JOBBOT_VM_GUI=1 shows each guest in a window on the host's desktop instead of headless. QEMU
- *  refuses VNC beside a GTK window with GL ("incompatible with the GL context"), so it gets none. */
+/** JOBBOT_VM_GUI=1 shows each guest in a window on the host's desktop instead of headless. */
 const isWindowed = process.env.JOBBOT_VM_GUI === '1';
-const DISPLAY_ARGS = isWindowed
-  ? ['-display', 'gtk,gl=on']
-  : ['-display', 'egl-headless', '-vnc', '127.0.0.1:0,to=99'];
+const VNC = ['-vnc', '127.0.0.1:0,to=99'];
 export const SSH_KEY = path.join(VM_DIR, 'id_ed25519');
 export const VM_USER = 'jobbot';
 // Seen from a QEMU user-network guest, this address is the host's loopback.
@@ -30,12 +27,15 @@ export const logDir = (name: string): string => {
   return dir;
 };
 
+export type GuestOs = 'linux' | 'windows';
+
 export interface VmOptions {
   name: string;
   disk: string;
   /** Writes go to a temporary file QEMU drops on exit, so the disk stays as it was. */
   isSnapshot: boolean;
-  cdrom?: string;
+  os?: GuestOs;
+  cdroms?: string[];
   kernel?: { kernel: string; initrd: string; append: string };
   memoryMb?: number;
   cpus?: number;
@@ -57,26 +57,62 @@ export function ensureSshKey(): string {
   return fs.readFileSync(`${SSH_KEY}.pub`, 'utf8').trim();
 }
 
+// A GPU through virgl, as a real desktop has: Chromium no longer falls back to software WebGL.
+// QEMU refuses VNC beside a GTK window with GL ("incompatible with the GL context").
+const LINUX_HARDWARE = {
+  cpu: 'host',
+  disk: 'if=virtio',
+  devices: ['-device', 'virtio-net-pci,netdev=net0', '-device', 'virtio-vga-gl'],
+  display: isWindowed ? ['-display', 'gtk,gl=on'] : ['-display', 'egl-headless', ...VNC],
+};
+// Devices Windows has drivers for out of the box (SATA, e1000e, standard VGA), so neither Setup
+// nor the base needs virtio drivers. Windows has no virgl driver and renders WebGL on the CPU.
+// The Hyper-V enlightenments save Windows guests much of their timer and spinlock overhead.
+const WINDOWS_HARDWARE = {
+  cpu: 'host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer',
+  disk: 'if=ide',
+  devices: ['-device', 'e1000e,netdev=net0', '-device', 'VGA,xres=1920,yres=1080'],
+  display: isWindowed ? ['-display', 'gtk'] : ['-display', 'none', ...VNC],
+};
+
 function getQemuArgs(options: VmOptions, sshPort: number, qmp: string, log: string): string[] {
-  const args = ['-enable-kvm', '-machine', 'q35', '-cpu', 'host'];
+  const hardware = options.os === 'windows' ? WINDOWS_HARDWARE : LINUX_HARDWARE;
+  const args = ['-enable-kvm', '-machine', 'q35', '-cpu', hardware.cpu];
   // One VM runs at a time, and the e2e suite runs seven browsers side by side inside it.
   args.push('-m', String(options.memoryMb ?? 12_288), '-smp', String(options.cpus ?? 8));
-  args.push('-drive', `file=${options.disk},if=virtio,format=qcow2`);
+  args.push('-drive', `file=${options.disk},${hardware.disk},format=qcow2`);
   if (options.isSnapshot) args.push('-snapshot');
-  if (options.cdrom) args.push('-drive', `file=${options.cdrom},media=cdrom,readonly=on`);
+  for (const cdrom of options.cdroms ?? []) {
+    args.push('-drive', `file=${cdrom},media=cdrom,readonly=on`);
+  }
   if (options.kernel) {
     const { kernel, initrd, append } = options.kernel;
     args.push('-kernel', kernel, '-initrd', initrd, '-append', append);
   }
   args.push('-netdev', `user,id=net0,hostfwd=tcp:127.0.0.1:${sshPort}-:22`);
-  // A GPU through virgl, as a real desktop has: Chromium no longer falls back to software WebGL.
-  args.push('-device', 'virtio-net-pci,netdev=net0', '-device', 'virtio-vga-gl');
-  args.push(...DISPLAY_ARGS);
+  args.push(...hardware.devices, ...hardware.display);
   args.push('-qmp', `unix:${qmp},server,nowait`);
   args.push('-device', 'qemu-xhci', '-device', 'usb-tablet', '-rtc', 'base=utc');
   args.push('-serial', `file:${path.join(log, 'serial.log')}`);
   return args;
 }
+
+/** What runs the script on the guest's stdin. Windows' sshd hands the command to cmd.exe, and
+ *  PowerShell's own `-Command -` reads stdin line by line, which breaks multi-line blocks; read whole,
+ *  `exit` in the script sets the exit code and a thrown error gives 1. */
+const REMOTE_SHELL: Record<GuestOs, string[]> = {
+  linux: ['bash', '-s'],
+  windows: [
+    'powershell',
+    '-NoLogo',
+    '-NoProfile',
+    '-NonInteractive',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-Command',
+    '"& ([scriptblock]::Create([Console]::In.ReadToEnd())); exit $LASTEXITCODE"',
+  ],
+};
 
 export interface CommandResult {
   code: number | null;
@@ -110,7 +146,7 @@ export class Vm {
     const args = ['-i', SSH_KEY, '-p', String(this.sshPort), '-o', 'BatchMode=yes'];
     args.push('-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null');
     args.push('-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=15');
-    args.push(`${VM_USER}@127.0.0.1`, 'bash', '-s');
+    args.push(`${VM_USER}@127.0.0.1`, ...REMOTE_SHELL[this.options.os ?? 'linux']);
     const logFile = fs.createWriteStream(path.join(this.log, `${logName}.log`), { flags: 'a' });
     logFile.write(`\n$ ${command}\n`);
     return new Promise((resolve) => {
@@ -136,14 +172,14 @@ export class Vm {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (this.child.exitCode !== null) throw new Error(`${this.options.name}: QEMU exited`);
-      if ((await this.run('true', { timeoutMs: 10_000, logName: 'wait' })).code === 0) return;
+      // `exit 0` means the same to bash and to PowerShell.
+      if ((await this.run('exit 0', { timeoutMs: 10_000, logName: 'wait' })).code === 0) return;
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
     throw new Error(`${this.options.name}: no SSH after ${timeoutMs / 1000} s`);
   }
 
-  /** QEMU's own screenshot, for the log folder: what the desktop showed at that step. */
-  /** A diagnostic, so a failure is logged and never fails the step. QEMU's own screendump has
+  /** What the desktop showed at that step, for the log folder. A diagnostic, so a failure is logged and never fails the step. QEMU's own screendump has
    *  "no surface" under virgl, so the picture comes from the VNC server, which has the frames. */
   async screenshot(name: string): Promise<void> {
     // A windowed guest has no VNC, and screendump has no surface either: the window is the view.
@@ -168,8 +204,8 @@ export class Vm {
   }
 }
 
-/** QMP answers a greeting first and then one `return` per command, with events in between. */
-/** The command's `return`; a QMP that answers nothing within 10 s is an error, not a hang. */
+/** The command's `return`. QMP answers a greeting first, then one `return` per command with events
+ *  in between; a QMP that answers nothing within 10 s is an error, not a hang. */
 async function sendQmp(socket: string, command: object): Promise<unknown> {
   const client = net.createConnection(socket);
   const queue = ['{"execute":"qmp_capabilities"}', JSON.stringify(command)];

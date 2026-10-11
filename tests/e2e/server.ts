@@ -150,7 +150,9 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   const vite = await createViteServer({
     root: FIXTURE_APP_ROOT,
     cacheDir,
-    server: { middlewareMode: true },
+    // No hot reload, so no websocket server: it listens on every interface at one fixed port, which
+    // the files running side by side clash on, and Windows Firewall asks the user about it.
+    server: { middlewareMode: true, ws: false },
     appType: 'custom', // we handle HTML serving ourselves (SSR)
     logLevel: 'warn',
   });

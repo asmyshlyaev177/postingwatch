@@ -3,6 +3,8 @@ import { config } from '@jobbot/core/config';
 import {
   PARSED_FIELDS,
   handlerHealthPath,
+  handlersOfKey,
+  healthKeyOf,
   hitRateOf,
   isDrifted,
   loadHandlerHealth,
@@ -21,6 +23,8 @@ import { DETAIL_SOURCE, type SiteHandler } from './handlers/types.js';
 /** One loaded detail page as its handler read it. */
 export interface PageParse {
   handler: string;
+  /** The handler whose listing found the page, when it is not `handler`. */
+  listedBy?: string;
   found: ParsedField[];
   missed: ParsedField[];
   required: readonly ParsedField[];
@@ -48,7 +52,11 @@ const FOUND_IN: Record<ParsedField, (facts: JobFacts) => boolean> = {
 const hasField = (facts: JobFacts, field: ParsedField): boolean => FOUND_IN[field](facts);
 
 /** Null for a page no one board's markup explains: a wall, a shell, the generic handler's. */
-export function pageParseOf(handler: SiteHandler, facts: JobFacts): PageParse | null {
+export function pageParseOf(
+  handler: SiteHandler,
+  facts: JobFacts,
+  listedBy: SiteHandler = handler,
+): PageParse | null {
   // It reads hundreds of unrelated boards, so a field it misses says nothing of one markup.
   if (handler === genericHandler) return null;
   const kind = pageKindOf({
@@ -62,6 +70,7 @@ export function pageParseOf(handler: SiteHandler, facts: JobFacts): PageParse | 
   if (fields.length === 0) return null;
   return {
     handler: handler.name,
+    ...(listedBy === handler ? {} : { listedBy: listedBy.name }),
     found: fields.filter((field) => hasField(facts, field)),
     missed: fields.filter((field) => !hasField(facts, field)),
     required: handler.requiredFields ?? [],
@@ -79,8 +88,9 @@ interface RunTally {
 function tallyRun(parses: PageParse[]): Map<string, Map<ParsedField, RunTally>> {
   const byHandler = new Map<string, Map<ParsedField, RunTally>>();
   for (const parse of parses) {
-    const fields = byHandler.get(parse.handler) ?? new Map<ParsedField, RunTally>();
-    byHandler.set(parse.handler, fields);
+    const key = healthKeyOf(parse.handler, parse.listedBy);
+    const fields = byHandler.get(key) ?? new Map<ParsedField, RunTally>();
+    byHandler.set(key, fields);
     for (const field of [...parse.found, ...parse.missed]) {
       const tally = fields.get(field) ?? { pages: 0, found: 0, trailing: 0, required: false };
       const isFound = parse.found.includes(field);
@@ -156,7 +166,9 @@ export function recordParses(
 ): HandlerHealthState {
   const at = now.toISOString();
   const state: HandlerHealthState = Object.fromEntries(
-    Object.entries(loadHandlerHealth()).filter(([handler]) => known.has(handler)),
+    Object.entries(loadHandlerHealth()).filter(([key]) =>
+      handlersOfKey(key).every((handler) => known.has(handler)),
+    ),
   );
   for (const [handler, fields] of tallyRun(parses)) {
     const health = { ...state[handler] };

@@ -1,14 +1,15 @@
 # install tests
 
-`pnpm test:install [ubuntu|mint|fedora|arch]` runs `install.sh` on a fresh desktop in a QEMU VM per distro, the way the README tells a user to, then starts jobbot from the app menu entry, runs the whole e2e suite in the desktop session, runs one real fetch, and runs the installer again. A distro with no base image is skipped. Not in CI: a run needs KVM, the base images and up to an hour per distro.
+`pnpm test:install [ubuntu|mint|fedora|arch|windows]` runs `install.sh` (Linux) or `install.ps1` (Windows 11) on a fresh desktop in a QEMU VM per OS, the way the README tells a user to, then starts jobbot from the app menu entry or desktop shortcut, runs the whole e2e suite in the desktop session, runs one real fetch, and runs the installer again. An OS with no base image is skipped. Not in CI: a run needs KVM, the base images and up to an hour per OS.
 
 ## Running
 
 ```bash
 pnpm test:install                        # all four distros, one VM at a time, headless
-pnpm test:install ubuntu                 # one distro: ubuntu, mint, fedora or arch
+pnpm test:install ubuntu                 # one OS: ubuntu, mint, fedora, arch or windows
 JOBBOT_VM_GUI=1 pnpm test:install mint   # the same, with each VM in a window on your desktop
 pnpm vm:base fedora                      # build or rebuild a base; JOBBOT_VM_GUI=1 shows the installer too
+pnpm vm:base windows                     # Windows 11 25H2, about 30 min
 ```
 
 - `JOBBOT_VM_GUI=1` swaps the headless display for a GTK window with the GPU on. The steps still drive the guest over SSH, so watch rather than type: closing the window powers the VM off and fails the run. Ctrl+Alt+G releases the mouse and keyboard. Such a run saves no screenshots: QEMU refuses VNC beside a GL window, and its own screendump has no surface under virgl.
@@ -27,13 +28,14 @@ pnpm vm:base fedora                      # build or rebuild a base; JOBBOT_VM_GU
 - `pnpm vm:base <distro>` builds `bases/<distro>.qcow2` under `$JOBBOT_VM_DIR` (default `~/.local/share/jobbot-vms`) from the ISO named in `distros.ts`, downloading it first when missing. Nobody clicks anything: Ubuntu reads an autoinstall config, Mint a Ubiquity preseed (finished offline, see Pitfalls), Fedora a kickstart, Arch a pacstrap script that archiso runs from its `script=` boot parameter.
 - A base is the distro's desktop install plus only what the harness needs to reach it (`getPostInstall` in `distros.ts`): the test SSH key, passwordless sudo for user `jobbot`, sshd, and autologin. Nothing else jobbot needs may be in it, or the test would not show the installer adding it; the first test asserts that.
 - Fedora installs the Workstation environment from the netinstall ISO, because anaconda takes a kickstart there and not on the live image. Arch has no default desktop, so it gets the packages archinstall's KDE Plasma profile picks.
+- Windows (`windows.ts`): the ISO link comes from the API behind Microsoft's download page, through the handshake dockur/windows' `src/mido.sh` keeps current; when Microsoft refuses, the error names the page to download it from by hand. Setup reads `autounattend.xml` from a second CD that `bsdtar` writes (Joliet names, which Windows reads). SeaBIOS plus Setup's LabConfig bypasses stand in for TPM and Secure Boot, and SATA, e1000e and standard VGA need no drivers. The user `jobbot` (password `jobbot`) is an administrator with UAC on, as the first account on a PC is. `SetupComplete.cmd` runs as SYSTEM before the first logon: OpenSSH Server from Windows Update (about 10 min), the test key, and Windows Update off so no update restarts a test. The first logon powers the machine off.
 - Tests boot a base with `-snapshot`, so a run never changes it and there is nothing to reset. A base goes stale as its distro moves on; rebuild it when its package updates make the installer slow.
-- What stays on disk: the ISOs (12 GB, fetched once by `vm:base`) and the four bases (30 GB, 2026-10-11). A test run downloads nothing to the host; inside the guest it downloads everything a real user would, every run, which is the point. The `-snapshot` overlay and the temporary folders (served tree, seed, kernel, QMP socket) are removed when the run ends.
+- What stays on disk: the ISOs (12 GB for Linux and 8.5 GB for Windows, fetched once by `vm:base`) and the bases (30 GB for the four distros, 2026-10-11). A test run downloads nothing to the host; inside the guest it downloads everything a real user would, every run, which is the point. The `-snapshot` overlay and the temporary folders (served tree, seed, kernel, QMP socket) are removed when the run ends.
 - Logs, screenshots (`launched.png`, `end.png`) and the serial console land in `$JOBBOT_VM_DIR/logs/<vm>/`, emptied when the next run of that VM starts. VNC listens on 127.0.0.1:5900 and up while a VM runs.
 
 ## What the guest reaches on the host
 
-`serve.ts` serves `install.sh`, the working tree as a git repo (a commit built through a scratch index, untracked files included, ignored ones not) and, for the real fetch only, `settings.jsonc`. `data/` never reaches a guest. The guest sees the host's loopback at 10.0.2.2.
+`serve.ts` serves `install.sh` or `install.ps1`, the working tree as a git repo (a commit built through a scratch index, untracked files included, ignored ones not) and, for the real fetch only, `settings.jsonc`. `data/` never reaches a guest. The guest sees the host's loopback at 10.0.2.2.
 
 ## Pitfalls
 
@@ -43,4 +45,10 @@ pnpm vm:base fedora                      # build or rebuild a base; JOBBOT_VM_GU
 - A compositor's own process lacks the `DISPLAY` and `WAYLAND_DISPLAY` it creates (gnome-shell on Ubuntu 26.04); `session.ts` takes them from `systemctl --user show-environment`. Without them Brave failed with no hint why.
 - Mint's Ubiquity honours `ubiquity/poweroff` but never ran `ubiquity/success_command` (a marker it should have written was missing, 2026-10-10). `offline-finish.ts` writes the post-install script and a first-boot unit into the installed disk with `debugfs`, no root needed. The same `debugfs` reads a base's journal back out (`rdump /var/log/journal`, then `journalctl --file`), which is how the next pitfall was found.
 - Mint's apt lists come from its ISO and named an openssh build the archive had dropped (404), so the post-install script runs `apt-get update` first.
+- Windows' SSH session runs elevated and outside the desktop, so a Windows step runs through `inDesktop`: a scheduled task in the logged-in session with the user's unelevated token, which is what a user's own PowerShell window has. A UAC prompt (`consent.exe`) fails the step at once, since nobody can answer it. Every task reads PATH fresh from the registry, as a new terminal does.
+- A Windows shortcut opens through Explorer's own process (`InvokeVerb` on the item in an Explorer window), as a double-click would. Explorer keeps the environment it had at logon plus the changes installers announce, so a PATH an installer wrote without announcing it would fail here.
+- OpenSSH's own firewall rule admits private networks only, and Windows files QEMU's network as public; without `-Profile Any`, the first base build found sshd running and every connection timing out (2026-10-11). A base that boots with no SSH can be read offline: `qemu-img convert -O raw` and then `uvx --with dissect.ntfs --with dissect.regf` for files and registry hives, no root needed.
+- A Windows guest has no 3D driver under QEMU, and Chromium no longer falls back to software WebGL by itself, so the Windows test sets `JOBBOT_E2E_NO_GPU=1` and the e2e suite skips its WebGL tests; Linux guests get a GPU through virgl and run them all.
+- The Windows runs found a real bug: Brave signs in with an empty password once per new profile to learn whether the account has one, and the e2e suite's fresh profiles locked the `jobbot` account out (event 4625 from `brave.exe`, then 4740). SSH then failed with `LsaLogonUser` status `0xC0000234` for ten minutes while the already open session went on, which looked like a dying sshd (2026-10-11). The fix is in the sidecar (`packages/fetcher/src/CLAUDE.md`); the step after e2e asserts that no failed sign-in from Brave was logged. The lockout stays on in the base, since it is what showed the bug.
+- sshd's own debug log reaches the host when SSH does not: put `SyslogFacility LOCAL0` and `LogLevel DEBUG3` at the top of `sshd_config` (the file ends in a `Match` block, where they fail and sshd will not start), and copy `ProgramData\ssh\logs\sshd.log` to `COM1` from a SYSTEM task; it lands in the run's `serial.log`.
 - The first Ubuntu run found a real bug: SeleniumBase's `--disable-setuid-sandbox` left Brave with no usable sandbox on Ubuntu 23.10+ (`packages/fetcher/src/CLAUDE.md`).

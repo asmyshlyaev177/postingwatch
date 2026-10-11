@@ -233,6 +233,7 @@ function parseDetailPage(
     (generic.company &&
       companyRaw &&
       companyRaw.replace(/\s*\d[\d,]*\s+followers?.*$/i, '').trim()) ||
+    guestHeaderCompany($) ||
     companyFromTitle ||
     companyFromHiringLine;
 
@@ -243,10 +244,27 @@ function parseDetailPage(
 
   const title = generic.title || titleFromTag;
   if (generic.date) return { ...generic, title, company, description };
+  return { title, date: postedDateOf($, url), company, description };
+}
 
-  // Extract numeric job ID from URL: /jobs/view/4409010026/ → "4409010026"
-  const jobId = url.match(/\/jobs\/view\/(\d+)/)?.[1];
-  if (!jobId) return { description };
+// The guest header names the company in its first flavor span, linked or not and in the page's
+// language; <title> misses a company with no LinkedIn page under a localised trailer.
+function guestHeaderCompany($: cheerio.CheerioAPI): string | undefined {
+  const name = $('.topcard__flavor-row .topcard__flavor')
+    .not('.topcard__flavor--bullet, .topcard__flavor--metadata')
+    .first()
+    .text()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return name || undefined;
+}
+
+// The card links a slug URL ("/jobs/view/frontend-developer-4477238009"), the id at its end.
+const JOB_ID_IN_VIEW_URL = /\/jobs\/view\/(?:[^/?#]*-)?(\d+)/;
+
+function postedDateOf($: cheerio.CheerioAPI, url: string): string | undefined {
+  const jobId = url.match(JOB_ID_IN_VIEW_URL)?.[1];
+  if (!jobId) return undefined;
 
   // Scoped to this job's anchor, or the date comes off a sidebar card. Both
   // "Posted N ago" and bare "3 weeks ago" forms count.
@@ -268,8 +286,7 @@ function parseDetailPage(
       if (isRelativeDate(txt)) date = txt;
     });
   }
-
-  return { title, date, company, description };
+  return date;
 }
 
 // The badge is a leaf span/li whose whole text is the work type; no stable

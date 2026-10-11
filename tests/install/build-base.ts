@@ -1,4 +1,4 @@
-// `pnpm vm:base <distro>`: installs a distro's desktop unattended from its ISO into
+// `pnpm vm:base <distro>`: installs a distro's desktop, or Windows 11, unattended from its ISO into
 // bases/<distro>.qcow2, the clean machine every install test starts from. One build takes 15-60 min.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,6 +9,7 @@ import { finishOffline } from './offline-finish.js';
 import { serveFiles } from './serve.js';
 import { basePath, ensureSshKey, isoPath, resetLogDir, startVm, type Vm } from './vm.js';
 import { waitForSession } from './session.js';
+import { getWindowsIsoUrl, getWindowsSeedFiles, waitForDesktop, WINDOWS_ISO } from './windows.js';
 
 const INSTALL_TIMEOUT_MS = 120 * 60_000;
 const say = (message: string): void => console.log(`[vm:base] ${message}`);
@@ -46,26 +47,23 @@ async function waitForInstaller(vm: Vm): Promise<void> {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Downloads the ISO once; an interrupted download resumes. */
-function getIso(distro: Distro): string {
-  const iso = isoPath(distro.iso);
+async function getIso(name: string, getUrl: () => string | Promise<string>): Promise<string> {
+  const iso = isoPath(name);
   if (fs.existsSync(iso)) return iso;
   fs.mkdirSync(path.dirname(iso), { recursive: true });
-  say(`downloading ${distro.isoUrl}`);
+  const url = await getUrl();
+  say(`downloading ${url}`);
   const partial = `${iso}.partial`;
-  const download = spawnSync(
-    'curl',
-    ['-fL', '--retry', '5', '-C', '-', '-o', partial, distro.isoUrl],
-    {
-      stdio: 'inherit',
-    },
-  );
-  if (download.status !== 0) throw new Error(`could not download ${distro.isoUrl}`);
+  const download = spawnSync('curl', ['-fL', '--retry', '5', '-C', '-', '-o', partial, url], {
+    stdio: 'inherit',
+  });
+  if (download.status !== 0) throw new Error(`could not download ${url}`);
   fs.renameSync(partial, iso);
   return iso;
 }
 
 async function install(distro: Distro, disk: string): Promise<void> {
-  const iso = getIso(distro);
+  const iso = await getIso(distro.iso, () => distro.isoUrl);
   const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-seed-'));
   const server = await serveFiles({ '/seed': seedDir });
   const url = `${server.url}/seed`;
@@ -76,7 +74,7 @@ async function install(distro: Distro, disk: string): Promise<void> {
     name: `base-${distro.name}`,
     disk,
     isSnapshot: false,
-    cdrom: iso,
+    cdroms: [iso],
     kernel: { kernel: boot.kernel, initrd: boot.initrd, append: distro.getAppend(url, iso) },
   });
   try {
@@ -103,22 +101,74 @@ async function checkFirstBoot(distro: Distro, disk: string): Promise<void> {
   }
 }
 
-async function main(): Promise<void> {
-  const distro = DISTROS[process.argv[2] ?? ''];
-  if (!distro) throw new Error(`usage: pnpm vm:base <${Object.keys(DISTROS).join('|')}>`);
-  const disk = basePath(distro.name);
-  resetLogDir(`base-${distro.name}`);
-  const partial = `${disk}.partial`;
-  fs.mkdirSync(path.dirname(disk), { recursive: true });
-  run('qemu-img', ['create', '-q', '-f', 'qcow2', partial, '40G']);
-  const started = Date.now();
-  await install(distro, partial);
+async function buildDistro(distro: Distro, disk: string): Promise<void> {
+  await install(distro, disk);
   if (distro.isFinishedOffline) {
     say('writing the post-install script into the installed disk');
-    finishOffline(partial, getPostInstall({ url: '', sshKey: ensureSshKey(), passwordHash: '' }));
+    finishOffline(disk, getPostInstall({ url: '', sshKey: ensureSshKey(), passwordHash: '' }));
   }
-  say(`installed in ${Math.round((Date.now() - started) / 60_000)} min; checking the first boot`);
-  await checkFirstBoot(distro, partial);
+  say('installed; checking the first boot');
+  await checkFirstBoot(distro, disk);
+}
+
+/** Setup reads its answer file and SetupComplete script from a second CD, and the first logon
+ *  powers the machine off. */
+async function buildWindows(disk: string): Promise<void> {
+  const iso = await getIso(WINDOWS_ISO, getWindowsIsoUrl);
+  const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-seed-'));
+  try {
+    for (const [name, text] of Object.entries(getWindowsSeedFiles(ensureSshKey()))) {
+      fs.writeFileSync(path.join(seedDir, name), text);
+    }
+    const seedIso = path.join(seedDir, 'seed.iso');
+    run('bsdtar', [
+      '-cf',
+      seedIso,
+      '--format',
+      'iso9660',
+      '-C',
+      seedDir,
+      ...fs.readdirSync(seedDir),
+    ]);
+    say(`installing Windows from ${WINDOWS_ISO}; watch it on VNC at 127.0.0.1:5900+`);
+    const vm = await startVm({
+      name: 'base-windows',
+      disk,
+      isSnapshot: false,
+      os: 'windows',
+      cdroms: [iso, seedIso],
+    });
+    await waitForInstaller(vm);
+  } finally {
+    fs.rmSync(seedDir, { recursive: true, force: true });
+  }
+  say('installed; checking the first boot');
+  const vm = await startVm({ name: 'base-windows', disk, isSnapshot: false, os: 'windows' });
+  try {
+    await vm.waitForSsh(15 * 60_000);
+    await waitForDesktop(vm, 15 * 60_000);
+    await vm.screenshot('first-boot');
+    await vm.run('Stop-Computer -Force', { logName: 'first-boot' });
+    await Promise.race([vm.exited, sleep(180_000)]);
+  } finally {
+    await vm.stop();
+  }
+}
+
+async function main(): Promise<void> {
+  const name = process.argv[2] ?? '';
+  const distro = DISTROS[name];
+  if (!distro && name !== 'windows') {
+    throw new Error(`usage: pnpm vm:base <${[...Object.keys(DISTROS), 'windows'].join('|')}>`);
+  }
+  const disk = basePath(name);
+  resetLogDir(`base-${name}`);
+  const partial = `${disk}.partial`;
+  fs.mkdirSync(path.dirname(disk), { recursive: true });
+  // Windows 11 Setup wants 64 GB; qcow2 takes only what is written.
+  run('qemu-img', ['create', '-q', '-f', 'qcow2', partial, distro ? '40G' : '64G']);
+  const started = Date.now();
+  await (distro ? buildDistro(distro, partial) : buildWindows(partial));
   fs.renameSync(partial, disk);
   say(`${disk} is ready (${Math.round((Date.now() - started) / 60_000)} min)`);
 }

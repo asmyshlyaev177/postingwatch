@@ -32,11 +32,12 @@ const HOLD_TIMEOUT_MS = 25_000;
 let releaseHold: (by: 'beta') => void = () => {};
 let hold: Promise<'beta' | 'timeout'> = Promise.resolve('timeout');
 
-/** How the held page was let go: by the second search's request, or the timeout. */
-export const indeedOverlap = { releasedBy: '' as '' | 'beta' | 'timeout' };
+/** How the held page was let go, by the second search's request or the timeout, and when. */
+export const indeedOverlap = { releasedBy: '' as '' | 'beta' | 'timeout', heldMs: 0 };
 
 export function resetIndeedScenario(): void {
   indeedOverlap.releasedBy = '';
+  indeedOverlap.heldMs = 0;
   hold = new Promise((resolve) => {
     releaseHold = resolve;
     setTimeout(() => resolve('timeout'), HOLD_TIMEOUT_MS).unref();
@@ -95,7 +96,9 @@ export function registerIndeed(app: Express): void {
   app.get(
     '/e2e/hold.gif',
     onHost(INDEED_HOST, async (_req, res) => {
+      const heldAt = Date.now();
       indeedOverlap.releasedBy = await hold;
+      indeedOverlap.heldMs = Date.now() - heldAt;
       res.status(204).end();
     }),
   );

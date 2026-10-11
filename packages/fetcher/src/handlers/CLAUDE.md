@@ -242,6 +242,7 @@ board's result resolves to a LinkedIn URL.
   `"Title | Company | LinkedIn"` (browser), `"Company hiring Title in Location |
   LinkedIn"` (static HTTP), `"Title at Company — Location | LinkedIn Jobs"`
   (guest HTTP). Pinned by [linkedin.test.ts](../../tests/handlers/linkedin.test.ts).
+- **A guest posting's company is the header's first `.topcard__flavor`**, plain text when the company has no LinkedIn page and in any language. `<title>` misses both of those (`"Title en Company — Chile | Empleos de LinkedIn"`). Checked 2026-10-11: 10 of 12 recent company-less rows read a company there, and the other 2 hit the sign-in wall on the re-read. The fetcher opens the slug URL the card links (`/jobs/view/<slug>-<id>`), so a test passing a bare-id URL misses what a fetch sees.
 - **A hiring platform's posting names its poster only in the hiring line.** Jobgether, Wiraa, TalentHop and Torentify posts have no `/company/` link and no company in `<title>`, so `parseDetailPage` falls back to "See who X has hired for this role". On 2026-10-09 the store held 573 LinkedIn rows with no company, 422 with that line and 127 of them sent, and the blacklist gate reads nothing from a missing name.
 - **Work type is read off badges, never `parseWorkTypesGeneric`.** SDUI pages have
   hashed classes and no `<h1>`, so no stable selector reaches the badge — it is

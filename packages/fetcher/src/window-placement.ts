@@ -104,8 +104,8 @@ export function resolveSearchWindowPlan(profileDir: string): WindowPlan {
   // SEARCH_WINDOW_CLASS rule places it instead and it stays native Wayland.
   if (process.env.HYPRLAND_INSTANCE_SIGNATURE) {
     log(
-      `[browser] Hyprland owns window placement — pin the search window with: ` +
-        `o.window("^(${SEARCH_WINDOW_CLASS})$", { workspace = "<n> silent", no_initial_focus = true })`,
+      `[browser] Hyprland owns window placement — pin the search window (class ${SEARCH_WINDOW_CLASS}) ` +
+        `with a window.open_early hook; see packages/fetcher/src/CLAUDE.md`,
       'debug',
     );
     return { useX11: false, seed: null };

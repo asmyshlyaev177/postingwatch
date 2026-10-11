@@ -90,6 +90,7 @@ A board's markup change leaves its pages loading and one field missing, page aft
 | required field (`SiteHandler.requiredFields`) | flagged at 8 loaded pages in a row without it, from 2+ fetch runs; each such page also logs `scraperWarnFieldNotParsed` |
 | optional field | no per-page warning; flagged at max(8, the streak its own hit rate makes a 1-in-1,000 chance), once it has 20+ pages of history with a hit among them |
 | hit rate | pages before the current streak, scaled down past 500 so the board's present mix weighs most |
+| record | per handler, and apart per listing that found its pages when that is another handler's (`indeed via google`): on 2026-10-11 Indeed's remote search had a work type on 77% of pages, the onsite postings Google's sweep found there none, and 10 of those in a row flagged a handler that was fine |
 | verdict | read at each run's end, logged once as `handlerDriftFlagged` and `handlerDriftCleared`; cleared by the next page with the field |
 
 Decided with Alex 2026-10-03: field streaks, not declared selectors (anchors would need ~35 lists kept in step with the parsers); the dashboard dialog only, no banner or Telegram; per-page warnings only for required fields; optional fields still flag once unparsed long enough.

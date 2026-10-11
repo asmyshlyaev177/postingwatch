@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.11,<3.15"
 # dependencies = ["seleniumbase>=4.44", "psutil>=7"]
 # ///
 """Sidecar protocol self-check, no browser needed: uv run --script test_sidecar.py"""
@@ -484,6 +484,48 @@ def test_launch_records_the_window_only_where_asked_and_never_an_attached_one():
         reset(FakeCdpUtil())
         send(json.dumps({**LAUNCH, **extra}))
         assert (sidecar._browsers["main"].recorder is not None) == records, extra
+
+
+def launch_on_windows(local_state=None, **extra):
+    """A launch as on Windows into a fresh user-data dir; returns the Local State it left."""
+    reset(FakeCdpUtil())
+    real = sidecar.IS_WINDOWS
+    sidecar.IS_WINDOWS = True
+    try:
+        with tempfile.TemporaryDirectory() as profile:
+            path = pathlib.Path(profile, "Local State")
+            if local_state is not None:
+                path.write_text(json.dumps(local_state), encoding="utf-8")
+            send(json.dumps({**LAUNCH, "userDataDir": profile, **extra}))
+            return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    finally:
+        sidecar.IS_WINDOWS = real
+
+
+def test_a_windows_launch_answers_the_blank_password_check_before_brave_signs_in_to_ask():
+    windows_epoch_now = (time.time() + 11_644_473_600) * 1_000_000
+
+    state = launch_on_windows({"browser": {"enabled_labs_experiments": []}})
+
+    manager = state["password_manager"]
+    assert manager["os_password_blank"] is False
+    # Chromium's int64 prefs are strings; a number would read as 0 and the check would run.
+    assert abs(int(manager["os_password_last_changed"]) - windows_epoch_now) < 60_000_000
+    assert state["browser"] == {"enabled_labs_experiments": []}
+
+
+def test_an_answer_brave_cached_itself_stays():
+    cached = {"password_manager": {"os_password_blank": True, "os_password_last_changed": "13400000000000000"}}
+
+    assert launch_on_windows(cached) == cached
+
+
+def test_no_local_state_is_written_off_windows_or_for_an_attached_browser():
+    assert launch_on_windows(host="127.0.0.1", port=9223) is None
+    reset(FakeCdpUtil())
+    with tempfile.TemporaryDirectory() as profile:
+        send(json.dumps({**LAUNCH, "userDataDir": profile}))
+        assert not pathlib.Path(profile, "Local State").exists()
 
 
 def test_spawns_go_through_disclaim_only_while_it_is_on():

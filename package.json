@@ -4,7 +4,7 @@
   "description": "Job-board monitor: a manual fetcher submits postings to a classifier API that filters them with an LLM and notifies",
   "type": "module",
   "private": true,
-  "packageManager": "pnpm@12.4.1",
+  "packageManager": "pnpm@12.11.2",
   "scripts": {
     "start": "tsx scripts/start.ts",
     "api": "pnpm --filter @jobbot/api start",
@@ -38,8 +38,8 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": ">=24",
-      "onFail": "error"
+      "version": "24",
+      "onFail": "download"
     }
   },
   "devDependencies": {
