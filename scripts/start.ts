@@ -1,6 +1,6 @@
-// `pnpm start`: from a fresh clone to a running API in one command, on any OS. On Windows and macOS
-// a first run adds the desktop shortcut; every run installs uv and the sidecar's packages, rebuilds
-// stale bundles, runs the API here unless one already answers, and with `--open` shows the dashboard.
+// `pnpm start`: a fresh clone to a running API on any OS. A first run adds the shortcut; every run
+// installs uv and the sidecar's packages, rebuilds stale bundles and runs the API unless one answers.
+// `--open` shows the dashboard; `--prepare` stops before the API, as install.sh's last step.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -53,7 +53,7 @@ export function isStale(output: string, inputs: string[]): boolean {
 }
 
 /** A failure costs the fetch alone, never the API, so it warns and goes on. */
-async function prepareSidecar(): Promise<void> {
+async function prepareSidecar(): Promise<boolean> {
   let uv = findUv();
   if (!uv) {
     say('uv is not installed: installing it with the installer from https://docs.astral.sh/uv/');
@@ -61,16 +61,17 @@ async function prepareSidecar(): Promise<void> {
   }
   if (!uv) {
     say('WARNING: no uv, so fetching will fail. Install it by hand: https://docs.astral.sh/uv/');
-    return;
+    return false;
   }
   say("checking the browser sidecar's Python packages");
-  if (!syncSidecar(uv))
-    say("WARNING: the sidecar's packages did not install; the first fetch will retry");
+  if (syncSidecar(uv)) return true;
+  say("WARNING: the sidecar's packages did not install; the first fetch will retry");
+  return false;
 }
 
-function buildIfStale({ filter, output, inputs }: Bundle): void {
+function buildIfStale({ filter, output, inputs }: Bundle): boolean {
   const root = (file: string): string => path.join(repoRoot, file);
-  if (!isStale(root(output), inputs.map(root))) return;
+  if (!isStale(root(output), inputs.map(root))) return true;
   say(`building ${filter}`);
   // A shell finds pnpm however it was installed: pnpm.cmd from npm has no .exe to spawn.
   const build = spawnSync(`pnpm --filter ${filter} build`, {
@@ -78,7 +79,16 @@ function buildIfStale({ filter, output, inputs }: Bundle): void {
     shell: true,
     stdio: 'inherit',
   });
-  if (build.status !== 0) say(`WARNING: ${filter} did not build; the last build, if any, stays`);
+  if (build.status === 0) return true;
+  say(`WARNING: ${filter} did not build; the last build, if any, stays`);
+  return false;
+}
+
+/** Everything a fetch needs beyond `pnpm install`; false when any part of it failed. */
+async function prepare(): Promise<boolean> {
+  const isSidecarReady = await prepareSidecar();
+  const areBundlesBuilt = BUNDLES.map(buildIfStale).every(Boolean);
+  return isSidecarReady && areBundlesBuilt;
 }
 
 /** Routes jobbot.localhost to this API through a shared portless proxy, one on 1355 for every
@@ -183,11 +193,15 @@ async function openDashboardWhenUp(url: string): Promise<void> {
 
 async function main(): Promise<void> {
   const shouldOpenDashboard = process.argv.includes('--open');
-  // The run that finds no settings.jsonc is the install, so Windows and macOS get the desktop
-  // shortcut once, here; the API writes the file itself once it holds the store.
+  // The run that finds no settings.jsonc is the install, so the shortcut is added once, here; the
+  // API writes the file itself once it holds the store.
   const isFirstRun = !fs.existsSync(settingsFile);
   const shortcut = isFirstRun ? createDesktopShortcut() : null;
   if (shortcut) say(`added ${shortcut}: it starts jobbot and opens the dashboard`);
+  if (process.argv.includes('--prepare')) {
+    process.exitCode = (await prepare()) ? 0 : 1;
+    return;
+  }
   const { config } = await import('@jobbot/core/config');
   const url = getLocalApiUrl(config.api.host, config.api.port);
   if (await isApiAnswering(url)) {
@@ -195,8 +209,7 @@ async function main(): Promise<void> {
     if (shouldOpenDashboard) openInDefaultBrowser(url);
     return;
   }
-  await prepareSidecar();
-  for (const bundle of BUNDLES) buildIfStale(bundle);
+  await prepare();
   const proxyPort = config.portless ? registerPortless(url, config.api.port) : null;
   say(`starting the API: the dashboard is at ${url}`);
   await import('@jobbot/api/index');

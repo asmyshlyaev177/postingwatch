@@ -17,6 +17,8 @@ import tempfile
 import time
 import types
 
+import psutil
+
 import sidecar
 
 
@@ -69,12 +71,13 @@ class FakeCdpUtil:
         self.calls = []
         self.browsers = []
         self.fail = fail
+        self.browser_class = FakeBrowser
 
     async def start(self, **kwargs):
         self.calls.append(kwargs)
         if self.fail:
             raise self.fail
-        browser = FakeBrowser(9000 + len(self.calls))
+        browser = self.browser_class(9000 + len(self.calls))
         self.browsers.append(browser)
         return browser
 
@@ -115,6 +118,17 @@ def test_launch_reports_endpoint_and_forwards_flags():
     assert call["headed"] is True
 
 
+def test_the_browser_keeps_its_setuid_sandbox():
+    from seleniumbase.undetected.cdp_driver import cdp_util as real_cdp_util
+
+    with tempfile.TemporaryDirectory() as profile:
+        args = real_cdp_util.Config(user_data_dir=profile).browser_args
+
+    assert "--disable-setuid-sandbox" not in args
+    # The rest of SeleniumBase's defaults stay, the anti-throttling flags among them.
+    assert "--disable-renderer-backgrounding" in args
+
+
 def test_launch_refuses_to_guess_the_browser():
     fake = reset(FakeCdpUtil())
     reply = send(json.dumps({**LAUNCH, "binary": None}))
@@ -139,6 +153,38 @@ def test_close_stops_it_and_frees_the_profile():
     assert fake.browsers[0].stops == 1
     send(json.dumps({**LAUNCH, "id": 3}))
     assert len(fake.calls) == 2
+
+
+class WrappedBrowser(FakeBrowser):
+    """Started the way Brave's .deb starts it: a shell script whose browser is its child. Its stop
+    ends only that script's pid, as SeleniumBase's does."""
+
+    def __init__(self, port):
+        super().__init__(port)
+        # The trailing `:` keeps sh from exec-ing sleep, so sleep stays a child, as brave does.
+        self._process = subprocess.Popen(["sh", "-c", "sleep 60; :"])
+
+    def stop(self):
+        super().stop()
+        self._process.terminate()
+        self._process.wait()
+
+
+def test_close_ends_a_browser_its_wrapper_script_left_running():
+    if sys.platform == "win32":
+        return
+    fake = reset(FakeCdpUtil())
+    fake.browser_class = WrappedBrowser
+    send(json.dumps(LAUNCH))
+    wrapper = psutil.Process(fake.browsers[0]._process.pid)
+    deadline = time.monotonic() + 5
+    while not wrapper.children() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    [browser] = wrapper.children()
+
+    send(json.dumps({"id": 2, "cmd": "close", "profile": "main"}))
+
+    assert not browser.is_running() or browser.status() == psutil.STATUS_ZOMBIE
 
 
 def test_attach_needs_no_binary():

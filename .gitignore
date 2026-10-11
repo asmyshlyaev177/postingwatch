@@ -17,3 +17,5 @@ downloaded_files/
 
 # Dashboard-editable settings: holds secrets
 settings.jsonc
+
+cross-platform

@@ -12,6 +12,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SHORTCUT_FILES: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'JobBot.lnk',
   darwin: 'JobBot.command',
+  linux: 'jobbot.desktop',
 };
 const dirs: string[] = [];
 const servers: http.Server[] = [];
@@ -118,7 +119,30 @@ describe('pnpm start', () => {
     30_000,
   );
 
-  describe.runIf(SHORTCUT_FILES[process.platform])('on Windows and macOS', () => {
+  it('with --prepare installs what a fetch needs and exits without starting an API', async () => {
+    const dir = makeTempDir();
+    const port = await startFakeApi();
+    const settingsFile = path.join(dir, 'settings.jsonc');
+
+    const run = await runStart(
+      {
+        SETTINGS_FILE: settingsFile,
+        DATA_DIR: path.join(dir, 'data'),
+        JOBBOT_SHORTCUT_DIR: makeTempDir(),
+        API_HOST: '127.0.0.1',
+        DASHBOARD_PORT: String(port),
+      },
+      ['--prepare'],
+    );
+
+    expect(run.out).toContain("checking the browser sidecar's Python packages");
+    expect(run.out).not.toContain('already answers');
+    expect(run.out).not.toContain('starting the API');
+    expect(run.code).toBe(0);
+    expect(fs.existsSync(settingsFile)).toBe(false);
+  }, 120_000);
+
+  describe.runIf(SHORTCUT_FILES[process.platform])('the shortcut', () => {
     /** A start against its own settings file and desktop folder, beside a fake API, which it leaves be. */
     async function startWithDesktop(settingsFile: string): Promise<string> {
       const desktop = makeTempDir();

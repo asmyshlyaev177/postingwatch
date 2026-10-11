@@ -93,12 +93,26 @@ sudo apt install libnotify-bin wmctrl     # Debian/Ubuntu
 
 ## Setup
 
+### Linux: one command
+
+On Ubuntu, Linux Mint, Fedora and Arch, one command installs everything above that is missing and starts jobbot:
+
+```bash
+curl -fsSL <url>/install.sh | bash     # or: wget -qO- <url>/install.sh | bash
+```
+
+It asks for your password (sudo) only to install git and Brave with the system's package manager, and only when they are not there yet. On Arch without an AUR helper, it builds Brave's AUR package with makepkg. Node comes from [nvm](https://github.com/nvm-sh/nvm) at the version `.nvmrc` names, and pnpm and uv install under your home folder. jobbot goes to `~/jobbot` (`JOBBOT_DIR` changes that), or stays where it is when you run `./install.sh` inside a clone. Running it again updates the clone and installs nothing that is already there. `JOBBOT_START=0` skips the start at the end.
+
+Afterwards, JobBot is in the app menu. It opens a terminal that runs `pnpm start --open`. Ctrl+C closes that window, and an error keeps it open.
+
+### By hand
+
 ```bash
 pnpm install
 pnpm start     # the first run writes settings.jsonc with the defaults, a note beside every key
 ```
 
-On Windows and macOS, that first run also puts a JobBot shortcut on the desktop: it opens a terminal that runs `pnpm start --open`, which shows the dashboard in your default browser once the API answers, so later starts take a double-click. A double-click while jobbot runs only opens the dashboard, and its terminal window closes again. On macOS, the window of a jobbot stopped with Ctrl+C closes too. An error keeps the window open. `pnpm shortcut` adds it again.
+On Windows and macOS, that first run also puts a JobBot shortcut on the desktop (on Linux, the JobBot entry in the app menu): it opens a terminal that runs `pnpm start --open`, which shows the dashboard in your default browser once the API answers, so later starts take a double-click. A double-click while jobbot runs only opens the dashboard, and its terminal window closes again. On macOS, the window of a jobbot stopped with Ctrl+C closes too. An error keeps the window open. `pnpm shortcut` adds it again.
 
 `pnpm start` also installs [uv](https://docs.astral.sh/uv/) when it is missing, and with it the Python packages and, where needed, the Python the browser sidecar runs on.
 
@@ -116,9 +130,10 @@ pnpm start-browser [url…]  # the scraping browser, each URL in a tab, to log i
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
 pnpm restore <file> # put a snapshot back, with the API stopped
-pnpm shortcut       # Windows and macOS: a JobBot shortcut on the desktop that runs pnpm start --open
+pnpm shortcut       # a JobBot shortcut that runs pnpm start --open: the desktop, or Linux's app menu
 
 pnpm test           # unit + handler + API tests
+pnpm test:install   # install.sh on fresh Linux desktops in VMs; JOBBOT_VM_GUI=1 shows them (tests/install/CLAUDE.md)
 pnpm build          # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)
 ```

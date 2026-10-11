@@ -61,6 +61,18 @@ async def _start_with_a_window(browser) -> None:
 cdp_util.Browser.start = _start_with_a_window
 
 
+class _SandboxedConfig(cdp_util.Config):
+    # SeleniumBase adds --disable-setuid-sandbox on every Linux, leaving user namespaces as the only
+    # sandbox, which Ubuntu 23.10+ denies to Brave: it aborted with "No usable sandbox!" on 26.04.
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        with contextlib.suppress(ValueError):
+            self._default_browser_args.remove("--disable-setuid-sandbox")
+
+
+cdp_util.Config = _SandboxedConfig
+
+
 @contextlib.contextmanager
 def _answering_for_itself():
     """macOS charges a browser started under Terminal to Terminal. Brave changes its own app at
@@ -146,12 +158,30 @@ async def _launch(req: dict) -> dict:
     return {"host": browser.get_rd_host(), "port": browser.get_rd_port()}
 
 
+def _stop_browser(browser) -> None:
+    """SeleniumBase ends only the pid it started. Brave's .deb starts the browser from a script that
+    does not exec, so that pid is the script's, and the browser lived on with its tabs (Ubuntu)."""
+    process = getattr(browser, "_process", None)
+    try:
+        tree = psutil.Process(process.pid).children(recursive=True) if process else []
+    except psutil.NoSuchProcess:
+        tree = []
+    browser.stop()
+    for child in tree:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            child.terminate()
+    _, alive = psutil.wait_procs(tree, timeout=5)
+    for child in alive:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            child.kill()
+
+
 async def _close(req: dict) -> dict:
     live = _browsers.pop(req["profile"], None)
     if live is not None and live.recorder is not None:
         live.recorder.cancel()
     if live is not None and not live.attached:
-        live.browser.stop()
+        _stop_browser(live.browser)
     return {}
 
 
@@ -215,7 +245,7 @@ def _stop_all() -> None:
     for live in _browsers.values():
         if not live.attached:
             with contextlib.suppress(Exception):
-                live.browser.stop()
+                _stop_browser(live.browser)
     _browsers.clear()
 
 

@@ -5,9 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { repoRoot } from '@jobbot/core/paths';
 import { POWERSHELL } from '@jobbot/core/windows-programs';
-import { createDesktopShortcut, getMacLauncher } from '../scripts/desktop-shortcut.js';
+import {
+  createDesktopShortcut,
+  getLinuxDesktopEntry,
+  getMacLauncher,
+  quoteForDesktopExec,
+} from '../scripts/desktop-shortcut.js';
 
 const dirs: string[] = [];
+
+const hasCommand = (name: string): boolean =>
+  spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
 
 function makeTempDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-shortcut-'));
@@ -32,12 +40,58 @@ function readShortcut(link: string): string[] {
 }
 
 describe('createDesktopShortcut', () => {
-  it('writes nothing outside Windows and macOS', () => {
+  it('writes nothing on a system with no shortcut of its own', () => {
     const dir = makeTempDir();
 
-    expect(createDesktopShortcut(dir, 'linux')).toBeNull();
+    expect(createDesktopShortcut(dir, 'freebsd')).toBeNull();
     expect(fs.readdirSync(dir)).toEqual([]);
   });
+
+  it('gives Linux an app menu entry that runs the launcher in a terminal', () => {
+    const dir = makeTempDir();
+
+    const entry = createDesktopShortcut(dir, 'linux');
+
+    expect(entry).toBe(path.join(dir, 'jobbot.desktop'));
+    const text = fs.readFileSync(entry ?? '', 'utf8');
+    expect(text).toBe(getLinuxDesktopEntry(repoRoot));
+    expect(text).toContain('\nTerminal=true\n');
+    const launcher = path.join(repoRoot, 'scripts', 'launch-linux.sh');
+    expect(text).toContain(`\nExec=${quoteForDesktopExec(launcher)}\n`);
+    if (process.platform !== 'win32') expect(fs.statSync(launcher).mode & 0o111).not.toBe(0);
+  });
+
+  it.runIf(process.platform === 'linux' && hasCommand('desktop-file-validate'))(
+    'writes an entry the freedesktop validator accepts',
+    () => {
+      const entry = createDesktopShortcut(makeTempDir(), 'linux') ?? '';
+
+      const run = spawnSync('desktop-file-validate', [entry], { encoding: 'utf8' });
+
+      expect(run.stdout + run.stderr).toBe('');
+      expect(run.status).toBe(0);
+    },
+  );
+
+  // GLib parses Exec for GNOME and Cinnamon, so its reading is the one the quoting must survive.
+  it.runIf(process.platform === 'linux' && hasCommand('gio'))(
+    'quotes a launcher path that holds a space, quotes, $, a backtick and a backslash',
+    async () => {
+      const dir = path.join(makeTempDir(), 'Bob\'s "jobbot" $HOME `x` \\ y');
+      fs.mkdirSync(dir);
+      const marker = path.join(makeTempDir(), 'ran');
+      const script = path.join(dir, 'launch.sh');
+      fs.writeFileSync(script, `#!/bin/sh\necho "$0" > '${marker}'\n`, { mode: 0o755 });
+      const entry = path.join(makeTempDir(), 'test.desktop');
+      const exec = `Exec=${quoteForDesktopExec(script)}`;
+      fs.writeFileSync(entry, `[Desktop Entry]\nType=Application\nName=Test\n${exec}\n`);
+
+      const run = spawnSync('gio', ['launch', entry], { encoding: 'utf8' });
+
+      expect(run.stderr).toBe('');
+      await vi.waitFor(() => expect(fs.readFileSync(marker, 'utf8')).toBe(`${script}\n`));
+    },
+  );
 
   it('gives macOS an executable JobBot.command, the file type Finder opens in Terminal', () => {
     const dir = makeTempDir();
@@ -114,6 +168,54 @@ describe('createDesktopShortcut', () => {
       // Long enough for a closer started in the background to have written its call.
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(fs.existsSync(calls)).toBe(false);
+    });
+  });
+
+  describe.runIf(process.platform === 'linux')('the Linux launcher', () => {
+    /** Runs a copy of launch-linux.sh inside a checkout with an awkward name, over a stand-in for
+     *  pnpm that ends with the shell line `end` and an nvm that writes its calls to `nvmCalls`. */
+    function runLinuxLauncher(end: string, input = '') {
+      const bin = makeTempDir();
+      fs.writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "$(pwd)|$*"\n${end}\n`, {
+        mode: 0o755,
+      });
+      const nvmDir = makeTempDir();
+      const nvmCalls = path.join(nvmDir, 'calls');
+      fs.writeFileSync(path.join(nvmDir, 'nvm.sh'), `nvm() { echo "$*" >> '${nvmCalls}'; }\n`);
+      const root = path.join(makeTempDir(), "Bob's jobbot $HOME");
+      fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+      const launcher = path.join(root, 'scripts', 'launch-linux.sh');
+      fs.copyFileSync(path.join(repoRoot, 'scripts', 'launch-linux.sh'), launcher);
+      fs.chmodSync(launcher, 0o755);
+
+      const run = spawnSync(launcher, {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, NVM_DIR: nvmDir },
+        input,
+        encoding: 'utf8',
+      });
+      return { run, root, nvmCalls };
+    }
+
+    it('starts jobbot in its checkout with the Node that .nvmrc names', () => {
+      const { run, root, nvmCalls } = runLinuxLauncher('exit 0');
+
+      expect(run.stdout).toBe(`\x1b]0;JobBot\x07${root}|start --open\n`);
+      expect(fs.readFileSync(nvmCalls, 'utf8')).toBe('use --silent\n');
+      expect(run.status).toBe(0);
+    });
+
+    it('ends at once after a stop with Ctrl+C, so the terminal closes', () => {
+      const { run } = runLinuxLauncher('kill -INT $PPID; exit 130');
+
+      expect(run.stdout).not.toContain('Press Enter');
+      expect(run.status).toBe(0);
+    });
+
+    it('keeps its window, with the error in it, until Enter when jobbot fails', () => {
+      const { run } = runLinuxLauncher('exit 3', '\n');
+
+      expect(run.stdout).toContain('jobbot stopped with an error (exit 3). Press Enter');
+      expect(run.status).toBe(3);
     });
   });
 

@@ -1,6 +1,6 @@
-// `pnpm shortcut`, Windows and macOS: a JobBot shortcut on the desktop that opens a terminal running
-// `pnpm start --open` in this checkout, which also shows the dashboard. The first `pnpm start` adds it;
-// this command adds it again.
+// `pnpm shortcut`: a JobBot shortcut that opens a terminal running `pnpm start --open` in this
+// checkout, which also shows the dashboard: on the desktop on Windows and macOS, in the app menu on
+// Linux. The first `pnpm start` adds it; this command adds it again.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -77,13 +77,55 @@ function createMacShortcut(folder: string | undefined): string | null {
   }
 }
 
+/** One Exec argument: quoted with its four special characters escaped, then the backslash escaped
+ *  again for the file's string type (Desktop Entry spec, "Exec"). */
+export const quoteForDesktopExec = (value: string): string =>
+  `"${value.replace(/["`$\\]/g, '\\$&')}"`.replaceAll('\\', '\\\\');
+
+// A line break cannot be written into an entry. `%` can, as `%%`, but GLib looks for the program
+// before it unescapes that, so GNOME and Cinnamon never load such an entry.
+const UNWRITABLE_IN_ENTRY = /[\n\r%]/;
+
+/** Terminal=true has the desktop open its own terminal, the one place an error can be read. */
+export function getLinuxDesktopEntry(root: string): string {
+  return [
+    '[Desktop Entry]',
+    'Type=Application',
+    'Name=JobBot',
+    'Comment=Starts jobbot and opens its dashboard',
+    `Exec=${quoteForDesktopExec(path.posix.join(root, 'scripts', 'launch-linux.sh'))}`,
+    'Terminal=true',
+    'Categories=Office;',
+    '',
+  ].join('\n');
+}
+
+function createLinuxShortcut(folder: string | undefined): string | null {
+  const dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  const dir = folder || path.join(dataHome, 'applications');
+  if (UNWRITABLE_IN_ENTRY.test(repoRoot)) {
+    console.error('[shortcut] no app menu entry: the checkout path holds a % or a line break');
+    return null;
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const entry = path.join(dir, 'jobbot.desktop');
+    fs.writeFileSync(entry, getLinuxDesktopEntry(repoRoot));
+    return entry;
+  } catch (err) {
+    console.error(`[shortcut] ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
 const CREATORS: Partial<Record<NodeJS.Platform, (folder: string | undefined) => string | null>> = {
   win32: createWindowsShortcut,
   darwin: createMacShortcut,
+  linux: createLinuxShortcut,
 };
 
-/** Windows and macOS: writes the shortcut into `folder`, the desktop by default, and returns its
- *  path. JOBBOT_SHORTCUT_DIR moves it, which keeps a test's first run off the real desktop. */
+/** Writes the shortcut into `folder` (the desktop, or on Linux the app menu's folder) and returns
+ *  its path. JOBBOT_SHORTCUT_DIR moves it, which keeps a test's first run off the real desktop. */
 export function createDesktopShortcut(
   folder = process.env.JOBBOT_SHORTCUT_DIR,
   platform: NodeJS.Platform = process.platform,
@@ -93,9 +135,7 @@ export function createDesktopShortcut(
 
 function main(): void {
   if (!CREATORS[process.platform]) {
-    console.log(
-      '[shortcut] only Windows and macOS get a desktop shortcut; start jobbot with pnpm start',
-    );
+    console.log(`[shortcut] ${process.platform} gets no shortcut; start jobbot with pnpm start`);
     return;
   }
   const link = createDesktopShortcut();
