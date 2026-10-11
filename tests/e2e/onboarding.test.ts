@@ -119,7 +119,9 @@ async function fillModelStep(): Promise<void> {
 }
 
 async function draft(): Promise<void> {
-  await until(() => hasText(/What you are looking for/), 10_000);
+  // Often the first render on a fresh Vite cache, as in fillModelStep: 10 s ran out on the
+  // Windows VM (2026-10-11).
+  await until(() => hasText(/What you are looking for/), 30_000);
   await fill('textarea', BRIEF);
   await clickButton('Draft the settings');
 }

@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { log } from '@jobbot/core/debug';
+import { repoRoot } from '@jobbot/core/paths';
 import { POWERSHELL } from '@jobbot/core/windows-programs';
 
 /** A monitor's work area, what the taskbar or the menu bar and Dock leave free, with the top-left
@@ -50,8 +51,10 @@ interface Ancestor {
 
 const TERMINAL_APP = '/Terminal.app/Contents/MacOS/Terminal';
 
-const CONSOLE_HELPER = fileURLToPath(new URL('./console-monitor.ps1', import.meta.url));
-const WINDOW_LIST_HELPER = fileURLToPath(new URL('./window-list.jxa', import.meta.url));
+// From the repo root, not this module's folder, which is dist/ once bundled.
+const HELPER_DIR = path.join(repoRoot, 'packages', 'fetcher', 'src');
+const CONSOLE_HELPER = path.join(HELPER_DIR, 'console-monitor.ps1');
+const WINDOW_LIST_HELPER = path.join(HELPER_DIR, 'window-list.jxa');
 // PowerShell's start plus the compile of its C# took about 1 s on the Windows 11 VM, and osascript
 // 0.13 s on the macOS 15 VM (2026-10-06). A busy Terminal could hold an Apple event for 2 minutes.
 const HELPER_TIMEOUT_MS = 15_000;

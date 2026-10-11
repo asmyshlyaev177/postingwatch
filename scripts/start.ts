@@ -9,8 +9,8 @@ import { getLocalApiUrl, isApiAnswering } from '@jobbot/core/api-address';
 import { repoRoot, settingsFile } from '@jobbot/core/paths';
 import { RUNDLL32 } from '@jobbot/core/windows-programs';
 import { findUv, installUv, syncSidecar } from '@jobbot/fetcher/uv';
+import { isStale } from './bundle-freshness.js';
 import { createDesktopShortcut } from './desktop-shortcut.js';
-import { isMainModule } from './is-main-module.js';
 
 interface Bundle {
   filter: string;
@@ -31,26 +31,7 @@ const BUNDLES: Bundle[] = [
   // The extension is not rebuilt here: it loads unpacked into another browser (`pnpm extension`).
 ];
 
-const SKIPPED_DIRS = new Set(['node_modules', 'dist']);
-
 const say = (message: string): void => console.log(`[start] ${message}`);
-
-function getNewestChange(input: string): number {
-  const stat = fs.statSync(input, { throwIfNoEntry: false });
-  if (!stat?.isDirectory()) return stat?.mtimeMs ?? 0;
-  let newest = 0;
-  for (const entry of fs.readdirSync(input, { withFileTypes: true })) {
-    if (SKIPPED_DIRS.has(entry.name)) continue;
-    newest = Math.max(newest, getNewestChange(path.join(input, entry.name)));
-  }
-  return newest;
-}
-
-/** A build is stale when missing, or older than any file it is built from. */
-export function isStale(output: string, inputs: string[]): boolean {
-  const built = fs.statSync(output, { throwIfNoEntry: false })?.mtimeMs;
-  return built === undefined || inputs.some((input) => getNewestChange(input) > built);
-}
 
 /** A failure costs the fetch alone, never the API, so it warns and goes on. */
 async function prepareSidecar(): Promise<boolean> {
@@ -191,7 +172,7 @@ async function openDashboardWhenUp(url: string): Promise<void> {
   say(`WARNING: no API answered at ${url}, so the dashboard was not opened`);
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const shouldOpenDashboard = process.argv.includes('--open');
   // The run that finds no settings.jsonc is the install, so the shortcut is added once, here; the
   // API writes the file itself once it holds the store.
@@ -216,5 +197,3 @@ async function main(): Promise<void> {
   if (proxyPort) void announcePortlessName(proxyPort);
   if (shouldOpenDashboard) void openDashboardWhenUp(url);
 }
-
-if (isMainModule(import.meta.url)) await main();

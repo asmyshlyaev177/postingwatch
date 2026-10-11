@@ -40,7 +40,7 @@ pnpm vm:base windows                     # Windows 11 25H2, about 30 min
 ## Pitfalls
 
 - Over SSH a command runs outside the desktop session. `session.ts` copies the bus address from the desktop's own process (`sessionProcess`) and the display from systemd, which is how the app menu entry and Brave get a screen.
-- `pkill -f` with a pattern also matches the SSH command line that carries it; the brackets in `'[s]cripts/start.ts'` stop that.
+- `pkill -f` with a pattern also matches the SSH command line that carries it; the brackets in `'[s]cripts/run.mjs start'` stop that.
 - The installer's sudo calls go through a logging stand-in (`~/spy/sudo`), so a test can assert what ran as root and that a rerun ran nothing. makepkg calls `sudo -k /usr/bin/pacman`, so the program is the first word that is not an option.
 - A compositor's own process lacks the `DISPLAY` and `WAYLAND_DISPLAY` it creates (gnome-shell on Ubuntu 26.04); `session.ts` takes them from `systemctl --user show-environment`. Without them Brave failed with no hint why.
 - Mint's Ubiquity honours `ubiquity/poweroff` but never ran `ubiquity/success_command` (a marker it should have written was missing, 2026-10-10). `offline-finish.ts` writes the post-install script and a first-boot unit into the installed disk with `debugfs`, no root needed. The same `debugfs` reads a base's journal back out (`rdump /var/log/journal`, then `journalctl --file`), which is how the next pitfall was found.

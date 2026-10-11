@@ -1,11 +1,13 @@
 // Server only: 34,000 cities read from disk, too big for the extension bundle.
 import fs from 'node:fs';
 import path from 'node:path';
+import { repoRoot } from '../paths.js';
 import { fold } from './gazetteer.js';
 import type { CityReadings, Reading } from './place-resolve.js';
 
-// Not under a data/ folder: .gitignore keeps every one of those out of the repo.
-const DATA = path.join(import.meta.dirname, 'cities.tsv');
+// Not under a data/ folder: .gitignore keeps every one of those out of the repo. From the repo root
+// rather than this module's folder, which is dist/ once bundled.
+const DATA = path.join(repoRoot, 'packages', 'core', 'src', 'location', 'cities.tsv');
 
 let readingsByName: Map<string, Reading[]> | null = null;
 

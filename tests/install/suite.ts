@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DISTROS } from './distros.js';
-import { getRealFetchScript, parseReport, readRealSites, SETTINGS } from './real-fetch.js';
+import {
+  getRealFetchScript,
+  parseReport,
+  readRealSites,
+  SETTINGS,
+  STOP_JOBBOT,
+} from './real-fetch.js';
 import { INSTALLER, publishWorkingTree, serveFiles, type FileServer } from './serve.js';
 import { getSessionPrefix, waitForSession } from './session.js';
 import { basePath, resetLogDir, startVm, type CommandResult, type Vm } from './vm.js';
@@ -98,6 +104,8 @@ export function defineInstallSuite(name: string): void {
         });
 
         expect(run.code, tail(run)).toBe(0);
+        // What `pnpm start` runs; built by the install, so the first start loads it at once.
+        expect((await vm.run('test -s ~/jobbot/dist/jobbot.mjs')).code, 'no bundle').toBe(0);
       },
       41 * MINUTE,
     );
@@ -144,8 +152,7 @@ export function defineInstallSuite(name: string): void {
         const isUp = await waitFor(vm, HEALTH, true, 3 * MINUTE);
         await vm.screenshot('launched');
         expect(isUp, 'no API answered on 127.0.0.1:1356 after the launch').toBe(true);
-        // The pattern's brackets keep pkill from matching its own command line.
-        await vm.run("pkill -INT -f '[s]cripts/start.ts'");
+        await vm.run(STOP_JOBBOT);
         expect(await waitFor(vm, HEALTH, false, MINUTE)).toBe(true);
         expect(await waitFor(vm, 'pgrep -f "[l]aunch-linux.sh"', false, MINUTE)).toBe(true);
       },

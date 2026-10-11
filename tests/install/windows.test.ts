@@ -118,6 +118,9 @@ exit $found.Count`;
       await vm.screenshot('installed');
       expect(run.code, tail(run)).not.toBe(UAC_EXIT);
       expect(run.code, tail(run)).toBe(0);
+      // What `pnpm start` runs; built by the install, so the first start loads it at once.
+      const bundle = await vm.run(`Test-Path (Join-Path $HOME 'jobbot\\dist\\jobbot.mjs')`);
+      expect(bundle.output.trim(), 'no bundle').toBe('True');
     },
     41 * MINUTE,
   );

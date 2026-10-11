@@ -109,11 +109,14 @@ pnpm shortcut       # a JobBot shortcut that runs pnpm start --open: the desktop
 
 pnpm test           # unit + handler + API tests
 pnpm test:install   # install.sh and install.ps1 on fresh Linux and Windows desktops in VMs; JOBBOT_VM_GUI=1 shows them (tests/install/CLAUDE.md)
-pnpm build          # type-check every package
+pnpm build          # type-check, build the dashboard, and bundle jobbot into dist/jobbot.mjs
+pnpm typecheck      # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
 
-`pnpm start` first does what a fresh clone lacks: uv and the sidecar's packages, and a dashboard or extension build older than its sources. Then it runs the API in the same terminal, which writes `settings.jsonc` when there is none. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With the portless switch on under Settings → Advanced, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
+`pnpm start` first does what a fresh clone lacks: uv and the sidecar's packages, and a jobbot or dashboard build older than its sources. It runs jobbot from that build, `dist/jobbot.mjs`. Then it runs the API in the same terminal, which writes `settings.jsonc` when there is none. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With the portless switch on under Settings → Advanced, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
+
+Plain Node runs the same commands from that build, with no tsx: `node dist/jobbot.mjs start --open`, or `api`, `fetcher`, `browser [url…]`, `shortcut`. Unlike `pnpm start`, it does not rebuild first. It runs inside the checkout, which holds the settings, `data/`, the dashboard build and the browser sidecar, and loads `better-sqlite3` and `node-notifier` from `node_modules`.
 
 On Windows and macOS, the two browsers a fetch drives open side by side on the screen that shows jobbot's terminal. Move or resize them, and the next fetch opens them where you left them, unless that screen has been unplugged since.
 

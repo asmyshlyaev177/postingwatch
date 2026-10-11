@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import type { Server } from 'node:http';
+import path from 'node:path';
 
 vi.hoisted(() => {
   process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-browser-${process.pid}.jsonc`;
@@ -99,7 +100,7 @@ beforeEach(() => {
 });
 
 describe('opening a board in the jobbot browser', () => {
-  it("runs start-browser on the board's front page, from the repo root", async () => {
+  it("runs the browser command on the board's front page, from the repo root", async () => {
     const { status, json } = await open('www.indeed.com');
 
     expect(status).toBe(202);
@@ -107,7 +108,11 @@ describe('opening a board in the jobbot browser', () => {
     expect(spawned.args).toHaveLength(1);
     const [command, args, options] = spawned.args[0] as [string, string[], Record<string, unknown>];
     expect(command).toBe(process.execPath);
-    expect(args.slice(-2)).toEqual(['scripts/start-browser.ts', 'https://www.indeed.com/']);
+    expect(args.slice(-3)).toEqual([
+      path.join(repoRoot, 'scripts', 'jobbot.ts'),
+      'browser',
+      'https://www.indeed.com/',
+    ]);
     expect(args[0]).toBe('--import');
     expect(options).toMatchObject({ cwd: repoRoot, ...TREE_SPAWN_OPTIONS });
   });

@@ -1,12 +1,34 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import readline from 'node:readline';
 import type { Readable } from 'node:stream';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { repoRoot } from './paths.js';
 import { killProcessTree, TREE_SPAWN_OPTIONS } from './process-tree.js';
 
-/** A URL, because `--import` would read a Windows path's drive letter as a scheme. */
-export const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+/** What `scripts/jobbot.ts`, and the bundle built from it, run. */
+export const JOBBOT_COMMANDS = ['start', 'api', 'fetcher', 'browser', 'shortcut'] as const;
+export type JobbotCommand = (typeof JOBBOT_COMMANDS)[number];
+
+export const CLI_SOURCE = path.join(repoRoot, 'scripts', 'jobbot.ts');
+
+/** A URL, because `--import` would read a Windows path's drive letter as a scheme. Resolved on
+ *  use: the bundle runs where tsx is not installed. */
+export const getTsxLoader = (): string =>
+  pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+
+/** Node's argv for `jobbot <command>`: the bundle when this module was built into one, else the
+ *  CLI's source under tsx. */
+export function getCommandArgv(
+  command: JobbotCommand,
+  args: string[] = [],
+  moduleUrl = import.meta.url,
+): string[] {
+  const self = fileURLToPath(moduleUrl);
+  if (!self.endsWith('.ts')) return [self, command, ...args];
+  return ['--import', getTsxLoader(), CLI_SOURCE, command, ...args];
+}
 
 export type ChildStream = 'stdout' | 'stderr';
 
@@ -18,19 +40,18 @@ export interface ChildEnd {
   error?: Error;
 }
 
-export interface TsxChildOptions {
-  /** A TypeScript entry, resolved against `cwd`, or a bare node argv with `argv` instead. */
-  script?: string;
-  /** Node's own arguments ahead of the loader, for a test that runs `-e` source. */
-  argv?: string[];
-  args?: string[];
+interface ChildIo {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   onLine?: (line: string, stream: ChildStream) => void;
   onEnd?: (end: ChildEnd) => void;
 }
 
-export interface TsxChild {
+/** A jobbot command, or a bare node argv, for a test that runs `-e` source. */
+export type NodeChildOptions = ChildIo &
+  ({ command: JobbotCommand; args?: string[] } | { argv: string[] });
+
+export interface NodeChild {
   pid: number | undefined;
   /** Settles once the process has closed, however it ended. */
   closed: Promise<ChildEnd>;
@@ -39,25 +60,18 @@ export interface TsxChild {
 }
 
 /** readline holds the partial line a chunk ends on, so a line reaches `onLine` whole. */
-function captureLines(
-  stream: Readable | null,
-  name: ChildStream,
-  onLine: TsxChildOptions['onLine'],
-): void {
+function captureLines(stream: Readable | null, name: ChildStream, onLine: ChildIo['onLine']): void {
   if (!stream) return;
   readline.createInterface({ input: stream }).on('line', (line) => onLine?.(line, name));
 }
 
-function argvOf({ script, argv, args = [] }: TsxChildOptions): string[] {
-  if (argv) return argv;
-  if (!script) throw new Error('spawnTsxChild needs a script or an argv');
-  return ['--import', TSX_LOADER, script, ...args];
-}
+const argvOf = (options: NodeChildOptions): string[] =>
+  'argv' in options ? options.argv : getCommandArgv(options.command, options.args);
 
 // Never pnpm in front: on Windows it can be a .cmd, which spawn() runs only through a shell, and
 // each process it adds is one more for a stop to reach.
-/** A TypeScript child under tsx in this process's own node, as a tree a stop can end. */
-export function spawnTsxChild(options: TsxChildOptions): TsxChild {
+/** A child in this process's own node, as a tree a stop can end. */
+export function spawnNodeChild(options: NodeChildOptions): NodeChild {
   const proc = spawn(process.execPath, argvOf(options), {
     cwd: options.cwd,
     env: options.env ?? process.env,

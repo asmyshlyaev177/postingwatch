@@ -7,7 +7,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { repoRoot } from '@jobbot/core/paths';
 import { POWERSHELL } from '@jobbot/core/windows-programs';
-import { isMainModule } from './is-main-module.js';
 
 // The paths travel as environment variables, so no quote in a folder name can break the script.
 // GetFolderPath follows a desktop that OneDrive has moved.
@@ -133,7 +132,7 @@ export function createDesktopShortcut(
   return CREATORS[platform]?.(folder) ?? null;
 }
 
-function main(): void {
+export function main(): void {
   if (!CREATORS[process.platform]) {
     console.log(`[shortcut] ${process.platform} gets no shortcut; start jobbot with pnpm start`);
     return;
@@ -145,5 +144,3 @@ function main(): void {
   }
   console.log(`[shortcut] added ${link}: it starts jobbot and opens the dashboard`);
 }
-
-if (isMainModule(import.meta.url)) main();

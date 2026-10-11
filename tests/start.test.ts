@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { RUNDLL32 } from '@jobbot/core/windows-programs';
-import { getUrlOpener, isStale } from '../scripts/start.js';
+import { isStale } from '../scripts/bundle-freshness.js';
+import { getUrlOpener } from '../scripts/start.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SHORTCUT_FILES: Partial<Record<NodeJS.Platform, string>> = {
@@ -55,11 +56,15 @@ function runStart(
   args: string[] = [],
 ): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/start.ts', ...args], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, PORTLESS: '', JOBBOT_API_URL: '', ...env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/jobbot.ts', 'start', ...args],
+      {
+        cwd: REPO_ROOT,
+        env: { ...process.env, PORTLESS: '', JOBBOT_API_URL: '', ...env },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     let out = '';
     child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
     child.stderr.on('data', (chunk: Buffer) => (out += chunk.toString()));

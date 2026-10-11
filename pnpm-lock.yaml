@@ -168,6 +168,31 @@ overrides:
 importers:
 
   .:
+    dependencies:
+      '@jobbot/api':
+        specifier: workspace:*
+        version: link:packages/api
+      '@jobbot/core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@jobbot/fetcher':
+        specifier: workspace:*
+        version: link:packages/fetcher
+      better-sqlite3:
+        specifier: ^13.0.3
+        version: 13.0.3
+      chrome-remote-interface:
+        specifier: ^0.33.2
+        version: 0.33.3
+      node-notifier:
+        specifier: ^10.0.1
+        version: 10.0.1
+      portless:
+        specifier: ^0.15.5
+        version: 0.15.5
+      tsx:
+        specifier: ^4.15.5
+        version: 4.21.0
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -178,15 +203,6 @@ importers:
       '@fingerprintjs/fingerprintjs':
         specifier: ^5.2.0
         version: 5.2.0
-      '@jobbot/api':
-        specifier: workspace:*
-        version: link:packages/api
-      '@jobbot/core':
-        specifier: workspace:*
-        version: link:packages/core
-      '@jobbot/fetcher':
-        specifier: workspace:*
-        version: link:packages/fetcher
       '@types/chrome-remote-interface':
         specifier: ^0.31.14
         version: 0.31.14
@@ -199,9 +215,9 @@ importers:
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
-      chrome-remote-interface:
-        specifier: ^0.33.2
-        version: 0.33.3
+      esbuild:
+        specifier: ^0.27.7
+        version: 0.27.7
       eslint:
         specifier: ^10.2.1
         version: 10.2.1(jiti@2.7.0)(supports-color@8.1.1)
@@ -229,15 +245,9 @@ importers:
       node:
         specifier: runtime:24
         version: runtime:24.21.0
-      portless:
-        specifier: ^0.15.5
-        version: 0.15.5
       prettier:
         specifier: ^3.8.3
         version: 3.8.3
-      tsx:
-        specifier: ^4.15.5
-        version: 4.21.0
       typescript:
         specifier: ^5.4.5
         version: 5.9.3

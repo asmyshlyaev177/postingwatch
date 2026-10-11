@@ -66,8 +66,7 @@ tests/e2e/         the whole pipeline against a fixture server (needs a browser)
 ```
 
 Cross-package imports are `@jobbot/core/<module>` and `@jobbot/fetcher/<module>`
-(each package exports `./*` → `./src/*.ts`; tsx and vitest read the sources, no
-build step). The fetcher, the dashboard and the extension import only types from
+(each package exports `./*` → `./src/*.ts`; tsx and vitest read the sources). The fetcher, the dashboard and the extension import only types from
 `@jobbot/api/contract`, and the fetcher and the extension write every description
 with `@jobbot/core/html-markdown`. The extension also bundles `@jobbot/core/utils`
 (type imports only) and `@jobbot/core/location/excluded` (the country gazetteer,
@@ -116,6 +115,17 @@ with the queue empty, everything passed-but-unnotified goes out as one message.
 - **No `any`.** ESLint enforces `@typescript-eslint/no-explicit-any: error`.
 - **No unused vars** unless prefixed with `_`.
 - **Don't write multi-paragraph docstrings.** Existing handlers use short, useful comments. Match that.
+
+## The CLI and the bundle
+
+- [scripts/jobbot.ts](scripts/jobbot.ts) is the one entry: `pnpm start`, `pnpm shortcut` and every child the API starts (`fetcher`, `browser`) go through its command table; `pnpm build` bundles it with esbuild into `dist/jobbot.mjs` ([scripts/build.ts](scripts/build.ts)).
+- `pnpm start` runs the bundle: [scripts/run.mjs](scripts/run.mjs) rebuilds it when any file in `dist/jobbot.inputs.json` is newer, then loads it, so an edit or a `git pull` never runs old code. The list is esbuild's metafile without `node_modules`, plus the lockfile and `build.ts`. The installers build it through their `pnpm start --prepare`. `pnpm api`, `pnpm fetcher` and `pnpm shortcut` still run the source under tsx.
+- `run.mjs` is plain JS and imports [scripts/bundle-freshness.ts](scripts/bundle-freshness.ts) through Node's own type stripping, so tsx loads only for a rebuild; that module may import nothing but `node:` builtins. Measured 2026-10-11: the API listens in ~450 ms from the bundle and ~760 ms under tsx, at ~173 MB against ~194 MB.
+- A child runs the bundle when the parent is the bundle, else the CLI source under tsx (`getCommandArgv` in core's `child-process.ts`); the bundle has no tsx beside it.
+- No module the CLI imports may run on `isMainModule(import.meta.url)`: in the bundle every module has the bundle's URL, so each guard fires. That is why `start.ts` and `desktop-shortcut.ts` export `main` instead.
+- A file read at run time is found from `repoRoot`, never from `import.meta.dirname`, which is `dist/` once bundled. `repoRoot` is the folder holding `pnpm-workspace.yaml`, found by walking up.
+- `better-sqlite3` and `node-notifier` stay outside the bundle, because each loads a binary from beside its own module; they are root `dependencies` so `dist/` resolves them.
+- `tests/build.test.ts` builds the bundle and runs `api` and `fetcher` from it, which is where a package esbuild cannot carry shows up (jsonc-parser's UMD `main` did).
 
 ## Tests
 

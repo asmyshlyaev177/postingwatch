@@ -5,20 +5,22 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 // A real run and a real Stop over a fake fetcher, which starts a child of its own the way the real
 // one starts the sidecar: a Stop that ends the run and leaves that child running strands a browser.
-vi.mock('@jobbot/core/config', async () => {
+const { fakeRoot } = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  return {
-    config: { api: { host: '127.0.0.1', port: 9 } },
-    repoRoot: mkdtempSync(join(tmpdir(), 'jobbot-fake-fetcher-')),
-  };
+  return { fakeRoot: mkdtempSync(join(tmpdir(), 'jobbot-fake-fetcher-')) };
 });
+vi.mock('@jobbot/core/config', () => ({
+  config: { api: { host: '127.0.0.1', port: 9 } },
+  repoRoot: fakeRoot,
+}));
+// The child runs the CLI found from here, so the fake root holds the fake fetcher's CLI.
+vi.mock('@jobbot/core/paths', () => ({ repoRoot: fakeRoot }));
 vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
 // The config above is a stub for a fake repo root; there is no settings file to reload.
 vi.mock('@jobbot/core/settings', () => ({ reloadSettings: vi.fn() }));
 
-import { repoRoot as fakeRoot } from '@jobbot/core/config';
 import { readFetchRun, startFetchRun, stopFetchRun } from '#src/fetch-run.js';
 
 // Its sidecar is spawned the way sidecar.ts spawns the real one: in a group of its own, which the
@@ -58,9 +60,10 @@ afterAll(() => fs.rmSync(fakeRoot, { recursive: true, force: true }));
 
 describe('Stop on a real run', () => {
   it('ends the run and the child it started, and reads as stopped', async () => {
-    const entry = path.join(fakeRoot, 'packages', 'fetcher', 'src', 'index.ts');
-    fs.mkdirSync(path.dirname(entry), { recursive: true });
-    fs.writeFileSync(entry, FAKE_FETCHER);
+    const cli = path.join(fakeRoot, 'scripts', 'jobbot.ts');
+    fs.mkdirSync(path.dirname(cli), { recursive: true });
+    fs.mkdirSync(path.join(fakeRoot, 'packages', 'fetcher'), { recursive: true });
+    fs.writeFileSync(cli, FAKE_FETCHER);
 
     let ended = false;
     expect(startFetchRun(() => (ended = true))).toEqual({ ok: true });

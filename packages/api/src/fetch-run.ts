@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { getLocalApiUrl } from '@jobbot/core/api-address';
-import { spawnTsxChild, type ChildEnd, type TsxChild } from '@jobbot/core/child-process';
+import { spawnNodeChild, type ChildEnd, type NodeChild } from '@jobbot/core/child-process';
 import { config, repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { reloadSettings } from '@jobbot/core/settings';
@@ -41,7 +41,7 @@ interface Run {
 
 /** The run in flight, or the last one to have ended — never an earlier one. */
 let run: Run | null = null;
-let child: TsxChild | null = null;
+let child: NodeChild | null = null;
 // From the clock, not 1: a tab keeps its log cursor across an API restart, and a run id the
 // last process also used would honour it and skip the new run's opening lines.
 let nextRunId = Date.now();
@@ -112,13 +112,13 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
   // The child takes its settings from this process's environment, which it treats as set in
   // the shell, so a hand edit to settings.jsonc reaches the run only through this reload.
   reloadSettings();
-  // What `pnpm fetcher` runs, without pnpm (spawnTsxChild), in a tree a stop can end.
-  const proc = spawnTsxChild({
-    script: 'src/index.ts',
+  // What `pnpm fetcher` runs, without pnpm (spawnNodeChild), in a tree a stop can end.
+  const proc = spawnNodeChild({
+    command: 'fetcher',
     cwd: path.join(repoRoot, 'packages', 'fetcher'),
     env: {
       ...process.env,
-      // Set before tsx's loader starts libuv's pool, as the package.json script does.
+      // Set before the process starts libuv's pool (tsx's loader does), as the package.json script does.
       UV_THREADPOOL_SIZE: getThreadPoolSize(),
       // This API, whatever JOBBOT_API_URL says: the run it starts reports back to it.
       JOBBOT_API_URL: getLocalApiUrl(config.api.host, config.api.port),

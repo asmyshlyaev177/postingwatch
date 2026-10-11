@@ -216,7 +216,7 @@ main() {
   setup_node
   say "Installing jobbot's packages"
   pnpm install --frozen-lockfile
-  say "Installing the browser sidecar and building the dashboard"
+  say "Building jobbot and its dashboard, and installing the browser sidecar"
   pnpm start --prepare
   say "jobbot is installed in $DIR"
   echo "Start it from your app menu (JobBot), or with: cd $DIR && pnpm start --open"

@@ -3,6 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** What `pnpm start` runs, matched on its command line. The brackets keep pkill from matching its own
+ *  command line, which carries the pattern. */
+export const START_PATTERN = '[s]cripts/run.mjs start';
+export const STOP_JOBBOT = `pkill -INT -f '${START_PATTERN}'`;
+
 export const SETTINGS = path.resolve(import.meta.dirname, '..', '..', 'settings.jsonc');
 const SITE_PATTERNS = {
   google: /^https:\/\/www\.google\.com\/search\?/,
@@ -55,7 +60,7 @@ tail -n 40 ~/real-fetch.log
 node <<'JS'
 ${REPORT_JS}
 JS
-pkill -INT -f '[s]cripts/start.ts'
+${STOP_JOBBOT}
 `;
 
 /** The same for Windows PowerShell, run in the desktop session. */

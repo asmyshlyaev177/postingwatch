@@ -1,5 +1,4 @@
-import path from 'node:path';
-import { spawnTsxChild, type ChildEnd, type TsxChild } from '@jobbot/core/child-process';
+import { spawnNodeChild, type ChildEnd, type NodeChild } from '@jobbot/core/child-process';
 import { config, repoRoot } from '@jobbot/core/config';
 import { log } from '@jobbot/core/debug';
 import { siteFrontPage } from '@jobbot/core/job-site-lines';
@@ -10,15 +9,13 @@ import { reloadSettings } from '@jobbot/core/settings';
  * API owns the child as it owns a fetch run; the script ends itself once the browser is closed.
  */
 
-const SCRIPT = path.join('scripts', 'start-browser.ts');
-
 /** The board's front page as the settings file stands now, so a board added by hand opens. */
 export function configuredSiteFrontPage(site: string): string | undefined {
   reloadSettings();
   return siteFrontPage(site, config.jobSites);
 }
 
-const open = new Set<TsxChild>();
+const open = new Set<NodeChild>();
 
 function logEnd({ code, signal, error }: ChildEnd): void {
   if (error) {
@@ -30,8 +27,8 @@ function logEnd({ code, signal, error }: ChildEnd): void {
 
 /** A second press attaches to the browser the first opened (`.jobbot-cdp`), so each is its own child. */
 export function openSiteBrowser(url: string): void {
-  const proc: TsxChild = spawnTsxChild({
-    script: SCRIPT,
+  const proc: NodeChild = spawnNodeChild({
+    command: 'browser',
     args: [url],
     cwd: repoRoot,
     onLine: (line) => log(line, 'debug'),

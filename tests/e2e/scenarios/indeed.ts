@@ -38,10 +38,7 @@ export const indeedOverlap = { releasedBy: '' as '' | 'beta' | 'timeout', heldMs
 export function resetIndeedScenario(): void {
   indeedOverlap.releasedBy = '';
   indeedOverlap.heldMs = 0;
-  hold = new Promise((resolve) => {
-    releaseHold = resolve;
-    setTimeout(() => resolve('timeout'), HOLD_TIMEOUT_MS).unref();
-  });
+  hold = new Promise((resolve) => (releaseHold = resolve));
 }
 
 const all = (): Posting[] => [...INDEED_SEARCHES.alpha, ...INDEED_SEARCHES.beta];
@@ -97,7 +94,12 @@ export function registerIndeed(app: Express): void {
     '/e2e/hold.gif',
     onHost(INDEED_HOST, async (_req, res) => {
       const heldAt = Date.now();
-      indeedOverlap.releasedBy = await hold;
+      // Timed from this request, not from the reset: on the Windows VM the run took longer than
+      // the whole hold to reach this page, which then was never held (2026-10-11).
+      const timeout = new Promise<'timeout'>((resolve) =>
+        setTimeout(() => resolve('timeout'), HOLD_TIMEOUT_MS).unref(),
+      );
+      indeedOverlap.releasedBy = await Promise.race([hold, timeout]);
       indeedOverlap.heldMs = Date.now() - heldAt;
       res.status(204).end();
     }),

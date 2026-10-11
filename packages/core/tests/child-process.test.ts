@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { spawnTsxChild, TSX_LOADER } from '#src/child-process.js';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { CLI_SOURCE, getCommandArgv, getTsxLoader, spawnNodeChild } from '#src/child-process.js';
 import type { ChildEnd, ChildStream } from '#src/child-process.js';
 
 // Real processes: the helper is the one spawn every API child and the e2e harness go through, and
@@ -32,15 +34,37 @@ const firstLine = (lines: string[]): Promise<string> =>
     tick();
   });
 
-describe('spawnTsxChild', () => {
+describe('getCommandArgv', () => {
   it('names the tsx loader as a file URL', () => {
-    expect(TSX_LOADER).toMatch(/^file:.*tsx\/dist\/loader\.mjs$/);
+    expect(getTsxLoader()).toMatch(/^file:.*tsx\/dist\/loader\.mjs$/);
   });
 
+  it('runs the CLI source under tsx from a .ts module', () => {
+    expect(getCommandArgv('fetcher', ['x'])).toEqual([
+      '--import',
+      getTsxLoader(),
+      CLI_SOURCE,
+      'fetcher',
+      'x',
+    ]);
+  });
+
+  // The bundle has no tsx beside it, and is itself the CLI.
+  it('runs the bundle itself from a bundled module', () => {
+    const bundle = path.resolve('dist', 'jobbot.mjs');
+    expect(getCommandArgv('browser', ['https://a.example/'], pathToFileURL(bundle).href)).toEqual([
+      bundle,
+      'browser',
+      'https://a.example/',
+    ]);
+  });
+});
+
+describe('spawnNodeChild', () => {
   it('delivers both streams a line at a time, then the exit code', async () => {
     const lines: Array<[string, ChildStream]> = [];
     const ends: ChildEnd[] = [];
-    const child = spawnTsxChild({
+    const child = spawnNodeChild({
       argv: ['-e', CHATTY],
       cwd: process.cwd(),
       onLine: (line, stream) => lines.push([line, stream]),
@@ -56,7 +80,7 @@ describe('spawnTsxChild', () => {
 
   it('kill() resolves once the process is gone', async () => {
     const seen: string[] = [];
-    const child = spawnTsxChild({
+    const child = spawnNodeChild({
       argv: ['-e', SLEEPER],
       cwd: process.cwd(),
       onLine: (line) => seen.push(line),
@@ -73,7 +97,7 @@ describe('spawnTsxChild', () => {
   });
 
   it('throws from kill() once the process has ended, so a stop can say it failed', async () => {
-    const child = spawnTsxChild({ argv: ['-e', ''], cwd: process.cwd() });
+    const child = spawnNodeChild({ argv: ['-e', ''], cwd: process.cwd() });
     await child.closed;
 
     expect(() => child.kill()).toThrow();
@@ -81,8 +105,8 @@ describe('spawnTsxChild', () => {
 
   it('reports a command that never started through onEnd, once', async () => {
     const ends: ChildEnd[] = [];
-    const child = spawnTsxChild({
-      script: 'nothing.ts',
+    const child = spawnNodeChild({
+      command: 'fetcher',
       cwd: '/nonexistent-dir-for-spawn',
       onEnd: (end) => ends.push(end),
     });

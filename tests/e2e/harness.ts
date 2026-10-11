@@ -14,8 +14,8 @@ import os from 'node:os';
 import path from 'node:path';
 import CDP from 'chrome-remote-interface';
 import type { Job, JobsPage, SiteReport } from '@jobbot/api/contract';
-import { spawnTsxChild } from '@jobbot/core/child-process';
-import type { TsxChild } from '@jobbot/core/child-process';
+import { spawnNodeChild } from '@jobbot/core/child-process';
+import type { NodeChild } from '@jobbot/core/child-process';
 import { createTestServer, privateViteCache } from './server.js';
 import type { TestServer } from './server.js';
 
@@ -207,14 +207,14 @@ const isApiListeningLine = (line: string): boolean => line.includes('[api] liste
  */
 export async function spawnApi(
   env: Record<string, string>,
-): Promise<{ url: string; child: TsxChild }> {
+): Promise<{ url: string; child: NodeChild }> {
   for (let tries = 1; ; tries++) {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     let sayListening: (isUp: boolean) => void = () => {};
     const listening = new Promise<boolean>((resolve) => (sayListening = resolve));
-    const child = spawnTsxChild({
-      script: path.join('packages', 'api', 'src', 'index.ts'),
+    const child = spawnNodeChild({
+      command: 'api',
       cwd: ROOT,
       env: { ...process.env, ...env, DASHBOARD_PORT: String(port), API_HOST: '127.0.0.1' },
       onLine: (line, stream) => {
@@ -228,7 +228,7 @@ export async function spawnApi(
 }
 
 /** True once the process prints that it listens, false if it exits first. */
-async function isListening(listening: Promise<boolean>, child: TsxChild): Promise<boolean> {
+async function isListening(listening: Promise<boolean>, child: NodeChild): Promise<boolean> {
   const timer = new Promise<never>((_, reject) =>
     setTimeout(() => reject(new Error('the API never listened')), 60_000),
   );

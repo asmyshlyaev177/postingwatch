@@ -161,7 +161,8 @@ describe('the run control', () => {
     expect(args).toEqual([
       '--import',
       expect.stringMatching(/^file:.*tsx\/dist\/loader\.mjs$/),
-      'src/index.ts',
+      path.join(repoRoot, 'scripts', 'jobbot.ts'),
+      'fetcher',
     ]);
     expect(options).toMatchObject({
       cwd: path.join(repoRoot, 'packages', 'fetcher'),

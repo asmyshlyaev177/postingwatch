@@ -248,7 +248,7 @@ ghost as dropped at query time, and nothing stored changes.
 API without the setup) · `pnpm fetcher` · `pnpm backup [--keep N]` · `pnpm restore
 <archive>` · `pnpm handler-quality [--days N] [--site <name>]` (detail-parse
 signals per site, read off the stored facts; the bands are in
-`packages/core/src/CLAUDE.md`) · `pnpm test` · `pnpm build` (tsc, root + dashboard) · `pnpm lint`
+`packages/core/src/CLAUDE.md`) · `pnpm test` · `pnpm build` (tsc, the dashboard, then `dist/jobbot.mjs`) · `pnpm lint`
 · `pnpm test:e2e` (each file starts its own browser on a scratch profile, seven files at a time). HMR: `pnpm --filter @jobbot/dashboard dev` beside
 `pnpm api`.
 

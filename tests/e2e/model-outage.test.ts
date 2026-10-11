@@ -146,7 +146,9 @@ describe('a model name OpenRouter does not know', () => {
     });
     expect((await api.json<Health>('/api/health')).modelOutage).toEqual(modelOutage);
     // One call: a refusal is the same answer every time, and the run it stops asks nothing more.
-    expect(model.calls).toEqual(['https://example.com/jobs/1']);
+    // Whichever posting came first: on the Windows VM the dashboard took longer than the run's 4 s
+    // challenge, and the run's own posting reached the model before posting 1 (2026-10-11).
+    expect(model.calls).toHaveLength(1);
     const stopped = await runEnded();
     expect(stopped.outcome).toBe('stopped');
 

@@ -148,7 +148,7 @@
   Say "Installing jobbot's packages"
   pnpm install --frozen-lockfile
   Assert-Exit 'pnpm install'
-  Say 'Installing the browser sidecar and building the dashboard'
+  Say 'Building jobbot and its dashboard, and installing the browser sidecar'
   pnpm start --prepare
   Assert-Exit 'pnpm start --prepare'
   Say "jobbot is installed in $checkout"
