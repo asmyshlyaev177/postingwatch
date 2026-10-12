@@ -69,7 +69,7 @@ are ordered by how much they have earned that:
 
 An empty list defers to `workTypeSkipUnknown`.
 
-Boards with no work-type field (Greenhouse, Jobvite) read "Remote" or "Hybrid" where employers type it, into the location (`workTypeFromLocationText`); a plain place, or both words, stays unknown (decided 2026-10-03).
+Boards with no work-type field (Greenhouse, Jobvite) read "Remote" or "Hybrid" where employers type it, into the location (`workTypeFromLocationText`); a plain place, or both words, stays unknown (decided 2026-10-03). "Anywhere" counts as "Remote" (decided 2026-10-12, after "Anywhere; Europe" on a remote-filtered my.greenhouse.io search read as unknown).
 
 A posting carries every arrangement its board states (`parseWorkTypes`, decided 2026-10-03): Wellfound "Onsite or remote" is on-site and remote and "In office - WFH flexibility" hybrid and on-site (Alex's reading), Built In "In-Office or Remote" both, and a YC location lists offices and a "Remote (…)" entry. A board stating one arrangement wraps its reader in `singleWorkType`.
 

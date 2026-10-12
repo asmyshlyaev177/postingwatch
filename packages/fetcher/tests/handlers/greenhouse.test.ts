@@ -217,6 +217,9 @@ describe('greenhouseHandler.parseWorkTypes (words in the location)', () => {
     ['Hybrid - New York', ['hybrid']],
     ['San Francisco, Palo Alto, Los Angeles, Toronto', []],
     ['New York (Hybrid) or Remote', []],
+    ['Anywhere', ['remote']],
+    ['Anywhere; Europe', ['remote']],
+    ['Hybrid, anywhere in Germany', []],
   ])('reads %j as %j', (text, workTypes) => {
     expect(greenhouseHandler.parseWorkTypes!(location(text))).toEqual(workTypes);
   });
