@@ -123,7 +123,6 @@ export function SearchStep({ onDone }: { onDone: () => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          variant={draft ? 'outline' : 'default'}
           disabled={brief.trim().length < BRIEF_MIN_CHARS || generate.isPending}
           onClick={() => generate.mutate(brief.trim())}
         >

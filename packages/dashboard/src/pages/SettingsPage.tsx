@@ -148,13 +148,15 @@ export function SettingsPage() {
           {draft && (
             <>
               <SettingsTabPanel tab="filtering" active={tab}>
-                <p className="text-[11px] text-muted-foreground">
-                  Searching for something else?{' '}
-                  <Link to={setupPath('search')} className="text-primary hover:underline">
-                    Describe it
-                  </Link>{' '}
-                  and the model drafts the keywords, areas and boards for it.
-                </p>
+                <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/40 bg-primary/5 px-4 py-3">
+                  <p className="min-w-0 flex-1 text-sm text-foreground">
+                    Searching for something else? Describe it, and the model drafts the keywords,
+                    areas and boards for it.
+                  </p>
+                  <Button size="sm" asChild>
+                    <Link to={setupPath('search')}>Describe the search</Link>
+                  </Button>
+                </div>
                 <Section title="Limits">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Max age (days)" hint="0 keeps every posting.">
