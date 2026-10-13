@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# jobbot's Linux installer: `curl -fsSL <url>/install.sh | bash`, or `./install.sh` in a checkout.
-# sudo runs only for what the system lacks (git, Brave); Node, pnpm and uv go under $HOME, and a
-# rerun updates the checkout and installs nothing that is already there.
+# jobbot's installer for Linux and macOS: `curl -fsSL <url>/install.sh | bash`, or `./install.sh` in
+# a checkout. sudo runs only for what the system lacks (git, Brave on Linux); Node, pnpm and uv go
+# under $HOME, and a rerun updates the checkout and installs nothing that is already there.
+# macOS runs it with bash 3.2: no empty arrays under `set -u`, and no bash 4 features.
 set -euo pipefail
 
 REPO="${JOBBOT_REPO:-https://github.com/asmyshlyaev177/jobbot.git}"
@@ -10,6 +11,8 @@ DIR="${JOBBOT_DIR:-$HOME/jobbot}"
 NVM_VERSION=v0.40.8
 BRAVE_INSTALLER=https://dl.brave.com/install.sh
 BRAVE_AUR=https://aur.archlinux.org/brave-bin.git
+BRAVE_DMG=https://laptop-updates.brave.com/latest
+OS="$(uname -s)"
 
 if [ -t 1 ]; then BOLD=$'\033[1m' PLAIN=$'\033[0m'; else BOLD='' PLAIN=''; fi
 say() { printf '%s==> %s%s\n' "$BOLD" "$*" "$PLAIN"; }
@@ -70,6 +73,16 @@ install_packages() {
 
 # The same places jobbot's own lookup tries (packages/fetcher/src/browser-binary.ts).
 find_brave() {
+  local dir
+  if [ "$OS" = Darwin ]; then
+    for dir in /Applications "$HOME/Applications"; do
+      if [ -x "$dir/Brave Browser.app/Contents/MacOS/Brave Browser" ]; then
+        echo "$dir/Brave Browser.app"
+        return
+      fi
+    done
+    return 1
+  fi
   if [ -x /usr/bin/brave-browser ]; then
     echo /usr/bin/brave-browser
     return
@@ -113,14 +126,36 @@ install_brave_aur() {
   rm -rf "$tmp"
 }
 
+# An administrator may write to /Applications without sudo, as dragging an app there does; any other
+# account gets its own Applications folder. A dmg fetched by curl carries no quarantine flag, so
+# Gatekeeper does not ask about it on the first start.
+install_brave_dmg() {
+  local tmp target=/Applications build=osx
+  [ "$(uname -m)" != arm64 ] || build=osxarm64
+  tmp="$(mktemp -d)"
+  download "$BRAVE_DMG/$build" "$tmp/brave.dmg"
+  hdiutil attach -nobrowse -readonly -quiet -mountpoint "$tmp/volume" "$tmp/brave.dmg"
+  if [ ! -w "$target" ]; then
+    target="$HOME/Applications"
+    mkdir -p "$target"
+  fi
+  ditto "$tmp/volume/Brave Browser.app" "$target/Brave Browser.app"
+  hdiutil detach -quiet "$tmp/volume"
+  rm -rf "$tmp"
+}
+
 install_brave() {
   local pm="$1" brave tmp
   if brave="$(find_brave)"; then
     say "Brave: $brave"
     return
   fi
-  say "Installing Brave, the browser jobbot fetches with (sudo may ask for your password)"
-  if [ "$pm" = pacman ] && ! pacman -Si brave-browser >/dev/null 2>&1; then
+  local sudo_note=' (sudo may ask for your password)'
+  [ "$OS" != Darwin ] || sudo_note=''
+  say "Installing Brave, the browser jobbot fetches with$sudo_note"
+  if [ "$OS" = Darwin ]; then
+    install_brave_dmg
+  elif [ "$pm" = pacman ] && ! pacman -Si brave-browser >/dev/null 2>&1; then
     install_brave_aur
   else
     tmp="$(mktemp)"
@@ -128,8 +163,33 @@ install_brave() {
     sh "$tmp"
     rm -f "$tmp"
   fi
-  brave="$(find_brave)" || die "Brave did not install; get it from https://brave.com/linux/ and run this again"
+  brave="$(find_brave)" || die "Brave did not install; get it from https://brave.com/download/ and run this again"
   say "Brave: $brave"
+}
+
+# On a Mac, /usr/bin/git is a stub that asks to install Apple's Command Line Tools. softwareupdate
+# lists them only while this marker exists, and installs them with no dialog, as Homebrew's installer
+# does; Apple's own dialog is the fallback when it offers none.
+install_command_line_tools() {
+  local marker=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress label waited=0
+  xcode-select -p >/dev/null 2>&1 && return
+  say "Installing Apple's Command Line Tools, which bring git (sudo may ask for your password)"
+  touch "$marker"
+  label="$(softwareupdate -l 2>/dev/null | sed -n 's/^[[:space:]]*\* Label: \(Command Line Tools.*\)$/\1/p' |
+    grep -iv beta | sort -V | tail -n 1)" || true
+  [ -z "$label" ] || as_root softwareupdate -i "$label"
+  rm -f "$marker"
+  if [ -n "$label" ] && [ -d /Library/Developer/CommandLineTools ]; then
+    as_root xcode-select --switch /Library/Developer/CommandLineTools
+    return
+  fi
+  xcode-select --install >/dev/null 2>&1 || true
+  say "Click Install in Apple's dialog; this goes on once the tools are in"
+  until xcode-select -p >/dev/null 2>&1; do
+    [ "$waited" -lt 3600 ] || die "the Command Line Tools did not install; run xcode-select --install, then this again"
+    sleep 5
+    waited=$((waited + 5))
+  done
 }
 
 is_jobbot_checkout() { grep -qs '"name": "jobbot"' "$1/package.json"; }
@@ -191,6 +251,9 @@ setup_node() {
   fi
   if [ ! -s "$(nvm_dir)/nvm.sh" ]; then
     say "Installing nvm $NVM_VERSION, which installs Node under $(nvm_dir)"
+    # nvm adds itself to the login shell's profile only when that file exists, and a new Mac account
+    # has no ~/.zshrc: a new terminal would then have no Node.
+    [ "$(basename "${SHELL:-}")" != zsh ] || touch "${ZDOTDIR:-$HOME}/.zshrc"
     tmp="$(mktemp)"
     download "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh" "$tmp"
     bash "$tmp"
@@ -205,11 +268,15 @@ setup_node() {
 main() {
   # Piped from curl, the rest of this script is on stdin, and a child that read it would eat it.
   exec </dev/null
-  [ "$(uname -s)" = Linux ] || die "this installer is for Linux; see the README for Windows and macOS"
+  [ "$OS" = Linux ] || [ "$OS" = Darwin ] || die "this installer is for Linux and macOS; see the README for Windows"
   [ "$(id -u)" != 0 ] || die "run this as your own user, not root; it asks for sudo when it needs to"
-  local pm
-  pm="$(package_manager)"
-  install_system_packages "$pm"
+  local pm=''
+  if [ "$OS" = Darwin ]; then
+    install_command_line_tools
+  else
+    pm="$(package_manager)"
+    install_system_packages "$pm"
+  fi
   install_brave "$pm"
   get_checkout
   cd "$DIR"
@@ -219,7 +286,11 @@ main() {
   say "Building jobbot and its dashboard, and installing the browser sidecar"
   pnpm start --prepare
   say "jobbot is installed in $DIR"
-  echo "Start it from your app menu (JobBot), or with: cd $DIR && pnpm start --open"
+  if [ "$OS" = Darwin ]; then
+    echo "Start it from the JobBot shortcut on your desktop, or with: cd $DIR && pnpm start --open"
+  else
+    echo "Start it from your app menu (JobBot), or with: cd $DIR && pnpm start --open"
+  fi
   [ -z "${INSTALLED_NVM:-}" ] || echo "Open a new terminal first: this one does not have Node on its PATH yet."
   if [ "${JOBBOT_START:-1}" = 1 ]; then exec pnpm start --open; fi
 }

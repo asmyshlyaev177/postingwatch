@@ -57,6 +57,8 @@ for i in $(seq 60); do node -e 'fetch("http://127.0.0.1:1356/api/health").then((
 pnpm fetcher > ~/real-fetch.log 2>&1
 echo "FETCH_EXIT=$?"
 tail -n 40 ~/real-fetch.log
+# The Google sweep fills the tail; LinkedIn's own lines say what its listing showed.
+grep -i linkedin ~/real-fetch.log | head -n 40
 node <<'JS'
 ${REPORT_JS}
 JS
@@ -81,6 +83,7 @@ foreach ($i in 1..60) {
 cmd.exe /c 'pnpm fetcher > "%USERPROFILE%\\real-fetch.log" 2>&1'
 "FETCH_EXIT=$LASTEXITCODE"
 Get-Content (Join-Path $HOME 'real-fetch.log') -Tail 40
+Select-String -Path (Join-Path $HOME 'real-fetch.log') -Pattern linkedin | Select-Object -First 40 | ForEach-Object Line
 $report = Join-Path $env:TEMP 'jobbot-report.js'
 Set-Content -Path $report -Value @'
 ${REPORT_JS}

@@ -70,6 +70,16 @@ It asks for your password (sudo) only to install git and Brave with the system's
 
 Afterwards, JobBot is in the app menu. It opens a terminal that runs `pnpm start --open`. Ctrl+C closes that window, and an error keeps it open.
 
+### macOS: one command
+
+On macOS 15, paste the same command into Terminal:
+
+```bash
+curl -fsSL <url>/install.sh | bash
+```
+
+git comes with Apple's Command Line Tools. When they are missing, the installer installs them with `softwareupdate`, which is the one step that asks for your password, and opens Apple's own dialog only when `softwareupdate` offers none. Brave comes from Brave's own disk image and goes to `/Applications`, or to `~/Applications` for an account that is not an administrator. Node comes from nvm, as on Linux, and a new terminal finds it through `~/.zshrc`. The rest is as on Linux. Afterwards, a JobBot shortcut is on the desktop.
+
 ### Windows: one command
 
 On Windows 10 and 11, paste this into PowerShell. It installs everything above that is missing and starts jobbot:
@@ -108,7 +118,7 @@ pnpm restore <file> # put a snapshot back, with the API stopped
 pnpm shortcut       # a JobBot shortcut that runs pnpm start --open: the desktop, or Linux's app menu
 
 pnpm test           # unit + handler + API tests
-pnpm test:install   # install.sh and install.ps1 on fresh Linux and Windows desktops in VMs; JOBBOT_VM_GUI=1 shows them (tests/install/CLAUDE.md)
+pnpm test:install   # install.sh and install.ps1 on fresh Linux, macOS and Windows desktops in VMs; JOBBOT_VM_GUI=1 shows them (tests/install/CLAUDE.md)
 pnpm build          # type-check, build the dashboard, and bundle jobbot into dist/jobbot.mjs
 pnpm typecheck      # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)

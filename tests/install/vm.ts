@@ -27,7 +27,9 @@ export const logDir = (name: string): string => {
   return dir;
 };
 
-export type GuestOs = 'linux' | 'windows';
+export type GuestOs = 'linux' | 'windows' | 'macos';
+/** OpenCore's disk and the OVMF code and variables the macOS base boots with (tests/install/CLAUDE.md). */
+export const MACOS_FIRMWARE = path.join(VM_DIR, 'bases', 'macos-firmware');
 
 export interface VmOptions {
   name: string;
@@ -57,30 +59,130 @@ export function ensureSshKey(): string {
   return fs.readFileSync(`${SSH_KEY}.pub`, 'utf8').trim();
 }
 
+interface Hardware {
+  machine: string;
+  cpu: string;
+  getDiskArgs(disk: string): string[];
+  devices: string[];
+  display: string[];
+  input: string[];
+}
+
+const USB_TABLET = ['-device', 'qemu-xhci', '-device', 'usb-tablet'];
+
 // A GPU through virgl, as a real desktop has: Chromium no longer falls back to software WebGL.
 // QEMU refuses VNC beside a GTK window with GL ("incompatible with the GL context").
-const LINUX_HARDWARE = {
+const LINUX_HARDWARE: Hardware = {
+  machine: 'q35',
   cpu: 'host',
-  disk: 'if=virtio',
+  getDiskArgs: (disk) => ['-drive', `file=${disk},if=virtio,format=qcow2`],
   devices: ['-device', 'virtio-net-pci,netdev=net0', '-device', 'virtio-vga-gl'],
   display: isWindowed ? ['-display', 'gtk,gl=on'] : ['-display', 'egl-headless', ...VNC],
+  input: USB_TABLET,
 };
 // Devices Windows has drivers for out of the box (SATA, e1000e, standard VGA), so neither Setup
 // nor the base needs virtio drivers. Windows has no virgl driver and renders WebGL on the CPU.
 // The Hyper-V enlightenments save Windows guests much of their timer and spinlock overhead.
-const WINDOWS_HARDWARE = {
+const WINDOWS_HARDWARE: Hardware = {
+  machine: 'q35',
   cpu: 'host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer',
-  disk: 'if=ide',
+  getDiskArgs: (disk) => ['-drive', `file=${disk},if=ide,format=qcow2`],
   devices: ['-device', 'e1000e,netdev=net0', '-device', 'VGA,xres=1920,yres=1080'],
   display: isWindowed ? ['-display', 'gtk'] : ['-display', 'none', ...VNC],
+  input: USB_TABLET,
+};
+
+// What dockur/macos boots macOS with, minus its GPU: an Intel CPU model (macOS runs on no AMD
+// host CPU), Apple's SMC, OVMF, and OpenCore ahead of the system disk. macOS has no driver for
+// a virtual GPU, so the standard VGA framebuffer draws everything on the CPU, as on Windows.
+const MACOS_CPU = [
+  'Skylake-Client-v4',
+  'kvm=on',
+  'l3-cache=on',
+  '+hypervisor',
+  '+invtsc',
+  'vendor=GenuineIntel',
+  'vmx=off',
+  'vmware-cpuid-freq=on',
+  '-pdpe1gb',
+  '-spec-ctrl',
+  '-pcid',
+  '+invpcid',
+  '-tsc-deadline',
+  '+xsavec',
+  '+xsaves',
+  '+ssse3',
+  '+sse4.2',
+  '+popcnt',
+  '+avx',
+  '+avx2',
+  '+aes',
+  '+fma',
+  '+bmi1',
+  '+bmi2',
+  '+smep',
+  '+xsave',
+  '+xsaveopt',
+  '+xgetbv1',
+  '+movbe',
+  '+rdrand',
+].join(',');
+const MACOS_HARDWARE: Hardware = {
+  machine: 'q35,smm=off',
+  cpu: MACOS_CPU,
+  getDiskArgs: (disk) => [
+    '-drive',
+    `file=${disk},id=system,if=none,format=qcow2`,
+    '-device',
+    'virtio-blk-pci,drive=system,bootindex=3',
+    '-drive',
+    `file=${path.join(MACOS_FIRMWARE, 'boot.img')},id=opencore,if=none,format=raw,readonly=on`,
+    '-device',
+    'virtio-blk-pci,drive=opencore,bootindex=9',
+  ],
+  devices: [
+    '-device',
+    'virtio-net-pci,netdev=net0',
+    '-device',
+    'VGA,xres=1920,yres=1080',
+    '-device',
+    'isa-applesmc,osk=ourhardworkbythesewordsguardedpleasedontsteal(c)AppleComputerInc',
+    '-smbios',
+    'type=2',
+    '-global',
+    'ICH9-LPC.disable_s3=1',
+    // The variables are written to; -snapshot keeps those writes out of the base's copy too.
+    '-drive',
+    `if=pflash,format=raw,readonly=on,file=${path.join(MACOS_FIRMWARE, 'macos.rom')}`,
+    '-drive',
+    `if=pflash,format=raw,file=${path.join(MACOS_FIRMWARE, 'macos.vars')}`,
+  ],
+  display: isWindowed ? ['-display', 'gtk'] : ['-display', 'none', ...VNC],
+  // macOS has no PS/2 driver, so the keyboard is on USB too, on the controller dockur picks.
+  input: [
+    '-device',
+    'nec-usb-xhci,id=xhci',
+    '-global',
+    'nec-usb-xhci.msi=off',
+    '-device',
+    'usb-kbd,bus=xhci.0',
+    '-device',
+    'usb-tablet,bus=xhci.0',
+  ],
+};
+
+const HARDWARE: Record<GuestOs, Hardware> = {
+  linux: LINUX_HARDWARE,
+  windows: WINDOWS_HARDWARE,
+  macos: MACOS_HARDWARE,
 };
 
 function getQemuArgs(options: VmOptions, sshPort: number, qmp: string, log: string): string[] {
-  const hardware = options.os === 'windows' ? WINDOWS_HARDWARE : LINUX_HARDWARE;
-  const args = ['-enable-kvm', '-machine', 'q35', '-cpu', hardware.cpu];
+  const hardware = HARDWARE[options.os ?? 'linux'];
+  const args = ['-enable-kvm', '-machine', hardware.machine, '-cpu', hardware.cpu];
   // One VM runs at a time, and the e2e suite runs seven browsers side by side inside it.
   args.push('-m', String(options.memoryMb ?? 12_288), '-smp', String(options.cpus ?? 8));
-  args.push('-drive', `file=${options.disk},${hardware.disk},format=qcow2`);
+  args.push(...hardware.getDiskArgs(options.disk));
   if (options.isSnapshot) args.push('-snapshot');
   for (const cdrom of options.cdroms ?? []) {
     args.push('-drive', `file=${cdrom},media=cdrom,readonly=on`);
@@ -92,7 +194,7 @@ function getQemuArgs(options: VmOptions, sshPort: number, qmp: string, log: stri
   args.push('-netdev', `user,id=net0,hostfwd=tcp:127.0.0.1:${sshPort}-:22`);
   args.push(...hardware.devices, ...hardware.display);
   args.push('-qmp', `unix:${qmp},server,nowait`);
-  args.push('-device', 'qemu-xhci', '-device', 'usb-tablet', '-rtc', 'base=utc');
+  args.push(...hardware.input, '-rtc', 'base=utc');
   args.push('-serial', `file:${path.join(log, 'serial.log')}`);
   return args;
 }
@@ -102,6 +204,7 @@ function getQemuArgs(options: VmOptions, sshPort: number, qmp: string, log: stri
  *  `exit` in the script sets the exit code and a thrown error gives 1. */
 const REMOTE_SHELL: Record<GuestOs, string[]> = {
   linux: ['bash', '-s'],
+  macos: ['bash', '-s'],
   windows: [
     'powershell',
     '-NoLogo',
@@ -230,6 +333,19 @@ async function sendQmp(socket: string, command: object): Promise<unknown> {
     });
   }).finally(() => clearTimeout(timer));
   return answer;
+}
+
+/** The end of a step's output, for its failure message. */
+export const tail = ({ output }: CommandResult): string => output.split('\n').slice(-60).join('\n');
+
+/** Whether `command` came to succeed (or to fail, with `isWanted` false) within the time. */
+export async function waitFor(vm: Vm, command: string, isWanted: boolean, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (((await vm.run(command, { logName: 'wait' })).code === 0) === isWanted) return true;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  return false;
 }
 
 export async function startVm(options: VmOptions): Promise<Vm> {

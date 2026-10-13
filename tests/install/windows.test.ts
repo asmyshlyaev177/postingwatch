@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getWindowsRealFetchScript, parseReport, readRealSites, SETTINGS } from './real-fetch.js';
 import { publishWorkingTree, serveFiles, WINDOWS_INSTALLER, type FileServer } from './serve.js';
-import { basePath, resetLogDir, startVm, type CommandResult, type Vm } from './vm.js';
+import { basePath, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
 import { inDesktop, waitForDesktop } from './windows.js';
 
 const MINUTE = 60_000;
@@ -56,17 +56,6 @@ foreach ($i in 1..30) {
 if (-not $window) { Write-Output 'no Explorer window on the desktop folder'; exit 1 }
 $window.Document.Folder.ParseName('JobBot.lnk').InvokeVerb('open')
 $window.Quit()`;
-
-const tail = ({ output }: CommandResult): string => output.split('\n').slice(-60).join('\n');
-
-async function waitFor(vm: Vm, command: string, isWanted: boolean, timeoutMs: number) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (((await vm.run(command, { logName: 'wait' })).code === 0) === isWanted) return true;
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-  }
-  return false;
-}
 
 describe.skipIf(!fs.existsSync(basePath(NAME)))('install.ps1 on Windows 11', () => {
   let vm: Vm;

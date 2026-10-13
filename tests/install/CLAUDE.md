@@ -1,12 +1,12 @@
 # install tests
 
-`pnpm test:install [ubuntu|mint|fedora|arch|windows]` runs `install.sh` (Linux) or `install.ps1` (Windows 11) on a fresh desktop in a QEMU VM per OS, the way the README tells a user to, then starts jobbot from the app menu entry or desktop shortcut, runs the whole e2e suite in the desktop session, runs one real fetch, and runs the installer again. An OS with no base image is skipped. Not in CI: a run needs KVM, the base images and up to an hour per OS.
+`pnpm test:install [ubuntu|mint|fedora|arch|macos|windows]` runs `install.sh` (Linux, macOS 15) or `install.ps1` (Windows 11) on a fresh desktop in a QEMU VM per OS, the way the README tells a user to, then starts jobbot from the app menu entry or desktop shortcut, runs the whole e2e suite in the desktop session, runs one real fetch, and runs the installer again. An OS with no base image is skipped. Not in CI: a run needs KVM, the base images and up to an hour per OS.
 
 ## Running
 
 ```bash
 pnpm test:install                        # all four distros, one VM at a time, headless
-pnpm test:install ubuntu                 # one OS: ubuntu, mint, fedora, arch or windows
+pnpm test:install ubuntu                 # one OS: ubuntu, mint, fedora, arch, macos or windows
 JOBBOT_VM_GUI=1 pnpm test:install mint   # the same, with each VM in a window on your desktop
 pnpm vm:base fedora                      # build or rebuild a base; JOBBOT_VM_GUI=1 shows the installer too
 pnpm vm:base windows                     # Windows 11 25H2, about 30 min
@@ -32,6 +32,21 @@ pnpm vm:base windows                     # Windows 11 25H2, about 30 min
 - Tests boot a base with `-snapshot`, so a run never changes it and there is nothing to reset. A base goes stale as its distro moves on; rebuild it when its package updates make the installer slow.
 - What stays on disk: the ISOs (12 GB for Linux and 8.5 GB for Windows, fetched once by `vm:base`) and the bases (30 GB for the four distros, 2026-10-11). A test run downloads nothing to the host; inside the guest it downloads everything a real user would, every run, which is the point. The `-snapshot` overlay and the temporary folders (served tree, seed, kernel, QMP socket) are removed when the run ends.
 - Logs, screenshots (`launched.png`, `end.png`) and the serial console land in `$JOBBOT_VM_DIR/logs/<vm>/`, emptied when the next run of that VM starts. VNC listens on 127.0.0.1:5900 and up while a VM runs.
+
+## The macOS base
+
+`pnpm vm:base` cannot build it: Apple's installer takes no answer file, and every account it makes asks for the clicks of Setup Assistant. The base was derived by hand from the dockur/macos VM in `~/Projects/macos` (2026-10-13), and `vm.ts` boots it the way dockur does, minus dockur's GPU. To make it again:
+
+1. Shut that VM down from inside (`docker compose stop` cuts the power), then `qemu-img convert -O qcow2 macos/15/data.img bases/macos.qcow2` and copy `boot.img` (OpenCore), `macos.rom` and `macos.vars` (OVMF) into `bases/macos-firmware/`. Copying leaves the dockur VM as it was.
+2. Root, once: boot the copy with dockur's `setup.dmg` as a second virtio disk, and OpenCore starts Recovery from it. Utilities → Terminal is a root shell. Write `<user> ALL=(ALL) NOPASSWD: ALL` into `/Volumes/<disk> - Data/private/etc/sudoers.d/`. `shutdown` there never powers off: `sync`, then kill QEMU.
+3. Booted normally, with sudo, over SSH: `sysadminctl -addUser jobbot -password jobbot -admin`, add it to `com.apple.access_ssh` and to sudoers without a password, put the test key in its `authorized_keys`, delete the old account's home, `/Applications/Brave Browser.app` and `/Library/Developer/CommandLineTools` (then `pkgutil --forget` each `CLTools` package and `xcode-select --reset`), and set `pmset -a sleep 0 displaysleep 0`.
+4. Autologin: `defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser jobbot` and `/etc/kcpassword` (the password XORed with Apple's 11-byte key, padded to 12). `sysadminctl -autologin set` failed with error 22.
+5. Reboot, click through Setup Assistant once over VNC (no Apple Account, updates only downloaded), and shut down from inside.
+
+- The old account cannot be deleted: it holds the only secure token, and `dscl . -delete` is refused even as root. It stays as a record with no home folder, never logged in. Keep secrets out of the dockur VM's home before deriving, or delete that home as above.
+- QEMU's `send-key` overlaps keys typed fast and leaves one held down. Type into Recovery with `input-send-event`, one key down and up at a time, a few tens of ms apart.
+- macOS has no driver for a virtual GPU, so the guest draws on the CPU and the e2e suite skips WebGL (`JOBBOT_E2E_NO_GPU=1`), as on Windows.
+- Each step runs through `inTerminal` (`macos.ts`): a `.command` file that `open -a Terminal` runs in a new Terminal window, so it gets Terminal's login zsh and its permissions. SSH sessions run outside the desktop. The step fails at once when Apple's "Install Command Line Developer Tools" dialog opens, since nobody can click it.
 
 ## What the guest reaches on the host
 

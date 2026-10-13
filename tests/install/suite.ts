@@ -13,7 +13,7 @@ import {
 } from './real-fetch.js';
 import { INSTALLER, publishWorkingTree, serveFiles, type FileServer } from './serve.js';
 import { getSessionPrefix, waitForSession } from './session.js';
-import { basePath, resetLogDir, startVm, type CommandResult, type Vm } from './vm.js';
+import { basePath, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
 
 const MINUTE = 60_000;
 const ENTRY = '~/.local/share/applications/jobbot.desktop';
@@ -23,7 +23,7 @@ const WANTED_NODE = fs.readFileSync(path.join(import.meta.dirname, '../../.nvmrc
 const ROOT_PROGRAMS = new Set(['apt-get', 'dnf', 'pacman', 'install', 'rm', 'env']);
 
 /** Logs each sudo call to ~/sudo-calls, then runs the real sudo. */
-const SUDO_SPY = `mkdir -p ~/spy && cat > ~/spy/sudo <<'EOF'
+export const SUDO_SPY = `mkdir -p ~/spy && cat > ~/spy/sudo <<'EOF'
 #!/bin/sh
 echo "$*" >> ~/sudo-calls
 exec /usr/bin/sudo "$@"
@@ -31,7 +31,7 @@ EOF
 chmod +x ~/spy/sudo`;
 
 /** What a user pastes, with whichever of curl and wget the desktop ships. */
-const getInstallCommand = (url: string): string => `set -o pipefail
+export const getInstallCommand = (url: string): string => `set -o pipefail
 export PATH="$HOME/spy:$PATH" JOBBOT_REPO=${url}/jobbot.git JOBBOT_START=0
 rm -f ~/sudo-calls
 if command -v curl >/dev/null; then curl -fsSL ${url}/install.sh | bash
@@ -45,18 +45,11 @@ const HEALTH = inNewTerminal(
   `node -e "fetch('http://127.0.0.1:1356/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`,
 );
 
-const tail = ({ output }: CommandResult): string => output.split('\n').slice(-60).join('\n');
-
 const REAL_SITES = readRealSites();
 
-async function waitFor(vm: Vm, command: string, isWanted: boolean, timeoutMs: number) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (((await vm.run(command, { logName: 'wait' })).code === 0) === isWanted) return true;
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-  }
-  return false;
-}
+// makepkg calls `sudo -k /usr/bin/pacman …`: the program is the first word that is no option.
+export const getSudoProgram = (call: string): string =>
+  path.basename(call.split(' ').find((word) => !word.startsWith('-')) ?? '');
 
 export function defineInstallSuite(name: string): void {
   const distro = DISTROS[name];
@@ -113,10 +106,7 @@ export function defineInstallSuite(name: string): void {
     it('runs as root only the package managers and their repository setup', async () => {
       const calls = (await vm.run('cat ~/sudo-calls 2>/dev/null')).output.trim().split('\n');
 
-      // makepkg calls `sudo -k /usr/bin/pacman …`: the program is the first word that is no option.
-      const getProgram = (call: string): string =>
-        path.basename(call.split(' ').find((word) => !word.startsWith('-')) ?? '');
-      const programs = calls.filter(Boolean).map(getProgram);
+      const programs = calls.filter(Boolean).map(getSudoProgram);
       expect(
         programs.filter((program) => !ROOT_PROGRAMS.has(program)),
         calls.join('\n'),
