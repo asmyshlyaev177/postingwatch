@@ -9,14 +9,13 @@ import {
 import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { genericHandler } from './handlers/generic.js';
-import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
 import { workablePostingPage } from './handlers/workable.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import * as api from './client.js';
-import type { DetailCallback, DetailMeta } from './detail-pool.js';
+import { detailProfileOf, type DetailCallback, type DetailMeta } from './detail-pool.js';
 import { DETAIL_SOURCE, detailSourceOf, listSourceOf } from './handlers/types.js';
-import type { DetailProfile, DetailSource } from './handlers/types.js';
+import type { DetailSource } from './handlers/types.js';
 import { fetchPageHttp } from './http-page.js';
 import { runListSource } from './list-source.js';
 import type { ListBatch, PageVerdict } from './list-source.js';
@@ -189,16 +188,6 @@ function blockedPageResult(
   }
   return null;
 }
-
-/** A handler's detail fields, with the readiness poll every board gets unless it brings its own. */
-const detailProfileOf = (dh: SiteHandler): DetailProfile => ({
-  networkIdleTimeoutMs: dh.networkIdleTimeoutMs,
-  waitForDetailContent: dh.waitForDetailContent ?? waitForDetailContentDefault,
-  humanInput: dh.humanInput,
-  skipDetailNetworkIdle: dh.skipDetailNetworkIdle,
-  clearSessionBeforeFetch: dh.clearSessionBeforeFetch,
-  detailFetchRetries: dh.detailFetchRetries,
-});
 
 /** The handler reading a detail page: the board the fetch landed on unless one is named. */
 const parserOf = (facts: JobFacts, parser?: SiteHandler): SiteHandler =>
@@ -466,8 +455,16 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       }
       await submit(facts);
     };
+    // A board's own cap holds wherever its pages are read, a feed listing them included.
     const fetchDetails = (pageHandler: SiteHandler, urls: string[]): Promise<void> =>
-      detail.run(urls, { site, handler, pageHandler, workers, submit, onFacts });
+      detail.run(urls, {
+        site,
+        handler,
+        pageHandler,
+        workers: Math.min(workers, pageHandler.maxFetchWorkers ?? workers),
+        submit,
+        onFacts,
+      });
 
     // One allowance for every dispatch, streamed batches included.
     let fetchBudget = config.maxDetailFetches;

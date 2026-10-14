@@ -11,7 +11,7 @@ The browser code is split by what each file owns, and [browser.ts](./browser.ts)
 - [tab.ts](./tab.ts): one tab's lifecycle, `openTab` (a target and its connection, retried as one), the isolated world (`getIsolatedContextId`, `evaluateIsolated`), the session clear and the tab reset.
 - [page-wait.ts](./page-wait.ts): when a loaded page is ready, and the phase budgets.
 - [page-verdict.ts](./page-verdict.ts): the wall-then-outage verdict every detail path shares.
-- [list-page.ts](./list-page.ts): `extractPageContent` with its handler context, and the search-profile rotation.
+- [list-page.ts](./list-page.ts): `extractPageContent` with its handler context, and the search-profile rotation, gated by [search-browser-gate.ts](./search-browser-gate.ts).
 - [detail-pool.ts](./detail-pool.ts): `forEachPageParallel`, the tab pool over `runPool` ([pool.ts](./pool.ts)), which the HTTP, cached and site pools in [scraper.ts](./scraper.ts) and the ATS reader share.
 
 ## The browser is launched by SeleniumBase, driven by CDP here
@@ -105,7 +105,15 @@ Adopting an open tab with the same origin and path let parallel site workers sha
 
 ## A tab reset closes tabs even when it cannot open the blank one
 
-`resetTabsAt` opens a blank tab before closing the rest, so the browser is never momentarily tabless and exiting. The close sits in a `finally` because `withTimeout` does not cancel: an open that ran past its bound still lands its tab a moment later, and a reset that then closed nothing added one tab per cycle. `BLANK_TAB_BUDGET_MS` is held above `newBackgroundTab`'s own worst case for the same reason. With no blank at all the oldest page stays open, since closing the last one exits the browser. It is the only path that closes a search-browser tab, so the guard belongs there and not in any caller.
+`resetTabsAt` opens a blank tab before closing the rest, so the browser is never momentarily tabless and exiting. The close sits in a `finally` because `withTimeout` does not cancel: an open that ran past its bound still lands its tab a moment later, and a reset that then closed nothing added one tab per cycle. `BLANK_TAB_BUDGET_MS` is held above `newBackgroundTab`'s own worst case for the same reason. With no blank at all the oldest page stays open, since closing the last one exits the browser. A search-browser page closes only its own tab, through `closeTabKeepingBrowser`, which opens a blank first when that tab is the last.
+
+## Sites share the search browser
+
+From 2026-10-14 LinkedIn's guest search runs on the search browser beside the Google sweep (`useSearchBrowser`), as a trial: on the main browser about 1 search in 4 was bounced to LinkedIn's homepage from 2026-10-12. With three sites read at a time, the two collided in three ways, each pinned by an e2e test (`search-browser.test.ts`, `search-browser-shared*.test.ts`):
+
+- **A tab reset per page closed the other site's tab.** The reset now runs once per launch, in `resolveSearchCdpEndpoint`, and a page closes only its own tab.
+- **A mid-sweep rotation relaunches the browser and kills every tab.** `SearchBrowserGate` makes a rotation wait for the other pages to finish (LinkedIn's read is ~25 s) and holds new pages back until the relaunch is done. Reloading a killed page on the new profile was rejected: it loses an interactive page's progress and sends the site a second search.
+- **Both sites resolved the endpoint at once and launched two browsers on one profile.** The launch is shared.
 
 ## Every launch starts with one blank tab
 

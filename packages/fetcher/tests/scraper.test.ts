@@ -580,6 +580,42 @@ describe('workatastartup when its login has lapsed', () => {
   });
 });
 
+describe('LinkedIn guest search when throttled', () => {
+  const SEARCH =
+    'https://www.linkedin.com/jobs/search?keywords=React&location=Remote&geoId=92000001&f_TPR=r86400&f_WT=2&position=1&pageNum=0';
+  const site = () => makeSite({ url: SEARCH, name: 'www.linkedin.com' });
+  const landing = (currentUrl: string, links: string[] = []) => ({
+    text: 'Welcome to your professional community',
+    html: '<html><body></body></html>',
+    currentUrl,
+    links,
+    wall: null,
+  });
+
+  it('reports the bounce to the homepage as a wall, not as a listing with no links', async () => {
+    extractPageContent.mockResolvedValue(landing('https://www.linkedin.com/'));
+    const result = await scrapeSite(site());
+    expect(result.authRequired).toBe(true);
+    expect(result.linkStats).toBeUndefined();
+  });
+
+  it.each([
+    'https://www.linkedin.com/authwall?trk=qf',
+    'https://www.linkedin.com/login?session_redirect=x',
+  ])('reports %s as a wall', async (currentUrl) => {
+    extractPageContent.mockResolvedValue(landing(currentUrl));
+    expect((await scrapeSite(site())).authRequired).toBe(true);
+  });
+
+  it('reads the search while LinkedIn serves it', async () => {
+    const job = 'https://www.linkedin.com/jobs/view/4478195925/';
+    extractPageContent.mockResolvedValue(landing(SEARCH, [job]));
+    const result = await scrapeSite(site());
+    expect(result.authRequired).toBeFalsy();
+    expect(filterLinks).toHaveBeenCalledWith([job]);
+  });
+});
+
 describe('a status-only site', () => {
   it('vouches for each unseen link instead of fetching it', async () => {
     const links = ['https://www.welcometothejungle.com/en/companies/acme/jobs/dev_1'];
@@ -839,6 +875,35 @@ describe('a listed apply form is read as the posting it belongs to', () => {
     expect(fetchedBatches()).toEqual([[JOB_URL]]);
     expect(result.submitted).toBe(1);
     expect(submitted()[0]).toMatchObject({ url: JOB_URL, text: BODY });
+  });
+});
+
+describe('LinkedIn postings another board lists', () => {
+  // LinkedIn walls a kept guest session after ~10 pages and parallel tabs within seconds
+  // (measured 2026-10-14); a feed listing its postings read them with neither guard.
+  it('are read one tab at a time on a wiped session, whatever board found them', async () => {
+    const linkedinJob = 'https://www.linkedin.com/jobs/view/4478404868/';
+    const feed = JSON.stringify([{ link: linkedinJob }, { link: JOB_URL }]);
+    extractPageContent.mockResolvedValue({
+      text: feed,
+      html: `<html><body><pre>${feed}</pre></body></html>`,
+      currentUrl: 'https://www.remotefrontendjobs.com/api/jobs',
+      links: [],
+      wall: null,
+    });
+
+    await scrapeSite(
+      makeSite({ url: 'https://www.remotefrontendjobs.com/', name: 'www.remotefrontendjobs.com' }),
+    );
+
+    const optionsFor = (url: string) =>
+      forEachPageParallel.mock.calls.find(([urls]) => urls.includes(url))?.[1];
+    // The precondition: the other board's postings are read with more than one tab.
+    expect(config.fetchWorkers).toBeGreaterThan(1);
+    expect(optionsFor(JOB_URL)?.workers).toBe(config.fetchWorkers);
+    expect(optionsFor(JOB_URL)?.profile.clearSessionBeforeFetch).toBeFalsy();
+    expect(optionsFor(linkedinJob)?.workers).toBe(1);
+    expect(optionsFor(linkedinJob)?.profile.clearSessionBeforeFetch).toBe(true);
   });
 });
 

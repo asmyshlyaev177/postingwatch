@@ -24,6 +24,7 @@ import { registerCopies } from './scenarios/copies.js';
 import { registerDrift } from './scenarios/drift.js';
 import { registerGoogle } from './scenarios/google.js';
 import { registerIndeed } from './scenarios/indeed.js';
+import { registerLinkedin } from './scenarios/linkedin.js';
 import { registerPitfalls } from './scenarios/pitfalls.js';
 import { registerBotWalls } from './scenarios/bot-walls.js';
 import { registerOutage } from './scenarios/outage.js';
@@ -165,6 +166,7 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   registerAshby(app);
   registerDrift(app);
   registerIndeed(app);
+  registerLinkedin(app);
   registerGoogle(app);
   registerPitfalls(app);
   registerCopies(app);

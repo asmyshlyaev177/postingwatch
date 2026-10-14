@@ -38,7 +38,7 @@ vi.mock('#src/terminal-monitor.js', () => ({
   }),
 }));
 
-import { newBackgroundTab, resetTabsAt } from '#src/tab.js';
+import { closeTabKeepingBrowser, newBackgroundTab, resetTabsAt } from '#src/tab.js';
 import { waitForBrowserClose } from '#src/cdp-endpoint.js';
 import {
   readSavedWindowCenter,
@@ -415,6 +415,41 @@ describe('resetTabsAt', () => {
 
     // One page stays: closing the last would exit the browser.
     expect(closed().sort()).toEqual(['B', 'C']);
+  });
+});
+
+describe('closeTabKeepingBrowser', () => {
+  const closed = () => cdpClose.mock.calls.map((c) => (c[0] as { id: string }).id);
+
+  afterEach(() => {
+    createTarget.mockReset();
+    cdpClose.mockClear();
+  });
+
+  // Two sweeps share the search browser: one finishing must not close the other's tab.
+  it('closes only its own tab while another page holds the browser open', async () => {
+    cdpList.mockResolvedValue([
+      { id: 'MINE', type: 'page' },
+      { id: 'OTHER', type: 'page' },
+    ]);
+
+    await closeTabKeepingBrowser('127.0.0.1', 9222, 'MINE');
+
+    expect(closed()).toEqual(['MINE']);
+    expect(createTarget).not.toHaveBeenCalled();
+  });
+
+  it('leaves a blank behind before closing the last page, which would exit the browser', async () => {
+    cdpList.mockResolvedValue([
+      { id: 'MINE', type: 'page' },
+      { id: 'W', type: 'service_worker' },
+    ]);
+    createTarget.mockResolvedValue({ targetId: 'BLANK' });
+
+    await closeTabKeepingBrowser('127.0.0.1', 9222, 'MINE');
+
+    expect(createTarget).toHaveBeenCalledTimes(1);
+    expect(closed()).toEqual(['MINE']);
   });
 });
 

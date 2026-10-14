@@ -83,7 +83,16 @@ export async function shutdownSearchBrowser(): Promise<void> {
  */
 export async function resolveSearchCdpEndpoint(): Promise<{ host: string; port: number }> {
   if (searchHost && searchPort) return { host: searchHost, port: searchPort };
+  // Google's sweep and LinkedIn's search start together, and two launches race for one profile.
+  searchLaunch ??= launchSearchBrowser().finally(() => {
+    searchLaunch = null;
+  });
+  return searchLaunch;
+}
 
+let searchLaunch: Promise<{ host: string; port: number }> | null = null;
+
+async function launchSearchBrowser(): Promise<{ host: string; port: number }> {
   // A single-profile setup reuses an externally-started search browser. Rotation
   // cannot: an external profile is unknown, so it is not part of the pool.
   const rotating = config.searchProfileDirs.length > 1;
@@ -117,6 +126,14 @@ export async function resolveSearchCdpEndpoint(): Promise<{ host: string; port: 
       },
     },
   );
+  // Once per launch, not per page: pages share this browser and a reset closed the
+  // other's tab. A launch can restore the last session's tabs, or adopt a browser holding them.
+  await resetTabsAt(endpoint.host, endpoint.port).catch((err: unknown) => {
+    log(
+      `[browser] search-browser tab reset failed: ${err instanceof Error ? err.message : String(err)}`,
+      'warn',
+    );
+  });
   searchHost = endpoint.host;
   searchPort = endpoint.port;
   searchProfileDir = profileDir;

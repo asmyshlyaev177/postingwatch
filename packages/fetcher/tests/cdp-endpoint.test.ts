@@ -9,6 +9,11 @@ const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-cdp-'));
 process.env.CHROME_USER_DATA_DIR = profileDir;
 // The window records too.
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-cdp-data-'));
+// The search profile too, one of it, and nothing to attach to: the live settings rotate seven.
+const searchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-cdp-search-'));
+process.env.SEARCH_USER_DATA_DIR = searchDir;
+process.env.SEARCH_PROFILE_COUNT = '1';
+process.env.SEARCH_CDP_URL = 'http://127.0.0.1:1';
 
 // resolveCdpEndpoint launches a real browser through the sidecar, so the
 // sidecar and the /json/list probe are stubbed; only the resolve is under test.
@@ -65,7 +70,8 @@ vi.mock('#src/sidecar.js', () => ({
   closeBrowser: vi.fn().mockResolvedValue(undefined),
 }));
 
-const { resolveCdpEndpoint, clearCdpEndpointCache } = await import('#src/cdp-endpoint.js');
+const { resolveCdpEndpoint, resolveSearchCdpEndpoint, clearCdpEndpointCache } =
+  await import('#src/cdp-endpoint.js');
 const { config } = await import('@postingwatch/core/config');
 
 beforeEach(() => {
@@ -77,7 +83,19 @@ beforeEach(() => {
   fs.rmSync(path.join(config.dataDir, 'window-main.json'), { force: true });
 });
 
-afterAll(() => fs.rmSync(profileDir, { recursive: true, force: true }));
+afterAll(() => {
+  fs.rmSync(profileDir, { recursive: true, force: true });
+  fs.rmSync(searchDir, { recursive: true, force: true });
+});
+
+// Google's sweep and LinkedIn's search start together; each launching would race for the profile.
+describe('the search browser asked for by two sites at once', () => {
+  it('is launched once and shared', async () => {
+    const [a, b] = await Promise.all([resolveSearchCdpEndpoint(), resolveSearchCdpEndpoint()]);
+    expect(a).toEqual(b);
+    expect(launches.filter((l) => l.userDataDir === searchDir)).toHaveLength(1);
+  });
+});
 
 describe('resolveCdpEndpoint after the cache is invalidated', () => {
   it('re-attaches to the browser still answering instead of launching over it', async () => {

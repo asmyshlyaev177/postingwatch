@@ -15,6 +15,7 @@ import {
   useSuite,
   waitFor,
 } from './harness.js';
+import { LINKEDIN_HOST, linkedinSearchUrl } from './scenarios/linkedin.js';
 import { QUIET_BOARD_HOST, REDIRECTED_POSTING, resetPitfalls } from './scenarios/pitfalls.js';
 
 const suite = useSuite(resetPitfalls);
@@ -80,6 +81,29 @@ describe('walls a run hits', () => {
     const cleared = healthOf(through, 'login-wall.localhost');
     expect(cleared.listing?.wall).toBeUndefined();
     expect(cleared.problems).not.toContain(SITE_PROBLEMS.authWall);
+  });
+});
+
+describe('a LinkedIn guest search bounced to the homepage', () => {
+  // 2026-10-14: two bounces in a row read as "handler likely broken" in the dashboard,
+  // and each spent five scroll passes on a page that had no job list.
+  it('is a login wall in site health, after one scroll pass, run after run', async () => {
+    const port = new URL(suite.server.url).port;
+    const search = linkedinSearchUrl(port);
+
+    // The log a run reads back holds every run of this API so far, one scroll line each.
+    for (let run = 1; run <= 2; run++) {
+      const outcome = await runFetch(suite.api, [search]);
+      // The precondition: the handler ran and landed where LinkedIn sent it.
+      const landedHome = `[scraper] Landed: http://${LINKEDIN_HOST}:${port}/ |`;
+      expect(outcome.messages.filter((m) => m.startsWith(landedHome))).toHaveLength(run);
+      expect(outcome.messages.filter((m) => m.startsWith('[linkedin-public] scroll'))).toEqual(
+        Array(run).fill('[linkedin-public] scroll 1: 0 job ids'),
+      );
+      const health = healthOf(outcome, LINKEDIN_HOST);
+      expect(health.problems).toEqual([SITE_PROBLEMS.authWall]);
+      expect(health.listing?.zeroRuns).toBe(0);
+    }
   });
 });
 

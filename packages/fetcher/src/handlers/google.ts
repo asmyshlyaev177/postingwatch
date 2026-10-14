@@ -4,6 +4,7 @@ import { log } from '@postingwatch/core/debug';
 import { AUTO_CLEAR_TIMEOUT_MS } from '../anti-bot/challenge.js';
 import { boardFromUrl } from '../ats/providers.js';
 import * as api from '../client.js';
+import { humanPause, rand } from './pace.js';
 import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 /**
@@ -50,16 +51,6 @@ function keywordExpr(): string {
 // Result pages fetched per board (start=0,10,20). Google returns ~10/page.
 const SEARCH_PAGES = 3;
 const RESULTS_PER_PAGE = 10;
-
-/** Jitters timings so the sweep's cadence isn't a metronome. */
-function rand(min: number, max: number): number {
-  return min + Math.random() * (max - min);
-}
-
-/** Sleep a jittered duration around `baseMs` (±`spread` fraction). */
-function humanPause(ctx: ExtractContext, baseMs: number, spread = 0.4): Promise<void> {
-  return ctx.sleep(Math.round(baseMs * rand(1 - spread, 1 + spread)));
-}
 
 /**
  * A few jittered wheel bursts with reading pauses, ending near the bottom with

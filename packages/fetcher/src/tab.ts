@@ -294,3 +294,16 @@ export async function resetTabsAt(host: string, port: number): Promise<string | 
 
 // withTimeout moved to @postingwatch/core/utils: anti-bot/ needs the same guard and
 // cannot import from here without a cycle.
+
+/** Closes one tab of a browser other pages may share, opening a blank first when it is the last. */
+export async function closeTabKeepingBrowser(
+  host: string,
+  port: number,
+  id: string,
+): Promise<void> {
+  const pages = (await listTargets(host, port)).filter((t) => t.type === 'page');
+  if (pages.every((t) => t.id === id)) {
+    await withTimeout(newBackgroundTab(host, port), BLANK_TAB_BUDGET_MS, 'open blank tab');
+  }
+  await withTimeout(CDP.Close({ host, port, id }), 5_000, 'close tab');
+}

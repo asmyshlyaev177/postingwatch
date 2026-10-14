@@ -69,9 +69,31 @@ function rotatingSweep(hooks: {
   };
 }
 
+/** A site that reads its page's title, with a hook between landing and reading. */
+function readingPage(beforeRead: () => Promise<void>): SiteHandler {
+  return {
+    name: 'reading-page',
+    useSearchBrowser: true,
+    listSource: {
+      kind: 'interactive',
+      extract: async (ctx) => {
+        await beforeRead();
+        return [String(await ctx.evaluate('document.title'))];
+      },
+    },
+  };
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
 let dataDir: string;
 let probe: Probe;
 let browser: typeof import('@postingwatch/fetcher/browser');
+let endpoint: typeof import('@postingwatch/fetcher/cdp-endpoint');
 let sidecar: typeof import('@postingwatch/fetcher/sidecar');
 
 const profile = (n: number) => path.join(dataDir, `search-profile-${n}`);
@@ -83,8 +105,9 @@ beforeAll(async () => {
     SEARCH_PROFILE_COUNT: '2',
     CHROME_USER_DATA_DIR: path.join(dataDir, 'main-profile'),
   });
-  [browser, sidecar, probe] = await Promise.all([
+  [browser, endpoint, sidecar, probe] = await Promise.all([
     import('@postingwatch/fetcher/browser'),
+    import('@postingwatch/fetcher/cdp-endpoint'),
     import('@postingwatch/fetcher/sidecar'),
     startProbe(),
   ]);
@@ -129,5 +152,50 @@ describe('a search profile the sweep rotates back onto', () => {
     // The launch's own blank tab and the sweep's work tab.
     expect(relaunchedTabs).toEqual(['about:blank', 'about:blank']);
     expect(probe.loads('/left-open')).toBe(1);
+  });
+});
+
+// From 2026-10-14 LinkedIn's guest search shares this browser with the Google sweep,
+// and both run in one fetch: three sites are read at a time.
+describe('two sites reading on the search browser at once', () => {
+  const read = (pathname: string, beforeRead: () => Promise<void>) =>
+    browser.extractPageContent(probe.url(pathname), 'body', 1300, readingPage(beforeRead));
+
+  // Each page used to reset the browser's tabs as it opened, closing the other's.
+  it('each keeps its tab, and the browser is left with one blank tab', async () => {
+    const secondReading = deferred();
+    const first = read('/first', () => secondReading.promise);
+    // Opened only once the first is on its page, so it lands mid-read.
+    await sleep(3000);
+    const second = read('/second', async () => secondReading.resolve());
+
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.links).toEqual(['/first']);
+    expect(b.links).toEqual(['/second']);
+    expect(await openTabs(endpoint.getSearchProfileDir())).toEqual(['about:blank']);
+  });
+
+  // A rotation relaunches the browser, which killed the other site's tab mid-read.
+  it('lets a page still reading finish before a rotation relaunches the browser', async () => {
+    const order: string[] = [];
+    const readerIn = deferred();
+    const reader = read('/still-reading', async () => {
+      readerIn.resolve();
+      await sleep(3000);
+      order.push('reader read');
+    });
+    const sweep = browser.extractPageContent(
+      probe.url('/sweep'),
+      'body',
+      1300,
+      rotatingSweep({
+        beforeRotation: () => readerIn.promise,
+        afterRotation: async () => void order.push('rotated'),
+      }),
+    );
+
+    const [readOut] = await Promise.all([reader, sweep]);
+    expect(readOut.links).toEqual(['/still-reading']);
+    expect(order).toEqual(['reader read', 'rotated']);
   });
 });

@@ -250,6 +250,7 @@ board's result resolves to a LinkedIn URL.
   text scan is wrong here: it matches "remote" out of titles and descriptions.
   JSON-LD is different, because it reads a structured field and only ever
   confirms remote.
+- **A guest wall is LinkedIn's rate limit, one request at a time.** It answers 429 (999 under parallel tabs) and moves the page to `/authwall` or the homepage, and the next request reads normally. A kept guest session is walled after ~10 pages, a wiped one read 60 of 60 at 2-3 s apart (developer/jobbot-linkedin-wall-research, 2026-10-14). Hence the session wipe and one tab on every LinkedIn page, the search's retries 5, 10 and 30 s later (`listWallRetryDelaysMs`), and the recheck reading on past a single wall.
 - **The guest search loads in batches on a real scroll event.** Jumping to
   `document.body.scrollHeight` does not fire the XHR — parked at the bottom
   nothing scrolls again and the list stalls at ~60 — so the sweep steps down in

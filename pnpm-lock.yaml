@@ -203,6 +203,9 @@ importers:
       '@fingerprintjs/fingerprintjs':
         specifier: ^5.2.0
         version: 5.2.0
+      '@types/better-sqlite3':
+        specifier: ^7.6.13
+        version: 7.6.13
       '@types/chrome-remote-interface':
         specifier: ^0.31.14
         version: 0.31.14

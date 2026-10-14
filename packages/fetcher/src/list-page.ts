@@ -26,14 +26,16 @@ import {
 } from './cdp-endpoint.js';
 import { interactiveExtractOf, type SiteHandler } from './handlers/types.js';
 import { pageExtractor } from './page-extractor.js';
+import { sleep } from './pool.js';
+import { SearchBrowserGate } from './search-browser-gate.js';
 import { waitForNetworkIdle, warmupScroll } from './page-wait.js';
 import { installStealth } from './stealth.js';
 import {
   EVALUATE_TIMEOUT_MS,
   clearSessionForUrl,
+  closeTabKeepingBrowser,
   evaluateIsolated,
   openTab,
-  resetTabsAt,
 } from './tab.js';
 
 export interface PageContent {
@@ -89,6 +91,76 @@ async function switchToNextSearchProfile(): Promise<boolean> {
   return true;
 }
 
+// ── Loading it ───────────────────────────────────────────────────────────────
+
+// LinkedIn's rate limit answers 429, or 999 under parallel load, before moving the page on.
+const WALL_STATUSES = new Set([429, 999]);
+
+/** Statuses of the documents this tab loads from now on; call the result to stop listening. */
+function watchDocumentStatuses(client: CDP.Client): { statuses: number[]; stop: () => void } {
+  const statuses: number[] = [];
+  const stop = client.Network.responseReceived(({ type, response }) => {
+    if (type === 'Document') statuses.push(response.status);
+  }) as unknown as () => void;
+  return { statuses, stop };
+}
+
+async function isOnWall(
+  client: CDP.Client,
+  url: string,
+  handler: SiteHandler | undefined,
+  statuses: number[],
+): Promise<boolean> {
+  if (statuses.some((s) => WALL_STATUSES.has(s))) return true;
+  const href = await withTimeout(
+    client.Runtime.evaluate({ expression: 'location.href', returnByValue: true }),
+    EVALUATE_TIMEOUT_MS,
+    'location.href',
+  ).then(
+    (r) => String(r?.result?.value ?? ''),
+    () => '',
+  );
+  return !!href && handler?.isAuthRedirect?.(href, url) === true;
+}
+
+/**
+ * Navigates and waits for the load event, then for `startIdle`'s network idle. A landing
+ * on the handler's wall is tried again after each of its `listWallRetryDelaysMs`.
+ */
+async function loadThroughWalls(
+  client: CDP.Client,
+  url: string,
+  handler: SiteHandler | undefined,
+  startIdle: () => Promise<unknown>,
+): Promise<void> {
+  const delays = handler?.listWallRetryDelaysMs ?? [];
+  for (let attempt = 0; ; attempt++) {
+    if (handler?.clearSessionBeforeFetch) await clearSessionForUrl(client, url);
+    const documents = watchDocumentStatuses(client);
+    // Before navigate, so no events are missed. A walled attempt's wait ends on its own timer.
+    const idlePromise = startIdle();
+    await client.Page.navigate({ url });
+    // Heavy SPAs sometimes never fire `load` within 30s, so a timeout warns and
+    // falls through to networkIdle + handler polling.
+    await withTimeout(client.Page.loadEventFired(), 30_000, url).catch((err) => {
+      log(
+        `[browser] load event not fired for ${url}: ${err instanceof Error ? err.message : err} — continuing`,
+        'warn',
+      );
+    });
+    const delay = delays[attempt];
+    const isWalled =
+      delay !== undefined && (await isOnWall(client, url, handler, documents.statuses));
+    documents.stop();
+    if (!isWalled) {
+      await idlePromise;
+      return;
+    }
+    log(`[browser] ${url} landed on a wall: trying again in ${delay / 1000} s`, 'warn');
+    await sleep(delay);
+  }
+}
+
 // ── The list page ────────────────────────────────────────────────────────────
 
 /**
@@ -105,6 +177,24 @@ export async function extractPageContent(
   handler?: SiteHandler,
   onLinks?: (urls: string[]) => void,
 ): Promise<PageContent> {
+  if (!handler?.useSearchBrowser) return readListPage(url, selector, waitMs, handler, onLinks);
+  await searchGate.enter();
+  try {
+    return await readListPage(url, selector, waitMs, handler, onLinks);
+  } finally {
+    searchGate.leave();
+  }
+}
+
+const searchGate = new SearchBrowserGate();
+
+async function readListPage(
+  url: string,
+  selector: string,
+  waitMs: number,
+  handler: SiteHandler | undefined,
+  onLinks: ((urls: string[]) => void) | undefined,
+): Promise<PageContent> {
   const idleTimeoutMs = handler?.networkIdleTimeoutMs;
   const interactiveExtract = interactiveExtractOf(handler);
   // A hidden tab drops Input.dispatchMouseEvent, so real input must select the
@@ -115,16 +205,6 @@ export async function extractPageContent(
   let { host, port } = handler?.useSearchBrowser
     ? await resolveSearchCdpEndpoint()
     : await resolveCdpEndpoint();
-
-  // An adopted search browser still holds whatever its last run left open.
-  if (handler?.useSearchBrowser) {
-    await resetTabsAt(host, port).catch((err) => {
-      log(
-        `[browser] search-browser tab reset failed: ${err instanceof Error ? err.message : String(err)}`,
-        'debug',
-      );
-    });
-  }
 
   // Never an open tab with the same path: the four Indeed searches share /jobs,
   // so one read another's results and closed the tab under its captcha solve.
@@ -143,19 +223,9 @@ export async function extractPageContent(
     await Promise.all([Network.enable(), Page.enable()]);
     await installStealth(client);
 
-    if (handler?.clearSessionBeforeFetch) await clearSessionForUrl(client, url);
-    // Before navigate, so no events are missed.
-    const idlePromise = waitForNetworkIdle(client, waitMs, idleTimeoutMs);
-    await Page.navigate({ url });
-    // Heavy SPAs sometimes never fire `load` within 30s, so a timeout warns and
-    // falls through to networkIdle + handler polling.
-    await withTimeout(Page.loadEventFired(), 30_000, url).catch((err) => {
-      log(
-        `[browser] load event not fired for ${url}: ${err instanceof Error ? err.message : err} — continuing`,
-        'warn',
-      );
-    });
-    await idlePromise;
+    await loadThroughWalls(client, url, handler, () =>
+      waitForNetworkIdle(client, waitMs, idleTimeoutMs),
+    );
     await warmupScroll(client, handler?.humanInput ?? config.humanInput);
     await handleBotChallenge(client, {
       profile: handler?.useSearchBrowser ? 'search' : 'main',
@@ -179,7 +249,6 @@ export async function extractPageContent(
         );
         return r?.result?.value;
       };
-      const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
       const syntheticClick = async (selector: string) => {
         await evaluate(`document.querySelector(${JSON.stringify(selector)})?.click()`);
       };
@@ -254,7 +323,8 @@ export async function extractPageContent(
         rotateSearchProfile: handler?.useSearchBrowser
           ? async () => {
               // No-op, keeping the live connection, when there is no pool.
-              if (!(await switchToNextSearchProfile())) return;
+              if (config.searchProfileDirs.length <= 1) return;
+              if (!(await searchGate.rotate(switchToNextSearchProfile))) return;
               await withTimeout(activeClient.close(), 5_000, 'rotate: close old client').catch(
                 () => {},
               );
@@ -301,12 +371,11 @@ export async function extractPageContent(
     // The CURRENT connection, which a mid-sweep rotation may have replaced.
     await withTimeout(activeClient.close(), 5_000, 'client.close').catch(() => {});
     if (handler?.useSearchBrowser) {
-      // Closing the search browser's only tab would exit it and force a
-      // relaunch next cycle, so leave a fresh blank one behind.
-      await resetTabsAt(host, port).catch((err: unknown) => {
+      // Its own tab only: another site may be reading on this browser.
+      await closeTabKeepingBrowser(host, port, activeTabId).catch((err: unknown) => {
         // Logged because tabs surviving a sweep is the visible symptom of this.
         log(
-          `[browser] search-browser tab reset failed: ${err instanceof Error ? err.message : String(err)}`,
+          `[browser] search-browser tab close failed: ${err instanceof Error ? err.message : String(err)}`,
           'warn',
         );
       });

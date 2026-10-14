@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SiteConfig } from '@postingwatch/core/types';
@@ -605,6 +605,99 @@ describe('linkedinSearchHandler.interactiveExtract pagination', () => {
       'https://www.linkedin.com/jobs/view/p2-2/',
     ]);
     expect(onPage2).toBe(true);
+  });
+});
+
+describe('linkedinPublicSearchHandler.interactiveExtract scrolling', () => {
+  /**
+   * A guest search page holding `idsAfterPass[n]` ids once pass n's batch has landed
+   * (0 = landing); a batch shows up on the `batchAfterReads`-th look after its click.
+   */
+  function guestPage(idsAfterPass: number[], batchAfterReads = 1) {
+    let pass = 0;
+    let readsSinceClick = 0;
+    const passes = { count: 0 };
+    const slept: number[] = [];
+    const idsNow = () => {
+      const landed = readsSinceClick >= batchAfterReads ? pass : pass - 1;
+      return idsAfterPass[Math.min(Math.max(landed, 0), idsAfterPass.length - 1)];
+    };
+    const ctx: ExtractContext = {
+      evaluate: vi.fn(async (expr: string) => {
+        if (expr.includes('a[href*="/jobs/view/"]')) {
+          readsSinceClick++;
+          return Array.from({ length: idsNow() }, (_, i) => [
+            `${i}`,
+            `https://www.linkedin.com/jobs/view/${i}`,
+          ]);
+        }
+        if (expr.includes('see more jobs')) {
+          pass++;
+          passes.count++;
+          readsSinceClick = 0;
+          return false;
+        }
+        if (expr.includes('outerHTML')) return '<html><body></body></html>';
+        return null;
+      }),
+      sleep: vi.fn(async (ms: number) => void slept.push(ms)),
+      waitMs: 0,
+      type: vi.fn(),
+      click: vi.fn(),
+      waitFor: vi.fn().mockResolvedValue(true),
+      humanScroll: vi.fn(),
+      humanClick: vi.fn(),
+      alertChallenge: vi.fn(),
+    };
+    return { ctx, passes, slept };
+  }
+  const extract = (ctx: ExtractContext) => interactiveExtractOf(linkedinPublicSearchHandler)!(ctx);
+
+  // The throttled guest bounced to the homepage scrolled five passes (~20 s) for nothing.
+  it('stops after one pass when the page has no job list at all', async () => {
+    const { ctx, passes } = guestPage([0]);
+    expect(await extract(ctx)).toEqual([]);
+    expect(passes.count).toBe(1);
+  });
+
+  it('keeps scrolling when the first pass brings the list in', async () => {
+    const { ctx, passes } = guestPage([0, 2, 4]);
+    expect(await extract(ctx)).toHaveLength(4);
+    expect(passes.count).toBeGreaterThan(2);
+  });
+
+  it('still waits out five flat passes on a list that stopped growing', async () => {
+    const { ctx, passes } = guestPage([60]);
+    expect(await extract(ctx)).toHaveLength(60);
+    expect(passes.count).toBe(5);
+  });
+
+  it('reads up to 160 jobs and stops there', async () => {
+    const { ctx, passes } = guestPage(Array.from({ length: 20 }, (_, i) => 60 + 10 * i));
+    expect(await extract(ctx)).toHaveLength(160);
+    expect(passes.count).toBe(10);
+  });
+
+  // Every draw at its midpoint: five scroll steps of 200 ms, looks 350 ms apart, a batch
+  // wait capped at 3750 ms, and no longer look (drawn only under 0.15).
+  describe('with every random draw at its midpoint', () => {
+    beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(0.5));
+    afterEach(() => vi.restoreAllMocks());
+    const SCROLL_MS = 5 * 200;
+
+    // The fixed wait it replaced slept 4200 ms per pass at the same draw.
+    it('moves on as soon as the batch it asked for lands', async () => {
+      const { ctx, slept } = guestPage([60, 160], 3);
+      await extract(ctx);
+      expect(slept.reduce((a, b) => a + b, 0)).toBe(SCROLL_MS + 2 * 350);
+    });
+
+    it('gives up on a batch that never lands once its wait runs out', async () => {
+      const { ctx, slept } = guestPage([60]);
+      await extract(ctx);
+      const perPass = slept.reduce((a, b) => a + b, 0) / 5;
+      expect(perPass).toBe(SCROLL_MS + Math.ceil(3750 / 350) * 350);
+    });
   });
 });
 

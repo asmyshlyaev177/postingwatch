@@ -13,6 +13,7 @@ import {
   workTypeOfBadge,
 } from '@postingwatch/core/linkedin-rules';
 import type { WorkType } from '@postingwatch/core/types';
+import { humanPause, rand } from './pace.js';
 import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 const CARD_SELECTOR = `[aria-label^="Dismiss "][aria-label$=" job"]`;
@@ -487,23 +488,41 @@ async function interactiveExtractPublic(ctx: ExtractContext): Promise<string[]> 
   await dismissModal();
   await harvest();
 
-  // Each batch needs a real scroll EVENT near the bottom, so this steps down in
-  // chunks rather than jumping to scrollHeight. See CLAUDE.md.
+  // Waits for the batch a pass asked for instead of a fixed sleep: batches landed one
+  // to two passes apart on 2026-10-14, so a fixed wait mostly waited for nothing.
+  const waitForBatch = async (before: number) => {
+    const capMs = rand(2500, 5000);
+    for (let waited = 0; waited < capMs; ) {
+      await harvest();
+      if (jobUrls.size > before) return;
+      const step = rand(250, 450);
+      await ctx.sleep(step);
+      waited += step;
+    }
+  };
+
+  // Chunked because a batch needs a real scroll event near the bottom (CLAUDE.md);
+  // random steps, distances and pauses so no two passes, or runs, share a rhythm.
   const TARGET = 160;
-  const MAX_PASSES = 25;
+  const MAX_PASSES = 30;
   let stalls = 0;
   for (let pass = 0; pass < MAX_PASSES && jobUrls.size < TARGET; pass++) {
     const before = jobUrls.size;
     await dismissModal();
-    for (let step = 0; step < 6; step++) {
-      await ctx.evaluate(`window.scrollBy(0, 900)`);
-      await ctx.sleep(300 + Math.floor(Math.random() * 200));
+    const steps = Math.round(rand(3, 7));
+    for (let step = 0; step < steps; step++) {
+      await ctx.evaluate(`window.scrollBy(0, ${Math.round(rand(500, 1300))})`);
+      await humanPause(ctx, 200, 0.6);
     }
     await clickSeeMore();
-    await ctx.sleep(1500 + Math.floor(Math.random() * 600));
     await dismissModal();
-    await harvest();
+    await waitForBatch(before);
+    // Now and then a longer look at the list, as a reader would.
+    if (Math.random() < 0.15) await humanPause(ctx, 1500, 0.5);
     log(`[linkedin-public] scroll ${pass + 1}: ${jobUrls.size} job ids`);
+    // A served search has its first cards on landing; none after a pass means LinkedIn
+    // bounced the guest to its homepage, where the stall wait below burned ~20 s.
+    if (jobUrls.size === 0) break;
     // Batches lag a pass or two behind, so only several consecutive flat passes
     // mean the guest sign-in wall has stopped further loading.
     if (jobUrls.size === before) {
@@ -536,14 +555,33 @@ export const linkedinDetailHttpHandler: SiteHandler = {
   // Reached from another board's result, but it is the same /jobs/view/ page
   // whose beacons never go quiet.
   skipDetailNetworkIdle: true,
+  // LinkedIn walls a kept guest session after ~10 pages and parallel tabs within
+  // seconds (developer/jobbot-linkedin-wall-research, 2026-10-14).
+  clearSessionBeforeFetch: true,
+  maxFetchWorkers: 1,
 };
+
+// A throttled guest is also bounced to the bare homepage, which has no job links and
+// read as a broken handler (about 1 search in 4 from 2026-10-12).
+function isGuestWall(currentUrl: string): boolean {
+  try {
+    const { pathname } = new URL(currentUrl);
+    return pathname === '/' || pathname.startsWith('/authwall') || pathname.startsWith('/login');
+  } catch {
+    return false;
+  }
+}
 
 export const linkedinPublicSearchHandler: SiteHandler = {
   name: 'linkedin-public-search',
   // Guest pages are server-rendered, but bulk unauthenticated fetches get
   // throttled into empty bodies — the browser is not. See CLAUDE.md.
-  isAuthRedirect: (currentUrl) =>
-    currentUrl.includes('linkedin.com/authwall') || currentUrl.includes('linkedin.com/login'),
+  isAuthRedirect: isGuestWall,
+  // The guest rate limit walls one request and clears on the next (2026-10-14, 0 of 13 searches
+  // walled on demand against 8 of 24 runs), so a walled search is tried again before the run gives up.
+  listWallRetryDelaysMs: [5000, 10_000, 30_000],
+  // Trial from 2026-10-14: the main browser's guest searches were bounced home about 1 in 4.
+  useSearchBrowser: true,
   listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtractPublic },
   shouldSkipDetail,
   parseDetailPage,

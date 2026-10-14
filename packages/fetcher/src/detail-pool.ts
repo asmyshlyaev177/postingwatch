@@ -12,7 +12,8 @@ import type { BotWallKind } from '@postingwatch/core/types';
 import { readPageSignals } from './anti-bot/bot-bypass.js';
 import { handleBotChallenge, revealChallengeTab } from './anti-bot/challenge.js';
 import { resolveCdpEndpoint } from './cdp-endpoint.js';
-import type { DetailProfile } from './handlers/types.js';
+import type { DetailProfile, SiteHandler } from './handlers/types.js';
+import { waitForDetailContentDefault } from './handlers/wait-content.js';
 import { pageExtractor } from './page-extractor.js';
 import { judgePageAnswer } from './page-verdict.js';
 import {
@@ -35,6 +36,16 @@ import {
   openTab,
   type Tab,
 } from './tab.js';
+
+/** A handler's detail fields, with the readiness poll every board gets unless it brings its own. */
+export const detailProfileOf = (dh: SiteHandler): DetailProfile => ({
+  networkIdleTimeoutMs: dh.networkIdleTimeoutMs,
+  waitForDetailContent: dh.waitForDetailContent ?? waitForDetailContentDefault,
+  humanInput: dh.humanInput,
+  skipDetailNetworkIdle: dh.skipDetailNetworkIdle,
+  clearSessionBeforeFetch: dh.clearSessionBeforeFetch,
+  detailFetchRetries: dh.detailFetchRetries,
+});
 
 /** What a detail fetch returns for one page, beside its text. */
 export interface DetailMeta {

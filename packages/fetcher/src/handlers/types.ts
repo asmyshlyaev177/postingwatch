@@ -171,6 +171,12 @@ export interface SiteHandler {
   isAuthRedirect?: (currentUrl: string, requestedUrl: string) => boolean;
 
   /**
+   * Waits before each new try of a list page that landed on a wall (`isAuthRedirect`, or a 429
+   * or 999 answer), on a wiped session where the handler wipes it. None: a wall ends the site.
+   */
+  listWallRetryDelaysMs?: readonly number[];
+
+  /**
    * LinkedIn keeps long-poll connections open past render, so the default 8s
    * fires before the description body hydrates.
    */
