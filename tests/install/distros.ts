@@ -30,7 +30,7 @@ export interface Distro {
 }
 
 export const TEST_PASSWORD = 'jobbot';
-const ENTRY = '~/.local/share/applications/jobbot.desktop';
+const ENTRY = '~/.local/share/applications/postingwatch.desktop';
 
 /** What every base adds after its distro's own install: the test key, sudo without a password,
  *  sshd, and a desktop that logs in by itself. A real user's sudo asks for a password. */
@@ -117,7 +117,7 @@ const mint: Distro = {
       'd-i localechooser/supported-locales multiselect en_US.UTF-8',
       'd-i time/zone string UTC',
       'd-i clock-setup/utc boolean true',
-      // The "Multimedia codecs" and updates pages; a user who ticks the codecs gets the same jobbot.
+      // The "Multimedia codecs" and updates pages; a user who ticks the codecs gets the same PostingWatch.
       'ubiquity ubiquity/use_nonfree boolean false',
       'ubiquity ubiquity/download_updates boolean false',
       'd-i partman-auto/disk string /dev/vda',

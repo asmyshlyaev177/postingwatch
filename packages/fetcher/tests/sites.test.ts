@@ -4,13 +4,13 @@ import path from 'node:path';
 
 // Neither live config file is read: each test names the settings file it means.
 const dir = vi.hoisted(() => {
-  const scratch = `${process.env.TMPDIR ?? '/tmp'}/jobbot-sites-${process.pid}`;
+  const scratch = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-sites-${process.pid}`;
   process.env.SETTINGS_FILE = `${scratch}/none.jsonc`;
   delete process.env.JOB_SITES;
   return scratch;
 });
 
-vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
+vi.mock('@postingwatch/core/debug', () => ({ log: vi.fn() }));
 
 const saved = { settings: process.env.SETTINGS_FILE, jobSites: process.env.JOB_SITES };
 
@@ -68,7 +68,7 @@ describe('the job sites the fetcher walks', () => {
     });
 
     expect(await loadUrls()).toEqual(['https://b.example/jobs']);
-    const { log } = await import('@jobbot/core/debug');
+    const { log } = await import('@postingwatch/core/debug');
     expect(log).toHaveBeenCalledWith(
       '[sites] Skipped line 1, not a web address: https://a.example/jobs // flaky',
       'warn',
@@ -80,8 +80,8 @@ describe('the job sites the fetcher walks', () => {
   });
 
   it('are the default boards while nothing sets them', async () => {
-    const { DEFAULT_JOB_SITES } = await import('@jobbot/core/default-job-sites');
-    const { getSiteLines } = await import('@jobbot/core/job-site-lines');
+    const { DEFAULT_JOB_SITES } = await import('@postingwatch/core/default-job-sites');
+    const { getSiteLines } = await import('@postingwatch/core/job-site-lines');
 
     const urls = await loadUrls();
     expect(urls.length).toBeGreaterThan(0);

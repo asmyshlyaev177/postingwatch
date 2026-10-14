@@ -59,7 +59,7 @@ function AuthSection({ results }: { results: SiteResult[] }) {
         ⚠ Login Required
       </Heading>
       <Text style={{ color: '#555', marginBottom: 12 }}>
-        These sites redirected to a login page. Sign in manually so JobBot can resume.
+        These sites redirected to a login page. Sign in manually so PostingWatch can resume.
       </Text>
       {authSites.map((r) => (
         <Section key={r.site.url} style={{ paddingBottom: 8 }}>
@@ -100,7 +100,7 @@ function BotBlockedSection({ results }: { results: SiteResult[] }) {
   );
 }
 
-function JobBotEmail({ results }: { results: SiteResult[] }) {
+function PostingWatchEmail({ results }: { results: SiteResult[] }) {
   const withNew = results.filter((r) => r.newEntries.length > 0);
   const total = withNew.reduce((s, r) => s + r.newEntries.length, 0);
   const previewText =
@@ -117,7 +117,7 @@ function JobBotEmail({ results }: { results: SiteResult[] }) {
           {withNew.length > 0 && (
             <Section style={styles.header}>
               <Heading as="h1" style={styles.headerText}>
-                JobBot — {total} new job{total === 1 ? '' : 's'}
+                PostingWatch — {total} new job{total === 1 ? '' : 's'}
               </Heading>
             </Section>
           )}
@@ -128,7 +128,7 @@ function JobBotEmail({ results }: { results: SiteResult[] }) {
           <BotBlockedSection results={results} />
           <Hr style={{ borderColor: '#eeeeee', margin: '16px 0' }} />
           <Text style={styles.footer}>
-            Sent by JobBot · {new Date().toLocaleString()} · Run {getRunId()}
+            Sent by PostingWatch · {new Date().toLocaleString()} · Run {getRunId()}
           </Text>
         </Container>
       </Body>
@@ -150,5 +150,5 @@ const styles = {
 
 /** Render the notification email to an HTML string. */
 export function renderEmailHtml(results: SiteResult[]): Promise<string> {
-  return render(<JobBotEmail results={results} />);
+  return render(<PostingWatchEmail results={results} />);
 }

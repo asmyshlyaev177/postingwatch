@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { resolveLocationCountries } from '@jobbot/core/location/country-resolve';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { resolveLocationCountries } from '@postingwatch/core/location/country-resolve';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseWorkTypesGeneric } from './work-type.js';
 import type { SiteHandler } from './types.js';

@@ -4,7 +4,7 @@ import type {
   PlacesResponse,
   SettingsView,
   SubmitResult,
-} from '@jobbot/api/contract';
+} from '@postingwatch/api/contract';
 import {
   EMPTY_STATS,
   getApiUrl,

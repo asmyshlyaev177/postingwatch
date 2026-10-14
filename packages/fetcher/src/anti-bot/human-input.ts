@@ -5,7 +5,7 @@
  */
 
 import type CDP from 'chrome-remote-interface';
-import { withTimeout } from '@jobbot/core/utils';
+import { withTimeout } from '@postingwatch/core/utils';
 import { EVALUATE_TIMEOUT_MS, evaluateIsolated } from '../tab.js';
 import { path as ghostPath } from 'ghost-cursor';
 

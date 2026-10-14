@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
  * so a bad copy or a corrupt source never ages out the archives about to matter.
  */
 
-const ARCHIVE_RE = /^jobbot-\d{8}-\d{6}\.db\.gz$/;
+const ARCHIVE_RE = /^postingwatch-\d{8}-\d{6}\.db\.gz$/;
 const DB_PARTS = ['', '-wal', '-shm'] as const;
 export const DEFAULT_KEEP = 5;
 
@@ -148,7 +148,7 @@ function verifiedSnapshot(source: string, snapshot: string): Inspection {
 export async function backupDb(options: BackupOptions): Promise<BackupResult> {
   const { source, dir, keep = DEFAULT_KEEP, now = Date.now() } = options;
   fs.mkdirSync(dir, { recursive: true });
-  const snapshot = path.join(dir, `jobbot-${stamp(now)}.db`);
+  const snapshot = path.join(dir, `postingwatch-${stamp(now)}.db`);
   try {
     const inspection = verifiedSnapshot(source, snapshot);
     await gzipTo(snapshot, `${snapshot}.gz`);

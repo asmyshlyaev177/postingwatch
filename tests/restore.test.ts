@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-restore-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-restore-'));
   dirs.push(dir);
   return dir;
 }
@@ -70,17 +70,17 @@ function runRestore(
 }
 
 describe('pnpm restore', () => {
-  it('refuses while an API holds the store, wherever JOBBOT_API_URL points', async () => {
+  it('refuses while an API holds the store, wherever POSTINGWATCH_API_URL points', async () => {
     const dir = makeTempDir();
     const holder = await holdStore(dir);
-    const archive = path.join(dir, 'jobbot-20260101-000000.db.gz');
+    const archive = path.join(dir, 'postingwatch-20260101-000000.db.gz');
     fs.writeFileSync(archive, 'not a backup');
 
     const run = await runRestore(archive, {
       DATA_DIR: dir,
       SETTINGS_FILE: path.join(dir, 'none.jsonc'),
       // Nothing listens here: the refusal must come from the lock, not from asking an address.
-      JOBBOT_API_URL: 'http://127.0.0.1:9',
+      POSTINGWATCH_API_URL: 'http://127.0.0.1:9',
     });
 
     expect(run.out).toContain(`pid ${holder.pid}`);

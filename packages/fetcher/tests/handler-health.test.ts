@@ -2,13 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ParsedField } from '@jobbot/core/health/handler-health';
-import type { JobFacts } from '@jobbot/core/types';
+import type { ParsedField } from '@postingwatch/core/health/handler-health';
+import type { JobFacts } from '@postingwatch/core/types';
 import type { SiteHandler } from '#src/handlers/types.js';
 
 let dataDir: string;
 
-vi.mock('@jobbot/core/config', () => ({
+vi.mock('@postingwatch/core/config', () => ({
   config: {
     get dataDir() {
       return dataDir;
@@ -17,8 +17,9 @@ vi.mock('@jobbot/core/config', () => ({
   },
 }));
 
-const fmt = await import('@jobbot/core/log-formats');
-const { driftedHandlers, loadHandlerHealth } = await import('@jobbot/core/health/handler-health');
+const fmt = await import('@postingwatch/core/log-formats');
+const { driftedHandlers, loadHandlerHealth } =
+  await import('@postingwatch/core/health/handler-health');
 const { pageParseOf, recordParses } = await import('#src/handler-health.js');
 const { genericHandler } = await import('#src/handlers/generic.js');
 
@@ -46,7 +47,7 @@ let events: Array<{ event: string; fields: Record<string, unknown> }>;
 const logged = (event: string) => events.filter((e) => e.event === event).map((e) => e.fields);
 
 beforeEach(() => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-handler-health-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-handler-health-'));
   events = [];
   fmt.setLogEvent((event, fields) => events.push({ event, fields }));
 });

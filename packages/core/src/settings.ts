@@ -54,7 +54,7 @@ const toFileValue = (value: Settings[SettingKey], envKey: string): unknown =>
     ? value.split('\n')
     : value;
 
-const HEADER = `// JobBot settings, edited here or from the dashboard. A key set in the shell
+const HEADER = `// PostingWatch settings, edited here or from the dashboard. A key set in the shell
 // (VAR=x pnpm start) wins over this file for that run. Gitignored: it holds secrets.
 `;
 

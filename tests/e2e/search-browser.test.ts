@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import type { SiteHandler } from '@jobbot/fetcher/handlers/types';
+import type { SiteHandler } from '@postingwatch/fetcher/handlers/types';
 import {
   listenOnFreePort,
   openTabs,
@@ -71,21 +71,21 @@ function rotatingSweep(hooks: {
 
 let dataDir: string;
 let probe: Probe;
-let browser: typeof import('@jobbot/fetcher/browser');
-let sidecar: typeof import('@jobbot/fetcher/sidecar');
+let browser: typeof import('@postingwatch/fetcher/browser');
+let sidecar: typeof import('@postingwatch/fetcher/sidecar');
 
 const profile = (n: number) => path.join(dataDir, `search-profile-${n}`);
 
 beforeAll(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-search-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-e2e-search-'));
   // Before the import: config is read once, when its module loads.
   Object.assign(process.env, quietEnv(dataDir), {
     SEARCH_PROFILE_COUNT: '2',
     CHROME_USER_DATA_DIR: path.join(dataDir, 'main-profile'),
   });
   [browser, sidecar, probe] = await Promise.all([
-    import('@jobbot/fetcher/browser'),
-    import('@jobbot/fetcher/sidecar'),
+    import('@postingwatch/fetcher/browser'),
+    import('@postingwatch/fetcher/sidecar'),
     startProbe(),
   ]);
 });
@@ -111,7 +111,7 @@ describe('a search profile the sweep rotates back onto', () => {
       rotatingSweep({ beforeRotation: () => sleep(SESSION_SAVE_MS) }),
     );
     expect(probe.loads('/left-open')).toBe(1);
-    expect(fs.existsSync(path.join(profile(2), '.jobbot-cdp'))).toBe(true);
+    expect(fs.existsSync(path.join(profile(2), '.postingwatch-cdp'))).toBe(true);
 
     let relaunchedTabs: string[] = [];
     await browser.extractPageContent(

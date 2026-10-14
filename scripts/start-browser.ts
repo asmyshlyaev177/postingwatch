@@ -2,10 +2,10 @@
 // logins set up here are exactly what it reuses. The browser belongs to the SeleniumBase
 // sidecar, a child of this script, so the script stays in the foreground to hold it open.
 import CDP from 'chrome-remote-interface';
-import { resolveCdpEndpoint, waitForBrowserClose } from '@jobbot/fetcher/browser';
-import { findBrowserBinary } from '@jobbot/fetcher/browser-binary';
-import { keepSidecarAlive, shutdownSidecar } from '@jobbot/fetcher/sidecar';
-import { config } from '@jobbot/core/config';
+import { resolveCdpEndpoint, waitForBrowserClose } from '@postingwatch/fetcher/browser';
+import { findBrowserBinary } from '@postingwatch/fetcher/browser-binary';
+import { keepSidecarAlive, shutdownSidecar } from '@postingwatch/fetcher/sidecar';
+import { config } from '@postingwatch/core/config';
 
 /** `pnpm start-browser [url…]`: each URL in a tab, which is how the dashboard opens a walled board. */
 const urls = process.argv.slice(2);

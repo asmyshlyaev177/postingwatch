@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { SiteConfig } from '@jobbot/core/types';
+import type { SiteConfig } from '@postingwatch/core/types';
 import { loginTabs } from '../scripts/open-sites.js';
 
 const site = (url: string): SiteConfig => ({

@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, descriptionMarkdown } from './detail-page.js';
 import type { ExtractContext, SiteHandler } from './types.js';
 import { workTypesOfYcLocation } from './work-type.js';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 
 // The /companies directory is a logged-in SPA with infinite scroll, all filters
 // in the URL. Each loaded row links its openings as /jobs/<numeric-id>.

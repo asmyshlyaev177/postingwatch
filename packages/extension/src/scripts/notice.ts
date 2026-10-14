@@ -1,9 +1,9 @@
 import type { ShownField } from './pane';
 
-export const NOTICE_ID = 'jobbot-read-notice';
+export const NOTICE_ID = 'postingwatch-read-notice';
 
 const CAUSE = 'LinkedIn may have changed its layout.';
-export const UNREADABLE_TEXT = `jobbot can't find this posting on the page and sent nothing. ${CAUSE}`;
+export const UNREADABLE_TEXT = `PostingWatch can't find this posting on the page and sent nothing. ${CAUSE}`;
 
 const FIELD_NAMES: Record<ShownField, string> = {
   title: 'title',
@@ -36,7 +36,7 @@ const NOTICE_STYLE = [
 export function incompleteText(missing: readonly ShownField[]): string | null {
   if (missing.length === 0) return null;
   const names = LIST.format(missing.map((field) => FIELD_NAMES[field]));
-  return `jobbot couldn't read this posting's ${names}. ${CAUSE}`;
+  return `PostingWatch couldn't read this posting's ${names}. ${CAUSE}`;
 }
 
 function createNotice(doc: Document, text: string): HTMLElement {

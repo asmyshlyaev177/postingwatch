@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 import { workTypeFromLocationText } from '../handlers/work-type.js';
 
 /**

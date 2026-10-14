@@ -9,17 +9,17 @@ const { fakeRoot } = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  return { fakeRoot: mkdtempSync(join(tmpdir(), 'jobbot-fake-fetcher-')) };
+  return { fakeRoot: mkdtempSync(join(tmpdir(), 'postingwatch-fake-fetcher-')) };
 });
-vi.mock('@jobbot/core/config', () => ({
+vi.mock('@postingwatch/core/config', () => ({
   config: { api: { host: '127.0.0.1', port: 9 } },
   repoRoot: fakeRoot,
 }));
 // The child runs the CLI found from here, so the fake root holds the fake fetcher's CLI.
-vi.mock('@jobbot/core/paths', () => ({ repoRoot: fakeRoot }));
-vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
+vi.mock('@postingwatch/core/paths', () => ({ repoRoot: fakeRoot }));
+vi.mock('@postingwatch/core/debug', () => ({ log: vi.fn() }));
 // The config above is a stub for a fake repo root; there is no settings file to reload.
-vi.mock('@jobbot/core/settings', () => ({ reloadSettings: vi.fn() }));
+vi.mock('@postingwatch/core/settings', () => ({ reloadSettings: vi.fn() }));
 
 import { readFetchRun, startFetchRun, stopFetchRun } from '#src/fetch-run.js';
 
@@ -60,7 +60,7 @@ afterAll(() => fs.rmSync(fakeRoot, { recursive: true, force: true }));
 
 describe('Stop on a real run', () => {
   it('ends the run and the child it started, and reads as stopped', async () => {
-    const cli = path.join(fakeRoot, 'scripts', 'jobbot.ts');
+    const cli = path.join(fakeRoot, 'scripts', 'postingwatch.ts');
     fs.mkdirSync(path.dirname(cli), { recursive: true });
     fs.mkdirSync(path.join(fakeRoot, 'packages', 'fetcher'), { recursive: true });
     fs.writeFileSync(cli, FAKE_FETCHER);

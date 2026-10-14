@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
+import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
 import type {
   FieldDrift,
   HandlerDrift,
@@ -55,9 +55,9 @@ const PROBLEM_HINT: Record<SiteProblem, string> = {
   [SITE_PROBLEMS.listingStale]:
     'No job links from this listing for days while other sites kept working: the fetch is walled or erroring, or the board is gone.',
   [SITE_PROBLEMS.authWall]:
-    'The listing redirected to a login page, so the fetch read nothing from it. Open the site in the jobbot browser (the button under Walled listings), log in and close the browser; the next fetch that gets past clears this.',
+    'The listing redirected to a login page, so the fetch read nothing from it. Open the site in the PostingWatch browser (the button under Walled listings), log in and close the browser; the next fetch that gets past clears this.',
   [SITE_PROBLEMS.botWall]:
-    'The listing stayed behind a CAPTCHA the solver could not clear, so the fetch read nothing from it. Open the site in the jobbot browser (the button under Walled listings) and clear it by hand, or wait for the next fetch.',
+    'The listing stayed behind a CAPTCHA the solver could not clear, so the fetch read nothing from it. Open the site in the PostingWatch browser (the button under Walled listings) and clear it by hand, or wait for the next fetch.',
   [SITE_PROBLEMS.pagesUnloaded]:
     'Many posting pages never loaded: a bot wall, a login shell or a not-found page. The fetch, not the handler.',
   [SITE_PROBLEMS.descriptionUnparsed]:
@@ -290,7 +290,7 @@ function OpenSiteButton({ site }: { site: string }) {
         disabled={open.isPending}
       >
         <LogIn className="h-3.5 w-3.5" aria-hidden />
-        {open.isPending ? 'Opening…' : 'Open in jobbot browser'}
+        {open.isPending ? 'Opening…' : 'Open in PostingWatch browser'}
       </Button>
       {open.isSuccess && <span>Opened. Log in there, then close the browser.</span>}
       {open.isError && <span className="text-destructive">{open.error.message}</span>}
@@ -348,8 +348,8 @@ function Walls({ sites, unreadOf }: WallsProps) {
         ))}
       </ul>
       <p className="mt-1.5">
-        A fetch reads nothing from these until it gets past the wall. Open the board in the jobbot
-        browser, log in or clear the check, then close the browser; from a terminal,{' '}
+        A fetch reads nothing from these until it gets past the wall. Open the board in the
+        PostingWatch browser, log in or clear the check, then close the browser; from a terminal,{' '}
         <code className="whitespace-nowrap">pnpm start-browser &lt;url&gt;</code> does the same.
       </p>
     </section>

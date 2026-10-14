@@ -5,8 +5,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { extractPageContent } from '@jobbot/fetcher/browser';
-import { getHandler } from '@jobbot/fetcher/handlers/index';
+import { extractPageContent } from '@postingwatch/fetcher/browser';
+import { getHandler } from '@postingwatch/fetcher/handlers/index';
 import { scrubFixture } from './scrub-fixtures.js';
 
 const FIXTURES_DIR = path.join(import.meta.dirname, '../packages/fetcher/tests/fixtures');

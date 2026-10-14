@@ -14,7 +14,7 @@ https://ats.local/boards
 // port 9224) so it never touches the user's logged-in Google account; detail
 // pages are fetched on the main browser. Fetches one page at a time.
 // derived from this board https://briansjobsearch.com/?job=Frontend&time=24hours&campaign=Frontend
-https://www.google.com/search?q=jobbot-ats-frontend
+https://www.google.com/search?q=postingwatch-ats-frontend
 
 https://my.greenhouse.io/jobs?query=react&date_posted=past_five_days&work_type[]=remote
 https://wellfound.com/jobs

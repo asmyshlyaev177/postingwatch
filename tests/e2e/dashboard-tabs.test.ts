@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import type { SubmitResult } from '@jobbot/api/contract';
+import type { SubmitResult } from '@postingwatch/api/contract';
 import { description } from './scenarios/html.js';
 import { openPage, startApi, startDashboard, startSuiteBrowser, waitFor } from './harness.js';
 import type { Api, Dashboard, Page, SuiteBrowser } from './harness.js';

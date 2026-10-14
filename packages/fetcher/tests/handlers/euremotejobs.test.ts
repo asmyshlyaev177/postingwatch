@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import { euremotejobsHandler } from '#src/handlers/euremotejobs.js';
 import type { ExtractContext } from '#src/handlers/types.js';
 
@@ -10,11 +10,11 @@ const locFixture = (name: string) =>
 
 async function withExcluded(needles: string[]) {
   vi.resetModules();
-  vi.doMock('@jobbot/core/config', () => ({
+  vi.doMock('@postingwatch/core/config', () => ({
     config: { excludedLocations: needles, dataDir: '/tmp' },
   }));
   const handlerMod = await import('#src/handlers/euremotejobs.js');
-  const locMod = await import('@jobbot/core/location/location');
+  const locMod = await import('@postingwatch/core/location/location');
   return {
     handler: handlerMod.euremotejobsHandler,
     locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',

@@ -1,5 +1,5 @@
 // The one prompt every model gate reads, what an install asks until MERGED_PROMPT is changed.
-// Bench an edit with `pnpm --filter @jobbot/llm-bench eval:merged`; the figures are in CLAUDE.md.
+// Bench an edit with `pnpm --filter @postingwatch/llm-bench eval:merged`; the figures are in CLAUDE.md.
 export const DEFAULT_MERGED_PROMPT = `You are a job-posting analyst. Read the posting and report FACTS about it as ONE JSON object. Do not judge whether the applicant should apply — only report what the posting says.
 
 Output exactly this shape:

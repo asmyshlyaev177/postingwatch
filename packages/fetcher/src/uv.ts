@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { repoRoot } from '@jobbot/core/paths';
+import { repoRoot } from '@postingwatch/core/paths';
 
 export const SIDECAR_SCRIPT = path.join(repoRoot, 'packages', 'browser-sidecar', 'sidecar.py');
 

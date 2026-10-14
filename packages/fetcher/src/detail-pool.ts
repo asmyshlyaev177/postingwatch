@@ -5,10 +5,10 @@
  */
 
 import CDP from 'chrome-remote-interface';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { withTimeout } from '@jobbot/core/utils';
-import type { BotWallKind } from '@jobbot/core/types';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { withTimeout } from '@postingwatch/core/utils';
+import type { BotWallKind } from '@postingwatch/core/types';
 import { readPageSignals } from './anti-bot/bot-bypass.js';
 import { handleBotChallenge, revealChallengeTab } from './anti-bot/challenge.js';
 import { resolveCdpEndpoint } from './cdp-endpoint.js';

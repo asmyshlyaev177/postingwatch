@@ -22,7 +22,7 @@ vi.mock('#src/client.js', () => ({
 vi.mock('#src/http-page.js', () => ({ fetchPageHttp: vi.fn() }));
 
 // Mock debug log — no file I/O
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   withSite: vi.fn(<T>(_site: string, fn: () => T) => fn()),
@@ -36,11 +36,11 @@ vi.mock('@jobbot/core/debug', () => ({
 
 import fs from 'node:fs';
 import path from 'node:path';
-import * as fmt from '@jobbot/core/log-formats';
-import { logEvent } from '@jobbot/core/debug';
+import * as fmt from '@postingwatch/core/log-formats';
+import { logEvent } from '@postingwatch/core/debug';
 import { factsFromPage, scrapeSite } from '#src/scraper.js';
 import * as api from '#src/client.js';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import * as browserMod from '#src/browser.js';
 import * as httpPage from '#src/http-page.js';
 import { getHandler } from '#src/handlers/index.js';
@@ -50,7 +50,7 @@ import type { DetailSource, ListSource } from '#src/handlers/types.js';
 import { linkedinSearchHandler } from '#src/handlers/linkedin.js';
 import { atsHandler, __testing as atsTesting } from '#src/handlers/ats.js';
 import { providerByName } from '#src/ats/providers.js';
-import type { JobFacts, SiteConfig } from '@jobbot/core/types';
+import type { JobFacts, SiteConfig } from '@postingwatch/core/types';
 
 const extractPageContent = vi.mocked(browserMod.extractPageContent);
 const forEachPageParallel = vi.mocked(browserMod.forEachPageParallel);
@@ -374,7 +374,7 @@ describe('scrapeSite', () => {
   });
 
   it('returns an error result when the API refuses a link check', async () => {
-    filterLinks.mockRejectedValue(new Error('jobbot API POST /api/links → 500'));
+    filterLinks.mockRejectedValue(new Error('PostingWatch API POST /api/links → 500'));
     const result = await scrapeSite(makeSite());
     expect(result.error).toMatch(/500/);
   });
@@ -823,7 +823,7 @@ describe('a listed apply form is read as the posting it belongs to', () => {
 
   it('collapses a form and its posting that a search streams in separate batches', async () => {
     const site = makeSite({
-      url: 'https://www.google.com/search?q=jobbot',
+      url: 'https://www.google.com/search?q=postingwatch',
       name: 'www.google.com',
     });
     // The shape of the Google sweep: one batch per board, pushed while it runs.

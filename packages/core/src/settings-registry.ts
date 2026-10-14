@@ -124,7 +124,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   mergedPrompt: {
     env: 'MERGED_PROMPT',
     default: DEFAULT_MERGED_PROMPT,
-    note: 'One prompt per job answering every gate. Blank turns the model gates off. Bench an edit: pnpm --filter @jobbot/llm-bench eval:merged.',
+    note: 'One prompt per job answering every gate. Blank turns the model gates off. Bench an edit: pnpm --filter @postingwatch/llm-bench eval:merged.',
   },
   humanInput: {
     env: 'HUMAN_INPUT',
@@ -172,7 +172,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     unsetFrom: (s) => Boolean(s.notifyTo),
   },
   notifyTo: { env: 'NOTIFY_TO', default: '', note: 'Digest recipient. Blank disables email.' },
-  notifyFrom: { env: 'NOTIFY_FROM', default: 'JobBot <noreply@localhost>', note: '' },
+  notifyFrom: { env: 'NOTIFY_FROM', default: 'PostingWatch <noreply@localhost>', note: '' },
   smtpHost: { env: 'SMTP_HOST', default: 'smtp.gmail.com', note: '' },
   smtpPort: { env: 'SMTP_PORT', default: 587, note: '' },
   smtpSecure: {
@@ -252,7 +252,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   windowClass: {
     env: 'WINDOW_CLASS',
     default: '',
-    note: "One window class for every browser jobbot launches, for a compositor rule. Blank keeps each browser's own.",
+    note: "One window class for every browser PostingWatch launches, for a compositor rule. Blank keeps each browser's own.",
   },
   searchCdpUrl: {
     env: 'SEARCH_CDP_URL',
@@ -421,7 +421,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     note: 'The API port, which also serves the dashboard. Applies at the next start.',
   },
   fetcherApiUrl: {
-    env: 'JOBBOT_API_URL',
+    env: 'POSTINGWATCH_API_URL',
     default: '',
     note: 'Where the fetcher submits. Blank is the API these settings start, on loopback.',
   },
@@ -433,7 +433,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   portless: {
     env: 'PORTLESS',
     default: false,
-    note: 'Also serve the dashboard at http://jobbot.localhost:1355 through a portless proxy. Applies at the next start.',
+    note: 'Also serve the dashboard at http://postingwatch.localhost:1355 through a portless proxy. Applies at the next start.',
   },
 };
 

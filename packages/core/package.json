@@ -1,5 +1,5 @@
 {
-  "name": "@jobbot/core",
+  "name": "@postingwatch/core",
   "version": "0.1.0",
   "private": true,
   "description": "Job classifier: dedup store, LLM gates, queue and notifications",

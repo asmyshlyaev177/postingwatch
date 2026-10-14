@@ -6,23 +6,23 @@ import type { Server } from 'node:http';
 // Set before core's config is imported, so a settings write lands in a
 // throwaway file rather than the real one.
 vi.hoisted(() => {
-  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-api-${process.pid}.jsonc`;
+  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-api-${process.pid}.jsonc`;
 });
 
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   withSite: (_s: string, fn: () => unknown) => fn(),
   newRunId: () => 'run',
 }));
-vi.mock('@jobbot/core/notifier', () => ({
+vi.mock('@postingwatch/core/notifier', () => ({
   sendNotification: vi.fn(),
   sendEntryTelegram: vi.fn(),
   notifyDesktop: vi.fn(),
   isTelegramEnabled: () => false,
   isEmailEnabled: () => false,
 }));
-vi.mock('@jobbot/core/llm', () => ({
+vi.mock('@postingwatch/core/llm', () => ({
   llmInUse: vi.fn(() => false),
   getLlmConn: vi.fn(),
   testModelConnection: vi.fn(async (model: string) =>
@@ -31,7 +31,7 @@ vi.mock('@jobbot/core/llm', () => ({
       : { ok: true, ms: 4 },
   ),
 }));
-vi.mock('@jobbot/core/search-brief', () => ({
+vi.mock('@postingwatch/core/search-brief', () => ({
   draftSearchSettings: vi.fn(async (brief: string) => {
     if (brief.includes('refuse')) throw new Error('OpenRouter 401: No auth credentials found');
     return {
@@ -51,19 +51,19 @@ vi.mock('@jobbot/core/search-brief', () => ({
   }),
 }));
 // What xrandr would list on a machine with one panel; the route only hands it on.
-vi.mock('@jobbot/core/monitors', () => ({
+vi.mock('@postingwatch/core/monitors', () => ({
   listMonitors: () => ({
     monitors: [{ index: 0, name: 'eDP-1', width: 1920, height: 1080, x: 0, y: 0 }],
     note: null,
   }),
 }));
-vi.mock('@jobbot/core/health/site-health', () => ({
+vi.mock('@postingwatch/core/health/site-health', () => ({
   degradedSites: () => [],
   loadHealth: () => ({ 'quiet.test': { zeroRuns: 5, lastLinks: 40 } }),
 }));
 // The fetcher's streaks as one run left them: Lever's company gone from 9 pages over 2 runs.
-vi.mock('@jobbot/core/health/handler-health', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@jobbot/core/health/handler-health')>()),
+vi.mock('@postingwatch/core/health/handler-health', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@postingwatch/core/health/handler-health')>()),
   loadHandlerHealth: () => ({
     lever: {
       company: {
@@ -81,7 +81,7 @@ vi.mock('@jobbot/core/health/handler-health', async (importOriginal) => ({
 }));
 // A source's own skip reason is the one gate this stub honours, so a test can
 // ask for a dropped row.
-vi.mock('@jobbot/core/classify', () => ({
+vi.mock('@postingwatch/core/classify', () => ({
   classifyJob: vi.fn(async (_job: unknown, facts: { title?: string; skipReason?: string }) =>
     facts.skipReason
       ? { status: 'dropped', reason: `filter=${facts.skipReason}` }
@@ -92,15 +92,19 @@ vi.mock('@jobbot/core/classify', () => ({
   NO_MODEL_ANSWER: 'no answer from the model',
 }));
 
-import { config, settingsFile } from '@jobbot/core/config';
-import { closeDb, getDb, openDb } from '@jobbot/core/db';
-import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
-import { sendEntryTelegram } from '@jobbot/core/notifier';
-import { llmInUse, testModelConnection } from '@jobbot/core/llm';
-import { draftSearchSettings } from '@jobbot/core/search-brief';
-import { clearModelOutage, noteModelError, noteUnansweredJob } from '@jobbot/core/model-health';
-import { startWorker } from '@jobbot/core/queue';
-import type { Worker } from '@jobbot/core/queue';
+import { config, settingsFile } from '@postingwatch/core/config';
+import { closeDb, getDb, openDb } from '@postingwatch/core/db';
+import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
+import { sendEntryTelegram } from '@postingwatch/core/notifier';
+import { llmInUse, testModelConnection } from '@postingwatch/core/llm';
+import { draftSearchSettings } from '@postingwatch/core/search-brief';
+import {
+  clearModelOutage,
+  noteModelError,
+  noteUnansweredJob,
+} from '@postingwatch/core/model-health';
+import { startWorker } from '@postingwatch/core/queue';
+import type { Worker } from '@postingwatch/core/queue';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import type { Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';

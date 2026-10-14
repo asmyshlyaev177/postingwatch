@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobFacts, PlacesRequest, PlaceVerdicts, SubmitResult } from '@jobbot/api/contract';
+import type {
+  JobFacts,
+  PlacesRequest,
+  PlaceVerdicts,
+  SubmitResult,
+} from '@postingwatch/api/contract';
 import type { JobMessage, JobReply, PlacesMessage, PlacesReply } from '#src/scripts/shared.js';
 
-// The real service worker, run against a fake Chrome and a fake jobbot API.
+// The real service worker, run against a fake Chrome and a fake PostingWatch API.
 
 type Listener = (
   message: JobMessage | PlacesMessage,

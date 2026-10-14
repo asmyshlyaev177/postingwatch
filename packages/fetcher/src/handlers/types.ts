@@ -1,5 +1,5 @@
-import type { ParsedField } from '@jobbot/core/health/handler-health';
-import type { JobFacts, WorkType } from '@jobbot/core/types';
+import type { ParsedField } from '@postingwatch/core/health/handler-health';
+import type { JobFacts, WorkType } from '@postingwatch/core/types';
 
 export interface ExtractContext {
   evaluate: (expression: string) => Promise<unknown>;

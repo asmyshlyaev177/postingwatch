@@ -1,6 +1,6 @@
-import { getJob } from '@jobbot/core/jobs';
-import type { JobRow } from '@jobbot/core/jobs';
-import type { ClassifyOutcome } from '@jobbot/core/types';
+import { getJob } from '@postingwatch/core/jobs';
+import type { JobRow } from '@postingwatch/core/jobs';
+import type { ClassifyOutcome } from '@postingwatch/core/types';
 import type { JobEvent } from './contract.js';
 
 /** The job's row as it is now, for the dashboards; nothing for a row pruned or merged since. */

@@ -9,14 +9,14 @@ import {
   parseReport,
   readRealSites,
   SETTINGS,
-  STOP_JOBBOT,
+  STOP_POSTINGWATCH,
 } from './real-fetch.js';
 import { INSTALLER, publishWorkingTree, serveFiles, type FileServer } from './serve.js';
 import { getSessionPrefix, waitForSession } from './session.js';
 import { basePath, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
 
 const MINUTE = 60_000;
-const ENTRY = '~/.local/share/applications/jobbot.desktop';
+const ENTRY = '~/.local/share/applications/postingwatch.desktop';
 const WANTED_NODE = fs.readFileSync(path.join(import.meta.dirname, '../../.nvmrc'), 'utf8').trim();
 // Every program the installer may run as root: the package managers, and the `install` and `rm`
 // Brave's own script uses for its repository key and source list.
@@ -32,7 +32,7 @@ chmod +x ~/spy/sudo`;
 
 /** What a user pastes, with whichever of curl and wget the desktop ships. */
 export const getInstallCommand = (url: string): string => `set -o pipefail
-export PATH="$HOME/spy:$PATH" JOBBOT_REPO=${url}/jobbot.git JOBBOT_START=0
+export PATH="$HOME/spy:$PATH" POSTINGWATCH_REPO=${url}/postingwatch.git POSTINGWATCH_START=0
 rm -f ~/sudo-calls
 if command -v curl >/dev/null; then curl -fsSL ${url}/install.sh | bash
 else wget -qO- ${url}/install.sh | bash; fi`;
@@ -65,7 +65,7 @@ export function defineInstallSuite(name: string): void {
     beforeAll(async () => {
       resetLogDir(`test-${name}`);
       tree = publishWorkingTree();
-      const routes = { '/install.sh': INSTALLER, '/jobbot.git': tree };
+      const routes = { '/install.sh': INSTALLER, '/postingwatch.git': tree };
       // Only for the real fetch; the guest is a snapshot, so the copy and its keys go with it.
       server = await serveFiles(REAL_SITES ? { ...routes, '/settings.jsonc': SETTINGS } : routes);
       vm = await startVm({ name: `test-${name}`, disk: base, isSnapshot: true });
@@ -98,7 +98,7 @@ export function defineInstallSuite(name: string): void {
 
         expect(run.code, tail(run)).toBe(0);
         // What `pnpm start` runs; built by the install, so the first start loads it at once.
-        expect((await vm.run('test -s ~/jobbot/dist/jobbot.mjs')).code, 'no bundle').toBe(0);
+        expect((await vm.run('test -s ~/postingwatch/dist/postingwatch.mjs')).code, 'no bundle').toBe(0);
       },
       41 * MINUTE,
     );
@@ -126,7 +126,7 @@ export function defineInstallSuite(name: string): void {
       expect(run.output).toMatch(new RegExp(`^${WANTED_NODE}\\.\\d+\\.\\d+$`, 'm'));
     });
 
-    it('adds a JobBot entry to the app menu', async () => {
+    it('adds a PostingWatch entry to the app menu', async () => {
       const validate = `test -f ${ENTRY} && (! command -v desktop-file-validate || desktop-file-validate ${ENTRY})`;
 
       const run = await vm.run(validate);
@@ -135,14 +135,14 @@ export function defineInstallSuite(name: string): void {
     });
 
     it(
-      'starts jobbot from that entry, in a terminal, and stops it with Ctrl+C',
+      'starts PostingWatch from that entry, in a terminal, and stops it with Ctrl+C',
       async () => {
         await vm.run(inSession(`${distro.launchEntry} >/dev/null 2>&1 &`), { logName: 'launch' });
 
         const isUp = await waitFor(vm, HEALTH, true, 3 * MINUTE);
         await vm.screenshot('launched');
         expect(isUp, 'no API answered on 127.0.0.1:1356 after the launch').toBe(true);
-        await vm.run(STOP_JOBBOT);
+        await vm.run(STOP_POSTINGWATCH);
         expect(await waitFor(vm, HEALTH, false, MINUTE)).toBe(true);
         expect(await waitFor(vm, 'pgrep -f "[l]aunch-linux.sh"', false, MINUTE)).toBe(true);
       },
@@ -152,7 +152,7 @@ export function defineInstallSuite(name: string): void {
     it(
       'passes the whole e2e suite in the desktop session',
       async () => {
-        const run = await vm.run(inSession(inNewTerminal('cd ~/jobbot && pnpm test:e2e')), {
+        const run = await vm.run(inSession(inNewTerminal('cd ~/postingwatch && pnpm test:e2e')), {
           timeoutMs: 40 * MINUTE,
           logName: 'e2e',
         });

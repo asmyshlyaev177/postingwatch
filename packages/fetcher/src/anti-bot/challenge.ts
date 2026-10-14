@@ -7,9 +7,9 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type CDP from 'chrome-remote-interface';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { notifyDesktop } from '@jobbot/core/notifier';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { notifyDesktop } from '@postingwatch/core/notifier';
 import { detectBotWall, readBotWall, readPageSignals } from './bot-bypass.js';
 import { solveCaptcha } from '../sidecar.js';
 
@@ -86,7 +86,7 @@ export async function alertUserToChallenge(
 ): Promise<void> {
   await focusBrowserTab(client);
   if (!process.env.SKIP_DESKTOP_NOTIFICATIONS) {
-    notifyDesktop('JobBot — captcha challenge', message, timeoutMs);
+    notifyDesktop('PostingWatch — captcha challenge', message, timeoutMs);
   }
 }
 

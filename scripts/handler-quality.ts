@@ -8,11 +8,11 @@
  *
  * @example pnpm handler-quality [--days N] [--site <name>]
  */
-import { config } from '@jobbot/core/config';
-import { jobParseSignals } from '@jobbot/core/health/parse-quality';
-import type { JobSignals } from '@jobbot/core/health/parse-quality';
-import { siteReport } from '@jobbot/core/health/site-report';
-import type { SiteReport } from '@jobbot/core/health/site-report';
+import { config } from '@postingwatch/core/config';
+import { jobParseSignals } from '@postingwatch/core/health/parse-quality';
+import type { JobSignals } from '@postingwatch/core/health/parse-quality';
+import { siteReport } from '@postingwatch/core/health/site-report';
+import type { SiteReport } from '@postingwatch/core/health/site-report';
 
 const VERDICT: Record<string, string> = { true: ' ok ', false: 'MISS', null: ' ?  ' };
 

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 
 export interface BrowserLookup {
   platform: NodeJS.Platform;

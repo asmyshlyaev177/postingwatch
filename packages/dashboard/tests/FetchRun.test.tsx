@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import type { FetchRunState } from '@jobbot/api/contract';
+import type { FetchRunState } from '@postingwatch/api/contract';
 
 // The component reads one stream and two verbs; nothing else of the API.
 const api = vi.hoisted(() => ({

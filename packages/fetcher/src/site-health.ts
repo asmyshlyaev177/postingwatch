@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { config } from '@jobbot/core/config';
-import { healthPath, loadHealth } from '@jobbot/core/health/site-health';
-import type { HealthState, ListingWall, SiteHealth } from '@jobbot/core/health/site-health';
+import { config } from '@postingwatch/core/config';
+import { healthPath, loadHealth } from '@postingwatch/core/health/site-health';
+import type { HealthState, ListingWall, SiteHealth } from '@postingwatch/core/health/site-health';
 import { loadSiteConfigs } from './sites.js';
 import type { FetchResult } from './types.js';
 

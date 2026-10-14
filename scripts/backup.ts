@@ -1,10 +1,10 @@
-// A verified snapshot of data/jobbot.db into data/backups: `pnpm backup [--keep N]`.
+// A verified snapshot of data/postingwatch.db into data/backups: `pnpm backup [--keep N]`.
 // The API may keep running; the copy is one WAL read snapshot. The API also
 // takes one a day by itself. See "Backups" in README.md.
 import path from 'node:path';
-import { backupDb, DEFAULT_KEEP } from '@jobbot/core/backup';
-import { config } from '@jobbot/core/config';
-import { dbPath } from '@jobbot/core/db';
+import { backupDb, DEFAULT_KEEP } from '@postingwatch/core/backup';
+import { config } from '@postingwatch/core/config';
+import { dbPath } from '@postingwatch/core/db';
 
 function parseKeep(argv: string[]): number {
   const at = argv.indexOf('--keep');

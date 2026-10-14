@@ -55,7 +55,7 @@ function alertCreditExhausted(failure: string): void {
   isCreditAlertShown = true;
   log(`[LLM] model ${config.openrouter.paidModel} is out of credit: ${failure}`, 'error');
   notifyDesktop(
-    'JobBot: model out of credit',
+    'PostingWatch: model out of credit',
     `${config.openrouter.paidModel} answered no for lack of credit. Postings wait in the queue ` +
       'until you top up and start a fetch run.',
     30_000,

@@ -10,7 +10,7 @@ const dirs: string[] = [];
 const children: ChildProcess[] = [];
 
 function tempStore(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-lock-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-lock-'));
   dirs.push(dir);
   return dir;
 }

@@ -5,7 +5,7 @@ import { pageParseOf } from '#src/handler-health.js';
 import { allHandlers } from '#src/handlers/index.js';
 import type { SiteHandler } from '#src/handlers/index.js';
 import { DETAIL_SOURCE } from '#src/handlers/types.js';
-import type { ParsedField } from '@jobbot/core/health/handler-health';
+import type { ParsedField } from '@postingwatch/core/health/handler-health';
 import { factsFromPage } from '#src/scraper.js';
 
 const byName = new Map(allHandlers().map((h) => [h.name, h]));

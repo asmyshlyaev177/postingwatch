@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { JobsPage } from '@jobbot/api/contract';
+import type { JobsPage } from '@postingwatch/api/contract';
 import { startApi, startFakeTelegram, telegramEnv } from './harness.js';
 import type { Api, FakeTelegram } from './harness.js';
 

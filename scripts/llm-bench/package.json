@@ -1,7 +1,7 @@
 {
-  "name": "@jobbot/llm-bench",
+  "name": "@postingwatch/llm-bench",
   "version": "0.1.0",
-  "description": "evalite benches for the merged prompt and the location fallback — run with pnpm --filter @jobbot/llm-bench <script>",
+  "description": "evalite benches for the merged prompt and the location fallback — run with pnpm --filter @postingwatch/llm-bench <script>",
   "type": "module",
   "private": true,
   "scripts": {
@@ -12,7 +12,7 @@
     "probe-listing": "tsx probe-listing.ts"
   },
   "devDependencies": {
-    "@jobbot/core": "workspace:*",
+    "@postingwatch/core": "workspace:*",
     "cheerio": "^1.2.0",
     "evalite": "^0.19.0",
     "jsonrepair": "^3.14.0",

@@ -5,9 +5,9 @@
 
 import CDP from 'chrome-remote-interface';
 import path from 'node:path';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { withTimeout } from '@jobbot/core/utils';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { withTimeout } from '@postingwatch/core/utils';
 import { readBotWall, type BotWall } from './anti-bot/bot-bypass.js';
 import { humanScroll, humanClickSelector, humanType } from './anti-bot/human-input.js';
 import {

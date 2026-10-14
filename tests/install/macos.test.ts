@@ -13,13 +13,13 @@ const MINUTE = 60_000;
 const NAME = 'macos';
 const WANTED_NODE = fs.readFileSync(path.join(import.meta.dirname, '../../.nvmrc'), 'utf8').trim();
 const REAL_SITES = readRealSites();
-const SHORTCUT = '~/Desktop/JobBot.command';
+const SHORTCUT = '~/Desktop/PostingWatch.command';
 // softwareupdate installs the Command Line Tools, and xcode-select points the system at them.
 const ROOT_PROGRAMS = new Set(['softwareupdate', 'xcode-select']);
 const HEALTH = 'curl -fsS -m 5 http://127.0.0.1:1356/api/health >/dev/null';
 // The shell Terminal runs the shortcut in, found by its command line; the brackets keep pgrep from
 // matching the SSH command that carries the pattern.
-const FIND_LAUNCHER = "pgrep -f '[J]obBot.command' | head -n 1";
+const FIND_LAUNCHER = "pgrep -f '[P]ostingWatch.command' | head -n 1";
 
 /** Ctrl+C in the shortcut's window, as the terminal sends it: SIGINT to the foreground process group
  *  of its tty. */
@@ -38,7 +38,7 @@ describe.skipIf(!fs.existsSync(basePath(NAME)) || !fs.existsSync(MACOS_FIRMWARE)
     beforeAll(async () => {
       resetLogDir(`test-${NAME}`);
       tree = publishWorkingTree();
-      const routes = { '/install.sh': INSTALLER, '/jobbot.git': tree };
+      const routes = { '/install.sh': INSTALLER, '/postingwatch.git': tree };
       // Only for the real fetch; the guest is a snapshot, so the copy and its keys go with it.
       server = await serveFiles(REAL_SITES ? { ...routes, '/settings.jsonc': SETTINGS } : routes);
       vm = await startVm({
@@ -83,7 +83,7 @@ true`;
         expect(run.code, tail(run)).not.toBe(DIALOG_EXIT);
         expect(run.code, tail(run)).toBe(0);
         // What `pnpm start` runs; built by the install, so the first start loads it at once.
-        expect((await vm.run('test -s ~/jobbot/dist/jobbot.mjs')).code, 'no bundle').toBe(0);
+        expect((await vm.run('test -s ~/postingwatch/dist/postingwatch.mjs')).code, 'no bundle').toBe(0);
       },
       51 * MINUTE,
     );
@@ -110,7 +110,7 @@ true`;
       expect(run.output).toMatch(new RegExp(`^${WANTED_NODE}\\.\\d+\\.\\d+$`, 'm'));
     });
 
-    it('puts a JobBot shortcut on the desktop', async () => {
+    it('puts a PostingWatch shortcut on the desktop', async () => {
       const run = await vm.run(`test -x ${SHORTCUT} && cat ${SHORTCUT}`);
 
       expect(run.code, run.output).toBe(0);
@@ -118,7 +118,7 @@ true`;
     });
 
     it(
-      'starts jobbot from that shortcut, and stops it and closes its window with Ctrl+C',
+      'starts PostingWatch from that shortcut, and stops it and closes its window with Ctrl+C',
       async () => {
         // `open` hands the file to Terminal through Launch Services, as a double-click in Finder does.
         expect((await vm.run(`open ${SHORTCUT}`, { logName: 'launch' })).code).toBe(0);
@@ -147,7 +147,7 @@ true`;
         // macOS has no driver for a virtual GPU, so the CPU draws every page and there is no WebGL;
         // fewer files side by side keep the waits within their limits, as on Windows.
         const run = await vm.run(
-          inTerminal('cd ~/jobbot && JOBBOT_E2E_NO_GPU=1 pnpm test:e2e --maxWorkers 4'),
+          inTerminal('cd ~/postingwatch && POSTINGWATCH_E2E_NO_GPU=1 pnpm test:e2e --maxWorkers 4'),
           { timeoutMs: 50 * MINUTE, logName: 'e2e' },
         );
 

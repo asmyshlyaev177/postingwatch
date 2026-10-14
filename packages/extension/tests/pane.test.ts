@@ -2,8 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLOSED_SKIP_REASON } from '@jobbot/api/contract';
-import type { JobFacts } from '@jobbot/api/contract';
+import { CLOSED_SKIP_REASON } from '@postingwatch/api/contract';
+import type { JobFacts } from '@postingwatch/api/contract';
 import { missingFields, openJobId, readOpenJob } from '#src/scripts/pane.js';
 import { BODY, keyedJobPageBody, keyedPane, keyedPaneBody } from './keyed-pane.js';
 

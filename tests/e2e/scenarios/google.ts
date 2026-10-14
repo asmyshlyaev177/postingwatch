@@ -45,7 +45,7 @@ export const googleSearchUrl = (base: string, mode: WallMode): string =>
   `${base}/google/${mode}/search`;
 
 /** The site entry: any URL naming google.com/search resolves to the sweep. */
-export const googleSiteUrl = (base: string): string => `${base}/google.com/search?q=jobbot`;
+export const googleSiteUrl = (base: string): string => `${base}/google.com/search?q=postingwatch`;
 
 function serp(req: Request): string {
   const q = String(req.query.q ?? '');

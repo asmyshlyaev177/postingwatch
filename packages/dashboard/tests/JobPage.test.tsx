@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { htmlToMarkdown } from '@jobbot/core/html-markdown';
+import { htmlToMarkdown } from '@postingwatch/core/html-markdown';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
@@ -203,7 +203,7 @@ describe("a job's page", () => {
     // The same element, so the list keeps its scroll position and the pages it loaded.
     expect(screen.getByRole('table')).toBe(table);
     expect(table.closest('[inert]')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('jobbot:read') ?? '[]')).toEqual([7]);
+    expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toEqual([7]);
   });
 
   it('opened directly, links to the list under the same view', async () => {

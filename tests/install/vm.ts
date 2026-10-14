@@ -7,11 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const VM_DIR =
-  process.env.JOBBOT_VM_DIR || path.join(os.homedir(), '.local', 'share', 'jobbot-vms');
-/** JOBBOT_VM_GUI=1 shows each guest in a window on the host's desktop instead of headless. */
-const isWindowed = process.env.JOBBOT_VM_GUI === '1';
+  process.env.POSTINGWATCH_VM_DIR || path.join(os.homedir(), '.local', 'share', 'postingwatch-vms');
+/** POSTINGWATCH_VM_GUI=1 shows each guest in a window on the host's desktop instead of headless. */
+const isWindowed = process.env.POSTINGWATCH_VM_GUI === '1';
 const VNC = ['-vnc', '127.0.0.1:0,to=99'];
 export const SSH_KEY = path.join(VM_DIR, 'id_ed25519');
+// The guest account keeps the old name: it is baked into every built base, and a rename means rebuilding them all.
 export const VM_USER = 'jobbot';
 // Seen from a QEMU user-network guest, this address is the host's loopback.
 export const HOST_FROM_GUEST = '10.0.2.2';
@@ -54,7 +55,7 @@ export async function getFreePort(): Promise<number> {
 export function ensureSshKey(): string {
   if (!fs.existsSync(SSH_KEY)) {
     fs.mkdirSync(VM_DIR, { recursive: true });
-    spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'jobbot-vm', '-f', SSH_KEY]);
+    spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'postingwatch-vm', '-f', SSH_KEY]);
   }
   return fs.readFileSync(`${SSH_KEY}.pub`, 'utf8').trim();
 }
@@ -350,6 +351,6 @@ export async function waitFor(vm: Vm, command: string, isWanted: boolean, timeou
 
 export async function startVm(options: VmOptions): Promise<Vm> {
   const log = logDir(options.name);
-  const qmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-qmp-')), 'qmp.sock');
+  const qmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-qmp-')), 'qmp.sock');
   return new Vm(options, await getFreePort(), qmp, log);
 }

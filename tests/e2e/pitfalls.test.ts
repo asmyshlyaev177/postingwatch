@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { JobDetail } from '@jobbot/api/contract';
+import type { JobDetail } from '@postingwatch/api/contract';
 import { runFetch, useSuite } from './harness.js';
 import {
   CAPPED_POSTINGS,

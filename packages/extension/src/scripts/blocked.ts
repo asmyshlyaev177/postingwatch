@@ -1,18 +1,18 @@
-import type { PlaceVerdicts } from '@jobbot/api/contract';
-import { locationExclusion } from '@jobbot/core/location/excluded';
-import { isBoundByPlace, locationVerdict } from '@jobbot/core/location/place-resolve';
-import type { WorkType } from '@jobbot/core/types';
+import type { PlaceVerdicts } from '@postingwatch/api/contract';
+import { locationExclusion } from '@postingwatch/core/location/excluded';
+import { isBoundByPlace, locationVerdict } from '@postingwatch/core/location/place-resolve';
+import type { WorkType } from '@postingwatch/core/types';
 import {
   acceptedWorkTypes,
   isWorkTypeMismatch,
   matchesBlacklistedCompany,
-} from '@jobbot/core/utils';
+} from '@postingwatch/core/utils';
 import { findCards } from './cards';
 import { workTypeOfBadge } from './pane';
 import type { CoverSettings } from './shared';
 import './blocked.css';
 
-export const COVER_CLASS = 'jobbot-blocked';
+export const COVER_CLASS = 'postingwatch-blocked';
 
 /** How the API's city list read each place, by the place as a card words it. */
 export type JudgedPlaces = ReadonlyMap<string, PlaceVerdicts>;

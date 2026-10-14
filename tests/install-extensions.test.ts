@@ -16,7 +16,7 @@ function crxOf(zip: Uint8Array): Buffer {
 
 const dirs: string[] = [];
 const scratch = (): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-ext-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-ext-'));
   dirs.push(dir);
   return dir;
 };

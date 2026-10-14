@@ -6,12 +6,12 @@ import {
   providerByName,
 } from '#src/ats/providers.js';
 import { applyPollResult, boardKey, selectDueBoards, type PollOutcome } from '#src/ats/registry.js';
-import type { AtsBoard } from '@jobbot/api/contract';
+import type { AtsBoard } from '@postingwatch/api/contract';
 import { atsHandler, __testing } from '#src/handlers/ats.js';
 import { DETAIL_SOURCE, type DetailSource } from '#src/handlers/types.js';
 import { runPool } from '#src/pool.js';
-import { config } from '@jobbot/core/config';
-import type { WorkType } from '@jobbot/core/types';
+import { config } from '@postingwatch/core/config';
+import type { WorkType } from '@postingwatch/core/types';
 
 const parse = (provider: string, payload: unknown, token: string) =>
   providerByName(provider)!.parse(payload, token);
@@ -235,7 +235,7 @@ describe('provider payload parsing', () => {
       },
       'workwithus',
     );
-    // A deadline is not a publication date, and jobbot keeps undated postings.
+    // A deadline is not a publication date, and PostingWatch keeps undated postings.
     expect(job.postedAt).toBe(0);
     expect(job).toMatchObject({
       location: 'London, London',

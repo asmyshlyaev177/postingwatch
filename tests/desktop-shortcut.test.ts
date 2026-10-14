@@ -3,8 +3,8 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { repoRoot } from '@jobbot/core/paths';
-import { POWERSHELL } from '@jobbot/core/windows-programs';
+import { repoRoot } from '@postingwatch/core/paths';
+import { POWERSHELL } from '@postingwatch/core/windows-programs';
 import {
   createDesktopShortcut,
   getLinuxDesktopEntry,
@@ -18,7 +18,7 @@ const hasCommand = (name: string): boolean =>
   spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
 
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-shortcut-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-shortcut-'));
   dirs.push(dir);
   return dir;
 }
@@ -52,7 +52,7 @@ describe('createDesktopShortcut', () => {
 
     const entry = createDesktopShortcut(dir, 'linux');
 
-    expect(entry).toBe(path.join(dir, 'jobbot.desktop'));
+    expect(entry).toBe(path.join(dir, 'postingwatch.desktop'));
     const text = fs.readFileSync(entry ?? '', 'utf8');
     expect(text).toBe(getLinuxDesktopEntry(repoRoot));
     expect(text).toContain('\nTerminal=true\n');
@@ -77,7 +77,7 @@ describe('createDesktopShortcut', () => {
   it.runIf(process.platform === 'linux' && hasCommand('gio'))(
     'quotes a launcher path that holds a space, quotes, $, a backtick and a backslash',
     async () => {
-      const dir = path.join(makeTempDir(), 'Bob\'s "jobbot" $HOME `x` \\ y');
+      const dir = path.join(makeTempDir(), 'Bob\'s "postingwatch" $HOME `x` \\ y');
       fs.mkdirSync(dir);
       const marker = path.join(makeTempDir(), 'ran');
       const script = path.join(dir, 'launch.sh');
@@ -93,12 +93,12 @@ describe('createDesktopShortcut', () => {
     },
   );
 
-  it('gives macOS an executable JobBot.command, the file type Finder opens in Terminal', () => {
+  it('gives macOS an executable PostingWatch.command, the file type Finder opens in Terminal', () => {
     const dir = makeTempDir();
 
     const link = createDesktopShortcut(dir, 'darwin');
 
-    expect(link).toBe(path.join(dir, 'JobBot.command'));
+    expect(link).toBe(path.join(dir, 'PostingWatch.command'));
     expect(fs.readFileSync(link ?? '', 'utf8')).toBe(getMacLauncher(repoRoot));
     if (process.platform !== 'win32') expect(fs.statSync(link ?? '').mode & 0o777).toBe(0o755);
     // The launcher names the closer by its place in the checkout.
@@ -126,9 +126,9 @@ describe('createDesktopShortcut', () => {
           mode: 0o755,
         },
       );
-      const root = path.join(makeTempDir(), "Bob's jobbot $HOME");
+      const root = path.join(makeTempDir(), "Bob's PostingWatch $HOME");
       fs.mkdirSync(root);
-      const launcher = path.join(makeTempDir(), 'JobBot.command');
+      const launcher = path.join(makeTempDir(), 'PostingWatch.command');
       fs.writeFileSync(launcher, getMacLauncher(root), { mode: 0o755 });
 
       const run = spawnSync(launcher, {
@@ -138,16 +138,16 @@ describe('createDesktopShortcut', () => {
       return { run, root, calls };
     }
 
-    it('starts jobbot whatever the checkout folder is called', () => {
+    it('starts PostingWatch whatever the checkout folder is called', () => {
       const { run, root } = runLauncher('exit 0');
 
-      // The escape sequence titles the Terminal window JobBot.
-      expect(run.stdout).toBe(`\x1b]0;JobBot\x07${root}|start --open\n`);
+      // The escape sequence titles the Terminal window PostingWatch.
+      expect(run.stdout).toBe(`\x1b]0;PostingWatch\x07${root}|start --open\n`);
     });
 
     it.each([
-      ['a clean exit, as when jobbot was running already', 'exit 0'],
-      // Ctrl+C reaches the launcher as well as jobbot, which then exits on its own terms.
+      ['a clean exit, as when PostingWatch was running already', 'exit 0'],
+      // Ctrl+C reaches the launcher as well as PostingWatch, which then exits on its own terms.
       ['a stop with Ctrl+C', 'kill -INT $PPID; exit 130'],
     ])('closes its window after %s', async (_, end) => {
       const { root, calls } = runLauncher(end);
@@ -161,7 +161,7 @@ describe('createDesktopShortcut', () => {
       );
     });
 
-    it('keeps its window, with the error in it, when jobbot fails', async () => {
+    it('keeps its window, with the error in it, when PostingWatch fails', async () => {
       const { run, calls } = runLauncher('exit 1');
 
       expect(run.status).toBe(1);
@@ -182,7 +182,7 @@ describe('createDesktopShortcut', () => {
       const nvmDir = makeTempDir();
       const nvmCalls = path.join(nvmDir, 'calls');
       fs.writeFileSync(path.join(nvmDir, 'nvm.sh'), `nvm() { echo "$*" >> '${nvmCalls}'; }\n`);
-      const root = path.join(makeTempDir(), "Bob's jobbot $HOME");
+      const root = path.join(makeTempDir(), "Bob's PostingWatch $HOME");
       fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
       const launcher = path.join(root, 'scripts', 'launch-linux.sh');
       fs.copyFileSync(path.join(repoRoot, 'scripts', 'launch-linux.sh'), launcher);
@@ -196,10 +196,10 @@ describe('createDesktopShortcut', () => {
       return { run, root, nvmCalls };
     }
 
-    it('starts jobbot in its checkout with the Node that .nvmrc names', () => {
+    it('starts PostingWatch in its checkout with the Node that .nvmrc names', () => {
       const { run, root, nvmCalls } = runLinuxLauncher('exit 0');
 
-      expect(run.stdout).toBe(`\x1b]0;JobBot\x07${root}|start --open\n`);
+      expect(run.stdout).toBe(`\x1b]0;PostingWatch\x07${root}|start --open\n`);
       expect(fs.readFileSync(nvmCalls, 'utf8')).toBe('use --silent\n');
       expect(run.status).toBe(0);
     });
@@ -211,10 +211,10 @@ describe('createDesktopShortcut', () => {
       expect(run.status).toBe(0);
     });
 
-    it('keeps its window, with the error in it, until Enter when jobbot fails', () => {
+    it('keeps its window, with the error in it, until Enter when PostingWatch fails', () => {
       const { run } = runLinuxLauncher('exit 3', '\n');
 
-      expect(run.stdout).toContain('jobbot stopped with an error (exit 3). Press Enter');
+      expect(run.stdout).toContain('PostingWatch stopped with an error (exit 3). Press Enter');
       expect(run.status).toBe(3);
     });
   });
@@ -226,10 +226,10 @@ describe('createDesktopShortcut', () => {
 
       const link = createDesktopShortcut(dir);
 
-      expect(link).toBe(path.join(dir, 'JobBot.lnk'));
+      expect(link).toBe(path.join(dir, 'PostingWatch.lnk'));
       const [target, args, startIn] = readShortcut(link ?? '');
       expect(target?.toLowerCase()).toBe(process.env.ComSpec?.toLowerCase());
-      expect(args).toBe('/k title JobBot && pnpm start --open && exit');
+      expect(args).toBe('/k title PostingWatch && pnpm start --open && exit');
       expect(startIn).toBe(repoRoot);
     },
     60_000,

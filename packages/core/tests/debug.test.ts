@@ -28,7 +28,7 @@ const logsOf = (prefix: string): string[] =>
     .sort();
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-debug-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-debug-'));
   config.dataDir = dir;
 });
 

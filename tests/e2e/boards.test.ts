@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { HandlerDrift } from '@jobbot/api/contract';
+import type { HandlerDrift } from '@postingwatch/api/contract';
 import { fetchLog, healthOf, runFetch, useSuite } from './harness.js';
 import { ARC_HOST, ARC_POSTINGS } from './scenarios/arc.js';
 import { ASHBY_POSTINGS } from './scenarios/ashby.js';

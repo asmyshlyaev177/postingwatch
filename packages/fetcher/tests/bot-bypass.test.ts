@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import vm from 'node:vm';
 import type CDP from 'chrome-remote-interface';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import {
   detectBotWall,
   WALL_MARKERS,
@@ -10,7 +10,7 @@ import {
 } from '#src/anti-bot/bot-bypass.js';
 import { EVALUATE_TIMEOUT_MS, evaluateIsolated } from '#src/tab.js';
 
-vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
+vi.mock('@postingwatch/core/debug', () => ({ log: vi.fn() }));
 
 /** A posting page as readPageSignals sees it; each case states only what differs. */
 const page = (over: Partial<PageSignals>): PageSignals => ({
@@ -22,7 +22,7 @@ const page = (over: Partial<PageSignals>): PageSignals => ({
 });
 const kindOf = (over: Partial<PageSignals>) => detectBotWall(page(over))?.kind ?? null;
 
-// Walls the jobbot browser was served on 2026-09-29, the sites' own names swapped out.
+// Walls the PostingWatch browser was served on 2026-09-29, the sites' own names swapped out.
 const CLOUDFLARE_BLOCK = {
   title: 'Attention Required! | Cloudflare',
   status: 403,

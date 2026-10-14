@@ -135,7 +135,7 @@ async function registerSsrHandler(app: Express, vite: ViteDevServer): Promise<vo
 
 /** Vite's dependency cache, one per server: files running alongside would rewrite a shared one. */
 export const privateViteCache = (): string =>
-  fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-vite-'));
+  fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-e2e-vite-'));
 
 export interface TestServer {
   url: string;

@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 describe('showSent', () => {
-  it('marks each card whose posting jobbot took once, on the card itself, and no other', () => {
+  it('marks each card whose posting PostingWatch took once, on the card itself, and no other', () => {
     showSent(document, sentOf(VIEWED, LAST, '4400000000'));
     const [, viewed, , last] = cards();
     expect(markedCards()).toEqual([viewed, last]);
@@ -39,8 +39,8 @@ describe('showSent', () => {
     showSent(document, sentOf(PLAIN));
     const [mark] = marks();
     expect(mark?.getAttribute('role')).toBe('img');
-    expect(mark?.getAttribute('aria-label')).toBe('Sent to jobbot');
-    expect(mark?.getAttribute('title')).toBe('Sent to jobbot');
+    expect(mark?.getAttribute('aria-label')).toBe('Sent to PostingWatch');
+    expect(mark?.getAttribute('title')).toBe('Sent to PostingWatch');
   });
 
   it('adds no paragraph, so the covers read every card as before', () => {

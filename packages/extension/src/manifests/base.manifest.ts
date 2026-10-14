@@ -6,11 +6,11 @@ import pkg from '../../package.json';
 const LINKEDIN = ['*://*.linkedin.com/*'];
 
 export const baseManifest = {
-  name: 'jobbot',
+  name: 'PostingWatch',
   version: pkg.version,
   manifest_version: 3,
   description: pkg.description,
-  action: { default_title: 'jobbot', default_popup: 'pages/main.html' },
+  action: { default_title: 'PostingWatch', default_popup: 'pages/main.html' },
   background: { service_worker: 'scripts/service-worker.ts', type: 'module' },
   content_scripts: [{ js: ['scripts/content.ts'], matches: LINKEDIN, run_at: 'document_idle' }],
   // The API on loopback, or on a .localhost name through portless: the service

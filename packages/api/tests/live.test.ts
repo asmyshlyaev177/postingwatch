@@ -12,7 +12,7 @@ vi.mock('#src/fetch-run.js', () => ({
     return () => (subscriptions.ended += 1);
   },
 }));
-vi.mock('@jobbot/core/debug', () => ({ log: vi.fn() }));
+vi.mock('@postingwatch/core/debug', () => ({ log: vi.fn() }));
 
 import { createLiveUpdates } from '#src/live.js';
 

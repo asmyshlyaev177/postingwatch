@@ -3,8 +3,8 @@ import { postingUrl } from './pane';
 import type { SentPostings } from './shared';
 import './sent.css';
 
-export const SENT_CLASS = 'jobbot-sent';
-const LABEL = 'Sent to jobbot';
+export const SENT_CLASS = 'postingwatch-sent';
+const LABEL = 'Sent to PostingWatch';
 
 // A span, not a <p>: the covers read a card by counting its paragraphs.
 function createMark(doc: Document): HTMLElement {

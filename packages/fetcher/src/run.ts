@@ -1,5 +1,5 @@
-import { log, logEvent, startRun } from '@jobbot/core/debug';
-import * as fmt from '@jobbot/core/log-formats';
+import { log, logEvent, startRun } from '@postingwatch/core/debug';
+import * as fmt from '@postingwatch/core/log-formats';
 import * as api from './client.js';
 import { recheckClosures } from './recheck.js';
 import { loadSiteConfigs } from './sites.js';
@@ -8,7 +8,7 @@ import { recordParses } from './handler-health.js';
 import { allHandlers } from './handlers/index.js';
 import { recordRun } from './site-health.js';
 import type { FetchResult } from './types.js';
-import { RUN_STARTED_AT_ENV, type SiteWall } from '@jobbot/api/contract';
+import { RUN_STARTED_AT_ENV, type SiteWall } from '@postingwatch/api/contract';
 
 fmt.setLogEvent(logEvent);
 

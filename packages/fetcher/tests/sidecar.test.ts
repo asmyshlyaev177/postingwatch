@@ -12,8 +12,8 @@ const FAKE_SIDECAR = `
 
 const logged = vi.hoisted(() => [] as string[]);
 
-vi.mock('@jobbot/core/config', () => ({ repoRoot: process.cwd() }));
-vi.mock('@jobbot/core/debug', () => ({ log: (line: string) => logged.push(line) }));
+vi.mock('@postingwatch/core/config', () => ({ repoRoot: process.cwd() }));
+vi.mock('@postingwatch/core/debug', () => ({ log: (line: string) => logged.push(line) }));
 vi.mock('#src/uv.js', () => ({
   findUv: () => process.execPath,
   getSidecarArgs: (args: string[]) => ['-e', FAKE_SIDECAR, ...args],

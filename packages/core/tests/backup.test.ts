@@ -41,9 +41,9 @@ const queued = (n: number): void => {
 };
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-backup-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-backup-'));
   config.dataDir = dir;
-  dbFile = path.join(dir, 'jobbot.db');
+  dbFile = path.join(dir, 'postingwatch.db');
   backups = path.join(dir, 'backups');
   openDb(dbFile);
   queued(1);
@@ -59,10 +59,10 @@ afterEach(() => {
 describe('backupDb', () => {
   it('takes a verified, compressed snapshot while the file is open, and rotates', async () => {
     const first = await backupDb({ source: dbFile, dir: backups, keep: 1, now: T0 });
-    expect(first.archive).toBe(path.join(backups, 'jobbot-20260919-120000.db.gz'));
+    expect(first.archive).toBe(path.join(backups, 'postingwatch-20260919-120000.db.gz'));
     expect(first.inspection).toEqual({ integrity: 'ok', jobs: 2, urls: 2 });
     expect(first.kept).toBe(1);
-    expect(fs.readdirSync(backups)).toEqual(['jobbot-20260919-120000.db.gz']);
+    expect(fs.readdirSync(backups)).toEqual(['postingwatch-20260919-120000.db.gz']);
 
     queued(3);
     const second = await backupDb({ source: dbFile, dir: backups, keep: 1, now: T0 + HOUR });
@@ -84,8 +84,8 @@ describe('backupDb', () => {
     expect(await due(T0 + HOUR - 1)).toBeNull();
     expect(await due(T0 + HOUR)).not.toBeNull();
     expect(listArchives(backups).map((f) => path.basename(f))).toEqual([
-      'jobbot-20260919-130000.db.gz',
-      'jobbot-20260919-120000.db.gz',
+      'postingwatch-20260919-130000.db.gz',
+      'postingwatch-20260919-120000.db.gz',
     ]);
   });
 });
@@ -133,7 +133,7 @@ describe('restoreDb', () => {
   });
 
   it('refuses an archive that is not a database and leaves the target alone', async () => {
-    const bad = path.join(backups, 'jobbot-20260919-000000.db.gz');
+    const bad = path.join(backups, 'postingwatch-20260919-000000.db.gz');
     fs.mkdirSync(backups, { recursive: true });
     fs.writeFileSync(bad, gzipSync('not a database'));
     closeDb();

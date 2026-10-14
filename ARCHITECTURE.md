@@ -1,6 +1,6 @@
-# jobbot architecture
+# PostingWatch architecture
 
-> **Read this first** when picking up any jobbot task, especially after a
+> **Read this first** when picking up any PostingWatch task, especially after a
 > conversation was compacted. It is the short map of the system as of
 > 2026-09-19; [AGENTS.md](AGENTS.md) has the conventions and links the
 > per-module CLAUDE.md files that hold the long form.
@@ -16,15 +16,15 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
    └──── types only ────▶ api/contract ◀──── types only ────┘
 ```
 
-- `packages/core` (`@jobbot/core`): the classifier and its store. No browser,
+- `packages/core` (`@postingwatch/core`): the classifier and its store. No browser,
   no handlers. `config`, `db`, `urls`, `jobs`, `queue`, `classify`, `digest`,
   `health/` (the listing streak's read side, the detail-parse signals, the
   per-site report), `llm`, `notifier`, `debug`/`log-formats`.
-- `packages/fetcher` (`@jobbot/fetcher`): browser (CDP), site handlers, ATS
+- `packages/fetcher` (`@postingwatch/fetcher`): browser (CDP), site handlers, ATS
   readers, `scraper.ts` (list → fetch → parse → submit), `client.ts` (HTTP to
   the API), `site-health.ts` (write side), `run.ts`. Run by hand:
   `pnpm fetcher`. No cron.
-- `packages/api` (`@jobbot/api`): express. `contract.ts` (zod schemas, the one
+- `packages/api` (`@postingwatch/api`): express. `contract.ts` (zod schemas, the one
   description of the API; types inferred from it), `server.ts` (routes, the
   dashboard bundle), `live.ts` (the two WebSocket streams), `fetch-run.ts` and
   `site-browser.ts` (the fetch run and the login browser, each a tsx child
@@ -34,10 +34,10 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   (the composition: start-up, the worker, housekeeping, the server, `shutdown`).
   `/api/health`, `/api/places` and the list window are core's `readHealth`,
   `placeVerdicts` and `sinceOfDays`; the routes only parse and answer. `pnpm start`.
-- `packages/dashboard` (`@jobbot/dashboard`): React + Vite; one paged list,
+- `packages/dashboard` (`@postingwatch/dashboard`): React + Vite; one paged list,
   patched live, and a page per job over it. Reads only the API. Own `tsconfig.json` (bundler resolution),
   excluded from the root one.
-- `packages/extension` (`@jobbot/extension`): the browser extension, Bedframe
+- `packages/extension` (`@postingwatch/extension`): the browser extension, Bedframe
   (Vite + crxjs) and Preact. A content script on linkedin.com reads the
   posting open in the right pane, the one `currentJobId` names, and the
   service worker posts it to `/api/jobs` as the same `JobFacts` a handler
@@ -54,7 +54,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   `pnpm extension` builds `dist/chrome`; load it unpacked in the browser you
   browse LinkedIn with, never the scraping browser: there it would submit
   every posting the fetcher opens.
-- Repo root holds `settings.jsonc` and `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@jobbot/core/<module>`; the fetcher and the dashboard import only types from `@jobbot/api/contract`, and the fetcher and the extension write every description with `@jobbot/core/html-markdown`. The extension also bundles `@jobbot/core/utils`, `@jobbot/core/location/excluded` and `@jobbot/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isBoundByPlace` with `locationVerdict`, `matchesBlacklistedCompany`. The city list stays in the API: the extension asks `POST /api/places` how it reads each card's place and goes by that answer over the gazetteer's. The dashboard bundles `@jobbot/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
+- Repo root holds `settings.jsonc` and `data/` (`repoRoot` in core config). The job sites are `JOB_SITES` in `settings.jsonc`, a URL or a `//` comment per line (`job-site-lines.ts` reads them); the API writes a missing file from the defaults at start, the list from `default-job-sites.ts` among them. Cross-package imports are `@postingwatch/core/<module>`; the fetcher and the dashboard import only types from `@postingwatch/api/contract`, and the fetcher and the extension write every description with `@postingwatch/core/html-markdown`. The extension also bundles `@postingwatch/core/utils`, `@postingwatch/core/location/excluded` and `@postingwatch/core/location/place-resolve` (with the gazetteer they read, never the city list), so a card is covered by the rules that drop the posting: `isWorkTypeMismatch`, `locationExclusion`, `isBoundByPlace` with `locationVerdict`, `matchesBlacklistedCompany`. The city list stays in the API: the extension asks `POST /api/places` how it reads each card's place and goes by that answer over the gazetteer's. The dashboard bundles `@postingwatch/core/health/site-problems`, the names of the site-health problems. In-package tests use `#src/<module>.js`. No build step: `exports` map `./*` to `./src/*.ts`.
 
 ## Flow
 
@@ -124,7 +124,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 `resolvedUrl`, `botWall`, `networkIdleTimedOut`; `skipClassification` for
 status-only sites that vouch for their links.
 
-`description` is markdown, written by `@jobbot/core/html-markdown` (turndown; a link
+`description` is markdown, written by `@postingwatch/core/html-markdown` (turndown; a link
 keeps its text, an image goes) for both sources, and `text` keeps a line per
 block, so the dashboard can show a posting as it was laid out. Every gate reads
 them as stored except simhash, which fingerprints the description's plain text
@@ -139,7 +139,7 @@ closure within three days of posting joins the verdict, as does the extension
 reading a closed posting on record. `GHOST_AS_DROPPED` reads a passed or geo
 ghost as dropped at query time, and nothing stored changes.
 
-## Store: `data/jobbot.db` (better-sqlite3, WAL, `user_version` 8)
+## Store: `data/postingwatch.db` (better-sqlite3, WAL, `user_version` 8)
 
 - `jobs(id, status, reason, site, url, title, company, posted, locations JSON,
   facts JSON, created_at, classified_at, notified_at, ghost, ghost_signals
@@ -175,7 +175,7 @@ ghost as dropped at query time, and nothing stored changes.
 - Backups (`packages/core/src/backup.ts`, after x-profile-location): `VACUUM
   INTO` a read-only connection → integrity_check and row counts on the copy →
   gzip → integrity_check on the live file → keep the newest 5 in
-  `data/backups/jobbot-<UTC stamp>.db.gz`. `restoreDb` unpacks and verifies
+  `data/backups/postingwatch-<UTC stamp>.db.gz`. `restoreDb` unpacks and verifies
   first, then swaps, keeping the old file and its WAL as `*.replaced-<stamp>`.
   CLIs: `pnpm backup [--keep N]`, `pnpm restore <archive>` (refuses while the
   API answers).
@@ -248,8 +248,8 @@ ghost as dropped at query time, and nothing stored changes.
 API without the setup) · `pnpm fetcher` · `pnpm backup [--keep N]` · `pnpm restore
 <archive>` · `pnpm handler-quality [--days N] [--site <name>]` (detail-parse
 signals per site, read off the stored facts; the bands are in
-`packages/core/src/CLAUDE.md`) · `pnpm test` · `pnpm build` (tsc, the dashboard, then `dist/jobbot.mjs`) · `pnpm lint`
-· `pnpm test:e2e` (each file starts its own browser on a scratch profile, seven files at a time). HMR: `pnpm --filter @jobbot/dashboard dev` beside
+`packages/core/src/CLAUDE.md`) · `pnpm test` · `pnpm build` (tsc, the dashboard, then `dist/postingwatch.mjs`) · `pnpm lint`
+· `pnpm test:e2e` (each file starts its own browser on a scratch profile, seven files at a time). HMR: `pnpm --filter @postingwatch/dashboard dev` beside
 `pnpm api`.
 
 ## Status (2026-09-19, evening)
@@ -260,7 +260,7 @@ signals per site, read off the stored facts; the bands are in
   dashboard bundle builds; the API smoke-tested over HTTP on a scratch
   `DATA_DIR` with every LLM gate off (links, submit, repost merged by simhash,
   list, filters, 400s, SSE); the migration run against a backup of the live
-  `data/jobbot.db` (5468 URLs carried over).
+  `data/postingwatch.db` (5468 URLs carried over).
 - `reloadConfig` is gone: the health route briefly reloaded the config file
   with override on, which put the real model route and Telegram back into a
   gates-off smoke run. A reload never overrides a key set in the shell.

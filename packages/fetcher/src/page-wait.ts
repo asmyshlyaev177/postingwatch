@@ -4,9 +4,9 @@
  */
 
 import type CDP from 'chrome-remote-interface';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { withTimeout } from '@jobbot/core/utils';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { withTimeout } from '@postingwatch/core/utils';
 import { humanScroll } from './anti-bot/human-input.js';
 import { sleep } from './pool.js';
 import { EVALUATE_TIMEOUT_MS } from './tab.js';

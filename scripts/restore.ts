@@ -1,16 +1,16 @@
-// Put a backup in place: `pnpm restore data/backups/jobbot-<stamp>.db.gz`.
+// Put a backup in place: `pnpm restore data/backups/postingwatch-<stamp>.db.gz`.
 // Refuses while an API holds the store, since the file it holds open would not
 // be the one restored. What was there is kept beside it. See "Restore" in README.md.
 import fs from 'node:fs';
 import path from 'node:path';
-import { listArchives, restoreDb } from '@jobbot/core/backup';
-import { config } from '@jobbot/core/config';
-import { dbPath } from '@jobbot/core/db';
-import { claimStore } from '@jobbot/core/store-lock';
+import { listArchives, restoreDb } from '@postingwatch/core/backup';
+import { config } from '@postingwatch/core/config';
+import { dbPath } from '@postingwatch/core/db';
+import { claimStore } from '@postingwatch/core/store-lock';
 
 const archive = process.argv[2];
 if (!archive || !fs.existsSync(archive)) {
-  console.error('usage: pnpm restore <data/backups/jobbot-<stamp>.db.gz>');
+  console.error('usage: pnpm restore <data/backups/postingwatch-<stamp>.db.gz>');
   console.error('available:');
   for (const file of listArchives(path.join(config.dataDir, 'backups'))) console.error(`  ${file}`);
   process.exit(1);

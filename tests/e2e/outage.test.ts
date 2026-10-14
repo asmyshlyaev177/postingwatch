@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { Job } from '@jobbot/api/contract';
+import type { Job } from '@postingwatch/api/contract';
 import { runFetch, useSuite } from './harness.js';
 import { OUTAGE_POSTINGS, UNRESOLVABLE_POSTING, outage, resetOutage } from './scenarios/outage.js';
 

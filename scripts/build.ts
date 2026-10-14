@@ -1,11 +1,11 @@
-// `pnpm build`'s last step, and `pnpm start`'s (scripts/run.mjs) when stale: scripts/jobbot.ts and all
-// it imports as one ESM file plain Node runs, `node dist/jobbot.mjs <command>`, reading the repo around
+// `pnpm build`'s last step, and `pnpm start`'s (scripts/run.mjs) when stale: scripts/postingwatch.ts and all
+// it imports as one ESM file plain Node runs, `node dist/postingwatch.mjs <command>`, reading the repo around
 // it: settings, data/, the dashboard build, the sidecar.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build } from 'esbuild';
-import { repoRoot } from '@jobbot/core/paths';
+import { repoRoot } from '@postingwatch/core/paths';
 import { BUNDLE, getInputsFile } from './bundle-freshness.js';
 import { isMainModule } from './is-main-module.js';
 
@@ -33,7 +33,7 @@ const EXTRA_INPUTS = ['pnpm-lock.yaml', path.join('scripts', 'build.ts')];
 
 export async function buildBundle(outfile = path.join(repoRoot, BUNDLE)): Promise<void> {
   const result = await build({
-    entryPoints: [path.join(repoRoot, 'scripts', 'jobbot.ts')],
+    entryPoints: [path.join(repoRoot, 'scripts', 'postingwatch.ts')],
     outfile,
     // Input paths in the metafile come out relative to this.
     absWorkingDir: repoRoot,

@@ -1,4 +1,4 @@
-import type { GhostAssessment, JobFacts, PlaceVerdicts } from '@jobbot/api/contract';
+import type { GhostAssessment, JobFacts, PlaceVerdicts } from '@postingwatch/api/contract';
 import { placesShown, showBlocked } from './blocked';
 import { showMarker } from './marker';
 import { incompleteText, showNotice, UNREADABLE_TEXT } from './notice';

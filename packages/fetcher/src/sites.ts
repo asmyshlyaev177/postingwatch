@@ -1,7 +1,7 @@
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { getSiteLines, isWebAddress } from '@jobbot/core/job-site-lines';
-import type { SiteConfig } from '@jobbot/core/types';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { getSiteLines, isWebAddress } from '@postingwatch/core/job-site-lines';
+import type { SiteConfig } from '@postingwatch/core/types';
 
 function urlToKey(url: string): string {
   const u = new URL(url);

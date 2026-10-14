@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { getLocalApiUrl } from '@jobbot/core/api-address';
-import { spawnNodeChild, type ChildEnd, type NodeChild } from '@jobbot/core/child-process';
-import { config, repoRoot } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { reloadSettings } from '@jobbot/core/settings';
-import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
+import { getLocalApiUrl } from '@postingwatch/core/api-address';
+import { spawnNodeChild, type ChildEnd, type NodeChild } from '@postingwatch/core/child-process';
+import { config, repoRoot } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { reloadSettings } from '@postingwatch/core/settings';
+import { getThreadPoolSize } from '@postingwatch/core/thread-pool-size';
 import {
   RUN_STARTED_AT_ENV,
   type FetchRunQuery,
@@ -120,8 +120,8 @@ export function startFetchRun(whenEnded?: () => void): RunResult {
       ...process.env,
       // Set before the process starts libuv's pool (tsx's loader does), as the package.json script does.
       UV_THREADPOOL_SIZE: getThreadPoolSize(),
-      // This API, whatever JOBBOT_API_URL says: the run it starts reports back to it.
-      JOBBOT_API_URL: getLocalApiUrl(config.api.host, config.api.port),
+      // This API, whatever POSTINGWATCH_API_URL says: the run it starts reports back to it.
+      POSTINGWATCH_API_URL: getLocalApiUrl(config.api.host, config.api.port),
       // The press, not the fetcher's process start after it: an outage in between stops this run,
       // and its report must not clear that outage.
       [RUN_STARTED_AT_ENV]: String(run.startedAt),

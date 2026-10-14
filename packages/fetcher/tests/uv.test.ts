@@ -15,7 +15,7 @@ afterEach(() => {
 
 /** A fake `uv` in a folder of its own, answering `--version` with `exitCode`. */
 function makeFakeUv(exitCode: number): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-uv-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-uv-'));
   dirs.push(dir);
   const file = path.join(dir, 'uv');
   fs.writeFileSync(file, `#!/bin/sh\necho "uv 0.0.0"\nexit ${exitCode}\n`, { mode: 0o755 });

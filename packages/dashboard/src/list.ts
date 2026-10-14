@@ -1,5 +1,5 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import type { JobsPage } from '@jobbot/api/contract';
+import type { JobsPage } from '@postingwatch/api/contract';
 import type { GhostAssessment, Job, JobCounts, JobEvent, JobStatus } from './api';
 import type { Filter } from './hooks/useDashboardState';
 

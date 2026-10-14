@@ -18,7 +18,7 @@ import type {
   SettingsUpdate,
   SettingsView,
   SiteReport,
-} from '@jobbot/api/contract';
+} from '@postingwatch/api/contract';
 
 export type {
   DegradedSite,
@@ -33,7 +33,7 @@ export type {
   JobStatus,
   ModelTestRequest,
   ModelTestResult,
-} from '@jobbot/api/contract';
+} from '@postingwatch/api/contract';
 export type {
   MonitorList,
   SearchDraft,
@@ -42,7 +42,7 @@ export type {
   SettingsOptions,
   SettingsUpdate,
   SettingsView,
-} from '@jobbot/api/contract';
+} from '@postingwatch/api/contract';
 export type {
   FieldDrift,
   HandlerDrift,
@@ -53,7 +53,7 @@ export type {
   SiteHealth,
   SiteProblem,
   SiteReport,
-} from '@jobbot/api/contract';
+} from '@postingwatch/api/contract';
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);

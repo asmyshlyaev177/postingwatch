@@ -20,7 +20,7 @@ function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): string {
  *  a run tests the installer being written, not the last commit. A scratch index keeps the
  *  checkout's own index and refs untouched. */
 export function publishWorkingTree(): string {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-tree-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-tree-'));
   const env = {
     GIT_INDEX_FILE: path.join(scratch, 'index'),
     GIT_AUTHOR_NAME: 'test',
@@ -34,7 +34,7 @@ export function publishWorkingTree(): string {
     ['commit-tree', git(REPO_ROOT, ['write-tree'], env), '-m', 'tree'],
     env,
   );
-  const bare = path.join(scratch, 'jobbot.git');
+  const bare = path.join(scratch, 'postingwatch.git');
   git(scratch, ['init', '-q', '--bare', bare]);
   git(REPO_ROOT, ['push', '-q', bare, `${commit}:refs/heads/master`]);
   git(bare, ['symbolic-ref', 'HEAD', 'refs/heads/master']);

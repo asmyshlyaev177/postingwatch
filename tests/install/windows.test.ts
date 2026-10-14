@@ -13,11 +13,11 @@ const NAME = 'windows';
 const WANTED_NODE = fs.readFileSync(path.join(import.meta.dirname, '../../.nvmrc'), 'utf8').trim();
 const REAL_SITES = readRealSites();
 const UAC_EXIT = 97;
-const SHORTCUT = "Join-Path ([Environment]::GetFolderPath('Desktop')) 'JobBot.lnk'";
+const SHORTCUT = "Join-Path ([Environment]::GetFolderPath('Desktop')) 'PostingWatch.lnk'";
 
 /** What a user pastes into PowerShell. */
-const getInstallCommand = (url: string): string => `$env:JOBBOT_REPO = '${url}/jobbot.git'
-$env:JOBBOT_START = '0'
+const getInstallCommand = (url: string): string => `$env:POSTINGWATCH_REPO = '${url}/postingwatch.git'
+$env:POSTINGWATCH_START = '0'
 irm ${url}/install.ps1 | iex
 # An error inside iex ends the installer but not this script, which would exit 0.
 if (-not $?) { exit 1 }`;
@@ -54,7 +54,7 @@ foreach ($i in 1..30) {
   Start-Sleep -Seconds 1
 }
 if (-not $window) { Write-Output 'no Explorer window on the desktop folder'; exit 1 }
-$window.Document.Folder.ParseName('JobBot.lnk').InvokeVerb('open')
+$window.Document.Folder.ParseName('PostingWatch.lnk').InvokeVerb('open')
 $window.Quit()`;
 
 describe.skipIf(!fs.existsSync(basePath(NAME)))('install.ps1 on Windows 11', () => {
@@ -65,7 +65,7 @@ describe.skipIf(!fs.existsSync(basePath(NAME)))('install.ps1 on Windows 11', () 
   beforeAll(async () => {
     resetLogDir(`test-${NAME}`);
     tree = publishWorkingTree();
-    const routes = { '/install.ps1': WINDOWS_INSTALLER, '/jobbot.git': tree };
+    const routes = { '/install.ps1': WINDOWS_INSTALLER, '/postingwatch.git': tree };
     // Only for the real fetch; the guest is a snapshot, so the copy and its keys go with it.
     server = await serveFiles(REAL_SITES ? { ...routes, '/settings.jsonc': SETTINGS } : routes);
     vm = await startVm({
@@ -108,15 +108,15 @@ exit $found.Count`;
       expect(run.code, tail(run)).not.toBe(UAC_EXIT);
       expect(run.code, tail(run)).toBe(0);
       // What `pnpm start` runs; built by the install, so the first start loads it at once.
-      const bundle = await vm.run(`Test-Path (Join-Path $HOME 'jobbot\\dist\\jobbot.mjs')`);
+      const bundle = await vm.run(`Test-Path (Join-Path $HOME 'postingwatch\\dist\\postingwatch.mjs')`);
       expect(bundle.output.trim(), 'no bundle').toBe('True');
     },
     41 * MINUTE,
   );
 
-  it("leaves git, pnpm, uv, Brave and jobbot's Node for a new terminal, all under the user profile", async () => {
-    // pnpm runs scripts on the Node it downloaded for jobbot (devEngines), not on one from PATH.
-    const probe = `Set-Location (Join-Path $HOME 'jobbot')
+  it("leaves git, pnpm, uv, Brave and PostingWatch's Node for a new terminal, all under the user profile", async () => {
+    // pnpm runs scripts on the Node it downloaded for PostingWatch (devEngines), not on one from PATH.
+    const probe = `Set-Location (Join-Path $HOME 'postingwatch')
 pnpm exec node -p process.versions.node
 "TOOL $(pnpm exec node -p process.execPath)"
 foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction Stop).Source)" }
@@ -136,7 +136,7 @@ foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction
     );
   });
 
-  it('puts a JobBot shortcut on the desktop', async () => {
+  it('puts a PostingWatch shortcut on the desktop', async () => {
     const run = await vm.run(
       `$link = (New-Object -ComObject WScript.Shell).CreateShortcut((${SHORTCUT}))\n"$($link.TargetPath) $($link.Arguments)"`,
     );
@@ -146,7 +146,7 @@ foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction
   });
 
   it(
-    'starts jobbot from that shortcut, and stops it with Ctrl+C',
+    'starts PostingWatch from that shortcut, and stops it with Ctrl+C',
     async () => {
       expect((await vm.run(inDesktop(OPEN_SHORTCUT), { logName: 'launch' })).code).toBe(0);
 
@@ -172,7 +172,7 @@ foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction
         // every page: at seven files side by side, one wait ran out each run, a different one each
         // time, in four of five runs (2026-10-11).
         inDesktop(
-          "$env:JOBBOT_E2E_NO_GPU = '1'; Set-Location (Join-Path $HOME 'jobbot'); pnpm test:e2e --maxWorkers 4",
+          "$env:POSTINGWATCH_E2E_NO_GPU = '1'; Set-Location (Join-Path $HOME 'postingwatch'); pnpm test:e2e --maxWorkers 4",
         ),
         {
           timeoutMs: 40 * MINUTE,

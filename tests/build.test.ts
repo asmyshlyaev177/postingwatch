@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { spawnNodeChild } from '@jobbot/core/child-process';
-import { repoRoot } from '@jobbot/core/paths';
+import { spawnNodeChild } from '@postingwatch/core/child-process';
+import { repoRoot } from '@postingwatch/core/paths';
 import { BUNDLE, getInputsFile, isBundleStale } from '../scripts/bundle-freshness.js';
 import { buildBundle } from '../scripts/build.js';
 import { freePort, quietEnv } from './e2e/harness.js';
@@ -18,7 +18,7 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(repoRoot, 'dist'), { recursive: true });
   outDir = fs.mkdtempSync(path.join(repoRoot, 'dist', 'test-'));
   dataDir = fs.mkdtempSync(path.join(outDir, 'data-'));
-  bundle = path.join(outDir, 'jobbot.mjs');
+  bundle = path.join(outDir, 'postingwatch.mjs');
   await buildBundle(bundle);
 }, 120_000);
 
@@ -60,7 +60,7 @@ describe('the bundle', () => {
   // With no API to report to, a run ends before any browser opens, once the whole fetcher has loaded.
   it('runs the fetcher, which stops on finding no API', async () => {
     const { child, lines } = startBundle(['fetcher'], {
-      JOBBOT_API_URL: `http://127.0.0.1:${await freePort()}`,
+      POSTINGWATCH_API_URL: `http://127.0.0.1:${await freePort()}`,
       JOB_SITES: 'https://jobs.example.invalid/',
     });
     const { code } = await child.closed;
@@ -72,7 +72,7 @@ describe('the bundle', () => {
     const { child, lines } = startBundle(['nope']);
     const { code } = await child.closed;
     expect(code).toBe(2);
-    expect(lines.join('\n')).toContain('usage: jobbot <start|api|fetcher|browser|shortcut>');
+    expect(lines.join('\n')).toContain('usage: postingwatch <start|api|fetcher|browser|shortcut>');
   });
 });
 
@@ -90,7 +90,7 @@ describe('freshness', () => {
     const inputs: string[] = JSON.parse(fs.readFileSync(getInputsFile(bundle), 'utf8'));
     expect(inputs).toEqual(
       expect.arrayContaining([
-        path.join('scripts', 'jobbot.ts'),
+        path.join('scripts', 'postingwatch.ts'),
         path.join('packages', 'fetcher', 'src', 'index.ts'),
         'pnpm-lock.yaml',
       ]),
@@ -109,7 +109,7 @@ describe('freshness', () => {
     expect(isBundleStale(repoRoot, path.join(outDir, 'missing.mjs'))).toBe(true);
   });
 
-  // `pnpm start`: the real dist/jobbot.mjs, made stale by its time alone, is rebuilt and then run.
+  // `pnpm start`: the real dist/postingwatch.mjs, made stale by its time alone, is rebuilt and then run.
   it('has pnpm start rebuild a stale bundle before running it', async () => {
     const real = path.join(repoRoot, BUNDLE);
     if (!fs.existsSync(real)) await buildBundle();
@@ -126,7 +126,7 @@ describe('freshness', () => {
 
     const output = lines.join('\n');
     expect(output).toContain(`[start] building ${BUNDLE}`);
-    expect(output).toContain('usage: jobbot <');
+    expect(output).toContain('usage: postingwatch <');
     expect(code).toBe(2);
     expect(fs.statSync(real).mtimeMs).toBeGreaterThan(before);
     expect(isBundleStale(repoRoot)).toBe(false);

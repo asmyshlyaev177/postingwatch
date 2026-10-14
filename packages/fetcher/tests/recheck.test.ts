@@ -5,7 +5,7 @@ vi.mock('#src/client.js', () => ({
   recheckCandidates: vi.fn(),
   recordRecheck: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   withSite: vi.fn(<T>(_site: string, fn: () => T) => fn()),

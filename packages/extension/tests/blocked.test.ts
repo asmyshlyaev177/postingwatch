@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PlaceVerdicts } from '@jobbot/api/contract';
+import type { PlaceVerdicts } from '@postingwatch/api/contract';
 import {
   COVER_CLASS,
   companyOf,

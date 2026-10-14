@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { isSpecificJobUrl, normalizeJobUrl } from '@jobbot/core/utils';
+import { isSpecificJobUrl, normalizeJobUrl } from '@postingwatch/core/utils';
 import { parseDetailPageGeneric, extractDescription, extractProseBlock } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';

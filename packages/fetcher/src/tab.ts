@@ -5,8 +5,8 @@
 
 import CDP from 'chrome-remote-interface';
 import pRetry from 'p-retry';
-import { log } from '@jobbot/core/debug';
-import { withTimeout } from '@jobbot/core/utils';
+import { log } from '@postingwatch/core/debug';
+import { withTimeout } from '@postingwatch/core/utils';
 import { sleep } from './pool.js';
 
 const CDP_LIST_TIMEOUT_MS = 10_000;
@@ -30,7 +30,7 @@ const isolatedWorlds = new WeakMap<CDP.Client, { loaderId: string; contextId: nu
 
 // A redirect between the frame-tree read and the call can still hand over a stale id, so the
 // expression refuses every frame but the top one, and the call retries in a fresh world.
-const NOT_TOP_FRAME = 'jobbot: not the top frame';
+const NOT_TOP_FRAME = 'postingwatch: not the top frame';
 const inTopFrame = (expression: string): string =>
   `(() => { if (window !== window.top) throw new Error('${NOT_TOP_FRAME}'); return (${expression}); })()`;
 
@@ -292,5 +292,5 @@ export async function resetTabsAt(host: string, port: number): Promise<string | 
   return blank.id;
 }
 
-// withTimeout moved to @jobbot/core/utils: anti-bot/ needs the same guard and
+// withTimeout moved to @postingwatch/core/utils: anti-bot/ needs the same guard and
 // cannot import from here without a cycle.

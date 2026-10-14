@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import { extractDescription, parseDetailPageGeneric } from './detail-page.js';
 import { parseWorkTypesJsonLd, workTypesOf } from './work-type.js';
 import { parseLocationGeneric } from './location.js';
@@ -11,12 +11,12 @@ import {
   isRelativeDate,
   skipReasonOf,
   workTypeOfBadge,
-} from '@jobbot/core/linkedin-rules';
-import type { WorkType } from '@jobbot/core/types';
+} from '@postingwatch/core/linkedin-rules';
+import type { WorkType } from '@postingwatch/core/types';
 import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 const CARD_SELECTOR = `[aria-label^="Dismiss "][aria-label$=" job"]`;
-const SCROLL_ID = '__jobbot_scroll_target__';
+const SCROLL_ID = '__postingwatch_scroll_target__';
 
 // Job content lives in <main>, outside the modal subtree, so ripping out the
 // undismissable hard-wall variant and its scroll lock is safe.

@@ -1,11 +1,11 @@
 // Opens the boards that answer with a login wall, in the scraper's own browser
 // and profile, so a session set up here is the one a run reuses.
 import CDP from 'chrome-remote-interface';
-import { loadSiteConfigs } from '@jobbot/fetcher/sites';
-import { resolveCdpEndpoint } from '@jobbot/fetcher/browser';
-import { keepSidecarAlive } from '@jobbot/fetcher/sidecar';
-import { config } from '@jobbot/core/config';
-import type { SiteConfig } from '@jobbot/core/types';
+import { loadSiteConfigs } from '@postingwatch/fetcher/sites';
+import { resolveCdpEndpoint } from '@postingwatch/fetcher/browser';
+import { keepSidecarAlive } from '@postingwatch/fetcher/sidecar';
+import { config } from '@postingwatch/core/config';
+import type { SiteConfig } from '@postingwatch/core/types';
 import { isMainModule } from './is-main-module.js';
 
 // The job sites are a flat list of URLs with nowhere to mark one, so the hostnames

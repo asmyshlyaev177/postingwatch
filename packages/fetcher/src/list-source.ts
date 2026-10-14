@@ -3,8 +3,8 @@
  * landing, so the scraper walks every kind of source through one loop.
  */
 
-import * as fmt from '@jobbot/core/log-formats';
-import type { SiteConfig } from '@jobbot/core/types';
+import * as fmt from '@postingwatch/core/log-formats';
+import type { SiteConfig } from '@postingwatch/core/types';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import { LIST_SOURCE, type ListSource, type SiteHandler } from './handlers/types.js';
 // Through browser.js, the seam the unit tests mock.

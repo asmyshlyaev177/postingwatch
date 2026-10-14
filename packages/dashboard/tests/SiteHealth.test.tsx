@@ -4,8 +4,8 @@ import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import React from 'react';
-import type { HandlerDrift, JobSignals, SiteReport } from '@jobbot/api/contract';
-import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
+import type { HandlerDrift, JobSignals, SiteReport } from '@postingwatch/api/contract';
+import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
 
 const api = vi.hoisted(() => ({
   fetchSiteHealth: vi.fn(),
@@ -200,7 +200,7 @@ describe('walled listings', () => {
     expect(within(lines[0]).getByText('landed on secure.indeed.com/auth').title).toBe(LANDED);
   });
 
-  it('open the board in the jobbot browser from the line, and say what to do there', async () => {
+  it('open the board in the PostingWatch browser from the line, and say what to do there', async () => {
     api.fetchSiteHealth.mockResolvedValue([...REPORT, walled()]);
     api.openSiteBrowser.mockResolvedValue({ url: 'https://www.indeed.com/' });
     mount();
@@ -209,7 +209,7 @@ describe('walled listings', () => {
       'listitem',
     );
 
-    fireEvent.click(within(line).getByRole('button', { name: 'Open in jobbot browser' }));
+    fireEvent.click(within(line).getByRole('button', { name: 'Open in PostingWatch browser' }));
 
     expect(
       await within(line).findByText('Opened. Log in there, then close the browser.'),
@@ -226,7 +226,7 @@ describe('walled listings', () => {
       'listitem',
     );
 
-    fireEvent.click(within(line).getByRole('button', { name: 'Open in jobbot browser' }));
+    fireEvent.click(within(line).getByRole('button', { name: 'Open in PostingWatch browser' }));
 
     expect(await within(line).findByText('no job site on www.indeed.com')).toBeTruthy();
   });
@@ -375,7 +375,7 @@ describe('marking site health read', () => {
   });
 
   it.each(['not json', 'null'])('reads a stored %s as nothing marked read', async (stored) => {
-    localStorage.setItem('jobbot:site-health-read', stored);
+    localStorage.setItem('postingwatch:site-health-read', stored);
     api.fetchSiteHealth.mockResolvedValue([indeed(7, 10)]);
     mount();
     expect(await screen.findByRole('button', { name: /^Site health\s*1$/ })).toBeTruthy();

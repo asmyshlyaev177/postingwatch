@@ -4,9 +4,13 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { repoRoot } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { forwardExitSignals, killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
+import { repoRoot } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import {
+  forwardExitSignals,
+  killProcessTree,
+  TREE_SPAWN_OPTIONS,
+} from '@postingwatch/core/process-tree';
 import { findUv, getSidecarArgs } from './uv.js';
 
 // The first `uv run` after a dependency change resolves the environment before

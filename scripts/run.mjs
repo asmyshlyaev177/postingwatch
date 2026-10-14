@@ -1,4 +1,4 @@
-// `pnpm start`: jobbot from dist/jobbot.mjs, rebuilt first when a file it was built from has changed,
+// `pnpm start`: PostingWatch from dist/postingwatch.mjs, rebuilt first when a file it was built from has changed,
 // so an edit or a `git pull` never runs old code. Plain JS, so tsx loads only for a rebuild.
 import { spawnSync } from 'node:child_process';
 import console from 'node:console';

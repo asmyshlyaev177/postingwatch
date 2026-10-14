@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import type { FetchRunState, Health, Job, JobsPage } from '@jobbot/api/contract';
+import type { FetchRunState, Health, Job, JobsPage } from '@postingwatch/api/contract';
 import { createTestServer } from './server.js';
 import type { TestServer } from './server.js';
 import { resetPitfalls, WALLED_POSTING } from './scenarios/pitfalls.js';

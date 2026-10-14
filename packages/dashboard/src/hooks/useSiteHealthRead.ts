@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { HandlerDrift, ParsedField, SiteProblem, SiteReport } from '../api';
 import type { Range } from './useDashboardState';
 
-const READ_KEY = 'jobbot:site-health-read';
+const READ_KEY = 'postingwatch:site-health-read';
 
 /** The percent each problem was marked read at, keyed by `markOf` or `driftMarkOf`. */
 type ReadMarks = Record<string, number>;

@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from './config.js';
 
 const LOG_SUFFIX = '.log';
-// Only recent runs need their logs for debugging; run and job history lives in jobbot.db.
+// Only recent runs need their logs for debugging; run and job history lives in postingwatch.db.
 const MAX_LOG_FILES = 25;
 
 /** Compact sortable run ID, e.g. "20260516-120145". */

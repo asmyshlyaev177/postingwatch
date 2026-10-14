@@ -4,7 +4,7 @@ import { AlertCircle } from 'lucide-react';
 import type { DegradedSite } from '../api';
 import { Button } from './ui/button';
 
-const DISMISSED_KEY = 'jobbot:health-dismissed';
+const DISMISSED_KEY = 'postingwatch:health-dismissed';
 
 const keyOf = (sites: DegradedSite[]): string =>
   sites

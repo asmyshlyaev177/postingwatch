@@ -1,6 +1,6 @@
 /**
  * Where each browser window opens. Linux pins the search window through a
- * compositor rule or XWayland; Windows and macOS are placed by jobbot itself.
+ * compositor rule or XWayland; Windows and macOS are placed by PostingWatch itself.
  * The reasons, and what was measured to fail, are in CLAUDE.md.
  */
 
@@ -8,9 +8,9 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { parseXrandrMonitors, type Monitor } from '@jobbot/core/monitors';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { parseXrandrMonitors, type Monitor } from '@postingwatch/core/monitors';
 import { findScreenLayout, type ScreenLayout, type WorkArea } from './terminal-monitor.js';
 
 /** Names the browser the sidecar keeps alive, not a profile directory. */
@@ -29,11 +29,11 @@ type WindowBounds = Required<WindowPlacement>;
  * WM_CLASS of the sweep browser: both are Brave, and only this tells them apart
  * for a compositor rule. Under Hyprland a rule is the ONLY thing placing it.
  */
-export const SEARCH_WINDOW_CLASS = 'jobbot-search';
+export const SEARCH_WINDOW_CLASS = 'postingwatch-search';
 
 // The main browser's class, for the same reason: a session-restore tool can
-// then leave every jobbot browser out by class instead of reopening it at login.
-export const BROWSER_WINDOW_CLASS = 'jobbot-browser';
+// then leave every PostingWatch browser out by class instead of reopening it at login.
+export const BROWSER_WINDOW_CLASS = 'postingwatch-browser';
 
 interface WindowPlan {
   /** Native Wayland forbids both absolute positioning and Chromium's own
@@ -163,8 +163,8 @@ export function resolveSearchWindowPlan(profileDir: string): WindowPlan {
   };
 }
 
-/** Windows and macOS have no compositor rule to place a window, so jobbot places both browsers. */
-export const isPlacedByJobbot = (platform: NodeJS.Platform): boolean =>
+/** Windows and macOS have no compositor rule to place a window, so PostingWatch places both browsers. */
+export const isPlacedByPostingWatch = (platform: NodeJS.Platform): boolean =>
   platform === 'win32' || platform === 'darwin';
 
 /** One file per browser, not per profile, so a rotation's next search profile opens where the user
@@ -200,7 +200,7 @@ export function getDefaultPlacement(area: WorkArea, profile: BrowserProfile): Wi
 }
 
 /** Where the user left the window while that is still on a screen, else beside the other browser on
- *  the screen of jobbot's terminal. A screen since unplugged would leave the window out of sight. */
+ *  the screen of PostingWatch's terminal. A screen since unplugged would leave the window out of sight. */
 export function pickPlacement(
   layout: ScreenLayout,
   saved: WindowBounds | null,
@@ -218,7 +218,7 @@ export async function resolveWindowPlan(
   profileDir: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<WindowPlan> {
-  if (isPlacedByJobbot(platform)) {
+  if (isPlacedByPostingWatch(platform)) {
     const layout = await findScreenLayout(process.ppid, platform);
     const saved = readSavedWindow(getWindowFile(profile));
     return { useX11: false, seed: layout && pickPlacement(layout, saved, profile) };

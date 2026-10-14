@@ -13,9 +13,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import CDP from 'chrome-remote-interface';
-import type { Job, JobsPage, SiteReport } from '@jobbot/api/contract';
-import { spawnNodeChild } from '@jobbot/core/child-process';
-import type { NodeChild } from '@jobbot/core/child-process';
+import type { Job, JobsPage, SiteReport } from '@postingwatch/api/contract';
+import { spawnNodeChild } from '@postingwatch/core/child-process';
+import type { NodeChild } from '@postingwatch/core/child-process';
 import { createTestServer, privateViteCache } from './server.js';
 import type { TestServer } from './server.js';
 
@@ -54,7 +54,7 @@ export function quietEnv(dataDir: string): Record<string, string> {
     BOT_FOCUS_TAB: 'false',
     // Every browser the suite opens takes this class, which a compositor rule can keep off the
     // monitor in use; without one, each window opens wherever the focus is.
-    WINDOW_CLASS: 'jobbot-e2e',
+    WINDOW_CLASS: 'postingwatch-e2e',
     BOT_MANUAL_TIMEOUT_MS: '12000',
     SEARCH_USER_DATA_DIR: path.join(dataDir, 'search-profile'),
     SEARCH_PROFILE_COUNT: '1',
@@ -126,7 +126,7 @@ export async function releaseProfile(
  * half-written, so this waits for the endpoint it records to stop answering.
  */
 export async function removeProfileOnceClosed(profileDir: string): Promise<void> {
-  const record = path.join(profileDir, '.jobbot-cdp');
+  const record = path.join(profileDir, '.postingwatch-cdp');
   const endpoint = fs.existsSync(record) ? fs.readFileSync(record, 'utf8').trim() : '';
   if (endpoint) {
     await waitFor(
@@ -154,7 +154,7 @@ export const removeStoppedDir = (dir: string): void =>
  * endpoint record; the holder's sidecar takes the browser down on stop().
  */
 export async function startSuiteBrowser(): Promise<SuiteBrowser> {
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-profile-'));
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-e2e-profile-'));
   const holder = holdProfile(profileDir);
   await holder.ready;
   return { profileDir, stop: () => releaseProfile(holder, profileDir) };
@@ -248,7 +248,7 @@ export async function startApi(
   browser: SuiteBrowser | null,
   extraEnv: Record<string, string> = {},
 ): Promise<Api> {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-e2e-'));
   const env = {
     ...quietEnv(dataDir),
     ...(browser ? { CHROME_USER_DATA_DIR: browser.profileDir } : {}),
@@ -353,7 +353,7 @@ export async function runFetch(
         ...api.env,
         ...extraEnv,
         JOB_SITES: sites.join('\n'),
-        JOBBOT_API_URL: api.url,
+        POSTINGWATCH_API_URL: api.url,
       },
       timeout: 280_000,
     });
@@ -378,7 +378,7 @@ export async function runFetch(
 
 /** Page tabs open in a profile's browser, found through the endpoint the profile records. */
 export async function openTabs(profileDir: string): Promise<string[]> {
-  const record = fs.readFileSync(path.join(profileDir, '.jobbot-cdp'), 'utf8');
+  const record = fs.readFileSync(path.join(profileDir, '.postingwatch-cdp'), 'utf8');
   const targets = (await (await fetch(`http://${record.trim()}/json/list`)).json()) as Array<{
     type: string;
     url: string;
@@ -553,7 +553,7 @@ export interface Page {
 
 /** A tab in a profile's browser, opened in the background so it takes no focus. */
 export async function openPage(profileDir: string, url: string): Promise<Page> {
-  const record = fs.readFileSync(path.join(profileDir, '.jobbot-cdp'), 'utf8').trim();
+  const record = fs.readFileSync(path.join(profileDir, '.postingwatch-cdp'), 'utf8').trim();
   const at = record.lastIndexOf(':');
   const endpoint = { host: record.slice(0, at), port: Number(record.slice(at + 1)) };
   const browser = await CDP(endpoint);

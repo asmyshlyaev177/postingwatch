@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
+import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
 import {
   healthOf,
   openTabs,

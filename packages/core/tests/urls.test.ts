@@ -187,7 +187,7 @@ describe('the database file', () => {
   const originalDataDir = config.dataDir;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-urls-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-urls-'));
     config.dataDir = dir;
   });
 
@@ -198,7 +198,7 @@ describe('the database file', () => {
   });
 
   it('runs with incremental auto-vacuum, on a new file and on one made without it', () => {
-    const file = path.join(dir, 'jobbot.db');
+    const file = path.join(dir, 'postingwatch.db');
     openDb(file);
     expect(getDb().pragma('auto_vacuum', { simple: true })).toBe(2);
     queued(A);
@@ -215,7 +215,7 @@ describe('the database file', () => {
   });
 
   it('hands freed pages back on request, not on every commit', () => {
-    openDb(path.join(dir, 'jobbot.db'));
+    openDb(path.join(dir, 'postingwatch.db'));
     const db = getDb();
     const insert = db.prepare('INSERT INTO urls (url, last_seen_at) VALUES (?, 1)');
     db.transaction(() => {
@@ -229,7 +229,7 @@ describe('the database file', () => {
   });
 
   it('vacuums into a smaller file and leaves no WAL behind while another process holds it open', () => {
-    const file = path.join(dir, 'jobbot.db');
+    const file = path.join(dir, 'postingwatch.db');
     openDb(file);
     const db = getDb();
     const insert = db.prepare('INSERT INTO urls (url, last_seen_at) VALUES (?, 1)');
@@ -254,7 +254,7 @@ describe('the database file', () => {
 
   // The live store was at v7 when work types became lists (2026-10-03).
   it('lists the work type of a version-7 file, leaving the other facts as they were', () => {
-    const file = path.join(dir, 'jobbot.db');
+    const file = path.join(dir, 'postingwatch.db');
     openDb(file);
     const insert = getDb().prepare(
       "INSERT INTO jobs (status, site, url, facts, created_at) VALUES ('passed', 'x', ?, ?, 1)",
@@ -279,7 +279,7 @@ describe('the database file', () => {
   });
 
   it('refuses a file older than version 7 rather than reading it as the current one', () => {
-    const file = path.join(dir, 'jobbot.db');
+    const file = path.join(dir, 'postingwatch.db');
     const old = new Database(file);
     old.pragma('user_version = 6');
     old.close();
@@ -287,7 +287,7 @@ describe('the database file', () => {
   });
 
   it('refuses an unversioned file holding an old store, rather than taking it for a new one', () => {
-    const file = path.join(dir, 'jobbot.db');
+    const file = path.join(dir, 'postingwatch.db');
     const old = new Database(file);
     old.exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, run_id INTEGER, url TEXT, status TEXT)');
     old.close();
@@ -295,7 +295,7 @@ describe('the database file', () => {
   });
 
   it('creates the ghost columns with a new file', () => {
-    openDb(path.join(dir, 'jobbot.db'));
+    openDb(path.join(dir, 'postingwatch.db'));
     expect(columnsOf('jobs').slice(-3)).toEqual(['ghost', 'ghost_signals', 'rechecked_at']);
   });
 });

@@ -20,12 +20,12 @@ await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'jobbot-browser-'));
+  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'postingwatch-browser-'));
 });
 
 type Area = { device: string; x: number; y: number; width: number; height: number };
 
-// Every monitor, and the one showing the terminal jobbot runs in, as the Windows or macOS lookup
+// Every monitor, and the one showing the terminal PostingWatch runs in, as the Windows or macOS lookup
 // would report them.
 const screenLookup = vi.hoisted(() => ({
   layout: null as null | { terminal: Area | null; screens: Area[] },
@@ -54,7 +54,7 @@ import {
   BROWSER_WINDOW_CLASS,
   SEARCH_WINDOW_CLASS,
 } from '#src/window-placement.js';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 
 describe('pointInMonitor', () => {
   const hdmi = { index: 2, name: 'HDMI-A-1', x: 0, y: 367, width: 1920, height: 1080 };
@@ -74,7 +74,7 @@ describe('pointInMonitor', () => {
 
 describe('readSavedWindowCenter', () => {
   const writePrefs = (placement: unknown): string => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-prof-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-prof-'));
     fs.mkdirSync(path.join(dir, 'Default'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'Default', 'Preferences'),
@@ -90,7 +90,7 @@ describe('readSavedWindowCenter', () => {
   });
 
   it('returns null when the profile has never run (no Preferences)', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-prof-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-prof-'));
     expect(readSavedWindowCenter(dir)).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe('readSavedWindowCenter', () => {
 describe('resolveSearchWindowPlan', () => {
   const env = { ...process.env };
   const cfg = { monitor: config.searchMonitor, position: config.searchWindowPosition };
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-plan-'));
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-plan-'));
 
   afterEach(() => {
     process.env = { ...env };
@@ -157,7 +157,7 @@ const LEFT_HALF = { x: 1440, y: 25, width: 960, height: 1055 };
 const RIGHT_HALF = { x: 2400, y: 25, width: 960, height: 1055 };
 
 describe('resolveWindowPlan', () => {
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-plan-'));
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-plan-'));
 
   afterEach(() => {
     screenLookup.layout = null;
@@ -168,7 +168,7 @@ describe('resolveWindowPlan', () => {
   });
 
   it.each(['win32', 'darwin'] as const)(
-    'opens the two browsers side by side on the monitor showing the terminal jobbot runs in (%s)',
+    'opens the two browsers side by side on the monitor showing the terminal PostingWatch runs in (%s)',
     async (platform) => {
       screenLookup.layout = { terminal: MONITOR, screens: [LAPTOP, MONITOR] };
 
@@ -276,7 +276,7 @@ describe('pickPlacement', () => {
 });
 
 describe('readSavedWindow', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-window-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-window-'));
   const record = (value: string): string => {
     const file = path.join(dir, 'window-main.json');
     fs.writeFileSync(file, value);

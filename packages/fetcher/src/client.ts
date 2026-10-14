@@ -1,5 +1,5 @@
-import { config } from '@jobbot/core/config';
-import type { JobFacts } from '@jobbot/core/types';
+import { config } from '@postingwatch/core/config';
+import type { JobFacts } from '@postingwatch/core/types';
 import type {
   AtsBoard,
   AtsBoardKey,
@@ -9,7 +9,7 @@ import type {
   RegisterBoardsResponse,
   SiteWall,
   SubmitResult,
-} from '@jobbot/api/contract';
+} from '@postingwatch/api/contract';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -25,13 +25,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     });
   } catch (err) {
     throw new Error(
-      `jobbot API unreachable at ${base} (${err instanceof Error ? err.message : String(err)}) — start it with \`pnpm start\``,
+      `PostingWatch API unreachable at ${base} (${err instanceof Error ? err.message : String(err)}) — start it with \`pnpm start\``,
       { cause: err },
     );
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`jobbot API ${method} ${path} → ${res.status}${detail ? `: ${detail}` : ''}`);
+    throw new Error(
+      `PostingWatch API ${method} ${path} → ${res.status}${detail ? `: ${detail}` : ''}`,
+    );
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

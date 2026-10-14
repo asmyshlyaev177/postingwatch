@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { DEFAULT_API_PORT, getLocalApiUrl } from '@jobbot/core/api-address';
-import { settingsFile } from '@jobbot/core/paths';
-import { readSettingsFile } from '@jobbot/core/settings-file';
+import { DEFAULT_API_PORT, getLocalApiUrl } from '@postingwatch/core/api-address';
+import { settingsFile } from '@postingwatch/core/paths';
+import { readSettingsFile } from '@postingwatch/core/settings-file';
 
 // settings.jsonc, the file the API reads, and only the two keys asked for: it holds secrets.
 const stored = readSettingsFile(settingsFile).values;
@@ -16,7 +16,7 @@ const API_URL = getLocalApiUrl(
 
 export default defineConfig({
   plugins: [react()],
-  // `pnpm --filter @jobbot/dashboard dev`: HMR beside the running API, which serves the build.
+  // `pnpm --filter @postingwatch/dashboard dev`: HMR beside the running API, which serves the build.
   server: {
     port: 5173,
     // Sockets too (`ws`). Vite's string form sets `changeOrigin`, and the API refuses a socket

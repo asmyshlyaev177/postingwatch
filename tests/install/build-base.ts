@@ -21,7 +21,7 @@ function run(command: string, args: string[]): string {
 }
 
 function extractBoot(distro: Distro, iso: string): { dir: string; kernel: string; initrd: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `jobbot-${distro.name}-boot-`));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `postingwatch-${distro.name}-boot-`));
   run('bsdtar', ['-xf', iso, '-C', dir, distro.kernel, distro.initrd]);
   return { dir, kernel: path.join(dir, distro.kernel), initrd: path.join(dir, distro.initrd) };
 }
@@ -64,7 +64,7 @@ async function getIso(name: string, getUrl: () => string | Promise<string>): Pro
 
 async function install(distro: Distro, disk: string): Promise<void> {
   const iso = await getIso(distro.iso, () => distro.isoUrl);
-  const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-seed-'));
+  const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-seed-'));
   const server = await serveFiles({ '/seed': seedDir });
   const url = `${server.url}/seed`;
   writeSeed(distro, url, seedDir);
@@ -115,7 +115,7 @@ async function buildDistro(distro: Distro, disk: string): Promise<void> {
  *  powers the machine off. */
 async function buildWindows(disk: string): Promise<void> {
   const iso = await getIso(WINDOWS_ISO, getWindowsIsoUrl);
-  const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-seed-'));
+  const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-seed-'));
   try {
     for (const [name, text] of Object.entries(getWindowsSeedFiles(ensureSshKey()))) {
       fs.writeFileSync(path.join(seedDir, name), text);

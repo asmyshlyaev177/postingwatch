@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('#src/config.js', () => ({
   config: {
     dataDir: '/fake/data',
-    notify: { to: '', from: 'JobBot <noreply@localhost>' },
+    notify: { to: '', from: 'PostingWatch <noreply@localhost>' },
     smtp: { host: 'smtp.example.com', port: 587, secure: false, user: '', pass: '' },
   },
 }));
@@ -217,7 +217,7 @@ describe('notifyDesktop', () => {
         timeout: 30,
         urgency: 'normal',
         hint: 'int:transient:1',
-        'app-name': 'JobBot',
+        'app-name': 'PostingWatch',
       },
       expect.any(Function),
     );
@@ -228,11 +228,11 @@ describe('notifyDesktop', () => {
   it('asks osascript on macOS, with the title and message as its arguments', () => {
     vi.mocked(desktop.notify).mockClear();
 
-    notifyDesktop('JobBot — captcha', 'say "hi" & $(rm -rf ~)', 30_000, 'darwin');
+    notifyDesktop('PostingWatch — captcha', 'say "hi" & $(rm -rf ~)', 30_000, 'darwin');
 
     expect(execFile).toHaveBeenCalledWith(
       '/usr/bin/osascript',
-      expect.arrayContaining(['JobBot — captcha', 'say "hi" & $(rm -rf ~)']),
+      expect.arrayContaining(['PostingWatch — captcha', 'say "hi" & $(rm -rf ~)']),
       expect.any(Function),
     );
     expect(desktop.notify).not.toHaveBeenCalled();

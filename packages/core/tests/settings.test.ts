@@ -7,7 +7,7 @@ import { parse as parseJsonc } from 'jsonc-parser';
 // test can touch the real ones. Hoisted code runs before the imports above are
 // initialized, so the paths are built from `process` alone.
 const files = vi.hoisted(() => {
-  const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-settings-${process.pid}`;
+  const dir = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-settings-${process.pid}`;
   process.env.SETTINGS_FILE = `${dir}/settings.jsonc`;
   delete process.env.JOB_SITES;
   // Set in the shell, as a scratch run would: a reload of the file must leave it be.

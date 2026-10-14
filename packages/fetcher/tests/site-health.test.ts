@@ -9,7 +9,7 @@ let activeSites: string[];
 /** Every site name the suite records; a test narrows it to simulate a disable. */
 const ALL_SITES = ['a', 'b', 'parser', 'blank', 'my.greenhouse.io', 'remotefirstjobs.com'];
 
-vi.mock('@jobbot/core/config', () => ({
+vi.mock('@postingwatch/core/config', () => ({
   config: {
     get dataDir() {
       return dataDir;
@@ -23,7 +23,7 @@ vi.mock('#src/sites.js', () => ({
 }));
 
 const { recordRun } = await import('#src/site-health.js');
-const { degradedSites, loadHealth } = await import('@jobbot/core/health/site-health');
+const { degradedSites, loadHealth } = await import('@postingwatch/core/health/site-health');
 
 type Result = Parameters<typeof recordRun>[0][number];
 
@@ -40,7 +40,7 @@ const zero = (name: string, links = 17): Result =>
   result(name, { linkStats: { links, jobLinks: 0 } });
 
 beforeEach(() => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-health-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-health-'));
   activeSites = [...ALL_SITES];
 });
 afterEach(() => {

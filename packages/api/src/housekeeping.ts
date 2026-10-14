@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { backupIfDue } from '@jobbot/core/backup';
-import { config } from '@jobbot/core/config';
-import { dbPath, reclaimFreePages } from '@jobbot/core/db';
-import { log } from '@jobbot/core/debug';
-import { pruneUrls } from '@jobbot/core/urls';
+import { backupIfDue } from '@postingwatch/core/backup';
+import { config } from '@postingwatch/core/config';
+import { dbPath, reclaimFreePages } from '@postingwatch/core/db';
+import { log } from '@postingwatch/core/debug';
+import { pruneUrls } from '@postingwatch/core/urls';
 
 // The API is the one long-lived process, so it is the scheduler: the archive
 // stays a day old at most, whatever the fetch cadence.

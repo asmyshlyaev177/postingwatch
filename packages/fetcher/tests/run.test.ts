@@ -10,13 +10,13 @@ vi.mock('#src/sites.js', () => ({
 vi.mock('#src/scraper.js', () => ({ runAllSites: vi.fn().mockResolvedValue([]) }));
 vi.mock('#src/recheck.js', () => ({ recheckClosures: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('#src/site-health.js', () => ({ recordRun: vi.fn() }));
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   startRun: vi.fn(() => 'run-1'),
 }));
 
-import { RUN_STARTED_AT_ENV } from '@jobbot/api/contract';
+import { RUN_STARTED_AT_ENV } from '@postingwatch/api/contract';
 import * as api from '#src/client.js';
 import { runOnce } from '#src/run.js';
 

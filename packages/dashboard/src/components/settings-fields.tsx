@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { SearchMatch } from '@jobbot/core/search-match';
+import type { SearchMatch } from '@postingwatch/core/search-match';
 import { ChipInput, type ChipInputProps } from './ChipInput';
 
 export function Field({

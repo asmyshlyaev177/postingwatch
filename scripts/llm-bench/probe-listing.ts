@@ -10,13 +10,13 @@
  * URL input is fetched with a plain GET and reduced to text with cheerio, so a
  * JS-rendered board needs --file with text captured from the live browser.
  */
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import fs from 'node:fs';
 import * as cheerio from 'cheerio';
 import { jsonrepair } from 'jsonrepair';
-import { buildMergedPrompt, hasMergedFacts, MERGED_FIELDS } from '@jobbot/core/merged-prompt';
-import { scoreRemote } from '@jobbot/core/remote-scope';
-import { scoreRelevance } from '@jobbot/core/relevance-score';
+import { buildMergedPrompt, hasMergedFacts, MERGED_FIELDS } from '@postingwatch/core/merged-prompt';
+import { scoreRemote } from '@postingwatch/core/remote-scope';
+import { scoreRelevance } from '@postingwatch/core/relevance-score';
 import { llmChat } from './llm-client.js';
 
 const MODELS = (process.env.EVAL_MODELS ?? 'openai/gpt-oss-120b')

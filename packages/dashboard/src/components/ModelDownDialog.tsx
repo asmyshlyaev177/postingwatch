@@ -12,7 +12,7 @@ import { Modal } from './ui/modal';
 dayjs.extend(relativeTime);
 
 /** When the outage this browser last closed began: a later one opens the dialog again. */
-const CLOSED_KEY = 'jobbot:model-down-closed';
+const CLOSED_KEY = 'postingwatch:model-down-closed';
 
 /**
  * The model left jobs in a row unanswered, so the API stopped the fetch run and holds

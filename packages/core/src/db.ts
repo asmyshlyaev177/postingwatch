@@ -48,7 +48,7 @@ const AUTO_VACUUM_INCREMENTAL = 2;
 let _db: Database.Database | null = null;
 
 /** Where the process database lives; the backup scripts read the same path. */
-export const dbPath = (): string => path.join(config.dataDir, 'jobbot.db');
+export const dbPath = (): string => path.join(config.dataDir, 'postingwatch.db');
 
 /** Open a database at `file` (':memory:' in tests) and make it the process's. */
 export function openDb(file: string): Database.Database {
@@ -63,7 +63,7 @@ export function openDb(file: string): Database.Database {
   return db;
 }
 
-/** The process database, opened on first use at `<dataDir>/jobbot.db`. */
+/** The process database, opened on first use at `<dataDir>/postingwatch.db`. */
 export function getDb(): Database.Database {
   return _db ?? openDb(dbPath());
 }
@@ -118,7 +118,7 @@ function migrate(db: Database.Database): void {
   // The first stores set no version: one holding jobs is older than v7, never a new file.
   const isNew = version === 0 && !hasJobsTable(db);
   if (!isNew && version < SCHEMA_VERSION - 1) {
-    throw new Error(`jobbot.db is at schema v${version}; this build opens v7 and later`);
+    throw new Error(`postingwatch.db is at schema v${version}; this build opens v7 and later`);
   }
   db.transaction(() => {
     db.exec(SCHEMA);

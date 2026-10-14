@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type CDP from 'chrome-remote-interface';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import {
   revealChallengeTab,
   raiseBrowserWindow,
@@ -23,7 +23,7 @@ vi.mock('#src/anti-bot/bot-bypass.js', () => ({
 
 const CHALLENGE: BotWall = { kind: 'challenge', evidence: '"just a moment" + HTTP 403' };
 const BLOCK: BotWall = { kind: 'block', evidence: '"you have been blocked" + HTTP 403' };
-vi.mock('@jobbot/core/notifier', () => ({ notifyDesktop: vi.fn() }));
+vi.mock('@postingwatch/core/notifier', () => ({ notifyDesktop: vi.fn() }));
 
 const spawn = vi.fn(() => ({ on: vi.fn() }));
 // promisify() has no custom hook on a mock, so it resolves the first callback

@@ -200,9 +200,12 @@ describe('pickTerminalWorkArea', () => {
     expect(pickTerminalWorkArea(ancestors, list)).toEqual(second);
   });
 
-  it("takes Terminal.app's word for the window that runs jobbot over the front one", () => {
-    const jobbotWindow = { x: 1600, y: 200, width: 800, height: 500 };
-    const list = listWith([appWindow(412, 100, 100), appWindow(412, 1600, 200)], jobbotWindow);
+  it("takes Terminal.app's word for the window that runs PostingWatch over the front one", () => {
+    const postingWatchWindow = { x: 1600, y: 200, width: 800, height: 500 };
+    const list = listWith(
+      [appWindow(412, 100, 100), appWindow(412, 1600, 200)],
+      postingWatchWindow,
+    );
 
     expect(pickTerminalWorkArea(ancestors, list)).toEqual(second);
   });

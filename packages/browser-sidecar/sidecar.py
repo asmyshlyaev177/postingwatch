@@ -4,7 +4,7 @@
 # ///
 # Capped because uv downloads the newest Python when the machine has none, and the first weeks of a
 # release have no Windows wheels to install: PyYAML needed a C compiler on 3.15.0 (2026-10-11).
-"""Launches jobbot's browsers through SeleniumBase CDP Mode and reports each
+"""Launches PostingWatch's browsers through SeleniumBase CDP Mode and reports each
 remote-debugging endpoint. One JSON command per stdin line, one reply per line."""
 
 import asyncio
@@ -177,7 +177,7 @@ async def _launch(req: dict) -> dict:
             host=host,
             port=port,
             # Linux defaults to an Xvfb virtual display, which would hide the window
-            # a challenge has to be solved in. Both jobbot browsers are visible.
+            # a challenge has to be solved in. Both PostingWatch browsers are visible.
             headed=True,
         )
     attached = bool(host and port)

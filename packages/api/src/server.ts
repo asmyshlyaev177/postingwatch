@@ -3,10 +3,10 @@ import path from 'node:path';
 import express from 'express';
 import type { Request, Response } from 'express';
 import type { ZodError, ZodType } from 'zod';
-import { config, repoRoot } from '@jobbot/core/config';
-import { listBoards, recordPolls, registerBoards } from '@jobbot/core/ats-boards';
-import { log } from '@jobbot/core/debug';
-import { checkGhostByModel, listRecheckCandidates, recordRecheck } from '@jobbot/core/ghost';
+import { config, repoRoot } from '@postingwatch/core/config';
+import { listBoards, recordPolls, registerBoards } from '@postingwatch/core/ats-boards';
+import { log } from '@postingwatch/core/debug';
+import { checkGhostByModel, listRecheckCandidates, recordRecheck } from '@postingwatch/core/ghost';
 import {
   countJobs,
   filterLinks,
@@ -15,22 +15,22 @@ import {
   releaseLinkClaims,
   sinceOfDays,
   submitJob,
-} from '@jobbot/core/jobs';
-import { readHealth } from '@jobbot/core/health/api-health';
-import { placeVerdicts } from '@jobbot/core/location/place-verdicts';
-import { listMonitors } from '@jobbot/core/monitors';
-import { testModelConnection } from '@jobbot/core/llm';
-import { draftSearchSettings } from '@jobbot/core/search-brief';
-import { driftedHandlers, loadHandlerHealth } from '@jobbot/core/health/handler-health';
-import { siteReport } from '@jobbot/core/health/site-report';
+} from '@postingwatch/core/jobs';
+import { readHealth } from '@postingwatch/core/health/api-health';
+import { placeVerdicts } from '@postingwatch/core/location/place-verdicts';
+import { listMonitors } from '@postingwatch/core/monitors';
+import { testModelConnection } from '@postingwatch/core/llm';
+import { draftSearchSettings } from '@postingwatch/core/search-brief';
+import { driftedHandlers, loadHandlerHealth } from '@postingwatch/core/health/handler-health';
+import { siteReport } from '@postingwatch/core/health/site-report';
 import {
   readOptions,
   readSettings,
   reloadSettings,
   settingsUpdate,
   writeSettings,
-} from '@jobbot/core/settings';
-import { knownUrls } from '@jobbot/core/urls';
+} from '@postingwatch/core/settings';
+import { knownUrls } from '@postingwatch/core/urls';
 import {
   fetchRunQuery,
   fetchStateRequest,
@@ -260,7 +260,7 @@ export function createApp(hooks: ServerHooks = {}): App {
     res.status(202).json(state);
   });
 
-  // ── The jobbot browser: a walled board, opened for a login by hand ────────
+  // ── The PostingWatch browser: a walled board, opened for a login by hand ────────
 
   // JSON only, as the run control: the profile holds every board login, so no cross-site page
   // may open a page in it. Only a configured board can be opened, for the same reason.

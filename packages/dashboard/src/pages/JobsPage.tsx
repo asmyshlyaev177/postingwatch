@@ -91,7 +91,7 @@ export function JobsPage() {
       {/* On a narrow screen the controls wrap under the title. The subtitle takes only the
           space left, so it truncates instead of pushing them onto a second row. */}
       <header className="shrink-0 border-b border-border px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-sm font-semibold text-foreground">JobBot</h1>
+        <h1 className="text-sm font-semibold text-foreground">PostingWatch</h1>
         <p className="flex-1 truncate text-xs text-muted-foreground">
           Every posting the classifier saw, newest first
         </p>

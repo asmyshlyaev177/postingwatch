@@ -33,7 +33,7 @@ const VIEW = vi.hoisted(() => ({
   telegramChatId: '42',
   emailEnabled: false,
   notifyTo: '',
-  notifyFrom: 'JobBot <noreply@localhost>',
+  notifyFrom: 'PostingWatch <noreply@localhost>',
   smtpHost: 'smtp.gmail.com',
   smtpPort: 587,
   smtpSecure: false,

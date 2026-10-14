@@ -3,18 +3,18 @@ import type { Server } from 'node:http';
 import path from 'node:path';
 
 vi.hoisted(() => {
-  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-browser-${process.pid}.jsonc`;
+  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-browser-${process.pid}.jsonc`;
 });
 
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   withSite: (_s: string, fn: () => unknown) => fn(),
   newRunId: () => 'run',
 }));
-vi.mock('@jobbot/core/health/site-health', () => ({ degradedSites: () => [] }));
-vi.mock('@jobbot/core/process-tree', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@jobbot/core/process-tree')>()),
+vi.mock('@postingwatch/core/health/site-health', () => ({ degradedSites: () => [] }));
+vi.mock('@postingwatch/core/process-tree', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@postingwatch/core/process-tree')>()),
   killProcessTree: vi.fn(),
 }));
 
@@ -45,9 +45,9 @@ interface FakeChild {
   emit(event: string, ...args: unknown[]): boolean;
 }
 
-import { repoRoot } from '@jobbot/core/config';
-import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
-import { closeDb, openDb } from '@jobbot/core/db';
+import { repoRoot } from '@postingwatch/core/config';
+import { killProcessTree, TREE_SPAWN_OPTIONS } from '@postingwatch/core/process-tree';
+import { closeDb, openDb } from '@postingwatch/core/db';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import { stopSiteBrowsers } from '#src/site-browser.js';
@@ -99,7 +99,7 @@ beforeEach(() => {
   spawned.args.length = 0;
 });
 
-describe('opening a board in the jobbot browser', () => {
+describe('opening a board in the PostingWatch browser', () => {
   it("runs the browser command on the board's front page, from the repo root", async () => {
     const { status, json } = await open('www.indeed.com');
 
@@ -109,7 +109,7 @@ describe('opening a board in the jobbot browser', () => {
     const [command, args, options] = spawned.args[0] as [string, string[], Record<string, unknown>];
     expect(command).toBe(process.execPath);
     expect(args.slice(-3)).toEqual([
-      path.join(repoRoot, 'scripts', 'jobbot.ts'),
+      path.join(repoRoot, 'scripts', 'postingwatch.ts'),
       'browser',
       'https://www.indeed.com/',
     ]);

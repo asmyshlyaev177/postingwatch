@@ -5,10 +5,10 @@ import path from 'node:path';
 
 // Set before cdp-endpoint.js is imported: config reads it once, and the endpoint
 // record is written into this dir rather than the real profile.
-const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-cdp-'));
+const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-cdp-'));
 process.env.CHROME_USER_DATA_DIR = profileDir;
 // The window records too.
-process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-cdp-data-'));
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-cdp-data-'));
 
 // resolveCdpEndpoint launches a real browser through the sidecar, so the
 // sidecar and the /json/list probe are stubbed; only the resolve is under test.
@@ -39,13 +39,13 @@ vi.mock('chrome-remote-interface', () => {
   return { default: CDP };
 });
 
-// The binary this machine has; null is a machine with no browser jobbot can find.
+// The binary this machine has; null is a machine with no browser PostingWatch can find.
 const lookup = vi.hoisted(() => ({ binary: '/usr/bin/brave-browser' as string | null }));
 vi.mock('#src/browser-binary.js', () => ({ findBrowserBinary: () => lookup.binary }));
 
 type Area = { device: string; x: number; y: number; width: number; height: number };
 
-// Every monitor and the one showing the terminal jobbot runs in, as the Windows or macOS lookup
+// Every monitor and the one showing the terminal PostingWatch runs in, as the Windows or macOS lookup
 // reports them; null is a lookup that failed.
 const screens = vi.hoisted(() => ({
   layout: null as null | { terminal: Area | null; screens: Area[] },
@@ -66,12 +66,12 @@ vi.mock('#src/sidecar.js', () => ({
 }));
 
 const { resolveCdpEndpoint, clearCdpEndpointCache } = await import('#src/cdp-endpoint.js');
-const { config } = await import('@jobbot/core/config');
+const { config } = await import('@postingwatch/core/config');
 
 beforeEach(() => {
   listening.clear();
   launches.length = 0;
-  fs.rmSync(path.join(profileDir, '.jobbot-cdp'), { force: true });
+  fs.rmSync(path.join(profileDir, '.postingwatch-cdp'), { force: true });
   clearCdpEndpointCache();
   screens.layout = null;
   fs.rmSync(path.join(config.dataDir, 'window-main.json'), { force: true });
@@ -147,7 +147,7 @@ describe.each(['win32', 'darwin'] as const)('a main-browser launch on %s', (targ
   const second: Area = { device: '\\\\.\\DISPLAY2', x: 1280, y: 0, width: 1920, height: 1040 };
 
   // SeleniumBase passes --window-position=20,54 of its own, which is always the primary monitor.
-  it('opens on the left half of the monitor showing the terminal jobbot runs in', async () => {
+  it('opens on the left half of the monitor showing the terminal PostingWatch runs in', async () => {
     screens.layout = { terminal: second, screens: [primary, second] };
 
     await resolveCdpEndpoint();

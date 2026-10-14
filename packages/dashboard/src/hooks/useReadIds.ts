@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-const READ_KEY = 'jobbot:read';
+const READ_KEY = 'postingwatch:read';
 
 // Read state is this browser's only: the server never hears which rows were opened.
 function loadRead(): Set<number> {

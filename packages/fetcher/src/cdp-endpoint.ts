@@ -1,14 +1,14 @@
 /**
  * Resolves the CDP endpoint of a browser the SeleniumBase sidecar launches, or
  * of one already listening on CHROME_CDP_URL. The sidecar owns launch, stealth
- * and profiles; this file owns the endpoint caches and the `.jobbot-cdp` record.
+ * and profiles; this file owns the endpoint caches and the `.postingwatch-cdp` record.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import pRetry from 'p-retry';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
 import { listTargets, resetTabsAt } from './tab.js';
@@ -18,7 +18,7 @@ import {
   getStartupArg,
   getWindowArgs,
   getWindowFile,
-  isPlacedByJobbot,
+  isPlacedByPostingWatch,
   resolveWindowPlan,
   type BrowserProfile,
 } from './window-placement.js';
@@ -128,7 +128,7 @@ export async function resolveSearchCdpEndpoint(): Promise<{ host: string; port: 
  * — and relaunching over a profile it still holds is refused, not retried into
  * success. This file is the only record of it that outlives the run.
  */
-const endpointFile = (userDataDir: string): string => path.join(userDataDir, '.jobbot-cdp');
+const endpointFile = (userDataDir: string): string => path.join(userDataDir, '.postingwatch-cdp');
 
 function rememberEndpoint(userDataDir: string, endpoint: CdpEndpoint): void {
   try {
@@ -138,7 +138,7 @@ function rememberEndpoint(userDataDir: string, endpoint: CdpEndpoint): void {
   }
 }
 
-/** Only jobbot writes this file, so what it names is a browser SeleniumBase
+/** Only PostingWatch writes this file, so what it names is a browser SeleniumBase
  *  launched — adopting one it did not would drop the stealth silently. */
 async function recordedEndpoint(userDataDir: string): Promise<CdpEndpoint | undefined> {
   let record: string;
@@ -265,7 +265,7 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   // Only the flags SeleniumBase does not already set; see CLAUDE.md "What the
   // sidecar launches with" for the three anti-throttling ones it now owns.
   const args = [
-    // jobbot manages its own tabs; a killed run must start clean.
+    // PostingWatch manages its own tabs; a killed run must start clean.
     '--disable-session-crashed-bubble',
     '--hide-crash-restore-bubble',
   ];
@@ -316,7 +316,7 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   // mid-sweep rotation runs no reset at all, so every launch starts blank.
   clearSavedSession(userDataDir);
   log(`[browser] launching ${binary} on ${userDataDir} via the SeleniumBase sidecar`);
-  const windowFile = isPlacedByJobbot(process.platform) ? getWindowFile(profile) : undefined;
+  const windowFile = isPlacedByPostingWatch(process.platform) ? getWindowFile(profile) : undefined;
   const endpoint = await launchBrowser({ profile, userDataDir, binary, args, windowFile });
   rememberEndpoint(userDataDir, endpoint);
   return endpoint;

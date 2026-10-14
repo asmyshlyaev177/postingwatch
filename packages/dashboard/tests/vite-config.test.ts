@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 // Written before the config is imported: it reads the settings file as it loads.
 await vi.hoisted(async () => {
   const fs = await import('node:fs');
-  const file = `${process.env.TMPDIR ?? '/tmp'}/jobbot-vite-${process.pid}.jsonc`;
+  const file = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-vite-${process.pid}.jsonc`;
   fs.writeFileSync(file, '// scratch\n{ "API_HOST": "0.0.0.0", "DASHBOARD_PORT": 4100 }\n');
   process.env.SETTINGS_FILE = file;
   delete process.env.API_HOST;

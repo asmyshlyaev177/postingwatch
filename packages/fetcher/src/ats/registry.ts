@@ -1,6 +1,6 @@
-import { config } from '@jobbot/core/config';
-import { matchesBlacklistedCompany } from '@jobbot/core/utils';
-import type { AtsBoard, AtsBoardKey } from '@jobbot/api/contract';
+import { config } from '@postingwatch/core/config';
+import { matchesBlacklistedCompany } from '@postingwatch/core/utils';
+import type { AtsBoard, AtsBoardKey } from '@postingwatch/api/contract';
 import { boardFromUrl, companyFromToken } from './providers.js';
 
 /**

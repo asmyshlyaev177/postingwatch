@@ -1,5 +1,5 @@
 // Per browser, like the model-down dismissal: the API has no record of who declined the wizard.
-const SKIPPED_KEY = 'jobbot:setup-skipped';
+const SKIPPED_KEY = 'postingwatch:setup-skipped';
 
 export const isSetupSkipped = (): boolean => localStorage.getItem(SKIPPED_KEY) === '1';
 

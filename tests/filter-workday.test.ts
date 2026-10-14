@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { settings } from '@jobbot/core/settings-schema';
+import { settings } from '@postingwatch/core/settings-schema';
 import { classifyPosting, formatJobSites } from '../scripts/filter-workday.js';
 
 describe('formatJobSites', () => {

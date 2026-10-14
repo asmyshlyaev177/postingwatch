@@ -1,6 +1,6 @@
 import { runOnce } from './run.js';
 import { shutdownSidecar } from './sidecar.js';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 
 // The sidecar owns the browsers, so it is torn down explicitly rather than left
 // to notice this process is gone.

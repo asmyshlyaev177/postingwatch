@@ -5,21 +5,21 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { RUNDLL32 } from '@jobbot/core/windows-programs';
+import { RUNDLL32 } from '@postingwatch/core/windows-programs';
 import { isStale } from '../scripts/bundle-freshness.js';
 import { getUrlOpener } from '../scripts/start.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SHORTCUT_FILES: Partial<Record<NodeJS.Platform, string>> = {
-  win32: 'JobBot.lnk',
-  darwin: 'JobBot.command',
-  linux: 'jobbot.desktop',
+  win32: 'PostingWatch.lnk',
+  darwin: 'PostingWatch.command',
+  linux: 'postingwatch.desktop',
 };
 const dirs: string[] = [];
 const servers: http.Server[] = [];
 
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-start-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-start-'));
   dirs.push(dir);
   return dir;
 }
@@ -58,10 +58,10 @@ function runStart(
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      ['--import', 'tsx', 'scripts/jobbot.ts', 'start', ...args],
+      ['--import', 'tsx', 'scripts/postingwatch.ts', 'start', ...args],
       {
         cwd: REPO_ROOT,
-        env: { ...process.env, PORTLESS: '', JOBBOT_API_URL: '', ...env },
+        env: { ...process.env, PORTLESS: '', POSTINGWATCH_API_URL: '', ...env },
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
@@ -82,7 +82,7 @@ describe('pnpm start', () => {
     const run = await runStart({
       SETTINGS_FILE: settingsFile,
       DATA_DIR: path.join(dir, 'data'),
-      JOBBOT_SHORTCUT_DIR: makeTempDir(),
+      POSTINGWATCH_SHORTCUT_DIR: makeTempDir(),
       API_HOST: '127.0.0.1',
       DASHBOARD_PORT: String(port),
     });
@@ -96,7 +96,7 @@ describe('pnpm start', () => {
 
   // Only Linux finds its opener on PATH, where a stand-in can take its place.
   it.runIf(process.platform === 'linux')(
-    'opens the dashboard in the default browser when the shortcut asks, even with jobbot running',
+    'opens the dashboard in the default browser when the shortcut asks, even with PostingWatch running',
     async () => {
       const dir = makeTempDir();
       const port = await startFakeApi();
@@ -109,7 +109,7 @@ describe('pnpm start', () => {
         {
           SETTINGS_FILE: path.join(dir, 'settings.jsonc'),
           DATA_DIR: path.join(dir, 'data'),
-          JOBBOT_SHORTCUT_DIR: makeTempDir(),
+          POSTINGWATCH_SHORTCUT_DIR: makeTempDir(),
           API_HOST: '127.0.0.1',
           DASHBOARD_PORT: String(port),
           PATH: `${dir}:${process.env.PATH}`,
@@ -133,7 +133,7 @@ describe('pnpm start', () => {
       {
         SETTINGS_FILE: settingsFile,
         DATA_DIR: path.join(dir, 'data'),
-        JOBBOT_SHORTCUT_DIR: makeTempDir(),
+        POSTINGWATCH_SHORTCUT_DIR: makeTempDir(),
         API_HOST: '127.0.0.1',
         DASHBOARD_PORT: String(port),
       },
@@ -154,14 +154,14 @@ describe('pnpm start', () => {
       await runStart({
         SETTINGS_FILE: settingsFile,
         DATA_DIR: path.join(path.dirname(settingsFile), 'data'),
-        JOBBOT_SHORTCUT_DIR: desktop,
+        POSTINGWATCH_SHORTCUT_DIR: desktop,
         API_HOST: '127.0.0.1',
         DASHBOARD_PORT: String(await startFakeApi()),
       });
       return desktop;
     }
 
-    it('adds the JobBot shortcut on the first run, the one with no settings file yet', async () => {
+    it('adds the PostingWatch shortcut on the first run, the one with no settings file yet', async () => {
       const desktop = await startWithDesktop(path.join(makeTempDir(), 'settings.jsonc'));
 
       expect(fs.readdirSync(desktop)).toEqual([SHORTCUT_FILES[process.platform]]);

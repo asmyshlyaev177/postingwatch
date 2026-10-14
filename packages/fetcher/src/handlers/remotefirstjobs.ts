@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import { parseLocationGeneric } from './location.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import type { SiteHandler, ExtractContext } from './types.js';

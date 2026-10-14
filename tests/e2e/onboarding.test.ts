@@ -5,8 +5,8 @@
 
 import fs from 'node:fs';
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import type { Health, SettingsView } from '@jobbot/api/contract';
-import { DEFAULT_JOB_SITES } from '@jobbot/core/default-job-sites';
+import type { Health, SettingsView } from '@postingwatch/api/contract';
+import { DEFAULT_JOB_SITES } from '@postingwatch/core/default-job-sites';
 import {
   openPage,
   startApi,

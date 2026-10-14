@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { SiteConfig } from '@jobbot/core/types';
+import type { SiteConfig } from '@postingwatch/core/types';
 import {
   linkedinSearchHandler,
   linkedinPublicSearchHandler,
@@ -17,11 +17,11 @@ const fixture = (name: string) =>
 
 async function withExcluded(needles: string[]) {
   vi.resetModules();
-  vi.doMock('@jobbot/core/config', () => ({
+  vi.doMock('@postingwatch/core/config', () => ({
     config: { excludedLocations: needles, dataDir: '/tmp' },
   }));
   const handlerMod = await import('#src/handlers/linkedin.js');
-  const locMod = await import('@jobbot/core/location/location');
+  const locMod = await import('@postingwatch/core/location/location');
   return {
     handler: handlerMod.linkedinSearchHandler,
     locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',

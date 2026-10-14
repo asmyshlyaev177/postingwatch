@@ -24,11 +24,11 @@ describe('remotefirstjobsHandler.parseLocation', () => {
 describe('remotefirstjobsHandler location filtering', () => {
   it('excludes the India remote posting when EXCLUDED_LOCATIONS=india', async () => {
     vi.resetModules();
-    vi.doMock('@jobbot/core/config', () => ({
+    vi.doMock('@postingwatch/core/config', () => ({
       config: { excludedLocations: ['india'], dataDir: '/tmp' },
     }));
     const handlerMod = await import('#src/handlers/remotefirstjobs.js');
-    const locMod = await import('@jobbot/core/location/location');
+    const locMod = await import('@postingwatch/core/location/location');
     const loc = handlerMod.remotefirstjobsHandler.parseLocation!(indiaDetail);
     expect(locMod.placeExclusion(loc) === 'excluded').toBe(true);
   });

@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { marked } from 'marked';
-import { htmlToMarkdown } from '@jobbot/core/html-markdown';
-import { markdownToText } from '@jobbot/core/markdown';
+import { htmlToMarkdown } from '@postingwatch/core/html-markdown';
+import { markdownToText } from '@postingwatch/core/markdown';
 
 // cheerio's .text() fuses words across these in minified markup ("decisions.Mentor").
 // That text only picks the element holding the posting; the description is its markdown.

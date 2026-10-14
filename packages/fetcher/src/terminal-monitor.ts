@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { log } from '@jobbot/core/debug';
-import { repoRoot } from '@jobbot/core/paths';
-import { POWERSHELL } from '@jobbot/core/windows-programs';
+import { log } from '@postingwatch/core/debug';
+import { repoRoot } from '@postingwatch/core/paths';
+import { POWERSHELL } from '@postingwatch/core/windows-programs';
 
 /** A monitor's work area, what the taskbar or the menu bar and Dock leave free, with the top-left
  *  origin Chromium's window flags take: pixels on Windows, points on macOS. */
@@ -18,7 +18,7 @@ const workAreaSchema = z.object({
 export type WorkArea = z.infer<typeof workAreaSchema>;
 
 const screenLayoutSchema = z.object({
-  /** The screen showing jobbot's terminal; null when no window shows it. */
+  /** The screen showing PostingWatch's terminal; null when no window shows it. */
   terminal: workAreaSchema.nullable(),
   screens: z.array(workAreaSchema),
 });
@@ -37,7 +37,7 @@ const windowListSchema = z.object({
   windows: z.array(
     rectSchema.extend({ pid: z.number().int(), layer: z.number().int(), alpha: z.number() }),
   ),
-  /** Terminal.app's window that runs jobbot, top-left origin; null in any other terminal. */
+  /** Terminal.app's window that runs PostingWatch, top-left origin; null in any other terminal. */
   terminal: rectSchema.nullable(),
 });
 export type WindowList = z.infer<typeof windowListSchema>;
@@ -91,7 +91,7 @@ export function getAncestors(pid: number, psOutput: string): Ancestor[] {
   return chain;
 }
 
-/** The tty to look up in Terminal.app, only when jobbot runs there: asking about another app's
+/** The tty to look up in Terminal.app, only when PostingWatch runs there: asking about another app's
  *  windows would make macOS prompt for Automation permission, while Terminal may script itself. */
 export function getTerminalAppTty(ancestors: Ancestor[]): string | null {
   if (!ancestors.some((a) => a.command.endsWith(TERMINAL_APP))) return null;
@@ -133,8 +133,8 @@ function toWorkArea(screen: Screen, primaryHeight: number): WorkArea {
   };
 }
 
-/** Terminal.app names the window that runs jobbot. Any other terminal is the nearest ancestor with a
- *  window, and as nothing says which of its windows runs jobbot, its front one stands in. */
+/** Terminal.app names the window that runs PostingWatch. Any other terminal is the nearest ancestor with a
+ *  window, and as nothing says which of its windows runs PostingWatch, its front one stands in. */
 export function pickTerminalWorkArea(ancestors: number[], list: WindowList): WorkArea | null {
   const primaryHeight = list.screens[0]?.frame.height;
   const terminal = list.terminal ?? findFrontWindow(ancestors, list.windows);

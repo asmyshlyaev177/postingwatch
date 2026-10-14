@@ -1,12 +1,12 @@
-import type { JobFacts } from '@jobbot/api/contract';
-import { htmlToMarkdown } from '@jobbot/core/html-markdown';
+import type { JobFacts } from '@postingwatch/api/contract';
+import { htmlToMarkdown } from '@postingwatch/core/html-markdown';
 import {
   ABOUT_THE_JOB_SELECTOR,
   DESCRIPTION_FALLBACK_SELECTORS,
   isPostedDate,
   skipReasonOf,
   workTypeOfBadge,
-} from '@jobbot/core/linkedin-rules';
+} from '@postingwatch/core/linkedin-rules';
 
 type WorkType = NonNullable<JobFacts['workTypes']>[number];
 

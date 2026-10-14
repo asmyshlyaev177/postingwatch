@@ -1,8 +1,8 @@
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import * as fmt from '@jobbot/core/log-formats';
-import { matchesSearchTitle, type SearchMatch } from '@jobbot/core/search-match';
-import { findKeywords } from '@jobbot/core/utils';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import * as fmt from '@postingwatch/core/log-formats';
+import { matchesSearchTitle, type SearchMatch } from '@postingwatch/core/search-match';
+import { findKeywords } from '@postingwatch/core/utils';
 import * as api from '../client.js';
 import { descriptionMarkdown, htmlToText } from './detail-page.js';
 import type { AtsJob } from '../ats/providers.js';
@@ -14,7 +14,7 @@ import {
   harvestBoards,
   selectDueBoards,
 } from '../ats/registry.js';
-import type { AtsBoard } from '@jobbot/api/contract';
+import type { AtsBoard } from '@postingwatch/api/contract';
 import { runPool } from '../pool.js';
 import { DETAIL_SOURCE, LIST_SOURCE, type CachedPosting, type SiteHandler } from './types.js';
 import { workTypesOf } from './work-type.js';

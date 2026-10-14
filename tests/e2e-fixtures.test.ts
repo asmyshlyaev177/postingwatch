@@ -4,8 +4,8 @@
  * e2e run reported a posting missing minutes in.
  */
 import { describe, it, expect } from 'vitest';
-import { computeSimhash, hammingDistance } from '@jobbot/core/simhash';
-import { config } from '@jobbot/core/config';
+import { computeSimhash, hammingDistance } from '@postingwatch/core/simhash';
+import { config } from '@postingwatch/core/config';
 import { description } from './e2e/scenarios/html.js';
 import type { Posting } from './e2e/scenarios/html.js';
 import { ARC_POSTINGS } from './e2e/scenarios/arc.js';

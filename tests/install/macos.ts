@@ -14,7 +14,7 @@ export const DIALOG_EXIT = 97;
  */
 export function inTerminal(script: string): string {
   const encoded = Buffer.from(script, 'utf8').toString('base64');
-  return `dir="$HOME/jobbot-test-runs"
+  return `dir="$HOME/postingwatch-test-runs"
 mkdir -p "$dir"
 id="run-$(date +%s)-$RANDOM"
 log="$dir/$id.log" done_file="$dir/$id.exit"

@@ -59,7 +59,7 @@ const MAX_AGE_DAYS = 3;
  */
 async function handlerWithConfig() {
   vi.resetModules();
-  vi.doMock('@jobbot/core/config', () => ({
+  vi.doMock('@postingwatch/core/config', () => ({
     config: { keywords: [], stopWords: STOP_WORDS, maxAgeDays: MAX_AGE_DAYS, dataDir: '/tmp' },
   }));
   return (await import('#src/handlers/workday.js')).workdayHandler;

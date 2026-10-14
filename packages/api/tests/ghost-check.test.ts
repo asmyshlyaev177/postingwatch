@@ -2,25 +2,25 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import type { Server } from 'node:http';
 
 vi.hoisted(() => {
-  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-ghost-${process.pid}.jsonc`;
+  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-ghost-${process.pid}.jsonc`;
 });
 
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   withSite: (_s: string, fn: () => unknown) => fn(),
   newRunId: () => 'run',
 }));
-vi.mock('@jobbot/core/health/site-health', () => ({ degradedSites: () => [] }));
+vi.mock('@postingwatch/core/health/site-health', () => ({ degradedSites: () => [] }));
 // The model answers nothing real: the check spends credit.
 const askModel = vi.hoisted(() => vi.fn());
-vi.mock('@jobbot/core/llm', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@jobbot/core/llm')>()),
+vi.mock('@postingwatch/core/llm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@postingwatch/core/llm')>()),
   askModel: (...args: unknown[]) => askModel(...args) as Promise<string>,
 }));
 
-import { closeDb, openDb } from '@jobbot/core/db';
-import { submitJob } from '@jobbot/core/jobs';
+import { closeDb, openDb } from '@postingwatch/core/db';
+import { submitJob } from '@postingwatch/core/jobs';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 

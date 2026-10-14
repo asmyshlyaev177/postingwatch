@@ -1,5 +1,5 @@
 /**
- * Walls real sites served the jobbot browser on 2026-09-29, each in its own shape: the status,
+ * Walls real sites served the PostingWatch browser on 2026-09-29, each in its own shape: the status,
  * the title and the copy, with the sites' names swapped out. Visit state resets per test.
  */
 

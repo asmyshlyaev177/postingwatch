@@ -1,4 +1,4 @@
-import { COMMENT_MARKER } from '@jobbot/core/job-site-lines';
+import { COMMENT_MARKER } from '@postingwatch/core/job-site-lines';
 
 /** Replace `text[from, to)` with `insert`, then select `selectionStart`..`selectionEnd`. */
 export interface LineCommentEdit {

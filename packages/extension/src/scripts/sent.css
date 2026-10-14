@@ -1,10 +1,10 @@
-[componentkey]:has(> .jobbot-sent) {
+[componentkey]:has(> .postingwatch-sent) {
   position: relative;
 }
 
 /* A fixed spot under the dismiss button, above a blocked card's cover. It can hide the end of a
    viewed "Easy Apply" footer, which reaches the edge; Alex accepted that (2026-10-02). */
-.jobbot-sent {
+.postingwatch-sent {
   position: absolute;
   right: 13px;
   bottom: 8px;
@@ -17,7 +17,7 @@
 }
 
 /* Drawn with borders: a ✓ glyph would take whatever font the system falls back to. */
-.jobbot-sent::after {
+.postingwatch-sent::after {
   content: '';
   position: absolute;
   left: 5px;

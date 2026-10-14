@@ -6,8 +6,8 @@ import type {
   Settings,
   SettingsView,
   SubmitResult,
-} from '@jobbot/api/contract';
-import { DEFAULT_API_PORT, getLocalApiUrl } from '@jobbot/core/api-address';
+} from '@postingwatch/api/contract';
+import { DEFAULT_API_PORT, getLocalApiUrl } from '@postingwatch/core/api-address';
 
 export const DEFAULT_API_URL = getLocalApiUrl('127.0.0.1', DEFAULT_API_PORT);
 

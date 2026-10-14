@@ -1,9 +1,9 @@
 import * as cheerio from 'cheerio';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { stripNoise } from './html-utils.js';
 import { waitForStableText } from './wait-content.js';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 import type { SiteHandler } from './types.js';
 
 /**

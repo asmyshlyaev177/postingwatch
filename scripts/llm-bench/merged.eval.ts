@@ -11,9 +11,9 @@
  */
 import { evalite } from 'evalite';
 import { loadCases, makeProgress, classifyJson, model, trialCount } from './eval-harness.js';
-import { buildMergedPrompt, hasMergedFacts } from '@jobbot/core/merged-prompt';
-import { scoreRemote } from '@jobbot/core/remote-scope';
-import { scoreRelevance } from '@jobbot/core/relevance-score';
+import { buildMergedPrompt, hasMergedFacts } from '@postingwatch/core/merged-prompt';
+import { scoreRemote } from '@postingwatch/core/remote-scope';
+import { scoreRelevance } from '@postingwatch/core/relevance-score';
 
 /** Only the fields a case actually labels are graded. */
 type Field =

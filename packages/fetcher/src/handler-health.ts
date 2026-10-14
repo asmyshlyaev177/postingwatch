@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import {
   PARSED_FIELDS,
   handlerHealthPath,
@@ -8,15 +8,19 @@ import {
   hitRateOf,
   isDrifted,
   loadHandlerHealth,
-} from '@jobbot/core/health/handler-health';
+} from '@postingwatch/core/health/handler-health';
 import type {
   FieldHealth,
   HandlerHealthState,
   ParsedField,
-} from '@jobbot/core/health/handler-health';
-import { MIN_PARSED_DESCRIPTION_CHARS, isLoaded, pageKindOf } from '@jobbot/core/health/page-kind';
-import * as fmt from '@jobbot/core/log-formats';
-import type { JobFacts } from '@jobbot/core/types';
+} from '@postingwatch/core/health/handler-health';
+import {
+  MIN_PARSED_DESCRIPTION_CHARS,
+  isLoaded,
+  pageKindOf,
+} from '@postingwatch/core/health/page-kind';
+import * as fmt from '@postingwatch/core/log-formats';
+import type { JobFacts } from '@postingwatch/core/types';
 import { genericHandler } from './handlers/generic.js';
 import { DETAIL_SOURCE, type SiteHandler } from './handlers/types.js';
 

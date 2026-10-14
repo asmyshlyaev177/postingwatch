@@ -82,7 +82,7 @@ describe('a browser already running on the profile dir', () => {
   // The launch then never returns — the sidecar reads one command at a time, so
   // every later launch dies behind it — and the next run cannot start at all.
   it('adopts it instead of launching a second one over it', async () => {
-    const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-profile-'));
+    const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-e2e-profile-'));
     const holder = holdProfile(profileDir);
     try {
       await holder.ready;

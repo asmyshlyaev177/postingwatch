@@ -168,7 +168,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow.
   description is the company blurb, the role and the stack, with location,
   commitment, visa and experience in front: the blurb alone let three
   non-engineering roles pass (2026-09-22), and `US citizen/visa only` is stated
-  nowhere in the prose. The `/companies` directory needs the jobbot browser's
+  nowhere in the prose. The `/companies` directory needs the PostingWatch browser's
   workatastartup login. A lapsed one redirects it to `/`, whose featured jobs
   read as a healthy list, so from about 2026-09-23 the fetcher read those
   instead of the filtered search. `isAuthRedirect` reports that redirect as a
@@ -221,7 +221,7 @@ Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAU
 
 ## LinkedIn
 
-The rules read off a posting's text are `@jobbot/core/linkedin-rules`, shared
+The rules read off a posting's text are `@postingwatch/core/linkedin-rules`, shared
 with the extension's pane reader: the work-type badge, the skip reason (closed,
 applicant counts, a repost's count ignored), the relative and `Posted` dates,
 and the description selectors. Before 2026-10-09 each was typed twice, and the
@@ -289,7 +289,7 @@ board's result resolves to a LinkedIn URL.
 **`og:description` is usually truncated (~160 chars)** — prefer a full in-page
 selector (`.prose`, `main`) via `extractDescription`, and use og:description
 only as a last resort. If `parseDetailPage` returns no `company`, the scraper
-falls back to `companyFromTitle` (`@jobbot/core/utils`), which splits on `" | "`
+falls back to `companyFromTitle` (`@postingwatch/core/utils`), which splits on `" | "`
 and not on `" at "` — so a `"Role at Company"` title (workatastartup) yields no
 company and silently skips the `(company, title)` cross-listing dedup unless the
 handler parses company itself.

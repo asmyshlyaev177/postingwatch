@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
-import { searchQueries } from '@jobbot/core/search-match';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
+import { searchQueries } from '@postingwatch/core/search-match';
 import { stripNoise } from './html-utils.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import type { SiteHandler, ExtractContext } from './types.js';

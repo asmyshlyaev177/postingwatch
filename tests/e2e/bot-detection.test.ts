@@ -103,8 +103,8 @@ const WAIT_MS = 1300;
 
 let dataDir = '';
 let probe: Probe;
-let browser: typeof import('@jobbot/fetcher/browser');
-let sidecar: typeof import('@jobbot/fetcher/sidecar');
+let browser: typeof import('@postingwatch/fetcher/browser');
+let sidecar: typeof import('@postingwatch/fetcher/sidecar');
 
 /** Every way the fetcher opens a page, each at a path of its own so its report names it. */
 const PAGES = [
@@ -135,14 +135,14 @@ const PAGES = [
 ];
 
 beforeAll(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-e2e-bot-detection-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-e2e-bot-detection-'));
   // Before the import: config is read once, when its module loads.
   Object.assign(process.env, quietEnv(dataDir), {
     CHROME_USER_DATA_DIR: path.join(dataDir, 'main-profile'),
   });
   [browser, sidecar, probe] = await Promise.all([
-    import('@jobbot/fetcher/browser'),
-    import('@jobbot/fetcher/sidecar'),
+    import('@postingwatch/fetcher/browser'),
+    import('@postingwatch/fetcher/sidecar'),
     startProbe(),
   ]);
   for (const page of PAGES) await page.open(probe.url(page.path));
@@ -169,9 +169,9 @@ describe('BotD', () => {
 
 // whoishiring.io's map throws without WebGL and renders nothing (2026-10-03). Omarchy's
 // brave-flags.conf passes --use-gl=desktop, which leaves a Wayland browser no GL context.
-// JOBBOT_E2E_NO_GPU=1 skips it on a machine with no GPU at all, as a Windows guest in QEMU is:
+// POSTINGWATCH_E2E_NO_GPU=1 skips it on a machine with no GPU at all, as a Windows guest in QEMU is:
 // Chromium no longer falls back to software WebGL by itself (tests/install/windows.test.ts).
-describe.skipIf(process.env.JOBBOT_E2E_NO_GPU === '1')('WebGL', () => {
+describe.skipIf(process.env.POSTINGWATCH_E2E_NO_GPU === '1')('WebGL', () => {
   it.each(PAGES)('creates a context on $name', ({ path: pagePath }) => {
     expect(probe.reports.get(pagePath)?.webgl).toMatch(/^WebGL/);
   });

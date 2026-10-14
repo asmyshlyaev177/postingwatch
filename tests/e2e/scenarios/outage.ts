@@ -43,7 +43,7 @@ export function registerOutage(app: Express): void {
     const { id, title } = UNRESOLVABLE_POSTING;
     const links = [
       ...Object.values(OUTAGE_POSTINGS).map((p) => [`${origin(req)}/outage/jobs/${p.id}`, p.title]),
-      [`http://jobbot-e2e-${id}.invalid/outage/jobs/${id}`, title],
+      [`http://postingwatch-e2e-${id}.invalid/outage/jobs/${id}`, title],
     ];
     const items = links.map(([href, text]) => `<li><a href="${href}">${text}</a></li>`).join('');
     res.type('html').end(page('Open positions', `<h1>Open positions</h1><ul>${items}</ul>`));

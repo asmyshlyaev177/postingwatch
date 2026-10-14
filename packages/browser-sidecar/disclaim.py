@@ -1,5 +1,5 @@
 """Turns this process into the program named in argv[1:], keeping its pid, and makes that program
-answer for itself in macOS's privacy checks rather than the app that started jobbot. The sidecar
+answer for itself in macOS's privacy checks rather than the app that started PostingWatch. The sidecar
 starts the browser through it on macOS."""
 
 import ctypes

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# jobbot's installer for Linux and macOS: `curl -fsSL <url>/install.sh | bash`, or `./install.sh` in
+# PostingWatch's installer for Linux and macOS: `curl -fsSL <url>/install.sh | bash`, or `./install.sh` in
 # a checkout. sudo runs only for what the system lacks (git, Brave on Linux); Node, pnpm and uv go
 # under $HOME, and a rerun updates the checkout and installs nothing that is already there.
 # macOS runs it with bash 3.2: no empty arrays under `set -u`, and no bash 4 features.
 set -euo pipefail
 
-REPO="${JOBBOT_REPO:-https://github.com/asmyshlyaev177/jobbot.git}"
-REF="${JOBBOT_REF:-}"
-DIR="${JOBBOT_DIR:-$HOME/jobbot}"
+REPO="${POSTINGWATCH_REPO:-https://github.com/asmyshlyaev177/jobbot.git}"
+REF="${POSTINGWATCH_REF:-}"
+DIR="${POSTINGWATCH_DIR:-$HOME/postingwatch}"
 NVM_VERSION=v0.40.8
 BRAVE_INSTALLER=https://dl.brave.com/install.sh
 BRAVE_AUR=https://aur.archlinux.org/brave-bin.git
@@ -71,7 +71,7 @@ install_packages() {
   esac
 }
 
-# The same places jobbot's own lookup tries (packages/fetcher/src/browser-binary.ts).
+# The same places PostingWatch's own lookup tries (packages/fetcher/src/browser-binary.ts).
 find_brave() {
   local dir
   if [ "$OS" = Darwin ]; then
@@ -152,7 +152,7 @@ install_brave() {
   fi
   local sudo_note=' (sudo may ask for your password)'
   [ "$OS" != Darwin ] || sudo_note=''
-  say "Installing Brave, the browser jobbot fetches with$sudo_note"
+  say "Installing Brave, the browser PostingWatch fetches with$sudo_note"
   if [ "$OS" = Darwin ]; then
     install_brave_dmg
   elif [ "$pm" = pacman ] && ! pacman -Si brave-browser >/dev/null 2>&1; then
@@ -192,13 +192,13 @@ install_command_line_tools() {
   done
 }
 
-is_jobbot_checkout() { grep -qs '"name": "jobbot"' "$1/package.json"; }
+is_postingwatch_checkout() { grep -qs '"name": "postingwatch"' "$1/package.json"; }
 
 checkout_dir_of_script() {
   local script="${BASH_SOURCE[0]:-}"
   [ -f "$script" ] || return 1
   script="$(cd "$(dirname "$script")" && pwd)"
-  is_jobbot_checkout "$script" && echo "$script"
+  is_postingwatch_checkout "$script" && echo "$script"
 }
 
 get_checkout() {
@@ -206,13 +206,13 @@ get_checkout() {
   if own="$(checkout_dir_of_script)"; then
     DIR="$own"
     say "Installing the checkout at $DIR"
-  elif is_jobbot_checkout "$DIR" && [ -d "$DIR/.git" ]; then
+  elif is_postingwatch_checkout "$DIR" && [ -d "$DIR/.git" ]; then
     say "Updating $DIR"
     git -C "$DIR" pull --ff-only || warn "$DIR did not update (local changes?), so it installs as it is"
   elif [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
-    die "$DIR is not a jobbot checkout; set JOBBOT_DIR to another folder"
+    die "$DIR is not a PostingWatch checkout; set POSTINGWATCH_DIR to another folder"
   else
-    say "Cloning jobbot into $DIR"
+    say "Cloning PostingWatch into $DIR"
     git clone ${REF:+--branch "$REF"} "$REPO" "$DIR"
   fi
 }
@@ -281,18 +281,18 @@ main() {
   get_checkout
   cd "$DIR"
   setup_node
-  say "Installing jobbot's packages"
+  say "Installing PostingWatch's packages"
   pnpm install --frozen-lockfile
-  say "Building jobbot and its dashboard, and installing the browser sidecar"
+  say "Building PostingWatch and its dashboard, and installing the browser sidecar"
   pnpm start --prepare
-  say "jobbot is installed in $DIR"
+  say "PostingWatch is installed in $DIR"
   if [ "$OS" = Darwin ]; then
-    echo "Start it from the JobBot shortcut on your desktop, or with: cd $DIR && pnpm start --open"
+    echo "Start it from the PostingWatch shortcut on your desktop, or with: cd $DIR && pnpm start --open"
   else
-    echo "Start it from your app menu (JobBot), or with: cd $DIR && pnpm start --open"
+    echo "Start it from your app menu (PostingWatch), or with: cd $DIR && pnpm start --open"
   fi
   [ -z "${INSTALLED_NVM:-}" ] || echo "Open a new terminal first: this one does not have Node on its PATH yet."
-  if [ "${JOBBOT_START:-1}" = 1 ]; then exec pnpm start --open; fi
+  if [ "${POSTINGWATCH_START:-1}" = 1 ]; then exec pnpm start --open; fi
 }
 
 main "$@"

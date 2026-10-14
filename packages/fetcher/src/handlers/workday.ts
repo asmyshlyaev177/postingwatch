@@ -1,10 +1,10 @@
 import * as cheerio from 'cheerio';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 import { normalizeWorkType } from '../ats/providers.js';
 import { singleWorkType } from './work-type.js';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 const PAGE_SIZE = 20;

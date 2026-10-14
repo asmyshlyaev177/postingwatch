@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** The bundle `pnpm start` runs, from the repo root. */
-export const BUNDLE = path.join('dist', 'jobbot.mjs');
+export const BUNDLE = path.join('dist', 'postingwatch.mjs');
 
 /** Beside a bundle: the repo-relative files it was built from. */
 export const getInputsFile = (bundle: string): string => bundle.replace(/\.mjs$/, '.inputs.json');

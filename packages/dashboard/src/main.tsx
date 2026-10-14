@@ -5,7 +5,9 @@ import { BrowserRouter } from 'react-router';
 import './index.css';
 import App from './App';
 import { createQueryClient, trackWindowFocus } from './query-client';
+import { moveOldStorageKeys } from './lib/storage-rename';
 
+moveOldStorageKeys();
 trackWindowFocus();
 const queryClient = createQueryClient();
 

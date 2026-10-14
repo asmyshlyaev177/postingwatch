@@ -12,11 +12,11 @@ const parse = (html: string) => greenhouseHandler.parseListPageLinks!(html);
 
 async function withExcluded(needles: string[]) {
   vi.resetModules();
-  vi.doMock('@jobbot/core/config', () => ({
+  vi.doMock('@postingwatch/core/config', () => ({
     config: { excludedLocations: needles, dataDir: '/tmp' },
   }));
   const handlerMod = await import('#src/handlers/greenhouse.js');
-  const locMod = await import('@jobbot/core/location/location');
+  const locMod = await import('@postingwatch/core/location/location');
   return {
     handler: handlerMod.greenhouseHandler,
     locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',

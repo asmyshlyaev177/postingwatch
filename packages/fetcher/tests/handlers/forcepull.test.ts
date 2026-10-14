@@ -76,12 +76,12 @@ describe('forcepullHandler.shouldSkipDetail region filter', () => {
 
   it('keeps "US only" when ALLOWED_LOCATIONS includes the US', async () => {
     vi.resetModules();
-    vi.doMock('@jobbot/core/config', () => ({
+    vi.doMock('@postingwatch/core/config', () => ({
       config: { allowedLocations: ['us'], workTypes: [], dataDir: '/tmp' },
     }));
     const { forcepullHandler: h } = await import('#src/handlers/forcepull.js');
     expect(h.shouldSkipDetail!(usOnly)).toBeNull();
-    vi.doUnmock('@jobbot/core/config');
+    vi.doUnmock('@postingwatch/core/config');
     vi.resetModules();
   });
 });

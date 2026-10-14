@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { parseDetailPageGeneric, extractDescription } from './detail-page.js';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 import { stripNoise } from './html-utils.js';
 import { singleWorkType, workTypeFromLocationText } from './work-type.js';
 import type { SiteHandler } from './types.js';

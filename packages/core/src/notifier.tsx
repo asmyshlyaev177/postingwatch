@@ -47,7 +47,7 @@ export function notifyDesktop(
       // critical urgency; the transient hint keeps the popup out of the tray.
       urgency: 'normal',
       hint: 'int:transient:1',
-      'app-name': 'JobBot',
+      'app-name': 'PostingWatch',
     };
     desktop.notify(notification, warnIfFailed);
   } catch {
@@ -86,7 +86,7 @@ export function buildText(results: SiteResult[]): string {
         r.landedUrl && r.landedUrl !== r.site.url ? `\n  (landed: ${r.landedUrl})` : '';
       parts.push(`  ${r.site.name}: ${r.site.url}${redirect}`);
     }
-    parts.push('\nPlease sign in manually so JobBot can resume monitoring these sites.');
+    parts.push('\nPlease sign in manually so PostingWatch can resume monitoring these sites.');
   }
 
   const botSites = results.filter((r) => r.botBlocked);
@@ -111,7 +111,7 @@ function buildTelegramMessage(results: SiteResult[]): string {
   const withNew = results.filter((r) => r.newEntries.length > 0);
   if (withNew.length > 0) {
     const total = withNew.reduce((s, r) => s + r.newEntries.length, 0);
-    parts.push(`<b>JobBot — ${total} new job${total === 1 ? '' : 's'}</b>`);
+    parts.push(`<b>PostingWatch — ${total} new job${total === 1 ? '' : 's'}</b>`);
     for (const r of withNew) {
       parts.push(`\n<b>${r.site.name}</b>`);
       for (const e of r.newEntries) {
@@ -251,7 +251,7 @@ async function sendEmail(results: SiteResult[]): Promise<void> {
   await transport.sendMail({
     from: config.notify.from,
     to: config.notify.to,
-    subject: `JobBot: ${subjectParts.join(' | ')}`,
+    subject: `PostingWatch: ${subjectParts.join(' | ')}`,
     text: buildText(results),
     html,
   });

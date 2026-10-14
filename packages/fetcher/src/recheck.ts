@@ -1,5 +1,5 @@
-import { log } from '@jobbot/core/debug';
-import { CLOSED_SKIP_REASON } from '@jobbot/core/types';
+import { log } from '@postingwatch/core/debug';
+import { CLOSED_SKIP_REASON } from '@postingwatch/core/types';
 import * as api from './client.js';
 import { linkedinDetailHttpHandler, linkedinPublicSearchHandler } from './handlers/linkedin.js';
 import { fetchPageHttp } from './http-page.js';

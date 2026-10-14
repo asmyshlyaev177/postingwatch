@@ -11,8 +11,8 @@ Wants=network-online.target
 After=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/bin/sh /root/jobbot-post-install.sh
-ExecStartPost=/bin/systemctl disable jobbot-post-install
+ExecStart=/bin/sh /root/postingwatch-post-install.sh
+ExecStartPost=/bin/systemctl disable postingwatch-post-install
 [Install]
 WantedBy=multi-user.target
 `;
@@ -41,18 +41,18 @@ function getRootOffset(raw: string): number {
 }
 
 export function finishOffline(disk: string, postInstall: string): void {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-finish-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-finish-'));
   const raw = path.join(dir, 'disk.raw');
   try {
     run('qemu-img', ['convert', '-O', 'raw', disk, raw]);
     fs.writeFileSync(path.join(dir, 'post-install.sh'), postInstall);
     fs.writeFileSync(path.join(dir, 'unit'), UNIT);
-    const unit = '/etc/systemd/system/jobbot-post-install.service';
+    const unit = '/etc/systemd/system/postingwatch-post-install.service';
     const commands = [
-      `write ${path.join(dir, 'post-install.sh')} /root/jobbot-post-install.sh`,
-      'sif /root/jobbot-post-install.sh mode 0100755',
+      `write ${path.join(dir, 'post-install.sh')} /root/postingwatch-post-install.sh`,
+      'sif /root/postingwatch-post-install.sh mode 0100755',
       `write ${path.join(dir, 'unit')} ${unit}`,
-      `symlink /etc/systemd/system/multi-user.target.wants/jobbot-post-install.service ${unit}`,
+      `symlink /etc/systemd/system/multi-user.target.wants/postingwatch-post-install.service ${unit}`,
     ];
     fs.writeFileSync(path.join(dir, 'commands'), `${commands.join('\n')}\n`);
     const target = `${raw}?offset=${getRootOffset(raw)}`;

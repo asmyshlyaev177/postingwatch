@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 
 vi.hoisted(() => {
-  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-coverage-${process.pid}.jsonc`;
+  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-coverage-${process.pid}.jsonc`;
 });
 
 const { SETTINGS, SETTING_KEYS, readSettingsFromEnv } = await import('#src/settings-registry.js');

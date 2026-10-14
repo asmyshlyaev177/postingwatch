@@ -2,11 +2,11 @@
  * What every evalite bench here repeats — env config, fixtures, the stderr progress
  * logger, the JSON parse — kept in one place so the benches can't drift apart.
  *
- * The model comes from settings.jsonc, as in production: @jobbot/core/config reads it.
+ * The model comes from settings.jsonc, as in production: @postingwatch/core/config reads it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import { jsonrepair } from 'jsonrepair';
 import { llmChat } from './llm-client.js';
 

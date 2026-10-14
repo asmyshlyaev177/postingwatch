@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { stripNoise } from './html-utils.js';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 
 const DESC_HEADING_RE =
   /\b(about the (?:job|role|position)|job description|responsibilities|what you.?ll? do|requirements|qualifications)\b/i;

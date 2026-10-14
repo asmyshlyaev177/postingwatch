@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { JobFacts, PlaceVerdicts } from '@jobbot/api/contract';
+import type { JobFacts, PlaceVerdicts } from '@postingwatch/api/contract';
 import { COVER_CLASS } from '#src/scripts/blocked.js';
 import { NOTICE_ID } from '#src/scripts/notice.js';
 import type {
@@ -190,7 +190,7 @@ describe('the notice about the posting the URL names', () => {
   // Pinned here, not imported, like SETTLE_MS.
   const UNREAD_GRACE_MS = 5_000;
   const UNREADABLE =
-    "jobbot can't find this posting on the page and sent nothing. LinkedIn may have changed its layout.";
+    "PostingWatch can't find this posting on the page and sent nothing. LinkedIn may have changed its layout.";
   const notice = () => document.getElementById(NOTICE_ID)?.textContent ?? null;
   const sentUrls = () => browser.sent.map((facts) => facts.url);
 
@@ -236,7 +236,7 @@ describe('the notice about the posting the URL names', () => {
     await settle();
     expect(sentUrls()).toEqual([`https://www.linkedin.com/jobs/view/${ID}/`]);
     expect(notice()).toBe(
-      "jobbot couldn't read this posting's location, date, and work type. LinkedIn may have changed its layout.",
+      "PostingWatch couldn't read this posting's location, date, and work type. LinkedIn may have changed its layout.",
     );
   });
 

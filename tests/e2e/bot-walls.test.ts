@@ -1,10 +1,10 @@
 /**
- * Bot walls in the shapes real sites served the jobbot browser on 2026-09-29. A block is
+ * Bot walls in the shapes real sites served the PostingWatch browser on 2026-09-29. A block is
  * dropped at once, a challenge gets its solve, and a posting that only mentions one is read.
  */
 
 import { describe, it, expect } from 'vitest';
-import { SITE_PROBLEMS } from '@jobbot/core/health/site-problems';
+import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
 import { healthOf, runFetch, useSuite } from './harness.js';
 import {
   BLOCKED_BOARD_HOST,

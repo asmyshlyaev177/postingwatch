@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('@jobbot/core/config', () => ({
+vi.mock('@postingwatch/core/config', () => ({
   config: { workTypes: ['remote', 'hybrid'] },
 }));
 
 vi.mock('#src/debug.js', () => ({ log: vi.fn() }));
 
 import { linkedinSearchHandler } from '#src/handlers/linkedin.js';
-import { workTypeMismatch } from '@jobbot/core/work-type';
+import { workTypeMismatch } from '@postingwatch/core/work-type';
 
 // Simulate exactly what the scraper does for parseWorkTypes-capable handlers.
 const skipWorkType = (html: string) =>

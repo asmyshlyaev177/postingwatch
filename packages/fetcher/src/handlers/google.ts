@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
-import { config } from '@jobbot/core/config';
-import { log } from '@jobbot/core/debug';
+import { config } from '@postingwatch/core/config';
+import { log } from '@postingwatch/core/debug';
 import { AUTO_CLEAR_TIMEOUT_MS } from '../anti-bot/challenge.js';
 import { boardFromUrl } from '../ats/providers.js';
 import * as api from '../client.js';

@@ -26,7 +26,7 @@ function Popup() {
   return (
     <main>
       <label>
-        jobbot API
+        PostingWatch API
         <input
           type="url"
           value={apiUrl}

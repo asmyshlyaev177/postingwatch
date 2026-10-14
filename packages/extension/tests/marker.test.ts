@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { GhostAssessment } from '@jobbot/api/contract';
+import type { GhostAssessment } from '@postingwatch/api/contract';
 import { MARKER_ID, markerText, showMarker } from '#src/scripts/marker.js';
 
 const GHOST: GhostAssessment = {

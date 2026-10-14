@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { AtsBoard as CoreAtsBoard } from '@jobbot/core/ats-boards';
-import type { ModelOutage as CoreModelOutage } from '@jobbot/core/model-health';
-import { apiKey, settings } from '@jobbot/core/settings-schema';
+import type { AtsBoard as CoreAtsBoard } from '@postingwatch/core/ats-boards';
+import type { ModelOutage as CoreModelOutage } from '@postingwatch/core/model-health';
+import { apiKey, settings } from '@postingwatch/core/settings-schema';
 import {
   assertSameShape,
   BOT_WALL_KINDS,
@@ -9,12 +9,12 @@ import {
   GHOST_VERDICT,
   JOB_STATUS,
   MODEL_SAYS,
-} from '@jobbot/core/types';
+} from '@postingwatch/core/types';
 import type {
   GhostAssessment as CoreGhostAssessment,
   JobFacts as CoreJobFacts,
-} from '@jobbot/core/types';
-import { WORK_TYPES } from '@jobbot/core/work-types';
+} from '@postingwatch/core/types';
+import { WORK_TYPES } from '@postingwatch/core/work-types';
 
 /**
  * The API's surface, once: the server validates requests against these
@@ -69,7 +69,7 @@ export const fetchStateRequest = z.object({
 });
 
 /** Where the API hands the run it spawns its launch time, which the run's reports carry back. */
-export const RUN_STARTED_AT_ENV = 'JOBBOT_RUN_STARTED_AT';
+export const RUN_STARTED_AT_ENV = 'POSTINGWATCH_RUN_STARTED_AT';
 
 /** How a run ended, as the API settles it — not as an exit code is read. */
 export const RUN_OUTCOMES = ['running', 'finished', 'stopped', 'failed'] as const;
@@ -136,7 +136,7 @@ export const recheckResult = z.object({ closed: z.boolean() });
 export const jobIdParams = z.object({ id: z.coerce.number().int().positive() });
 
 /** The skip reason a closed posting carries, which the API reads as a look that found it closed. */
-export { CLOSED_SKIP_REASON } from '@jobbot/core/types';
+export { CLOSED_SKIP_REASON } from '@postingwatch/core/types';
 
 /** The ghost verdict needs no model, so it comes back with the submission itself. */
 export const submitResult = z.discriminatedUnion('status', [
@@ -233,10 +233,10 @@ export {
   type Settings,
   type SettingsUpdate,
   type SettingsView,
-} from '@jobbot/core/settings-schema';
+} from '@postingwatch/core/settings-schema';
 
 /** The setup wizard's description of the search, drafted into settings by the model. */
-// ── The jobbot browser: a walled board opened for a login by hand ───────────
+// ── The PostingWatch browser: a walled board opened for a login by hand ───────────
 
 /** The site as site health names it, the hostname of a configured job site. */
 export const openBrowserRequest = z.object({ site: z.string().min(1) });
@@ -364,11 +364,15 @@ export type PlaceVerdicts = z.infer<typeof placeVerdicts>;
 export type PlacesResponse = z.infer<typeof placesResponse>;
 
 /** What `/api/site-health` answers, typed off core so the dashboard keeps one import. */
-export type { JobSignals } from '@jobbot/core/health/parse-quality';
-export type { PageKind } from '@jobbot/core/health/page-kind';
-export type { ListingWall, SiteHealth } from '@jobbot/core/health/site-health';
-export type { SampleKind, SiteReport } from '@jobbot/core/health/site-report';
-export type { SiteProblem } from '@jobbot/core/health/site-problems';
+export type { JobSignals } from '@postingwatch/core/health/parse-quality';
+export type { PageKind } from '@postingwatch/core/health/page-kind';
+export type { ListingWall, SiteHealth } from '@postingwatch/core/health/site-health';
+export type { SampleKind, SiteReport } from '@postingwatch/core/health/site-report';
+export type { SiteProblem } from '@postingwatch/core/health/site-problems';
 
 /** What `/api/handler-health` answers. */
-export type { FieldDrift, HandlerDrift, ParsedField } from '@jobbot/core/health/handler-health';
+export type {
+  FieldDrift,
+  HandlerDrift,
+  ParsedField,
+} from '@postingwatch/core/health/handler-health';

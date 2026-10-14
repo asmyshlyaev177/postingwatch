@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { parseAreaLines } from '@jobbot/core/area-lines';
-import type { WORK_TYPES } from '@jobbot/core/work-types';
+import { parseAreaLines } from '@postingwatch/core/area-lines';
+import type { WORK_TYPES } from '@postingwatch/core/work-types';
 import type { SecretKey, Settings, SettingsUpdate, SettingsView } from '../api';
 import { useSaveSettings, useSettings } from './useSettings';
 

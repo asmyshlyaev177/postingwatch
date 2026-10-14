@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { workableHandler, workablePostingPage } from '#src/handlers/workable.js';
 import { extractDescriptionSections } from '#src/handlers/detail-page.js';
-import { config } from '@jobbot/core/config';
-import { computeSimhash, hammingDistance } from '@jobbot/core/simhash';
+import { config } from '@postingwatch/core/config';
+import { computeSimhash, hammingDistance } from '@postingwatch/core/simhash';
 
 const fixture = (name: string) =>
   fs.readFileSync(path.join(import.meta.dirname, '../fixtures', name), 'utf8');
@@ -15,11 +15,11 @@ const parse = (html: string) => workableHandler.parseListPageLinks!(html);
 
 async function withExcluded(needles: string[]) {
   vi.resetModules();
-  vi.doMock('@jobbot/core/config', () => ({
+  vi.doMock('@postingwatch/core/config', () => ({
     config: { excludedLocations: needles, dataDir: '/tmp' },
   }));
   const handlerMod = await import('#src/handlers/workable.js');
-  const locMod = await import('@jobbot/core/location/location');
+  const locMod = await import('@postingwatch/core/location/location');
   return {
     handler: handlerMod.workableHandler,
     locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',

@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import type { SiteHandler } from './types.js';
 
 /**

@@ -333,7 +333,7 @@ count. Four decisions:
   moves the list. `week` is left out of the select when `MAX_AGE_DAYS` is 7, or
   two options would read the same.
 - **Walls get a section above the rows.** A person clears a login wall or a
-  CAPTCHA in the jobbot browser, while every other problem needs a handler fix.
+  CAPTCHA in the PostingWatch browser, while every other problem needs a handler fix.
   The section takes the verdict from `problems`, and since-when and the landed
   page from `listing.wall`.
 - **Native `<details>`, native `<dialog>`.** The accordion needs no state, and

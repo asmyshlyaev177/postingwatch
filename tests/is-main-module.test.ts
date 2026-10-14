@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** A script file, the way Node names its module: by the real path. */
 function makeScript(): { file: string; url: string } {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-main-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-main-')));
   dirs.push(dir);
   const file = path.join(dir, 'script.ts');
   fs.writeFileSync(file, '');

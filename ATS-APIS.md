@@ -41,9 +41,9 @@ crawl. Measured against `data/ats-boards.json` as it stands today:
 
 | | Boards |
 | --- | --- |
-| jobbot registry now | **234** (75 greenhouse, 52 smartrecruiters, 48 ashby, 38 workable, 18 lever, 3 recruitee) |
+| PostingWatch registry now | **234** (75 greenhouse, 52 smartrecruiters, 48 ashby, 38 workable, 18 lever, 3 recruitee) |
 | directory rows already known | 105 |
-| **rows jobbot does not have** | **7,374**, carrying 56,754 open postings at snapshot time |
+| **rows PostingWatch does not have** | **7,374**, carrying 56,754 open postings at snapshot time |
 
 That is a thirty-fold increase on the Greenhouse and Ashby side for one fetch,
 against a registry that currently grows only when some other source happens to
@@ -240,7 +240,7 @@ is the split that decides what is worth building:
 | | Vendors |
 | --- | --- |
 | **Body and date in the list** | Dayforce, Breezy, Teamtailor, Gem, Personio, Homerun |
-| **Body, no date** — jobbot keeps undated postings, so still usable | Pinpoint, Manatal |
+| **Body, no date** — PostingWatch keeps undated postings, so still usable | Pinpoint, Manatal |
 | **Stub only: no body** | **Workday**, Rippling, BambooHR, Oracle ORC, Eightfold, Fountain, UKG ×2 |
 | **Shape unverified** — tenant returned an empty list | Recruiterbox, Polymer, TalentLyft, Phenom |
 

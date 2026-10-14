@@ -188,7 +188,7 @@ def test_close_ends_a_browser_its_wrapper_script_left_running():
 
 
 def test_attach_needs_no_binary():
-    # CHROME_CDP_URL is the way out on a machine where jobbot finds no browser.
+    # CHROME_CDP_URL is the way out on a machine where PostingWatch finds no browser.
     fake = reset(FakeCdpUtil())
     reply = send(json.dumps({**LAUNCH, "binary": None, "host": "127.0.0.1", "port": 9223}))
     assert reply == {"id": 1, "ok": True, "host": "127.0.0.1", "port": 9001}, reply

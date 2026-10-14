@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { GhostAssessment } from '@jobbot/api/contract';
+import type { GhostAssessment } from '@postingwatch/api/contract';
 import { EMPTY_STATS, tallySend } from '#src/scripts/shared.js';
 
 const GHOST: GhostAssessment = { verdict: 'ghost', signals: [{ id: 'stale', detail: '45 days' }] };

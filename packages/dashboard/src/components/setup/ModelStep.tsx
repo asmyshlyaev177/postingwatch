@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { DEFAULT_PAID_MODEL, TESTED_MODELS } from '@jobbot/core/tested-models';
+import { DEFAULT_PAID_MODEL, TESTED_MODELS } from '@postingwatch/core/tested-models';
 import { testModel } from '../../api';
 import type { ModelTestRequest, ModelTestResult } from '../../api';
 import { useSaveSettings } from '../../hooks/useSettings';

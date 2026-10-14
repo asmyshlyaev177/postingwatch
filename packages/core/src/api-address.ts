@@ -17,7 +17,7 @@ export function getLocalApiUrl(host: string, port: number): string {
   return `http://${reachable}:${port}`;
 }
 
-/** True when a jobbot API answers at `url`; a closed port or a timeout reads as none. */
+/** True when a PostingWatch API answers at `url`; a closed port or a timeout reads as none. */
 export async function isApiAnswering(url: string): Promise<boolean> {
   try {
     return (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(2000) })).ok;

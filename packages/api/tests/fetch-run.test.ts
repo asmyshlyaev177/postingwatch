@@ -2,19 +2,19 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import type { Server } from 'node:http';
 
 vi.hoisted(() => {
-  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/jobbot-run-${process.pid}.jsonc`;
+  process.env.SETTINGS_FILE = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-run-${process.pid}.jsonc`;
 });
 
-vi.mock('@jobbot/core/debug', () => ({
+vi.mock('@postingwatch/core/debug', () => ({
   log: vi.fn(),
   logEvent: vi.fn(),
   withSite: (_s: string, fn: () => unknown) => fn(),
   newRunId: () => 'run',
 }));
-vi.mock('@jobbot/core/health/site-health', () => ({ degradedSites: () => [] }));
+vi.mock('@postingwatch/core/health/site-health', () => ({ degradedSites: () => [] }));
 // The fake child below has no tree to end; process-tree.test.ts ends a real one.
-vi.mock('@jobbot/core/process-tree', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@jobbot/core/process-tree')>()),
+vi.mock('@postingwatch/core/process-tree', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@postingwatch/core/process-tree')>()),
   killProcessTree: vi.fn(),
 }));
 
@@ -50,11 +50,11 @@ interface FakeChild {
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { getLocalApiUrl } from '@jobbot/core/api-address';
-import { config, rebuildConfig, repoRoot, settingsFile } from '@jobbot/core/config';
-import { killProcessTree, TREE_SPAWN_OPTIONS } from '@jobbot/core/process-tree';
-import { getThreadPoolSize } from '@jobbot/core/thread-pool-size';
-import { closeDb, openDb } from '@jobbot/core/db';
+import { getLocalApiUrl } from '@postingwatch/core/api-address';
+import { config, rebuildConfig, repoRoot, settingsFile } from '@postingwatch/core/config';
+import { killProcessTree, TREE_SPAWN_OPTIONS } from '@postingwatch/core/process-tree';
+import { getThreadPoolSize } from '@postingwatch/core/thread-pool-size';
+import { closeDb, openDb } from '@postingwatch/core/db';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import type { FetchRunState } from '#src/contract.js';
@@ -161,7 +161,7 @@ describe('the run control', () => {
     expect(args).toEqual([
       '--import',
       expect.stringMatching(/^file:.*tsx\/dist\/loader\.mjs$/),
-      path.join(repoRoot, 'scripts', 'jobbot.ts'),
+      path.join(repoRoot, 'scripts', 'postingwatch.ts'),
       'fetcher',
     ]);
     expect(options).toMatchObject({
@@ -174,16 +174,16 @@ describe('the run control', () => {
     await endRun();
   });
 
-  it('sends the run to this API, whatever JOBBOT_API_URL says', async () => {
-    const elsewhere = process.env.JOBBOT_API_URL;
-    process.env.JOBBOT_API_URL = 'http://elsewhere.invalid:9';
+  it('sends the run to this API, whatever POSTINGWATCH_API_URL says', async () => {
+    const elsewhere = process.env.POSTINGWATCH_API_URL;
+    process.env.POSTINGWATCH_API_URL = 'http://elsewhere.invalid:9';
     rebuildConfig();
     try {
       expect(config.api.url).toBe('http://elsewhere.invalid:9');
       await json('POST', '/api/fetch/run');
     } finally {
-      if (elsewhere === undefined) delete process.env.JOBBOT_API_URL;
-      else process.env.JOBBOT_API_URL = elsewhere;
+      if (elsewhere === undefined) delete process.env.POSTINGWATCH_API_URL;
+      else process.env.POSTINGWATCH_API_URL = elsewhere;
       rebuildConfig();
     }
 
@@ -192,7 +192,7 @@ describe('the run control', () => {
       string[],
       { env: NodeJS.ProcessEnv },
     ];
-    expect(options.env.JOBBOT_API_URL).toBe(getLocalApiUrl(config.api.host, config.api.port));
+    expect(options.env.POSTINGWATCH_API_URL).toBe(getLocalApiUrl(config.api.host, config.api.port));
 
     await endRun();
   });

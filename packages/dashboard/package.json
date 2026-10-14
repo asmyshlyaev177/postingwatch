@@ -1,5 +1,5 @@
 {
-  "name": "@jobbot/dashboard",
+  "name": "@postingwatch/dashboard",
   "version": "0.1.0",
   "type": "module",
   "imports": {
@@ -11,7 +11,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@jobbot/core": "workspace:*",
+    "@postingwatch/core": "workspace:*",
     "@radix-ui/react-slot": "^1.2.4",
     "@tanstack/react-query": "^5.103.1",
     "class-variance-authority": "^0.7.1",
@@ -28,7 +28,7 @@
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
-    "@jobbot/api": "workspace:*",
+    "@postingwatch/api": "workspace:*",
     "@tailwindcss/typography": "^0.5.20",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.2.14",

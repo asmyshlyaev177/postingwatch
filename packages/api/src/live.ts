@@ -2,7 +2,7 @@ import { createServer, STATUS_CODES } from 'node:http';
 import type { IncomingMessage, RequestListener, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import { fetchRunQuery } from './contract.js';
 import type { FetchRunQuery, JobEvent } from './contract.js';
 import { subscribeFetchRun } from './fetch-run.js';

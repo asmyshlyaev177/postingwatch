@@ -43,7 +43,7 @@ export const JOB_SITE_CATALOG: readonly CatalogSite[] = [
   },
   {
     host: 'www.google.com',
-    url: 'https://www.google.com/search?q=jobbot-ats-{{slug}}',
+    url: 'https://www.google.com/search?q=postingwatch-ats-{{slug}}',
     scope: 'any',
     ticked: true,
     note: 'One Google search per ATS vendor for the search keywords, on a throwaway profile. The query here is a placeholder the handler replaces.',

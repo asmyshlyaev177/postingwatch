@@ -5,9 +5,9 @@ import {
   extractProseBlock,
   htmlToText,
 } from '#src/handlers/detail-page.js';
-import { markdownToText } from '@jobbot/core/markdown';
+import { markdownToText } from '@postingwatch/core/markdown';
 import { waitForStableText, waitForDetailContentDefault } from '#src/handlers/wait-content.js';
-import { computeSimhash, hammingDistance } from '@jobbot/core/simhash';
+import { computeSimhash, hammingDistance } from '@postingwatch/core/simhash';
 import { domTimeline } from '#tests/fake-dom.js';
 
 // Minified markup ships no whitespace between tags, so cheerio's .text() used to

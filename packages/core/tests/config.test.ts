@@ -4,7 +4,7 @@ import path from 'node:path';
 
 // The live file is not read, so each case sees only the variables it sets.
 vi.hoisted(() => {
-  const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-config-${process.pid}`;
+  const dir = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-config-${process.pid}`;
   process.env.SETTINGS_FILE = `${dir}/none.jsonc`;
 });
 
@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe('the API address', () => {
-  const UNSET = { API_HOST: undefined, DASHBOARD_PORT: undefined, JOBBOT_API_URL: undefined };
+  const UNSET = { API_HOST: undefined, DASHBOARD_PORT: undefined, POSTINGWATCH_API_URL: undefined };
 
   it('is 127.0.0.1:1356 for the API and the fetcher alike when nothing is set', () => {
     setEnv(UNSET);
@@ -73,8 +73,8 @@ describe('the API address', () => {
     expect(config.api).toEqual({ host: '0.0.0.0', port: 4100, url: 'http://127.0.0.1:4100' });
   });
 
-  it('lets JOBBOT_API_URL send the fetcher to another API', () => {
-    setEnv({ ...UNSET, JOBBOT_API_URL: 'http://10.0.0.2:1356' });
+  it('lets POSTINGWATCH_API_URL send the fetcher to another API', () => {
+    setEnv({ ...UNSET, POSTINGWATCH_API_URL: 'http://10.0.0.2:1356' });
     expect(config.api.url).toBe('http://10.0.0.2:1356');
     expect(config.api.port).toBe(1356);
   });
@@ -101,7 +101,7 @@ describe('paths from the environment', () => {
   });
 
   it('keeps an absolute path as it is', () => {
-    const absolute = path.join(os.tmpdir(), 'jobbot-data');
+    const absolute = path.join(os.tmpdir(), 'postingwatch-data');
     setEnv({ DATA_DIR: absolute });
     expect(config.dataDir).toBe(absolute);
   });
@@ -127,7 +127,7 @@ describe('what settings.jsonc may hold', () => {
   // A form field left blank is saved blank, and a blank address dials nothing.
   it('takes a blank address or port as the default', () => {
     setEnv({
-      JOBBOT_API_URL: '',
+      POSTINGWATCH_API_URL: '',
       CHROME_CDP_URL: '',
       SEARCH_CDP_URL: '',
       OPENROUTER_URL: '',

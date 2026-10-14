@@ -2,12 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 
 // The rows the dashboards would be sent, by id; a missing id is a row pruned or merged since.
 const rows = vi.hoisted(() => new Map<number, { id: number; title: string }>());
-vi.mock('@jobbot/core/jobs', () => ({
+vi.mock('@postingwatch/core/jobs', () => ({
   getJob: (id: number) => rows.get(id) ?? null,
 }));
 
 import { settledEvents, upsertEvents } from '#src/events.js';
-import type { JobRow } from '@jobbot/core/jobs';
+import type { JobRow } from '@postingwatch/core/jobs';
 
 const row = (id: number) => {
   const r = { id, title: `job ${id}` };

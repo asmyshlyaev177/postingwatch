@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markdownToText } from '@jobbot/core/markdown';
+import { markdownToText } from '@postingwatch/core/markdown';
 import { devjobsHandler } from '#src/handlers/devjobs.js';
 import { getHandler } from '#src/handlers/index.js';
 

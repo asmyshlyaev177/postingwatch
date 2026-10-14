@@ -1,4 +1,4 @@
-import type { SiteConfig } from '@jobbot/core/types';
+import type { SiteConfig } from '@postingwatch/core/types';
 import type { PageParse } from './handler-health.js';
 
 /** What one site's fetch produced. Classification happens later, in the API. */

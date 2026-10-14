@@ -41,7 +41,7 @@ describe('settingsFile', () => {
 
 describe('findRepoRoot', () => {
   const makeTree = (): string => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-root-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-root-'));
     fs.writeFileSync(path.join(root, 'pnpm-workspace.yaml'), '');
     return root;
   };
@@ -62,7 +62,7 @@ describe('findRepoRoot', () => {
 
   it('throws when no folder above holds pnpm-workspace.yaml', async () => {
     const { findRepoRoot } = await import('#src/paths.js');
-    const lone = fs.mkdtempSync(path.join(os.tmpdir(), 'jobbot-lone-'));
+    const lone = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-lone-'));
     expect(() => findRepoRoot(lone)).toThrow(/pnpm-workspace\.yaml/);
     fs.rmSync(lone, { recursive: true, force: true });
   });

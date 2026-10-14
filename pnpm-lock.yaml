@@ -169,13 +169,13 @@ importers:
 
   .:
     dependencies:
-      '@jobbot/api':
+      '@postingwatch/api':
         specifier: workspace:*
         version: link:packages/api
-      '@jobbot/core':
+      '@postingwatch/core':
         specifier: workspace:*
         version: link:packages/core
-      '@jobbot/fetcher':
+      '@postingwatch/fetcher':
         specifier: workspace:*
         version: link:packages/fetcher
       better-sqlite3:
@@ -263,7 +263,7 @@ importers:
 
   packages/api:
     dependencies:
-      '@jobbot/core':
+      '@postingwatch/core':
         specifier: workspace:*
         version: link:../core
       express:
@@ -367,7 +367,7 @@ importers:
 
   packages/dashboard:
     dependencies:
-      '@jobbot/core':
+      '@postingwatch/core':
         specifier: workspace:*
         version: link:../core
       '@radix-ui/react-slot':
@@ -413,7 +413,7 @@ importers:
         specifier: ^3.6.0
         version: 3.6.0
     devDependencies:
-      '@jobbot/api':
+      '@postingwatch/api':
         specifier: workspace:*
         version: link:../api
       '@tailwindcss/typography':
@@ -449,10 +449,10 @@ importers:
 
   packages/extension:
     dependencies:
-      '@jobbot/api':
+      '@postingwatch/api':
         specifier: workspace:*
         version: link:../api
-      '@jobbot/core':
+      '@postingwatch/core':
         specifier: workspace:*
         version: link:../core
       preact:
@@ -480,10 +480,10 @@ importers:
 
   packages/fetcher:
     dependencies:
-      '@jobbot/api':
+      '@postingwatch/api':
         specifier: workspace:*
         version: link:../api
-      '@jobbot/core':
+      '@postingwatch/core':
         specifier: workspace:*
         version: link:../core
       cheerio:
@@ -511,7 +511,7 @@ importers:
 
   scripts/llm-bench:
     devDependencies:
-      '@jobbot/core':
+      '@postingwatch/core':
         specifier: workspace:*
         version: link:../../packages/core
       cheerio:

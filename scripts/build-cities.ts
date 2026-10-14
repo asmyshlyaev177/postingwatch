@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { toCountryCode } from '@jobbot/core/location/country-resolve';
+import { toCountryCode } from '@postingwatch/core/location/country-resolve';
 import { isMainModule } from './is-main-module.js';
 
 const DUMP = 'https://download.geonames.org/export/dump';

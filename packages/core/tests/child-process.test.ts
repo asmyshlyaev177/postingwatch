@@ -51,7 +51,7 @@ describe('getCommandArgv', () => {
 
   // The bundle has no tsx beside it, and is itself the CLI.
   it('runs the bundle itself from a bundled module', () => {
-    const bundle = path.resolve('dist', 'jobbot.mjs');
+    const bundle = path.resolve('dist', 'postingwatch.mjs');
     expect(getCommandArgv('browser', ['https://a.example/'], pathToFileURL(bundle).href)).toEqual([
       bundle,
       'browser',

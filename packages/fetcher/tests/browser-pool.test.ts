@@ -122,7 +122,7 @@ describe('forEachPageParallel teardown', () => {
     await run(list, 1, async (url) => {
       seen.push(url);
       // The reported failure: the API 400s on one posting's facts.
-      if (url === list[0]) throw new Error('jobbot API POST /api/jobs → 400');
+      if (url === list[0]) throw new Error('PostingWatch API POST /api/jobs → 400');
     });
 
     expect(seen).toEqual(list);
@@ -180,7 +180,7 @@ describe('forEachPageParallel on a bot wall', () => {
   const CHALLENGED = 'https://example.com/job/challenged';
 
   it('retries a challenge, loads a block once, and fronts only the challenge', async () => {
-    // The shapes the jobbot browser was served on 2026-09-29.
+    // The shapes the PostingWatch browser was served on 2026-09-29.
     served.set(BLOCKED, {
       title: 'Attention Required! | Cloudflare',
       status: 403,

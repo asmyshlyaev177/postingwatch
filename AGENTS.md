@@ -32,11 +32,11 @@ facts a handler would have parsed.
 ## Packages
 
 ```text
-packages/core      @jobbot/core — the classifier and its store: config, the SQLite
+packages/core      @postingwatch/core — the classifier and its store: config, the SQLite
                    layer, the URL record, job intake, the queue worker, the gates,
                    the digest, the LLM client and its policy modules, the notifier,
                    the log sink and the typed events.
-packages/fetcher   @jobbot/fetcher — everything that touches a browser or a board:
+packages/fetcher   @postingwatch/fetcher — everything that touches a browser or a board:
                    browser.ts, sidecar.ts, stealth, anti-bot/, handlers/, ats/,
                    sites.ts, site-health.ts, scraper.ts, client.ts, run.ts.
                    Depends on core; core never depends on it.
@@ -46,11 +46,11 @@ packages/browser-sidecar
                    reports its remote-debugging endpoint; runs under `uv`, which
                    `pnpm start` installs, and pulls its own deps from the PEP 723
                    header. Not a pnpm workspace member.
-packages/api       @jobbot/api — contract.ts (zod schemas), server.ts (routes,
+packages/api       @postingwatch/api — contract.ts (zod schemas), server.ts (routes,
                    the dashboard bundle), live.ts (the WebSocket streams),
                    index.ts (starts the worker).
-packages/dashboard @jobbot/dashboard — React + Vite; reads everything through the API.
-packages/extension @jobbot/extension — Bedframe (Vite + crxjs) + Preact: a content
+packages/dashboard @postingwatch/dashboard — React + Vite; reads everything through the API.
+packages/extension @postingwatch/extension — Bedframe (Vite + crxjs) + Preact: a content
                    script reads the posting open in LinkedIn's right pane, the
                    service worker posts it to /api/jobs as site www.linkedin.com,
                    the pane gets a marker when the answer says likely ghost, the
@@ -60,19 +60,19 @@ packages/extension @jobbot/extension — Bedframe (Vite + crxjs) + Preact: a con
                    /api/places), ticks the cards whose posting the API took,
                    and the popup holds the API URL and a tally.
 scripts/           dev tooling; imports the packages. llm-bench/ is its own
-                   workspace package (@jobbot/llm-bench) holding the evalite
+                   workspace package (@postingwatch/llm-bench) holding the evalite
                    benches, so its evalite deps stay out of the root.
 tests/e2e/         the whole pipeline against a fixture server (needs a browser).
 ```
 
-Cross-package imports are `@jobbot/core/<module>` and `@jobbot/fetcher/<module>`
+Cross-package imports are `@postingwatch/core/<module>` and `@postingwatch/fetcher/<module>`
 (each package exports `./*` → `./src/*.ts`; tsx and vitest read the sources). The fetcher, the dashboard and the extension import only types from
-`@jobbot/api/contract`, and the fetcher and the extension write every description
-with `@jobbot/core/html-markdown`. The extension also bundles `@jobbot/core/utils`
-(type imports only) and `@jobbot/core/location/excluded` (the country gazetteer,
+`@postingwatch/api/contract`, and the fetcher and the extension write every description
+with `@postingwatch/core/html-markdown`. The extension also bundles `@postingwatch/core/utils`
+(type imports only) and `@postingwatch/core/location/excluded` (the country gazetteer,
 no config) to cover LinkedIn's cards by the classifier's own work-type, location
 and blacklist rules, asking the API (`POST /api/places`) how the city list it cannot carry reads each card's place, and the dashboard bundles
-`@jobbot/core/health/site-problems` for the site-health problem names. Inside a
+`@postingwatch/core/health/site-problems` for the site-health problem names. Inside a
 package, tests import `#src/<module>.js`.
 `settings.jsonc` and `data/` live at the repo root —
 `repoRoot` in `packages/core/src/config.ts` — never inside a package, so
@@ -118,8 +118,8 @@ with the queue empty, everything passed-but-unnotified goes out as one message.
 
 ## The CLI and the bundle
 
-- [scripts/jobbot.ts](scripts/jobbot.ts) is the one entry: `pnpm start`, `pnpm shortcut` and every child the API starts (`fetcher`, `browser`) go through its command table; `pnpm build` bundles it with esbuild into `dist/jobbot.mjs` ([scripts/build.ts](scripts/build.ts)).
-- `pnpm start` runs the bundle: [scripts/run.mjs](scripts/run.mjs) rebuilds it when any file in `dist/jobbot.inputs.json` is newer, then loads it, so an edit or a `git pull` never runs old code. The list is esbuild's metafile without `node_modules`, plus the lockfile and `build.ts`. The installers build it through their `pnpm start --prepare`. `pnpm api`, `pnpm fetcher` and `pnpm shortcut` still run the source under tsx.
+- [scripts/postingwatch.ts](scripts/postingwatch.ts) is the one entry: `pnpm start`, `pnpm shortcut` and every child the API starts (`fetcher`, `browser`) go through its command table; `pnpm build` bundles it with esbuild into `dist/postingwatch.mjs` ([scripts/build.ts](scripts/build.ts)).
+- `pnpm start` runs the bundle: [scripts/run.mjs](scripts/run.mjs) rebuilds it when any file in `dist/postingwatch.inputs.json` is newer, then loads it, so an edit or a `git pull` never runs old code. The list is esbuild's metafile without `node_modules`, plus the lockfile and `build.ts`. The installers build it through their `pnpm start --prepare`. `pnpm api`, `pnpm fetcher` and `pnpm shortcut` still run the source under tsx.
 - `run.mjs` is plain JS and imports [scripts/bundle-freshness.ts](scripts/bundle-freshness.ts) through Node's own type stripping, so tsx loads only for a rebuild; that module may import nothing but `node:` builtins. Measured 2026-10-11: the API listens in ~450 ms from the bundle and ~760 ms under tsx, at ~173 MB against ~194 MB.
 - A child runs the bundle when the parent is the bundle, else the CLI source under tsx (`getCommandArgv` in core's `child-process.ts`); the bundle has no tsx beside it.
 - No module the CLI imports may run on `isMainModule(import.meta.url)`: in the bundle every module has the bundle's URL, so each guard fires. That is why `start.ts` and `desktop-shortcut.ts` export `main` instead.
@@ -134,7 +134,7 @@ with the queue empty, everything passed-but-unnotified goes out as one message.
 browsers, so it needs `uv` but no Chrome. Patterns to know:
 
 - **Mock core modules by their package specifier** from fetcher and API tests:
-  `vi.mock('@jobbot/core/config', …)`, `vi.mock('@jobbot/core/debug', …)`.
+  `vi.mock('@postingwatch/core/config', …)`, `vi.mock('@postingwatch/core/debug', …)`.
   Vitest resolves the specifier to the same file the code under test imports.
 - **`config.dataDir` is required in config mocks** — `debug.ts` joins it.
 - **Fetcher pipeline tests mock `#src/client.js`** (the API) and
@@ -166,7 +166,7 @@ Store and classifier test patterns are in
 ## What NOT to do
 
 - Don't add a backwards-compat shim or feature flag for internal refactors. Just change the code.
-- Don't make `@jobbot/core` import anything from `@jobbot/fetcher`. The classifier must not know what a browser or a handler is; if it needs a fact, add it to `JobFacts`.
+- Don't make `@postingwatch/core` import anything from `@postingwatch/fetcher`. The classifier must not know what a browser or a handler is; if it needs a fact, add it to `JobFacts`.
 - Don't put policy in the fetcher. A handler parses; `classify.ts` decides. The extension sends the same facts and gets the same verdicts.
 - Don't put URLs on record from the fetcher. `submitJob` owns the record, in one transaction; `filterLinks` only claims.
 - Don't add an in-memory queue or cache in front of the database. `claimNextJob` is atomic and the file is small. The link claims in `jobs.ts` are the one exception: coordination for a single fetch, not a record.

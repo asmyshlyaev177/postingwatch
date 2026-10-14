@@ -1,5 +1,5 @@
 import type CDP from 'chrome-remote-interface';
-import type { BotWallKind } from '@jobbot/core/types';
+import type { BotWallKind } from '@postingwatch/core/types';
 import { evaluateIsolated } from '../tab.js';
 
 /** What the verdict reads off a loaded page, gathered the same way on every path. */

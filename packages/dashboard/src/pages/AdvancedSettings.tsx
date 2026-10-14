@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { BOT_BYPASS_MODES, type BotBypassMode } from '@jobbot/core/bot-bypass-modes';
+import { BOT_BYPASS_MODES, type BotBypassMode } from '@postingwatch/core/bot-bypass-modes';
 import { fetchMonitors } from '../api';
 import type { MonitorList, Settings } from '../api';
 import { Check, Field, Section } from '../components/settings-fields';
@@ -17,7 +17,7 @@ type NumberKey = { [K in keyof Settings]: Settings[K] extends number ? K : never
 type TextKey = { [K in keyof Settings]: string extends Settings[K] ? K : never }[keyof Settings];
 type FlagKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 
-const RESTART = 'Applies at the next start of jobbot.';
+const RESTART = 'Applies at the next start of PostingWatch.';
 
 const MODE_LABELS: Record<BotBypassMode, string> = {
   off: 'leave it: the site counts as blocked for the run',
@@ -231,7 +231,7 @@ export function AdvancedSettings(p: PanelProps) {
           {...p}
           field="windowClass"
           label="Window class"
-          hint="One class for every browser jobbot launches, for a compositor rule. Blank keeps each browser's own."
+          hint="One class for every browser PostingWatch launches, for a compositor rule. Blank keeps each browser's own."
         />
       </Section>
 
@@ -438,7 +438,7 @@ export function AdvancedSettings(p: PanelProps) {
           <FlagField
             {...p}
             field="portless"
-            label="Also serve the dashboard at jobbot.localhost:1355 (portless proxy)"
+            label="Also serve the dashboard at postingwatch.localhost:1355 (portless proxy)"
           />
           <span className="block text-[11px] leading-snug text-muted-foreground">{RESTART}</span>
         </div>

@@ -3,7 +3,7 @@
  * was killed leaves behind. The e2e suite spawns this, then runs a fetch
  * against the same profile; its sidecar takes the browser down on exit.
  */
-import { resolveCdpEndpoint } from '@jobbot/fetcher/browser';
+import { resolveCdpEndpoint } from '@postingwatch/fetcher/browser';
 
 const { host, port } = await resolveCdpEndpoint();
 console.log(`HOLDING ${host}:${port}`);

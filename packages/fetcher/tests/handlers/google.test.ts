@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { googleHandler, buildBoardSearchUrl, extractResultLinks } from '#src/handlers/google.js';
 import type { ExtractContext } from '#src/handlers/types.js';
-import { config } from '@jobbot/core/config';
+import { config } from '@postingwatch/core/config';
 import { LIST_SOURCE, interactiveExtractOf } from '#src/handlers/types.js';
 
 const fixture = (name: string) =>

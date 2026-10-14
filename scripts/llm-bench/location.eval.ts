@@ -11,7 +11,7 @@
  */
 import { jsonrepair } from 'jsonrepair';
 import { evalite } from 'evalite';
-import { resolveLocationCountries } from '@jobbot/core/location/country-resolve';
+import { resolveLocationCountries } from '@postingwatch/core/location/country-resolve';
 import { loadCases, makeProgress, runPrompt, trialCount } from './eval-harness.js';
 
 interface Case {

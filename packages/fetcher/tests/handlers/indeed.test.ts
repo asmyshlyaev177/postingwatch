@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markdownToText } from '@jobbot/core/markdown';
+import { markdownToText } from '@postingwatch/core/markdown';
 import { indeedHandler } from '#src/handlers/indeed.js';
 
 const parse = (html: string) => indeedHandler.parseListPageLinks!(html);
@@ -12,11 +12,11 @@ const locFixture = (name: string) => fixture(path.join('locations', name));
 
 async function withExcluded(needles: string[]) {
   vi.resetModules();
-  vi.doMock('@jobbot/core/config', () => ({
+  vi.doMock('@postingwatch/core/config', () => ({
     config: { excludedLocations: needles, dataDir: '/tmp' },
   }));
   const handlerMod = await import('#src/handlers/indeed.js');
-  const locMod = await import('@jobbot/core/location/location');
+  const locMod = await import('@postingwatch/core/location/location');
   return {
     handler: handlerMod.indeedHandler,
     locationExcluded: (loc: string | null) => locMod.placeExclusion(loc) === 'excluded',

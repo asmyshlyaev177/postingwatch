@@ -53,7 +53,7 @@ export interface JobFacts {
   company?: string;
   /** Raw posting-date text, parsed at classification. */
   posted?: string;
-  /** Handler-parsed body as markdown (`@jobbot/core/html-markdown`); the LLM input when 200+ chars. */
+  /** Handler-parsed body as markdown (`@postingwatch/core/html-markdown`); the LLM input when 200+ chars. */
   description?: string;
   /** Visible page text, a line per block; the fallback LLM input and the keyword screen. */
   text: string;

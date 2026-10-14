@@ -1,4 +1,4 @@
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import { DETAIL_SOURCE, LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
 
 /**

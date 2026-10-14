@@ -1,5 +1,5 @@
 {
-  "name": "@jobbot/fetcher",
+  "name": "@postingwatch/fetcher",
   "version": "0.1.0",
   "private": true,
   "description": "Browser-based job-board fetcher: navigates boards, parses postings, submits facts to the API",
@@ -15,8 +15,8 @@
     "start": "UV_THREADPOOL_SIZE=$(node ../../scripts/thread-pool-size.mjs) tsx src/index.ts"
   },
   "dependencies": {
-    "@jobbot/api": "workspace:*",
-    "@jobbot/core": "workspace:*",
+    "@postingwatch/api": "workspace:*",
+    "@postingwatch/core": "workspace:*",
     "cheerio": "^1.2.0",
     "chrome-remote-interface": "^0.33.2",
     "ghost-cursor": "1.4.2",

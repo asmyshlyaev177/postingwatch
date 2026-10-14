@@ -6,7 +6,7 @@ import {
 } from './detail-page.js';
 import { stripNoise } from './html-utils.js';
 import type { SiteHandler } from './types.js';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 import { singleWorkType } from './work-type.js';
 
 // Workable's Markdown feed for agents, served as text/markdown with or without

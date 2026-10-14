@@ -6,7 +6,7 @@ import path from 'node:path';
 /** What `pnpm start` runs, matched on its command line. The brackets keep pkill from matching its own
  *  command line, which carries the pattern. */
 export const START_PATTERN = '[s]cripts/run.mjs start';
-export const STOP_JOBBOT = `pkill -INT -f '${START_PATTERN}'`;
+export const STOP_POSTINGWATCH = `pkill -INT -f '${START_PATTERN}'`;
 
 export const SETTINGS = path.resolve(import.meta.dirname, '..', '..', 'settings.jsonc');
 const SITE_PATTERNS = {
@@ -44,9 +44,9 @@ const REPORT_JS = `const get = (p) => fetch("http://127.0.0.1:1356" + p).then((r
 Promise.all([get("/api/site-health?days=0"), get("/api/jobs?limit=200&days=0")]).then(([health, jobs]) =>
   console.log("REPORT_HEALTH " + health.replace(/\\n/g, " ") + "\\nREPORT_JOBS " + jobs.replace(/\\n/g, " ")));`;
 
-/** A bash script for the guest: fetch the settings copy, start jobbot, run one fetch, report. */
+/** A bash script for the guest: fetch the settings copy, start PostingWatch, run one fetch, report. */
 export const getRealFetchScript = (url: string, sites: Record<RealSite, string>): string => `
-cd ~/jobbot
+cd ~/postingwatch
 if command -v curl >/dev/null; then curl -fsS ${url}/settings.jsonc -o settings.jsonc
 else wget -qO settings.jsonc ${url}/settings.jsonc; fi
 ${Object.entries(getOverrides(sites))
@@ -62,12 +62,12 @@ grep -i linkedin ~/real-fetch.log | head -n 40
 node <<'JS'
 ${REPORT_JS}
 JS
-${STOP_JOBBOT}
+${STOP_POSTINGWATCH}
 `;
 
 /** The same for Windows PowerShell, run in the desktop session. */
 export const getWindowsRealFetchScript = (url: string, sites: Record<RealSite, string>): string => `
-Set-Location (Join-Path $HOME 'jobbot')
+Set-Location (Join-Path $HOME 'postingwatch')
 Invoke-WebRequest '${url}/settings.jsonc' -OutFile settings.jsonc -UseBasicParsing
 ${Object.entries(getOverrides(sites))
   // Windows has no empty variables: setting one to '' removes it. SEARCH_MONITOR, the only empty
@@ -84,7 +84,7 @@ cmd.exe /c 'pnpm fetcher > "%USERPROFILE%\\real-fetch.log" 2>&1'
 "FETCH_EXIT=$LASTEXITCODE"
 Get-Content (Join-Path $HOME 'real-fetch.log') -Tail 40
 Select-String -Path (Join-Path $HOME 'real-fetch.log') -Pattern linkedin | Select-Object -First 40 | ForEach-Object Line
-$report = Join-Path $env:TEMP 'jobbot-report.js'
+$report = Join-Path $env:TEMP 'postingwatch-report.js'
 Set-Content -Path $report -Value @'
 ${REPORT_JS}
 '@

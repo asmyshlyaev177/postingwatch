@@ -1,5 +1,5 @@
 {
-  "name": "@jobbot/api",
+  "name": "@postingwatch/api",
   "version": "0.1.0",
   "private": true,
   "description": "HTTP API over the classifier queue, plus the dashboard bundle",
@@ -15,7 +15,7 @@
     "start": "tsx src/index.ts"
   },
   "dependencies": {
-    "@jobbot/core": "workspace:*",
+    "@postingwatch/core": "workspace:*",
     "express": "^5.1.0",
     "ws": "^8.21.0",
     "zod": "^4.6.5"

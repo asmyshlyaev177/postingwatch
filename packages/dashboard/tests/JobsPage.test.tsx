@@ -123,7 +123,7 @@ describe('a row already opened', () => {
   afterEach(() => localStorage.clear());
 
   it('shows its address in the visited colour, and its title in the colour of its text', async () => {
-    localStorage.setItem('jobbot:read', JSON.stringify([1]));
+    localStorage.setItem('postingwatch:read', JSON.stringify([1]));
     open();
     const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
     const row = title.closest('tr')!;

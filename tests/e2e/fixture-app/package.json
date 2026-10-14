@@ -1,5 +1,5 @@
 {
-  "name": "@jobbot/e2e-fixture-app",
+  "name": "@postingwatch/e2e-fixture-app",
   "version": "0.1.0",
   "type": "module",
   "private": true,

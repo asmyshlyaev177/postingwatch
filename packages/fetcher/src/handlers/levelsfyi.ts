@@ -1,8 +1,8 @@
 import * as cheerio from 'cheerio';
-import { log } from '@jobbot/core/debug';
+import { log } from '@postingwatch/core/debug';
 import { extractDescription } from './detail-page.js';
 import { LIST_SOURCE, type SiteHandler, type ExtractContext } from './types.js';
-import type { WorkType } from '@jobbot/core/types';
+import type { WorkType } from '@postingwatch/core/types';
 import { singleWorkType } from './work-type.js';
 
 function filterJobUrl(href: string, base?: string): string | null {

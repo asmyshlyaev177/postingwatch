@@ -5,10 +5,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { getLocalApiUrl, isApiAnswering } from '@jobbot/core/api-address';
-import { repoRoot, settingsFile } from '@jobbot/core/paths';
-import { RUNDLL32 } from '@jobbot/core/windows-programs';
-import { findUv, installUv, syncSidecar } from '@jobbot/fetcher/uv';
+import { getLocalApiUrl, isApiAnswering } from '@postingwatch/core/api-address';
+import { repoRoot, settingsFile } from '@postingwatch/core/paths';
+import { RUNDLL32 } from '@postingwatch/core/windows-programs';
+import { findUv, installUv, syncSidecar } from '@postingwatch/fetcher/uv';
 import { isStale } from './bundle-freshness.js';
 import { createDesktopShortcut } from './desktop-shortcut.js';
 
@@ -24,7 +24,7 @@ const SHARED_INPUTS = ['packages/core/src', 'packages/api/src', 'pnpm-lock.yaml'
 
 const BUNDLES: Bundle[] = [
   {
-    filter: '@jobbot/dashboard',
+    filter: '@postingwatch/dashboard',
     output: 'packages/dashboard/dist/index.html',
     inputs: ['packages/dashboard', ...SHARED_INPUTS],
   },
@@ -72,12 +72,12 @@ async function prepare(): Promise<boolean> {
   return isSidecarReady && areBundlesBuilt;
 }
 
-/** Routes jobbot.localhost to this API through a shared portless proxy, one on 1355 for every
+/** Routes postingwatch.localhost to this API through a shared portless proxy, one on 1355 for every
  *  project's .localhost names; returns the proxy's port, or null when it could not be set up. */
 function registerPortless(url: string, port: number): string | null {
   // portless dials 127.0.0.1, where an API bound to one LAN address or to ::1 is not listening.
   if (!url.startsWith('http://127.0.0.1:')) {
-    say('WARNING: PORTLESS needs API_HOST at 127.0.0.1 or 0.0.0.0; no jobbot.localhost this time');
+    say('WARNING: PORTLESS needs API_HOST at 127.0.0.1 or 0.0.0.0; no postingwatch.localhost this time');
     return null;
   }
   // Plain HTTP on 1355: under 1024 portless asks for sudo, and HTTPS adds a CA to the trust store.
@@ -86,7 +86,7 @@ function registerPortless(url: string, port: number): string | null {
     PORTLESS_PORT: process.env.PORTLESS_PORT ?? '1355',
     PORTLESS_HTTPS: '0',
   };
-  for (const command of ['proxy start', `alias jobbot ${port} --force`]) {
+  for (const command of ['proxy start', `alias postingwatch ${port} --force`]) {
     const run = spawnSync(`pnpm exec portless ${command}`, {
       cwd: repoRoot,
       env,
@@ -94,7 +94,7 @@ function registerPortless(url: string, port: number): string | null {
       stdio: 'inherit',
     });
     if (run.status !== 0) {
-      say(`WARNING: \`portless ${command}\` failed; no jobbot.localhost this time`);
+      say(`WARNING: \`portless ${command}\` failed; no postingwatch.localhost this time`);
       return null;
     }
   }
@@ -119,7 +119,7 @@ function isRoutedByProxy(proxyPort: string): Promise<boolean> {
         host: '127.0.0.1',
         port: Number(proxyPort),
         path: '/api/health',
-        headers: { host: `jobbot.localhost:${proxyPort}` },
+        headers: { host: `postingwatch.localhost:${proxyPort}` },
         timeout: 2000,
       },
       (res) => {
@@ -135,7 +135,7 @@ function isRoutedByProxy(proxyPort: string): Promise<boolean> {
 /** portless says its proxy runs whenever anything holds the port, so the name is announced only
  *  once a request through it reaches this API. */
 async function announcePortlessName(proxyPort: string): Promise<void> {
-  const named = `http://jobbot.localhost:${proxyPort}`;
+  const named = `http://postingwatch.localhost:${proxyPort}`;
   if (await waitUntil(() => isRoutedByProxy(proxyPort), 10)) {
     return say(`the dashboard is also at ${named}`);
   }
@@ -156,7 +156,7 @@ export function getUrlOpener(
   return URL_OPENERS[platform]?.(url) ?? null;
 }
 
-/** The default browser, never jobbot's own Brave, which the sidecar closes after every run. */
+/** The default browser, never PostingWatch's own Brave, which the sidecar closes after every run. */
 function openInDefaultBrowser(url: string): void {
   const opener = getUrlOpener(url);
   if (!opener) return say(`open ${url} in a browser to see the dashboard`);
@@ -178,12 +178,12 @@ export async function main(): Promise<void> {
   // API writes the file itself once it holds the store.
   const isFirstRun = !fs.existsSync(settingsFile);
   const shortcut = isFirstRun ? createDesktopShortcut() : null;
-  if (shortcut) say(`added ${shortcut}: it starts jobbot and opens the dashboard`);
+  if (shortcut) say(`added ${shortcut}: it starts PostingWatch and opens the dashboard`);
   if (process.argv.includes('--prepare')) {
     process.exitCode = (await prepare()) ? 0 : 1;
     return;
   }
-  const { config } = await import('@jobbot/core/config');
+  const { config } = await import('@postingwatch/core/config');
   const url = getLocalApiUrl(config.api.host, config.api.port);
   if (await isApiAnswering(url)) {
     say(`an API already answers at ${url}; leaving it running`);
@@ -193,7 +193,7 @@ export async function main(): Promise<void> {
   await prepare();
   const proxyPort = config.portless ? registerPortless(url, config.api.port) : null;
   say(`starting the API: the dashboard is at ${url}`);
-  await import('@jobbot/api/index');
+  await import('@postingwatch/api/index');
   if (proxyPort) void announcePortlessName(proxyPort);
   if (shouldOpenDashboard) void openDashboardWhenUp(url);
 }

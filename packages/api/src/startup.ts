@@ -1,11 +1,11 @@
-import { config, settingsFile } from '@jobbot/core/config';
-import { getDb, vacuumDb } from '@jobbot/core/db';
-import type { DiskBytes } from '@jobbot/core/db';
-import { log } from '@jobbot/core/debug';
-import { backfillGhosts, rejudgeGhosts } from '@jobbot/core/ghost';
-import { recoverProcessing } from '@jobbot/core/queue';
-import { ensureSettingsFile } from '@jobbot/core/settings';
-import { claimStore } from '@jobbot/core/store-lock';
+import { config, settingsFile } from '@postingwatch/core/config';
+import { getDb, vacuumDb } from '@postingwatch/core/db';
+import type { DiskBytes } from '@postingwatch/core/db';
+import { log } from '@postingwatch/core/debug';
+import { backfillGhosts, rejudgeGhosts } from '@postingwatch/core/ghost';
+import { recoverProcessing } from '@postingwatch/core/queue';
+import { ensureSettingsFile } from '@postingwatch/core/settings';
+import { claimStore } from '@postingwatch/core/store-lock';
 
 const describeError = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 

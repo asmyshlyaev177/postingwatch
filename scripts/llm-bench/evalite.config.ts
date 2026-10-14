@@ -1,6 +1,6 @@
 import { defineConfig } from 'evalite/config';
 
-// settings.jsonc comes from @jobbot/core/config, which eval-harness.ts imports, so the model matches
+// settings.jsonc comes from @postingwatch/core/config, which eval-harness.ts imports, so the model matches
 // production from any cwd, and a command-line var still wins over the file.
 export default defineConfig({
   // A hosted reasoning model on a full-length posting can exceed 180s.

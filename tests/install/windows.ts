@@ -165,8 +165,8 @@ export const getWindowsSeedFiles = (sshKey: string): Record<string, string> => (
 export function inDesktop(script: string): string {
   const encoded = Buffer.from(script, 'utf8').toString('base64');
   return `$ErrorActionPreference = 'Stop'
-$id = 'jobbot-run-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
-$dir = Join-Path $env:LOCALAPPDATA 'jobbot-test-runs'
+$id = 'postingwatch-run-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+$dir = Join-Path $env:LOCALAPPDATA 'postingwatch-test-runs'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $log = Join-Path $dir "$id.log"; $done = Join-Path $dir "$id.exit"
 [IO.File]::WriteAllText((Join-Path $dir "$id.ps1"), [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')), (New-Object Text.UTF8Encoding $true))

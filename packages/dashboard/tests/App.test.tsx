@@ -111,7 +111,7 @@ describe('the routes', () => {
     ).toBeTruthy();
     cleanup();
 
-    localStorage.setItem('jobbot:setup-skipped', '1');
+    localStorage.setItem('postingwatch:setup-skipped', '1');
     try {
       vi.mocked(api.fetchHealth).mockClear();
       vi.mocked(api.fetchHealth).mockResolvedValueOnce(needingSetup);
@@ -122,7 +122,7 @@ describe('the routes', () => {
         screen.queryByRole('heading', { name: 'The model that reads every posting' }),
       ).toBeNull();
     } finally {
-      localStorage.removeItem('jobbot:setup-skipped');
+      localStorage.removeItem('postingwatch:setup-skipped');
     }
   });
 

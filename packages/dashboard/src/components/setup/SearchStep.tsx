@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
-import { DEFAULT_JOB_SITES } from '@jobbot/core/default-job-sites';
+import { DEFAULT_JOB_SITES } from '@postingwatch/core/default-job-sites';
 import {
   buildSiteUrls,
   renderJobSites,
   sitesForScope,
   type CatalogSite,
-} from '@jobbot/core/job-site-catalog';
-import { getSiteLines } from '@jobbot/core/job-site-lines';
-import { searchQueries } from '@jobbot/core/search-match';
-import { WORK_TYPES } from '@jobbot/core/work-types';
+} from '@postingwatch/core/job-site-catalog';
+import { getSiteLines } from '@postingwatch/core/job-site-lines';
+import { searchQueries } from '@postingwatch/core/search-match';
+import { WORK_TYPES } from '@postingwatch/core/work-types';
 import { Link } from 'react-router';
 import { fetchSearchDraft } from '../../api';
 import type { SearchDraft, SettingsUpdate } from '../../api';

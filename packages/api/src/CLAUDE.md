@@ -12,7 +12,7 @@ same file's inferred types are what the fetcher's `client.ts`, the dashboard's
 `api.ts` and the extension speak — the API is described once and the types come
 off it.
 
-`@jobbot/core/html-markdown` is the one writer of `JobFacts.description`,
+`@postingwatch/core/html-markdown` is the one writer of `JobFacts.description`,
 which the fetcher and the extension import so both send the same markdown. It
 sat in this package until 2026-10-09 with no reason recorded; its inverse,
 `markdownToText`, was in core all along.
@@ -64,12 +64,12 @@ loop.
 | GET | `/api/options` | dashboard | `{languages, locations, companies}`: what the settings form suggests. Languages are what the detectors can name, locations are the places on record ahead of the gazetteer, companies are every one seen. ~96 KB, so the form caches it for the session. |
 | POST | `/api/settings/test-model` | dashboard | `{model, apiKey?}` → `{ok, ms, error?}`: the Settings button. One request shaped like the classifier's, JSON mode, capped at 16 tokens, with the key typed in the form or else the stored one; nothing is saved and the classifier's route and failure count are left alone. JSON body only, like `POST /api/fetch/run`: it spends money. |
 | POST | `/api/settings/draft` | dashboard | `{brief}` → `SearchDraft`: the setup wizard's second step. One call to the stored model (`draftSearchSettings` in core) turns a description of the search into keywords, stop words, areas, work types, locations, languages, a salary floor and a `siteScope` for the board catalog; nothing is saved, and the call counts toward no outage. 502 carries the model's failure, a timeout or an answer that was not settings. JSON body only, like the connection test: it spends money. |
-| POST | `/api/browser` | dashboard | `{site}` → `{url}` (202): opens the board's front page in the scraping browser, for a login by hand behind an auth or bot wall. `site` is the hostname site health names, resolved to a front page by core's `siteFrontPage(site, jobSites)` in `job-site-lines.ts` after the settings file is read again; a site the job sites do not list is a 404, so a cross-site page cannot open a page of its own in a profile that holds every board login. The child is the CLI's `browser` command (`scripts/start-browser.ts`), spawned as a fetch run is ([site-browser.ts](./site-browser.ts)); it ends itself when the browser is closed, a second press attaches to the open browser through `.jobbot-cdp`, and `shutdown` kills what is still open. JSON body only, like the run control. |
+| POST | `/api/browser` | dashboard | `{site}` → `{url}` (202): opens the board's front page in the scraping browser, for a login by hand behind an auth or bot wall. `site` is the hostname site health names, resolved to a front page by core's `siteFrontPage(site, jobSites)` in `job-site-lines.ts` after the settings file is read again; a site the job sites do not list is a 404, so a cross-site page cannot open a page of its own in a profile that holds every board login. The child is the CLI's `browser` command (`scripts/start-browser.ts`), spawned as a fetch run is ([site-browser.ts](./site-browser.ts)); it ends itself when the browser is closed, a second press attaches to the open browser through `.postingwatch-cdp`, and `shutdown` kills what is still open. JSON body only, like the run control. |
 | GET, PATCH | `/api/settings` | dashboard, extension | The editable settings. GET reads `settings.jsonc` again first, then blanks the three secrets and reports `secretsSet` instead. PATCH writes only the keys it carries, so what it leaves out keeps its stored value — which is how a form that never receives a secret cannot clear one. 400 names a bad value; 500 means the file, not the request. The extension reads `workTypes`, `excludedLocations`, `allowedLocations` and `blacklistedCompanies` off GET every minute to cover the LinkedIn cards they would drop. |
 
 The API test starts `createApp()` on a random port with a real worker and a
 mocked `classifyJob`, and talks HTTP. Mock core modules by package specifier
-(`vi.mock('@jobbot/core/config', …)`); vitest resolves it to the same file the
+(`vi.mock('@postingwatch/core/config', …)`); vitest resolves it to the same file the
 code under test imports.
 
 ## The run control
@@ -158,14 +158,14 @@ Two consequences, and both are why `runId` is on the wire:
 
 ## Serving the dashboard, and the URLs
 
-The API serves the dashboard bundle (`packages/dashboard/dist`), answers 503 until one exists, and picks a rebuilt bundle up on the next reload. Everything meets on one address, `127.0.0.1:1356` (`DEFAULT_API_PORT` in core's `api-address.ts`): the fetcher, the dashboard's dev server and the extension default to it, and the Run button hands its child this API's own address in `JOBBOT_API_URL` and the press time in `JOBBOT_RUN_STARTED_AT`. Until 2026-09-29 the fetcher defaulted to 3001 while `pnpm start` listened on 1356, so a fetch from a `pnpm start` API reached nothing.
+The API serves the dashboard bundle (`packages/dashboard/dist`), answers 503 until one exists, and picks a rebuilt bundle up on the next reload. Everything meets on one address, `127.0.0.1:1356` (`DEFAULT_API_PORT` in core's `api-address.ts`): the fetcher, the dashboard's dev server and the extension default to it, and the Run button hands its child this API's own address in `POSTINGWATCH_API_URL` and the press time in `POSTINGWATCH_RUN_STARTED_AT`. Until 2026-09-29 the fetcher defaulted to 3001 while `pnpm start` listened on 1356, so a fetch from a `pnpm start` API reached nothing.
 
 | Command | Serves | URL |
 | --- | --- | --- |
-| `pnpm start` | [scripts/start.ts](../../../scripts/start.ts), from `dist/jobbot.mjs`, rebuilt first when stale: installs uv and the sidecar's packages, rebuilds a stale bundle, then runs the API in its own process | `http://127.0.0.1:1356` |
+| `pnpm start` | [scripts/start.ts](../../../scripts/start.ts), from `dist/postingwatch.mjs`, rebuilt first when stale: installs uv and the sidecar's packages, rebuilds a stale bundle, then runs the API in its own process | `http://127.0.0.1:1356` |
 | `pnpm api` | the API alone, with none of that | the same |
 | `pnpm dashboard` | only builds the bundle, which the running API serves | the same |
-| `pnpm start` with `PORTLESS` on in the settings | the same API, with a portless alias | also `http://jobbot.localhost:1355` |
+| `pnpm start` with `PORTLESS` on in the settings | the same API, with a portless alias | also `http://postingwatch.localhost:1355` |
 | a phone on the LAN | the API itself, once the settings put `API_HOST` at `0.0.0.0` | `http://<laptop-ip>:1356` |
 
 - `pnpm start` probes `/api/health` first and stands down when an API answers: that one holds the queue and every open dashboard, so it is never restarted by accident.
@@ -173,11 +173,11 @@ The API serves the dashboard bundle (`packages/dashboard/dist`), answers 503 unt
 - Then the API writes a missing `settings.jsonc` from the shell and the defaults, the job sites among them, so a fresh install has every key to read and edit. After the lock, so an API that refuses to start writes nothing; a failed write is logged, since the defaults apply without the file.
 - The default URL names `127.0.0.1`, never `localhost`, which may resolve to `::1` while the API holds 127.0.0.1. A wildcard `API_HOST` is dialled on loopback (`getLocalApiUrl`).
 - Node cannot resolve `*.localhost` names on Windows ([nodejs/node#50871](https://github.com/nodejs/node/issues/50871)), which is why portless is opt-in.
-- HMR: `pnpm api` in one shell and `pnpm --filter @jobbot/dashboard dev` in another (port 5173, `/api` proxied to the API). The dev server stays off portless: behind the proxy it has to reach the API as a second named app and rewrite `Host`, or the proxy loops back into vite.
+- HMR: `pnpm api` in one shell and `pnpm --filter @postingwatch/dashboard dev` in another (port 5173, `/api` proxied to the API). The dev server stays off portless: behind the proxy it has to reach the API as a second named app and rewrite `Host`, or the proxy loops back into vite.
 
 ### portless
 
-`PORTLESS=1` makes `pnpm start` start a [portless](https://portless.sh) proxy and register `jobbot.localhost` as a static alias to the API's port (`portless alias --force`), so the name survives API restarts without portless owning the process.
+`PORTLESS=1` makes `pnpm start` start a [portless](https://portless.sh) proxy and register `postingwatch.localhost` as a static alias to the API's port (`portless alias --force`), so the name survives API restarts without portless owning the process.
 
 - Plain HTTP on 1355, one proxy for every project's `.localhost` names: a port under 1024 makes portless auto-elevate with `sudo` and [spawn the child as root](https://github.com/vercel-labs/portless/issues/287), and HTTPS would put a generated CA in the system trust store. On Linux, `*.localhost` already resolves to 127.0.0.1 through glibc's `myhostname`.
 - A phone uses the bare port, found 2026-09-23 on Android 10. Portless reaches the LAN only in `--lan` mode, as `<name>.local` over mDNS, which Android resolves from 12 on. A bare IP gets "No app registered", because routes match the exact hostname. `--lan` also moves the whole proxy to `.local`, so every `.localhost` URL answers 404 until it is turned off.

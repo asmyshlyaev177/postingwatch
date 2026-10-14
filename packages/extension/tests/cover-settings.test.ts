@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { SettingsView } from '@jobbot/api/contract';
+import type { SettingsView } from '@postingwatch/api/contract';
 import { pickCoverSettings } from '#src/scripts/shared.js';
 
 describe('pickCoverSettings', () => {

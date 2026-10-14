@@ -7,21 +7,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { repoRoot } from './paths.js';
 import { killProcessTree, TREE_SPAWN_OPTIONS } from './process-tree.js';
 
-/** What `scripts/jobbot.ts`, and the bundle built from it, run. */
-export const JOBBOT_COMMANDS = ['start', 'api', 'fetcher', 'browser', 'shortcut'] as const;
-export type JobbotCommand = (typeof JOBBOT_COMMANDS)[number];
+/** What `scripts/postingwatch.ts`, and the bundle built from it, run. */
+export const POSTINGWATCH_COMMANDS = ['start', 'api', 'fetcher', 'browser', 'shortcut'] as const;
+export type PostingWatchCommand = (typeof POSTINGWATCH_COMMANDS)[number];
 
-export const CLI_SOURCE = path.join(repoRoot, 'scripts', 'jobbot.ts');
+export const CLI_SOURCE = path.join(repoRoot, 'scripts', 'postingwatch.ts');
 
 /** A URL, because `--import` would read a Windows path's drive letter as a scheme. Resolved on
  *  use: the bundle runs where tsx is not installed. */
 export const getTsxLoader = (): string =>
   pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
-/** Node's argv for `jobbot <command>`: the bundle when this module was built into one, else the
+/** Node's argv for `postingwatch <command>`: the bundle when this module was built into one, else the
  *  CLI's source under tsx. */
 export function getCommandArgv(
-  command: JobbotCommand,
+  command: PostingWatchCommand,
   args: string[] = [],
   moduleUrl = import.meta.url,
 ): string[] {
@@ -47,9 +47,9 @@ interface ChildIo {
   onEnd?: (end: ChildEnd) => void;
 }
 
-/** A jobbot command, or a bare node argv, for a test that runs `-e` source. */
+/** A PostingWatch command, or a bare node argv, for a test that runs `-e` source. */
 export type NodeChildOptions = ChildIo &
-  ({ command: JobbotCommand; args?: string[] } | { argv: string[] });
+  ({ command: PostingWatchCommand; args?: string[] } | { argv: string[] });
 
 export interface NodeChild {
   pid: number | undefined;

@@ -5,8 +5,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import type { JobFacts } from '@jobbot/core/types';
-import type { JobDetail, JobEvent, JobsPage } from '@jobbot/api/contract';
+import type { JobFacts } from '@postingwatch/core/types';
+import type { JobDetail, JobEvent, JobsPage } from '@postingwatch/api/contract';
 import { modelEnv, runFetch, startFakeModel, useSuite, waitFor } from './harness.js';
 import type { Api, FakeModel } from './harness.js';
 import { COPIED_POSTING } from './scenarios/copies.js';

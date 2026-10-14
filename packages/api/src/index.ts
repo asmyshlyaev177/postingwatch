@@ -1,10 +1,15 @@
-import { config } from '@jobbot/core/config';
-import { log, logEvent, startRun } from '@jobbot/core/debug';
-import { markFetchActive, markFetchIdle, scheduleDigest, stopDigest } from '@jobbot/core/digest';
-import * as fmt from '@jobbot/core/log-formats';
-import { clearModelOutage } from '@jobbot/core/model-health';
-import { startWorker } from '@jobbot/core/queue';
-import type { SiteResult } from '@jobbot/core/types';
+import { config } from '@postingwatch/core/config';
+import { log, logEvent, startRun } from '@postingwatch/core/debug';
+import {
+  markFetchActive,
+  markFetchIdle,
+  scheduleDigest,
+  stopDigest,
+} from '@postingwatch/core/digest';
+import * as fmt from '@postingwatch/core/log-formats';
+import { clearModelOutage } from '@postingwatch/core/model-health';
+import { startWorker } from '@postingwatch/core/queue';
+import type { SiteResult } from '@postingwatch/core/types';
 import { settledEvents, upsertEvents } from './events.js';
 import { logToRun, stopFetchRun } from './fetch-run.js';
 import { scheduleHousekeeping } from './housekeeping.js';

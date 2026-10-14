@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import React from 'react';
-import { DEFAULT_JOB_SITES } from '@jobbot/core/default-job-sites';
-import { DEFAULT_PAID_MODEL } from '@jobbot/core/tested-models';
-import { buildSiteUrl, JOB_SITE_CATALOG, sitesForScope } from '@jobbot/core/job-site-catalog';
+import { DEFAULT_JOB_SITES } from '@postingwatch/core/default-job-sites';
+import { DEFAULT_PAID_MODEL } from '@postingwatch/core/tested-models';
+import { buildSiteUrl, JOB_SITE_CATALOG, sitesForScope } from '@postingwatch/core/job-site-catalog';
 
 const DRAFT = vi.hoisted(() => ({
   googleSearchKeywords: ['Product Manager', 'PM'],
@@ -132,7 +132,7 @@ describe('the model step', () => {
     open();
     fireEvent.click(button('Skip setup'));
     await screen.findByText('the job list');
-    expect(localStorage.getItem('jobbot:setup-skipped')).toBe('1');
+    expect(localStorage.getItem('postingwatch:setup-skipped')).toBe('1');
   });
 });
 

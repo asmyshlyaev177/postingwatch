@@ -1,4 +1,4 @@
-# JobBot
+# PostingWatch
 
 A job-board monitor in three parts. A **fetcher** walks a list of boards in a real browser and submits every posting it finds. A **classifier API** queues those postings, puts each through a chain of filters — keyword, work type, location, dedup, then an LLM for the judgement calls — and emails or Telegrams the handful that survive. A **dashboard**, served by the API, shows what was dropped and why, and the text saved for each posting. A browser extension sends the posting you open on LinkedIn to the same API.
 
@@ -26,7 +26,7 @@ Every posting also gets a "likely ghost" verdict, which guesses that no live vac
 - It closed within three days of going up. The fetcher looks at notified LinkedIn postings again after each run, and the extension reports a closed posting it opens.
 - The poster hires for someone else: a board or an agency relaying the role.
 - The posting says it was reposted.
-- It was posted 30 or more days before jobbot saw it.
+- It was posted 30 or more days before PostingWatch saw it.
 - It says it is not a live vacancy.
 - LinkedIn's posting generator wrote it.
 - The same company listed the same role on the same site days earlier. Listed twice before, that alone makes a likely ghost.
@@ -37,7 +37,7 @@ Boards that need more than a link scrape have their own handler in `packages/fet
 
 ## Prerequisites
 
-- **pnpm**, which downloads the Node 24 jobbot runs on (`devEngines` in `package.json`), whatever Node the system has
+- **pnpm**, which downloads the Node 24 PostingWatch runs on (`devEngines` in `package.json`), whatever Node the system has
 - **Brave**, visible rather than headless — the fetcher launches it if none is running. "Browser binary" under Settings → Advanced names another Chromium browser instead
 - **An OpenRouter API key**, or a key for any OpenAI-compatible API that `OPENROUTER_URL` points at. Without one, submitted postings stay queued instead of being mailed unfiltered.
 - **An SMTP account** for the email (a Gmail App Password works), or a Telegram bot token
@@ -60,15 +60,15 @@ sudo apt install libnotify-bin wmctrl     # Debian/Ubuntu
 
 ### Linux: one command
 
-On Ubuntu, Linux Mint, Fedora and Arch, one command installs everything above that is missing and starts jobbot:
+On Ubuntu, Linux Mint, Fedora and Arch, one command installs everything above that is missing and starts PostingWatch:
 
 ```bash
 curl -fsSL <url>/install.sh | bash     # or: wget -qO- <url>/install.sh | bash
 ```
 
-It asks for your password (sudo) only to install git and Brave with the system's package manager, and only when they are not there yet. On Arch without an AUR helper, it builds Brave's AUR package with makepkg. Node comes from [nvm](https://github.com/nvm-sh/nvm) at the version `.nvmrc` names, and pnpm and uv install under your home folder. jobbot goes to `~/jobbot` (`JOBBOT_DIR` changes that), or stays where it is when you run `./install.sh` inside a clone. Running it again updates the clone and installs nothing that is already there. `JOBBOT_START=0` skips the start at the end.
+It asks for your password (sudo) only to install git and Brave with the system's package manager, and only when they are not there yet. On Arch without an AUR helper, it builds Brave's AUR package with makepkg. Node comes from [nvm](https://github.com/nvm-sh/nvm) at the version `.nvmrc` names, and pnpm and uv install under your home folder. PostingWatch goes to `~/postingwatch` (`POSTINGWATCH_DIR` changes that), or stays where it is when you run `./install.sh` inside a clone. Running it again updates the clone and installs nothing that is already there. `POSTINGWATCH_START=0` skips the start at the end.
 
-Afterwards, JobBot is in the app menu. It opens a terminal that runs `pnpm start --open`. Ctrl+C closes that window, and an error keeps it open.
+Afterwards, PostingWatch is in the app menu. It opens a terminal that runs `pnpm start --open`. Ctrl+C closes that window, and an error keeps it open.
 
 ### macOS: one command
 
@@ -78,17 +78,17 @@ On macOS 15, paste the same command into Terminal:
 curl -fsSL <url>/install.sh | bash
 ```
 
-git comes with Apple's Command Line Tools. When they are missing, the installer installs them with `softwareupdate`, which is the one step that asks for your password, and opens Apple's own dialog only when `softwareupdate` offers none. Brave comes from Brave's own disk image and goes to `/Applications`, or to `~/Applications` for an account that is not an administrator. Node comes from nvm, as on Linux, and a new terminal finds it through `~/.zshrc`. The rest is as on Linux. Afterwards, a JobBot shortcut is on the desktop.
+git comes with Apple's Command Line Tools. When they are missing, the installer installs them with `softwareupdate`, which is the one step that asks for your password, and opens Apple's own dialog only when `softwareupdate` offers none. Brave comes from Brave's own disk image and goes to `/Applications`, or to `~/Applications` for an account that is not an administrator. Node comes from nvm, as on Linux, and a new terminal finds it through `~/.zshrc`. The rest is as on Linux. Afterwards, a PostingWatch shortcut is on the desktop.
 
 ### Windows: one command
 
-On Windows 10 and 11, paste this into PowerShell. It installs everything above that is missing and starts jobbot:
+On Windows 10 and 11, paste this into PowerShell. It installs everything above that is missing and starts PostingWatch:
 
 ```powershell
 irm <url>/install.ps1 | iex
 ```
 
-Everything installs for your user only, so nothing asks for administrator rights. git is MinGit, Git for Windows' portable build, Brave comes from winget, and pnpm from its own installer. pnpm then downloads the Node jobbot runs on, so a Node already on the PC, of any version, stays as it is. jobbot goes to `%USERPROFILE%\jobbot` (`$env:JOBBOT_DIR` changes that), or stays where it is when you run `powershell -ExecutionPolicy Bypass -File install.ps1` inside a clone. Running it again updates the clone and installs nothing that is already there. `$env:JOBBOT_START = '0'` skips the start at the end. Without winget, which Windows 10 gets from App Installer in the Microsoft Store, install Brave yourself first.
+Everything installs for your user only, so nothing asks for administrator rights. git is MinGit, Git for Windows' portable build, Brave comes from winget, and pnpm from its own installer. pnpm then downloads the Node PostingWatch runs on, so a Node already on the PC, of any version, stays as it is. PostingWatch goes to `%USERPROFILE%\postingwatch` (`$env:POSTINGWATCH_DIR` changes that), or stays where it is when you run `powershell -ExecutionPolicy Bypass -File install.ps1` inside a clone. Running it again updates the clone and installs nothing that is already there. `$env:POSTINGWATCH_START = '0'` skips the start at the end. Without winget, which Windows 10 gets from App Installer in the Microsoft Store, install Brave yourself first.
 
 ### By hand
 
@@ -97,7 +97,7 @@ pnpm install
 pnpm start     # the first run writes settings.jsonc with the defaults, a note beside every key
 ```
 
-On Windows and macOS, that first run also puts a JobBot shortcut on the desktop (on Linux, the JobBot entry in the app menu): it opens a terminal that runs `pnpm start --open`, which shows the dashboard in your default browser once the API answers, so later starts take a double-click. A double-click while jobbot runs only opens the dashboard, and its terminal window closes again. On macOS, the window of a jobbot stopped with Ctrl+C closes too. An error keeps the window open. `pnpm shortcut` adds it again.
+On Windows and macOS, that first run also puts a PostingWatch shortcut on the desktop (on Linux, the PostingWatch entry in the app menu): it opens a terminal that runs `pnpm start --open`, which shows the dashboard in your default browser once the API answers, so later starts take a double-click. A double-click while PostingWatch runs only opens the dashboard, and its terminal window closes again. On macOS, the window of a PostingWatch stopped with Ctrl+C closes too. An error keeps the window open. `pnpm shortcut` adds it again.
 
 `pnpm start` also installs [uv](https://docs.astral.sh/uv/) when it is missing, and with it the Python packages and, where needed, the Python the browser sidecar runs on.
 
@@ -115,20 +115,20 @@ pnpm start-browser [url…]  # the scraping browser, each URL in a tab, to log i
 pnpm extension      # build the LinkedIn extension into packages/extension/dist/chrome
 pnpm backup         # a verified snapshot of the store into data/backups (--keep N, default 5)
 pnpm restore <file> # put a snapshot back, with the API stopped
-pnpm shortcut       # a JobBot shortcut that runs pnpm start --open: the desktop, or Linux's app menu
+pnpm shortcut       # a PostingWatch shortcut that runs pnpm start --open: the desktop, or Linux's app menu
 
 pnpm test           # unit + handler + API tests
-pnpm test:install   # install.sh and install.ps1 on fresh Linux, macOS and Windows desktops in VMs; JOBBOT_VM_GUI=1 shows them (tests/install/CLAUDE.md)
-pnpm build          # type-check, build the dashboard, and bundle jobbot into dist/jobbot.mjs
+pnpm test:install   # install.sh and install.ps1 on fresh Linux, macOS and Windows desktops in VMs; POSTINGWATCH_VM_GUI=1 shows them (tests/install/CLAUDE.md)
+pnpm build          # type-check, build the dashboard, and bundle PostingWatch into dist/postingwatch.mjs
 pnpm typecheck      # type-check every package
 pnpm eval:run       # the LLM prompt benches (needs a model)
 ```
 
-`pnpm start` first does what a fresh clone lacks: uv and the sidecar's packages, and a jobbot or dashboard build older than its sources. It runs jobbot from that build, `dist/jobbot.mjs`. Then it runs the API in the same terminal, which writes `settings.jsonc` when there is none. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With the portless switch on under Settings → Advanced, the dashboard is also at `http://jobbot.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
+`pnpm start` first does what a fresh clone lacks: uv and the sidecar's packages, and a PostingWatch or dashboard build older than its sources. It runs PostingWatch from that build, `dist/postingwatch.mjs`. Then it runs the API in the same terminal, which writes `settings.jsonc` when there is none. When an API already answers on its address, it says so and leaves that one running. Never run two: each API runs a classifier worker, so a second API on the same store refuses to start and names the first one's pid. With the portless switch on under Settings → Advanced, the dashboard is also at `http://postingwatch.localhost:1355`, through a [portless](https://portless.sh) proxy. The API must be up before a fetch: `pnpm fetcher` opens a run on it first and exits with an error when nothing answers.
 
-Plain Node runs the same commands from that build, with no tsx: `node dist/jobbot.mjs start --open`, or `api`, `fetcher`, `browser [url…]`, `shortcut`. Unlike `pnpm start`, it does not rebuild first. It runs inside the checkout, which holds the settings, `data/`, the dashboard build and the browser sidecar, and loads `better-sqlite3` and `node-notifier` from `node_modules`.
+Plain Node runs the same commands from that build, with no tsx: `node dist/postingwatch.mjs start --open`, or `api`, `fetcher`, `browser [url…]`, `shortcut`. Unlike `pnpm start`, it does not rebuild first. It runs inside the checkout, which holds the settings, `data/`, the dashboard build and the browser sidecar, and loads `better-sqlite3` and `node-notifier` from `node_modules`.
 
-On Windows and macOS, the two browsers a fetch drives open side by side on the screen that shows jobbot's terminal. Move or resize them, and the next fetch opens them where you left them, unless that screen has been unplugged since.
+On Windows and macOS, the two browsers a fetch drives open side by side on the screen that shows PostingWatch's terminal. Move or resize them, and the next fetch opens them where you left them, unless that screen has been unplugged since.
 
 ## Configuring sites
 
@@ -172,13 +172,13 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
 | `DASHBOARD_PORT` | `1356` | The API port |
-| `JOBBOT_API_URL` | `http://127.0.0.1:<DASHBOARD_PORT>` | Where the fetcher submits |
-| `PORTLESS` | `false` | `true` also serves the dashboard at `http://jobbot.localhost:1355` |
+| `POSTINGWATCH_API_URL` | `http://127.0.0.1:<DASHBOARD_PORT>` | Where the fetcher submits |
+| `PORTLESS` | `false` | `true` also serves the dashboard at `http://postingwatch.localhost:1355` |
 
 ## Data files
 
-- `data/jobbot.db` — the SQLite store: every posting the classifier saw, with its facts and verdict (`jobs`), and every URL ever listed with its fingerprint and the job it belongs to (`urls`), so a job is never re-fetched or re-notified.
-- `data/backups/jobbot-<stamp>.db.gz` — the verified snapshots, five kept.
+- `data/postingwatch.db` — the SQLite store: every posting the classifier saw, with its facts and verdict (`jobs`), and every URL ever listed with its fingerprint and the job it belongs to (`urls`), so a job is never re-fetched or re-notified.
+- `data/backups/postingwatch-<stamp>.db.gz` — the verified snapshots, five kept.
 - `data/api-<timestamp>.log`, `data/fetch-<timestamp>.log` — one NDJSON record per event, for debugging. The dashboard reads the database, not these.
 - `data/browser-profile/`, `data/google-profile-*/` — the scraping browser's profiles. The Google ones are throwaway; the main one holds your logins.
 - `data/site-health.json` — the fetcher's per-site link-parsing streaks. The ATS board registry is the database's `ats_boards` table; an `ats-boards.json` from before is read once on the first start and can then be deleted.
@@ -202,15 +202,15 @@ Then load that directory unpacked at `chrome://extensions` (Developer mode, Load
 
 ## Backups
 
-The API takes a snapshot of `data/jobbot.db` into `data/backups/` once a day: at start when the newest archive is a day old, then every 24 hours. It keeps the five newest. `pnpm backup` takes one now, and `--keep N` changes how many stay. An archive is a `VACUUM INTO` copy, one consistent read of the live file taken without stopping the API, that passed `integrity_check` and holds at least as many jobs and URLs as the source, then gzipped. The live file gets its own integrity check before anything older is pruned. A copy that fails is deleted and the run exits 1.
+The API takes a snapshot of `data/postingwatch.db` into `data/backups/` once a day: at start when the newest archive is a day old, then every 24 hours. It keeps the five newest. `pnpm backup` takes one now, and `--keep N` changes how many stay. An archive is a `VACUUM INTO` copy, one consistent read of the live file taken without stopping the API, that passed `integrity_check` and holds at least as many jobs and URLs as the source, then gzipped. The live file gets its own integrity check before anything older is pruned. A copy that fails is deleted and the run exits 1.
 
 To restore, stop the API first, because the file it holds open would not be the one restored, then:
 
 ```bash
-pnpm restore data/backups/jobbot-20260919-120000.db.gz
+pnpm restore data/backups/postingwatch-20260919-120000.db.gz
 ```
 
-The archive is unpacked and verified before anything is touched, and the previous database is kept beside it as `jobbot.db.replaced-<stamp>`, WAL included.
+The archive is unpacked and verified before anything is touched, and the previous database is kept beside it as `postingwatch.db.replaced-<stamp>`, WAL included.
 
 The store also looks after itself. Every API start rebuilds the file with `VACUUM` and empties its WAL. The daily pass forgets URLs not listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then hands the freed pages back through SQLite's incremental auto-vacuum. The file still grows with the jobs on record, each keeping its page text, until `SEEN_TTL_DAYS` (ten times `MAX_AGE_DAYS` unless set) starts pruning them.
 

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 // Neither live file is read and a shell CLASSIFY_WORKERS is dropped, so the worker
 // runs the code's default against the stand-in provider below.
 vi.hoisted(() => {
-  const dir = `${process.env.TMPDIR ?? '/tmp'}/jobbot-classify-parallel-${process.pid}`;
+  const dir = `${process.env.TMPDIR ?? '/tmp'}/postingwatch-classify-parallel-${process.pid}`;
   process.env.SETTINGS_FILE = `${dir}/none.jsonc`;
   delete process.env.CLASSIFY_WORKERS;
 });

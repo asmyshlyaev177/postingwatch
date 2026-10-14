@@ -1,5 +1,5 @@
 {
-  "name": "jobbot",
+  "name": "postingwatch",
   "version": "0.1.0",
   "description": "Job-board monitor: a manual fetcher submits postings to a classifier API that filters them with an LLM and notifies",
   "type": "module",
@@ -7,13 +7,13 @@
   "packageManager": "pnpm@12.11.2",
   "scripts": {
     "start": "node scripts/run.mjs start",
-    "api": "pnpm --filter @jobbot/api start",
-    "dashboard": "pnpm --filter @jobbot/dashboard build",
-    "extension": "pnpm --filter @jobbot/extension build",
-    "fetcher": "pnpm --filter @jobbot/fetcher start",
+    "api": "pnpm --filter @postingwatch/api start",
+    "dashboard": "pnpm --filter @postingwatch/dashboard build",
+    "extension": "pnpm --filter @postingwatch/extension build",
+    "fetcher": "pnpm --filter @postingwatch/fetcher start",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
-    "shortcut": "tsx scripts/jobbot.ts shortcut",
+    "shortcut": "tsx scripts/postingwatch.ts shortcut",
     "handler-quality": "tsx scripts/handler-quality.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -44,9 +44,9 @@
     }
   },
   "dependencies": {
-    "@jobbot/api": "workspace:*",
-    "@jobbot/core": "workspace:*",
-    "@jobbot/fetcher": "workspace:*",
+    "@postingwatch/api": "workspace:*",
+    "@postingwatch/core": "workspace:*",
+    "@postingwatch/fetcher": "workspace:*",
     "better-sqlite3": "^13.0.3",
     "chrome-remote-interface": "^0.33.2",
     "node-notifier": "^10.0.1",

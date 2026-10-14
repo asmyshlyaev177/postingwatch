@@ -1,6 +1,6 @@
-import type { GhostAssessment } from '@jobbot/api/contract';
+import type { GhostAssessment } from '@postingwatch/api/contract';
 
-export const MARKER_ID = 'jobbot-ghost-marker';
+export const MARKER_ID = 'postingwatch-ghost-marker';
 
 // Inline, because the page's own stylesheet knows nothing of this element.
 const MARKER_STYLE = [

@@ -58,11 +58,11 @@ function buildConfig() {
     chromeCdpUrl: s.chromeCdpUrl,
     /** The browser binary to launch in place of Brave; '' looks for Brave. */
     browserPath: s.browserPath ? resolveFromRoot(s.browserPath) : '',
-    /** A jobbot-owned profile, so it can always bind --remote-debugging-port.
+    /** A postingwatch-owned profile, so it can always bind --remote-debugging-port.
      *  Point at your real Brave profile to reuse its cookies (close it first). */
     chromeUserDataDir: pathUnderRoot(s.chromeUserDataDir, 'browser-profile'),
-    /** One window class for every browser jobbot launches, in place of jobbot-browser and
-     *  jobbot-search, so one compositor rule places them all; '' keeps each browser's own. */
+    /** One window class for every browser PostingWatch launches, in place of postingwatch-browser and
+     *  postingwatch-search, so one compositor rule places them all; '' keeps each browser's own. */
     windowClass: s.windowClass,
 
     /** Google queries only: an automated search can flag the ACCOUNT, not just
@@ -186,7 +186,7 @@ function buildConfig() {
       /** Where the fetcher submits: the API these same settings start, unless set apart. */
       url: s.fetcherApiUrl || getLocalApiUrl(s.apiHost, s.apiPort),
     },
-    /** `pnpm start` also serves the dashboard at jobbot.localhost through a portless proxy. */
+    /** `pnpm start` also serves the dashboard at postingwatch.localhost through a portless proxy. */
     portless: s.portless,
 
     /** Quiet period — no submission, no job settling, no fetch in flight — before
