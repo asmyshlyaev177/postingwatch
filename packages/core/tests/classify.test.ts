@@ -29,6 +29,7 @@ vi.mock('#src/llm.js', () => ({
   getLlmConn: vi.fn(),
 }));
 
+import { withApplyQuestions } from '#src/apply-questions.js';
 import { classifyJob } from '#src/classify.js';
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
@@ -853,5 +854,44 @@ describe('copies of one text, where a free check dropped one', () => {
     expect(copy).not.toHaveProperty('siblings');
     expect(llm.classifyJobPage).toHaveBeenCalledTimes(1);
     expect(siblingsOf(twin.row.id)).toEqual([]);
+  });
+});
+
+describe('a posting with an apply form', () => {
+  const DESCRIPTION =
+    'Build customer-facing dashboards in React and TypeScript for our remote team. '.repeat(5);
+  const FORM = [{ label: 'Are you legally authorized to work in the U.S.?', isRequired: true }];
+
+  it('puts the form ahead of the posting in every model gate', async () => {
+    await classify({ description: DESCRIPTION, applyQuestions: FORM });
+    const input = withApplyQuestions(DESCRIPTION, FORM);
+    for (const gate of [
+      llm.classifyJobLanguageReq,
+      llm.classifyJobPage,
+      llm.classifyIsRemote,
+      llm.classifyJobRelevance,
+      llm.classifyJobEligibility,
+      llm.classifyJobSalary,
+    ]) {
+      expect(gate).toHaveBeenCalledWith(URL_A, input);
+    }
+  });
+
+  // An English form on a German posting outweighs it by length; the screen judges the posting.
+  it('screens the language on the posting alone', async () => {
+    const german =
+      'Wir suchen einen erfahrenen Frontend-Entwickler für unser Team in Berlin. Du entwickelst ' +
+      'moderne Webanwendungen mit React und TypeScript und arbeitest eng mit Produkt und Design zusammen. ';
+    const englishForm = Array.from({ length: 12 }, (_, i) => ({
+      label: `Are you authorized to work in the country where this job is located, question ${i}?`,
+      isRequired: true,
+    }));
+    const out = await classify({
+      text: german.repeat(3),
+      description: german.repeat(3),
+      applyQuestions: englishForm,
+    });
+    expect(out).toMatchObject({ status: 'dropped', reason: 'lang=description=DE' });
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
   });
 });

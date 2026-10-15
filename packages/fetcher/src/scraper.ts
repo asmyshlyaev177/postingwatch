@@ -12,6 +12,7 @@ import { genericHandler } from './handlers/generic.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
 import { workablePostingPage } from './handlers/workable.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
+import { fetchApplyQuestions } from './ats/apply-forms.js';
 import * as api from './client.js';
 import { detailProfileOf, type DetailCallback, type DetailMeta } from './detail-pool.js';
 import { DETAIL_SOURCE, detailSourceOf, listSourceOf } from './handlers/types.js';
@@ -235,6 +236,17 @@ export function factsFromPage(
   return facts;
 }
 
+/**
+ * A posting's facts with its vendor's apply-form questions, which often say who may apply
+ * when the posting does not. Every detail source passes here, so a board's links get them too.
+ */
+async function withApplyForm(facts: JobFacts): Promise<JobFacts> {
+  // A wall, an empty load or a handler's own skip is never classified on its text.
+  if (facts.botWall || facts.skipReason || !facts.text) return facts;
+  const applyQuestions = await fetchApplyQuestions(facts.resolvedUrl, facts.url);
+  return applyQuestions ? { ...facts, applyQuestions } : facts;
+}
+
 // A posting page links "similar jobs" too, but its own address names it (isSpecificJobUrl),
 // so only a page with no posting in its URL is judged by what it links; two links is nav.
 const MIN_LIST_LINKS = 3;
@@ -319,14 +331,13 @@ async function runHttpDetails(urls: string[], input: DetailRunInput): Promise<vo
 }
 
 /**
- * Postings the list handler already has in hand — no request at all. Serial
- * because there is nothing to wait on, except the one provider that hydrates a
- * missing body over HTTP.
+ * Postings the list handler already has in hand, so no page is loaded. Each still waits on
+ * its vendor's apply form (and SmartRecruiters on its body), so they run `workers` at a time.
  */
 async function runCachedDetails(urls: string[], input: DetailRunInput): Promise<void> {
   const { site, handler } = input;
   const source = handler.detailSource as Extract<DetailSource, { kind: 'cached' }>;
-  await runPool(urls, { concurrency: 1 }, async (url) => {
+  await runPool(urls, { concurrency: input.workers }, async (url) => {
     try {
       const posting = await source.read(url);
       if (!posting) return;
@@ -453,7 +464,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
           fmt.scraperWarnFieldNotParsed.log({ handler: parse.handler, field, url: facts.url });
         }
       }
-      await submit(facts);
+      await submit(await withApplyForm(facts));
     };
     // A board's own cap holds wherever its pages are read, a feed listing them included.
     const fetchDetails = (pageHandler: SiteHandler, urls: string[]): Promise<void> =>

@@ -431,6 +431,8 @@ export interface FakeModel {
   url: string;
   /** The posting each chat call asked about, in order, or null when the call names none. */
   calls: Array<string | null>;
+  /** Each chat call's prompt, in the order of `calls`. */
+  prompts: string[];
   /** Hold the next `n` chat calls open, as a stalled provider does, then answer again. */
   stallNext(n: number): void;
   /** Hold every chat call open until set back: the model is down. */
@@ -440,14 +442,15 @@ export interface FakeModel {
   close(): Promise<void>;
 }
 
-/** The posting a chat call asks about: the classifier opens its prompt with a `URL:` line. */
-function getPostingOf(body: string): string | null {
+function getPromptOf(body: string): string {
   const { messages = [] } = JSON.parse(body) as {
     messages?: Array<{ role: string; content: string }>;
   };
-  const prompt = messages.find((m) => m.role === 'user')?.content ?? '';
-  return /^URL: (\S+)/.exec(prompt)?.[1] ?? null;
+  return messages.find((m) => m.role === 'user')?.content ?? '';
 }
+
+/** The posting a chat call asks about: the classifier opens its prompt with a `URL:` line. */
+const getPostingOf = (prompt: string): string | null => /^URL: (\S+)/.exec(prompt)?.[1] ?? null;
 
 /**
  * OpenRouter as the classifier calls it: chat, answered with the facts `answerFor` gives
@@ -457,6 +460,7 @@ export async function startFakeModel(
   answerFor: (posting: string | null) => Record<string, unknown> = () => ({ isJob: true }),
 ): Promise<FakeModel> {
   const calls: Array<string | null> = [];
+  const prompts: string[] = [];
   let stalls = 0;
   let down = false;
   let unknown = false;
@@ -479,14 +483,17 @@ export async function startFakeModel(
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
-      const posting = getPostingOf(body);
+      const prompt = getPromptOf(body);
+      const posting = getPostingOf(prompt);
       calls.push(posting);
+      prompts.push(prompt);
       answerChat(res, posting);
     });
   });
   return {
     url: await listenOnFreePort(server),
     calls,
+    prompts,
     stallNext: (n) => {
       stalls = n;
     },

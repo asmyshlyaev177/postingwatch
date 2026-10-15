@@ -11,6 +11,7 @@ import {
   CROSS_SITE_POSTINGS,
   INTERSTITIAL_POSTINGS,
   LATE_LIST_POSTINGS,
+  STALLED_SCRIPT_POSTINGS,
   PLAIN_TEXT_POSTING,
   REDIRECTED_POSTING,
   REPOSTED_POSTING,
@@ -19,6 +20,7 @@ import {
   crossSiteHosts,
   plainTextLines,
   resetPitfalls,
+  stalledScript,
 } from './scenarios/pitfalls.js';
 
 const suite = useSuite(resetPitfalls);
@@ -141,6 +143,26 @@ describe('a posting whose JSON-LD description is plain text', () => {
       .map((l) => l.trim().replace(/^[-*+]\s+/, '- '))
       .filter(Boolean);
     expect(lines, JSON.stringify(facts)).toEqual(plainTextLines(PLAIN_TEXT_POSTING));
+  });
+});
+
+describe('a list page whose only script stalls past the network wait', () => {
+  // 2026-10-15: whoishiring.io's bundle stalled, the list read 0 chars, and the site was given up.
+  it('is loaded once more rather than given up as an empty page', async () => {
+    const outcome = await runFetch(suite.api, [on('/pitfalls/stalled-script/jobs')]);
+
+    // The first load did stall before the app drew, or the result below says nothing.
+    // The wait names what it stalled on, which is how this was found.
+    expect(
+      outcome.messages.some((m) =>
+        /waitForNetworkIdle: stalled .*1 pending: .*\/pitfalls\/stalled-script\/app\.js/.test(m),
+      ),
+    ).toBe(true);
+    expect(stalledScript.requests).toBe(2);
+    expect(outcome.output).not.toContain('Empty page content');
+    expect(outcome.jobs.map((j) => j.title)).toEqual(
+      expect.arrayContaining(STALLED_SCRIPT_POSTINGS.map((p) => p.title)),
+    );
   });
 });
 

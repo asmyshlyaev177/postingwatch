@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPLY_FORM_LIMITS } from '@postingwatch/core/apply-questions';
 import type { AtsBoard as CoreAtsBoard } from '@postingwatch/core/ats-boards';
 import type { ModelOutage as CoreModelOutage } from '@postingwatch/core/model-health';
 import { apiKey, settings } from '@postingwatch/core/settings-schema';
@@ -26,6 +27,16 @@ export const jobStatus = z.enum(JOB_STATUS);
 const httpUrl = z.string().regex(/^https?:\/\//, 'must be an http(s) URL');
 const workType = z.enum(WORK_TYPES);
 
+// The fetcher clamps a form to these first, so a long consent text never costs the posting.
+const applyQuestion = z.object({
+  label: z.string().min(1).max(APPLY_FORM_LIMITS.labelChars),
+  isRequired: z.boolean(),
+  options: z
+    .array(z.string().max(APPLY_FORM_LIMITS.optionChars))
+    .max(APPLY_FORM_LIMITS.options)
+    .optional(),
+});
+
 /** What core's JobFacts says, as the wire accepts it; `SameShape` below holds the two together. */
 export const jobFacts = z.object({
   url: httpUrl,
@@ -39,6 +50,7 @@ export const jobFacts = z.object({
   location: z.string().optional(),
   workTypes: z.array(workType).min(1).max(3).optional(),
   workTypeSkipUnknown: z.boolean().optional(),
+  applyQuestions: z.array(applyQuestion).max(APPLY_FORM_LIMITS.questions).optional(),
   skipReason: z.string().optional(),
   skipClassification: z.boolean().optional(),
   botWall: z.enum(BOT_WALL_KINDS).optional(),

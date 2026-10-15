@@ -1,3 +1,4 @@
+import { withApplyQuestions } from './apply-questions.js';
 import { config } from './config.js';
 import { daysSincePosted } from './format-date.js';
 import { isAllowedLanguage } from './language.js';
@@ -259,18 +260,20 @@ async function classifyListing(
   const description = parsedDescription(facts);
   const llmSource = description ? 'description' : 'pageText';
   const llmText = description ?? facts.text;
+  // The language screen reads the posting alone: an English form would outvote a German posting.
+  const modelText = withApplyQuestions(llmText, facts.applyQuestions);
   fmt.scraperDebugLangInput.log({ langSource: llmSource, langText: llmText });
 
   const langCheck = await isAllowedLanguage(llmText, url);
   if (!langCheck.ok) {
     return drop(fmt.scraperDropLang, { url, langSource: llmSource, lang: langCheck.code }, meta);
   }
-  const langReq = await classifyJobLanguageReq(url, llmText);
+  const langReq = await classifyJobLanguageReq(url, modelText);
   if (langReq?.requiresOtherLanguage) {
     return drop(fmt.scraperDropLang, { url, langSource: 'required' }, meta);
   }
 
-  const classification = await classifyJobPage(url, llmText);
+  const classification = await classifyJobPage(url, modelText);
   // Null is a call that failed, not a "no". It is every gate's answer at once, so
   // keeping the job would pass it unread; the worker retries it.
   if (!classification) throw new NoModelAnswerError(getLastModelError());
@@ -292,23 +295,23 @@ async function classifyListing(
 
   // Two verdicts from one call: attendance (drops here) and geography (applied
   // last). A site's own badge outranks the model, but says nothing about where.
-  const remote = await classifyIsRemote(url, llmText);
+  const remote = await classifyIsRemote(url, modelText);
   if (remote && !remote.isRemote && !workTypeConfirmed) {
     return drop(fmt.scraperDropIsRemoteFalse, { url }, meta);
   }
   // Too sparse to classify (partial LinkedIn hydration): a model guessed "backend"
   // for half of these. A parsed description is the posting: always asked.
   if (description || llmText.length >= config.relevanceMinChars) {
-    const relevance = await classifyJobRelevance(url, llmText);
+    const relevance = await classifyJobRelevance(url, modelText);
     if (!relevance?.isRelevant) return drop(fmt.scraperDropIsRelevantFalse, { url }, meta);
   }
 
-  const eligibility = await classifyJobEligibility(url, llmText);
+  const eligibility = await classifyJobEligibility(url, modelText);
   if (eligibility?.requiresGovEligibility) {
     return drop(fmt.scraperDropUsEligibility, { url }, meta);
   }
 
-  const salary = await classifyJobSalary(url, llmText);
+  const salary = await classifyJobSalary(url, modelText);
   if (salary?.belowMinSalary) return drop(fmt.scraperDropBelowSalary, { url }, meta);
 
   // Applied LAST, so the bucket holds only jobs that failed on reach alone. Not a

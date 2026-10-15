@@ -47,13 +47,14 @@ type GlobalSearchOptions = {
   remoteOnly: boolean;
 };
 
-const record = (v: unknown): Record<string, unknown> | null =>
+export const record = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+const VENDOR_TIMEOUT_MS = 15_000;
 const epoch = (v: unknown): number => {
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   const parsed = Date.parse(str(v));
@@ -98,6 +99,10 @@ const capture =
     return token ? decodeURIComponent(token) : null;
   };
 
+// EU boards are served by the same boards-api.
+const GREENHOUSE_POSTING =
+  /^https?:\/\/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/([^/?#]+)\/jobs\/(\d+)/;
+
 const greenhouse: AtsProvider = {
   name: 'greenhouse',
   tokenFromUrl: capture(/^https?:\/\/(?:job-boards|boards)\.greenhouse\.io\/([^/?#]+)\/jobs\//),
@@ -126,10 +131,10 @@ const greenhouse: AtsProvider = {
       };
     }),
   hydrate: async (job) => {
-    const [, token, id] = /greenhouse\.io\/([^/?#]+)\/jobs\/(\d+)/.exec(job.url) ?? [];
+    const [, token, id] = GREENHOUSE_POSTING.exec(job.url) ?? [];
     if (!token || !id) return '';
     const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${token}/jobs/${id}`, {
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS),
     });
     if (!res.ok) return '';
     return decodeEntities(str(record(await res.json())?.content));
@@ -218,7 +223,7 @@ const smartrecruiters: AtsProvider = {
     if (!token || !id) return '';
     const res = await fetch(
       `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(token)}/postings/${id}`,
-      { signal: AbortSignal.timeout(15_000) },
+      { signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS) },
     );
     if (!res.ok) return '';
     const sections = record(record(record(await res.json())?.jobAd)?.sections);

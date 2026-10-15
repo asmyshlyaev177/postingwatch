@@ -80,6 +80,13 @@ export async function waitForDomStable(
   log(`[browser]   domStable ${url} (${Date.now() - start}ms)`, 'debug');
 }
 
+const MAX_PENDING_NAMED = 3;
+
+function pendingOf(pending: Map<string, string>): string {
+  const urls = [...pending.values()].slice(0, MAX_PENDING_NAMED).map((u) => u.slice(0, 160));
+  return urls.length > 0 ? `${pending.size} pending: ${urls.join(', ')}` : '0 pending';
+}
+
 /**
  * Resolves on `idleMs` idle, `stallMs` without progress, or `hardTimeoutMs`.
  * Tracked by id, so duplicate or out-of-order CDP events cannot drift a counter.
@@ -92,7 +99,8 @@ export function waitForNetworkIdle(
   stallMs = 5_000,
   hardTimeoutMs = 30_000,
 ): Promise<{ timedOut: boolean }> {
-  const pending = new Set<string>();
+  // By id, with its URL, so a stall can say what it waited on.
+  const pending = new Map<string, string>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
   let resolved = false;
@@ -116,7 +124,7 @@ export function waitForNetworkIdle(
       if (stallTimer) clearTimeout(stallTimer);
       stallTimer = setTimeout(() => {
         log(
-          `[browser] waitForNetworkIdle: stalled ${stallMs}ms with no progress (${pending.size} pending)`,
+          `[browser] waitForNetworkIdle: stalled ${stallMs}ms with no progress (${pendingOf(pending)})`,
           'warn',
         );
         done(true);
@@ -134,7 +142,7 @@ export function waitForNetworkIdle(
     }) => {
       const url = request?.url ?? '';
       if (url.startsWith('blob:') || url.startsWith('chrome-extension:')) return;
-      pending.add(requestId);
+      pending.set(requestId, url);
       if (idleTimer) {
         clearTimeout(idleTimer);
         idleTimer = null;
@@ -150,7 +158,7 @@ export function waitForNetworkIdle(
 
     const hardTimeoutId = setTimeout(() => {
       log(
-        `[browser] waitForNetworkIdle: hard timeout after ${hardTimeoutMs}ms (${pending.size} pending)`,
+        `[browser] waitForNetworkIdle: hard timeout after ${hardTimeoutMs}ms (${pendingOf(pending)})`,
         'error',
       );
       done(true);

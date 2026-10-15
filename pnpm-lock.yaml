@@ -517,6 +517,9 @@ importers:
       '@postingwatch/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@postingwatch/fetcher':
+        specifier: workspace:*
+        version: link:../../packages/fetcher
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0

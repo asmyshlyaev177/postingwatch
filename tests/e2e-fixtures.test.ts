@@ -9,6 +9,7 @@ import { config } from '@postingwatch/core/config';
 import { description } from './e2e/scenarios/html.js';
 import type { Posting } from './e2e/scenarios/html.js';
 import { ARC_POSTINGS } from './e2e/scenarios/arc.js';
+import { CLOSED_FORM, FORM_POSTINGS } from './e2e/scenarios/apply-forms.js';
 import { ASHBY_POSTINGS } from './e2e/scenarios/ashby.js';
 import { COPIED_POSTING } from './e2e/scenarios/copies.js';
 import { driftPostings } from './e2e/scenarios/drift.js';
@@ -20,6 +21,8 @@ import * as botWalls from './e2e/scenarios/bot-walls.js';
 const postings: Posting[] = [
   ...ARC_POSTINGS,
   ...Object.values(ASHBY_POSTINGS),
+  ...Object.values(FORM_POSTINGS),
+  CLOSED_FORM,
   COPIED_POSTING,
   // The three batches the markup-drift test lists.
   ...[0, 1, 2].flatMap(driftPostings),
@@ -32,6 +35,7 @@ const postings: Posting[] = [
   pitfalls.REPOSTED_POSTING,
   ...pitfalls.CAPPED_POSTINGS,
   ...pitfalls.LATE_LIST_POSTINGS,
+  ...pitfalls.STALLED_SCRIPT_POSTINGS,
   pitfalls.PLAIN_TEXT_POSTING,
   ...Object.values(botWalls.BLOCKED_POSTINGS),
   ...Object.values(botWalls.VERIFY_POSTINGS),

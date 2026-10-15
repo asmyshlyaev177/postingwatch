@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { shownOptions } from '@postingwatch/core/apply-questions';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -192,6 +193,10 @@ function JobDetails({ job }: { job: JobDetail }) {
         </Fact>
       </dl>
 
+      {facts.applyQuestions && facts.applyQuestions.length > 0 && (
+        <ApplyQuestions questions={facts.applyQuestions} />
+      )}
+
       {/* Markdown, from the fetcher or the extension. react-markdown shows raw HTML in it as
           text and blanks a javascript: link, so scraped markup never renders. */}
       {facts.description && (
@@ -207,6 +212,38 @@ function JobDetails({ job }: { job: JobDetail }) {
       )}
     </>
   );
+}
+
+type ApplyQuestion = NonNullable<JobDetail['facts']['applyQuestions']>[number];
+
+/** The vendor's apply form, which often says who may apply when the posting does not. */
+function ApplyQuestions({ questions }: { questions: ApplyQuestion[] }) {
+  return (
+    <section className="space-y-2">
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Apply questions
+      </h2>
+      <ul className="space-y-1.5 text-sm">
+        {questions.map((q, i) => (
+          // A form can ask the same question twice, so the label alone is no key.
+          <li key={`${i}:${q.label}`} className="break-words">
+            {q.label}
+            {q.isRequired && <span className="ml-2 text-xs text-muted-foreground">Required</span>}
+            {q.options && (
+              <div className="text-xs text-muted-foreground">{optionsText(q.options)}</div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A pick-list on one line; a long picker by its ends and size, as the model reads it. */
+function optionsText(options: string[]): string {
+  const shown = shownOptions(options);
+  const count = shown.length < options.length ? ` (${options.length} options)` : '';
+  return `${shown.join(' · ')}${count}`;
 }
 
 /** Three lines at most: a longer list shows two, and a button for the rest. */

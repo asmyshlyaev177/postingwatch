@@ -100,7 +100,13 @@ function landingOf(input: ListRunInput, content: PageContent, isTrusted: boolean
 }
 
 async function* pageBatches(input: ListRunInput, settle: Settle): AsyncGenerator<ListBatch> {
-  const content = await navigate(input);
+  let content = await navigate(input);
+  // A page drawn by a script that stalled past the network wait reads empty (whoishiring.io,
+  // 2026-10-15), and a second load asks for that script afresh.
+  if (!content.text) {
+    fmt.scraperListReloadEmpty.log({ url: input.navUrl });
+    content = await navigate(input);
+  }
   const landing = landingOf(input, content, false);
   settle(landing);
   if (landing.earlyResult) return;

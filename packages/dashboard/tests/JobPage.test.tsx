@@ -188,6 +188,38 @@ describe("a job's page", () => {
     expect(factLists(page)[0]).toEqual(['Seen']);
   });
 
+  it("shows the apply form's questions in a block of their own, and none without a form", async () => {
+    fetchJob.mockResolvedValue({
+      ...DETAIL,
+      facts: {
+        ...DETAIL.facts,
+        applyQuestions: [
+          { label: 'Are you legally authorized to work in the U.S.?', isRequired: true },
+          { label: 'Which office?', isRequired: false, options: ['Tbilisi', 'Remote'] },
+        ],
+      },
+    });
+    at('/jobs/7');
+    const page = await waitFor(jobPage);
+    const form = (await within(page).findByRole('heading', { name: 'Apply questions' })).closest(
+      'section',
+    )!;
+    const items = within(form)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(items).toEqual([
+      'Are you legally authorized to work in the U.S.?Required',
+      'Which office?Tbilisi · Remote',
+    ]);
+    cleanup();
+
+    fetchJob.mockResolvedValue(DETAIL);
+    at('/jobs/7');
+    const plain = await waitFor(jobPage);
+    await within(plain).findByRole('heading', { name: 'Description' });
+    expect(within(plain).queryByRole('heading', { name: 'Apply questions' })).toBeNull();
+  });
+
   it('goes back to the list as it was left: the same view, the same table, the row read', async () => {
     at(`/${ALL}`);
     const title = await screen.findByRole('link', { name: 'Frontend Engineer' });

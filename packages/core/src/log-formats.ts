@@ -139,6 +139,45 @@ export const atsProviderBroken = entry(
   'error',
 );
 
+/** A posting's apply form as its vendor answered it; 0 questions is a form holding only the vendor's own fields. */
+export const atsApplyFormRead = entry(
+  'atsApplyFormRead',
+  ({
+    vendor,
+    url,
+    form,
+    questions,
+    ms,
+  }: {
+    vendor: string;
+    url: string;
+    form: string;
+    questions: number;
+    ms: number;
+  }) =>
+    `[ats]   ${vendor} apply form of ${url}: ${questions === 0 ? "none of the employer's own questions" : `${questions} questions`} (${ms} ms, ${form})`,
+  'debug',
+);
+
+/** The posting is still classified, on its text alone. */
+export const atsApplyFormFailed = entry(
+  'atsApplyFormFailed',
+  ({
+    vendor,
+    url,
+    form,
+    error,
+    ms,
+  }: {
+    vendor: string;
+    url: string;
+    form: string;
+    error: string;
+    ms: number;
+  }) => `[ats]   ${vendor} apply form of ${url} failed: ${error} (${ms} ms, ${form})`,
+  'warn',
+);
+
 export const schedulerNoSiteConfigs = entry0(
   'schedulerNoSiteConfigs',
   () => '[scheduler] No boards to fetch.',
@@ -456,6 +495,12 @@ export const scraperReadAsPosting = entry(
   ({ url, posting }: { url: string; posting: string }) =>
     `[scraper]   listed link read as its posting: ${url} → ${posting}`,
   'debug',
+);
+
+export const scraperListReloadEmpty = entry(
+  'scraperListReloadEmpty',
+  ({ url }: { url: string }) => `[scraper] list page drew nothing, loading it once more: ${url}`,
+  'warn',
 );
 
 export const scraperListPage = entry(

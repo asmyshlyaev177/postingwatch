@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock the browser module — no real CDP in unit tests
 vi.mock('#src/browser.js', () => ({
@@ -99,6 +99,8 @@ function servePages(
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // A vendor posting's apply form is asked over the network; no test here may reach it.
+  vi.stubGlobal('fetch', async () => new Response('Not Found', { status: 404 }));
   vi.mocked(browserMod.isBrowserReachable).mockResolvedValue(true);
   vi.mocked(browserMod.closeAllTabs).mockResolvedValue(undefined);
   // The API says everything is new, and accepts everything.
@@ -125,6 +127,8 @@ beforeEach(() => {
     },
   });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('a board whose postings are read over plain HTTP', () => {
   const site = () => makeSite({ url: 'https://www.arbeitnow.com/jobs', name: 'www.arbeitnow.com' });
@@ -207,6 +211,38 @@ describe('a handler that fetches its own list and detail content', () => {
       posted: '2026-09-01',
       description: BODY,
     });
+  });
+
+  // A feed posting waits on its vendor's form now, so one slow vendor must not hold the rest.
+  it("reads each feed posting's apply form, several at a time", async () => {
+    const urls = [1, 2, 3].map((n) => `https://job-boards.greenhouse.io/acme/jobs/${n}`);
+    vi.spyOn(atsFeed, 'fetchLinks').mockResolvedValue(urls);
+    vi.spyOn(atsCache, 'read').mockResolvedValue({ text: BODY, description: BODY });
+    const form = {
+      questions: [
+        {
+          label: 'Are you based in Canada?',
+          required: true,
+          fields: [{ name: 'question_1', type: 'multi_value_single_select', values: [] }],
+        },
+      ],
+    };
+    let inFlight = 0;
+    let mostInFlight = 0;
+    vi.stubGlobal('fetch', async () => {
+      mostInFlight = Math.max(mostInFlight, ++inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight--;
+      return new Response(JSON.stringify(form), { status: 200 });
+    });
+
+    const result = await scrapeSite(site());
+
+    expect(result.submitted).toBe(3);
+    expect(submitted().map((f) => f.applyQuestions)).toEqual(
+      Array(3).fill([{ label: 'Are you based in Canada?', isRequired: true }]),
+    );
+    expect(mostInFlight).toBeGreaterThan(1);
   });
 
   it('asks the API about each canonical link once, whatever its query string', async () => {
@@ -821,6 +857,88 @@ describe('handler registry', () => {
   it('routes linkedin jobs/search-results to linkedinSearchHandler', () => {
     const handler = getHandler('https://www.linkedin.com/jobs/search-results/?keywords=react');
     expect(handler).toBe(linkedinSearchHandler);
+  });
+});
+
+describe("a vendor posting's apply form reaches the API with its facts", () => {
+  const GH_URL = 'https://job-boards.greenhouse.io/acme/jobs/123';
+  const QUESTIONS_URL = 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/123?questions=true';
+  const FORM = {
+    questions: [
+      { label: 'Email', required: true, fields: [{ name: 'email', type: 'input_text' }] },
+      {
+        label: 'Are you legally authorized to work in the U.S.?',
+        required: true,
+        fields: [{ name: 'question_1', type: 'multi_value_single_select', values: [] }],
+      },
+    ],
+  };
+  const vendorAsked: string[] = [];
+  const vendor = (respond: () => Response) =>
+    vi.stubGlobal('fetch', async (url: string) => {
+      vendorAsked.push(String(url));
+      return respond();
+    });
+
+  // The Google sweep is where most vendor postings come from: it streams one batch per board.
+  const google = () =>
+    makeSite({ url: 'https://www.google.com/search?q=postingwatch', name: 'www.google.com' });
+
+  beforeEach(() => {
+    vendorAsked.length = 0;
+    extractPageContent.mockImplementation(async (_url, _selector, _waitMs, _handler, onLinks) => {
+      onLinks?.([GH_URL]);
+      return { text: 'results', html: '', currentUrl: google().url, links: [], wall: null };
+    });
+    servePages({
+      [GH_URL]: { text: BODY, title: 'Senior React Developer', html: '<html></html>' },
+    });
+  });
+
+  it('submits the posting with its questions, whichever board listed it', async () => {
+    vendor(() => new Response(JSON.stringify(FORM), { status: 200 }));
+
+    const result = await scrapeSite(google());
+
+    expect(vendorAsked).toEqual([QUESTIONS_URL]);
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toMatchObject({
+      url: GH_URL,
+      text: BODY,
+      applyQuestions: [
+        { label: 'Are you legally authorized to work in the U.S.?', isRequired: true },
+      ],
+    });
+  });
+
+  it('still submits the posting when the vendor fails, with no questions', async () => {
+    vendor(() => new Response('upstream error', { status: 502 }));
+
+    const result = await scrapeSite(google());
+
+    expect(result.submitted).toBe(1);
+    expect(submitted()[0]).toMatchObject({ url: GH_URL, text: BODY });
+    expect(submitted()[0]).not.toHaveProperty('applyQuestions');
+  });
+
+  it('asks no vendor for a page that was a bot wall', async () => {
+    vendor(() => new Response(JSON.stringify(FORM), { status: 200 }));
+    forEachPageParallel.mockImplementation(async (urls, _options, callback) => {
+      for (const url of urls) {
+        await callback(url, 'Verify you are human', {
+          title: '',
+          date: '',
+          resolvedUrl: url,
+          html: '',
+          botWall: 'challenge',
+        });
+      }
+    });
+
+    await scrapeSite(google());
+
+    expect(vendorAsked).toEqual([]);
+    expect(submitted()[0]).toMatchObject({ url: GH_URL, botWall: 'challenge' });
   });
 });
 

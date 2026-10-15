@@ -313,6 +313,10 @@ describe('one job', () => {
       description: 'We build things.\n\nApply now.',
       location: 'Remote, EU',
       workTypes: ['on-site' as const, 'remote' as const],
+      applyQuestions: [
+        { label: 'Are you legally authorized to work in the U.S.?', isRequired: true },
+        { label: 'Which office?', isRequired: false, options: ['Tbilisi', 'Remote'] },
+      ],
     };
     const id = (await call('POST', '/api/jobs', submitted)).json.id as number;
     const [listed] = (await until(() => page('/api/jobs?q=Detail role'), settled)).items;
@@ -320,6 +324,14 @@ describe('one job', () => {
     const res = await call('GET', `/api/jobs/${id}`);
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ...listed, facts: submitted });
+  });
+
+  it('refuses an apply form that is not a list of labelled questions', async () => {
+    const malformed = {
+      ...facts('https://detail.test/jobs/2', 'Bad form'),
+      applyQuestions: [{ isRequired: true }],
+    };
+    expect((await call('POST', '/api/jobs', malformed)).status).toBe(400);
   });
 
   it('answers 404 for a job not on record and 400 for a malformed id', async () => {

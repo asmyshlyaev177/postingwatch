@@ -6,12 +6,14 @@
  *
  *   pnpm eval:merged                                 # production's model
  *   EVAL_MODELS=a,b,c pnpm eval:merged               # head-to-head, one table
+ *   EVAL_FIXTURES=merged-form-cases.json pnpm eval:merged   # one fixture file
  *
  * OpenRouter needs OPENROUTER_API_KEY.
  */
 import { evalite } from 'evalite';
 import { loadCases, makeProgress, classifyJson, model, trialCount } from './eval-harness.js';
 import { buildMergedPrompt, hasMergedFacts } from '@postingwatch/core/merged-prompt';
+import { withApplyQuestions, type ApplyQuestion } from '@postingwatch/core/apply-questions';
 import { scoreRemote } from '@postingwatch/core/remote-scope';
 import { scoreRelevance } from '@postingwatch/core/relevance-score';
 
@@ -28,6 +30,8 @@ interface Case {
   name: string;
   url: string;
   body: string;
+  /** The posting's apply form; production puts it ahead of the body the same way. */
+  applyQuestions?: ApplyQuestion[];
   expected: Partial<Record<Field, boolean>>;
   note?: string;
 }
@@ -46,7 +50,12 @@ const MODELS = (process.env.EVAL_MODELS ?? model)
   .map((m) => m.trim())
   .filter(Boolean);
 
-const cases = loadCases<Case>('merged-cases.json');
+// The form cases are their own file: each carries the apply form that decides its geo label.
+const FIXTURES = (process.env.EVAL_FIXTURES ?? 'merged-cases.json,merged-form-cases.json')
+  .split(',')
+  .map((f) => f.trim())
+  .filter(Boolean);
+const cases = FIXTURES.flatMap((file) => loadCases<Case>(file));
 const variants = MODELS.map((model) => ({ name: model, input: { name: model, model } }));
 const progress = makeProgress(cases.length * variants.length * trialCount);
 
@@ -87,7 +96,11 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
   trialCount,
   data: async () =>
     cases.map((c) => ({
-      input: { body: c.body, url: c.url, note: c.note ?? c.name },
+      input: {
+        body: withApplyQuestions(c.body, c.applyQuestions),
+        url: c.url,
+        note: c.note ?? c.name,
+      },
       expected: c.expected satisfies Expected,
     })),
 

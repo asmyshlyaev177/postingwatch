@@ -122,7 +122,9 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
 `text`, plus what the handler parsed — `title`, `company`, `posted`,
 `description`, `location`, `workTypes`, `workTypeSkipUnknown`, `skipReason`,
 `resolvedUrl`, `botWall`, `networkIdleTimedOut`; `skipClassification` for
-status-only sites that vouch for their links.
+status-only sites that vouch for their links; `applyQuestions`, the vendor's
+apply-form questions, which the fetcher adds for Greenhouse, Ashby, Recruitee,
+Lever, Workable and Jobvite postings whatever board listed them, and the model reads ahead of the posting.
 
 `description` is markdown, written by `@postingwatch/core/html-markdown` (turndown; a link
 keeps its text, an image goes) for both sources, and `text` keeps a line per

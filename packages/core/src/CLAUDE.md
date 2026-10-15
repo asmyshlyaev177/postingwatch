@@ -99,6 +99,16 @@ Only a run launched after the outage began is the go-ahead, and its report says 
 
 **One API per store.** The model's streak and the link claims live in the API's memory, and its start re-queues whatever a dead process left mid-classification, so a second API on the store would take the first one's jobs in flight and split its counts (on 2026-09-28 two did, and neither stopped the run). `claimStore` ([store-lock.ts](./store-lock.ts)) takes `data/api.lock` before anything touches the store; a second API exits naming the first one's pid. The lock is SQLite's exclusive locking mode, an OS file lock, rather than a pid file: the OS lets go of it however the process ends, `kill -9` included, so nothing goes stale and no reused pid can hold it.
 
+## The apply form reaches the model ahead of the posting
+
+Many employers say who may apply only in their apply form, and `JobFacts.applyQuestions` carries it from the vendor (fetcher: `packages/fetcher/src/ats/CLAUDE.md`). [apply-questions.ts](./apply-questions.ts) builds the model's input; findings and the eval data are in `developer/jobbot-apply-questions-research/`.
+
+- **The form goes first.** `classify()` cuts the input at `LLM_MAX_PAGE_CHARS` from the end, so a form after a long posting would be the part cut. The block is capped at 2,500 chars, and a question too long to fit is skipped, not stopped at: a short "Which country will you be working from?" after three long skill pickers was lost when it stopped.
+- **`APPLY_FORM_LIMITS` holds what real forms need** (2026-10-15): 1 of 179 remote postings' forms asked over 25 questions, with its eligibility question first; the longest of 4,252 labels is 3,063 chars (a consent text); the largest picker has ~250 options.
+- **The language screen, simhash, keyword checks and `RELEVANCE_MIN_CHARS` read the posting alone.** An English form on a German posting outweighs it by length; `classify.test.ts` pins the language half.
+- **FACT 3 reads a form question that names a place as rule 1, and FACT 5 counts only citizenship or clearance questions.** Without the FACT 5 sentence the model read "Are you authorized to work in the U.S.?" as `requiresGovEligibility` in 50 of 114 runs, which drops a job that belongs in geo.
+- Bench: `EVAL_FIXTURES=merged-form-cases.json pnpm --filter @postingwatch/llm-bench eval:merged`, 59 Greenhouse/Ashby postings with their forms, labelled by hand. 2026-10-15 on z-ai/glm-5.3-flashx, parsed answers: restricted jobs to geo 31/68 without the form, 133/136 with it; open jobs stayed reachable 64/65; `requiresGovEligibility` right in every parsed run. The misses left are GitLab UK ("Is the United Kingdom your current country of residence?", 2 of 4) and Thumbtack, whose three named places pass only by `REMOTE_SCOPE_MIN_LOCATIONS`. The 43 older cases scored the same with and without the change (223-226/228 per run). A worked example of a yes/no residence question in FACT 3 did not lift GitLab UK over 6 runs, so it was left out.
+
 ## Settings: one file, one order of precedence
 
 Configuration is **`settings.jsonc`**, and an explicit `VAR=x` on the command

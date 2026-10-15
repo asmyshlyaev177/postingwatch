@@ -72,6 +72,15 @@ export const LATE_LIST_POSTINGS = [
   posting('35002', 'Senior UI Engineer, Editor', 'Latebloom'),
 ];
 
+export const STALLED_SCRIPT_POSTINGS = [
+  posting('36003', 'Frontend Engineer, Map Search', 'Slowcdn'),
+  posting('36002', 'React Developer, Saved Searches', 'Slowcdn'),
+];
+// Past the network wait's 5 s stall limit, so the first load reads before the app has drawn.
+const SCRIPT_STALL_MS = 8000;
+/** How often the stalled board's script was asked for; the first answer is the one held. */
+export const stalledScript = { requests: 0 };
+
 /** A board that lists no job at all, on a host of its own so its streak is its own. */
 export const QUIET_BOARD_HOST = 'quiet-board.localhost';
 
@@ -135,11 +144,13 @@ const byId = new Map(
     REPOSTED_POSTING,
     ...CAPPED_POSTINGS,
     ...LATE_LIST_POSTINGS,
+    ...STALLED_SCRIPT_POSTINGS,
   ].map((p) => [p.id, p]),
 );
 
 export function resetPitfalls(): void {
   challengeVisits.clear();
+  stalledScript.requests = 0;
   crossSiteHosts.length = 0;
 }
 
@@ -226,6 +237,35 @@ export function registerPitfalls(app: Express): void {
       );
   });
   app.get('/pitfalls/late-list/jobs/:id', postingRoute);
+
+  // The whole page is drawn by a script started after load, as Cloudflare's Rocket Loader
+  // starts whoishiring.io's, and its first request stalls the way that one did on 2026-10-15.
+  app.get('/pitfalls/stalled-script/jobs', (_req, res) => {
+    res
+      .type('html')
+      .end(
+        page(
+          'Open positions',
+          "<div id='app'></div><script>addEventListener('load', () => " +
+            "document.body.append(Object.assign(document.createElement('script'), " +
+            "{ src: '/pitfalls/stalled-script/app.js' })));</script>",
+        ),
+      );
+  });
+  app.get('/pitfalls/stalled-script/app.js', async (req, res) => {
+    stalledScript.requests += 1;
+    if (stalledScript.requests === 1) await sleep(SCRIPT_STALL_MS);
+    const items = STALLED_SCRIPT_POSTINGS.map(
+      (p) =>
+        `<li><a href="${origin(req)}/pitfalls/stalled-script/jobs/${p.id}">${p.title}</a></li>`,
+    ).join('');
+    res
+      .type('js')
+      .end(
+        `document.getElementById('app').innerHTML = ${JSON.stringify(`<h1>Open positions</h1><ul>${items}</ul>`)};`,
+      );
+  });
+  app.get('/pitfalls/stalled-script/jobs/:id', postingRoute);
 
   app.get('/pitfalls/svg-link/jobs', (req, res) => {
     const href = `${origin(req)}/pitfalls/svg-link/jobs/${SVG_LINK_POSTING.id}`;

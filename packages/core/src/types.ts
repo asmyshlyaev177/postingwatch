@@ -1,3 +1,5 @@
+import type { ApplyQuestion } from './apply-questions.js';
+
 export type WorkType = 'remote' | 'hybrid' | 'on-site';
 
 export interface SiteConfig {
@@ -63,6 +65,8 @@ export interface JobFacts {
   workTypes?: WorkType[];
   /** The site always shows the arrangement (LinkedIn), so an unknown one is a mismatch. */
   workTypeSkipUnknown?: boolean;
+  /** The employer's own apply-form questions, read from the vendor; where many say who may apply. */
+  applyQuestions?: ApplyQuestion[];
   /** A handler's own reason to skip before classification ("142 applicants"). */
   skipReason?: string;
   /** The source vouches for the entry as-is: no detail page, no gates. */

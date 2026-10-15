@@ -133,6 +133,29 @@ SmartRecruiters is the exception: its list omits the body, so `hydrate` fetches
 it per job — for the handful of URLs that survived dedup, not for every posting
 on the board.
 
+## Apply-form questions
+
+Many employers ask who may apply only in the form: "Are you legally authorized to work in the U.S.?", "This role is open to candidates in the US or Canada". On 2026-10-15, 39 of 68 forms of passed Greenhouse/Ashby postings asked about work authorization or residence, and 23 named a place the model had not seen ([developer/jobbot-apply-questions-research](../../../../../developer/jobbot-apply-questions-research/README.md)). So the posting is classified with its form.
+
+| Vendor | Keyless source | The employer's own questions |
+| --- | --- | --- |
+| Greenhouse | `boards-api…/jobs/<id>?questions=true` | `question_<id>` fields; standard fields, uploads, `location_questions` and the EEO `compliance` block are left out |
+| Ashby | `POST jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting` (the posting page's own query; the board API has no form) | fields outside `_systemfield_*`, no `File` |
+| Recruitee | `<company>.recruitee.com/api/offers/<slug>` → `open_questions` | no `infobox` (a notice) and no `file` |
+| Lever | the posting's `/apply` page source, EU host included: each card's template is JSON in a hidden `cards[<id>][baseTemplate]` input | the cards' fields, no `file-upload`; name, contact, links and the EEO survey sit outside the cards |
+| Workable | `jobs.workable.com/api/v1/jobs/<view id>/form` for the board, `apply.workable.com/api/v1/jobs/<code>/form` for a careers page | `QA_` (the job's) and `CA_` (the account's) fields, no `file` |
+| Jobvite | the posting's `/apply` page source: `applyFields`, one line of JSON in the Angular `preloadedData` script | positive `fieldId`s; Jobvite's own fields are negative and 0 is a divider |
+
+- `APPLY_FORMS` in [apply-forms.ts](./apply-forms.ts) is a table of its own, not a provider field: it reads the vendor's own posting URLs, EU Greenhouse and Recruitee's `/l/<lang>/o/` included, which is wider than `tokenFromUrl`, and Jobvite has no board feed at all. `fetchApplyQuestions` asks for the first of the landed and the listed URL that names a posting, since Greenhouse often redirects to the employer's site.
+- No browser and no click. Clicking Apply in the PostingWatch browser (2026-10-15) loaded the same Workable JSON and served the same Lever and Jobvite page source that a plain request gets, and a request also covers this sweep's postings, which never open a tab (on 2026-10-15, 73 of the 178 Lever and Workable postings classified in 30 days came from it).
+- A form is asked on the posting's own origin (Greenhouse's on `boards-api` beside it), and a `.localhost` suffix reads as the vendor's host, so the e2e suite serves every vendor itself ([tests/e2e/apply-forms.test.ts](../../../../tests/e2e/apply-forms.test.ts)) and never reaches one.
+- `withApplyForm` in [scraper.ts](../scraper.ts) asks once per posting, for every detail source, so a vendor link from Google or any board gets its form too, not only this sweep's. It skips walls, empty loads and handler skips. Postings core then drops on a free check cost the request too.
+- Every posting now waits on a request, so the form has its own 5 s timeout and this sweep's postings run `FETCH_WORKERS` at a time (they ran one by one, having nothing to wait on).
+- Fails open: a vendor error or a closed posting leaves `applyQuestions` unset, logged as `atsApplyFormFailed` at warn, and the posting is classified on its text as before. Every form that answers logs `atsApplyFormRead` at debug (vendor, posting, request, question count, ms), so the run's log file shows which postings had a form and which held none of the employer's own questions. A form is cut to `APPLY_FORM_LIMITS` (25 questions, 2,000-char labels) before it is sent, since the API refuses more and a refusal would lose the posting.
+- A plain Yes/No option list is dropped; it says nothing the question does not.
+- A copy found later through a vendor does not reopen a settled verdict: a LinkedIn copy that passed first stays passed, and the vendor copy merges into it unread.
+- Not read: SmartRecruiters asks its screening questions only after the applicant's details are posted (its `/assessment` call answers 404 before that, checked in the browser 2026-10-15); LinkedIn Easy Apply, Workday and iCIMS need an account.
+
 ## The age window decides almost everything here
 
 These boards list what is open, not what was posted, so the age window is the

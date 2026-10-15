@@ -174,7 +174,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow.
   instead of the filtered search. `isAuthRedirect` reports that redirect as a
   login wall since 2026-09-27. The public `/jobs` page is no substitute: it
   ignores the directory's remote, role-type and visa filters.
-- **whoishiring** — a map app (MapLibre) that renders nothing without WebGL (see the Stealth notes in `../CLAUDE.md`). A posting's page lists jobs with the linked one first; only that header and `.ItemDescription` belong to the posting, and "Remote" is a badge in the header's `.attrs` (markup of 2026-10-03).
+- **whoishiring** — a map app (MapLibre) that renders nothing without WebGL (see the Stealth notes in `../CLAUDE.md`). Its whole page is drawn by a bundle Cloudflare's Rocket Loader starts after the load event, so a stalled bundle passes the 5 s network wait and the list reads 0 chars (1 run of 23 by 2026-10-15). An empty list page is therefore loaded once more (`pageBatches` in [../list-source.ts](../list-source.ts)), and a stalled wait names its pending requests. A tab without focus emulation draws no results at all, which is why a probe must use the fetcher's own tab setup (`installStealth`). A posting's page lists jobs with the linked one first; only that header and `.ItemDescription` belong to the posting, and "Remote" is a badge in the header's `.attrs` (markup of 2026-10-03).
 - **ycombinator** — postings live at `/companies/<slug>/jobs/<id>`, outside the `/jobs` listings, so the registry matches both. The chip row after `h1.ycdc-section-title` is spans separated by `mx-2` spans; the last non-separator span is the location, and the work type follows workatastartup's rule on that same YC location (`workTypesOfYcLocation`).
 
 ## The Google sweep

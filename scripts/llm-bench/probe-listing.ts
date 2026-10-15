@@ -8,15 +8,18 @@
  *   EVAL_MODELS=a,b,c pnpm probe-listing <url>
  *
  * URL input is fetched with a plain GET and reduced to text with cheerio, so a
- * JS-rendered board needs --file with text captured from the live browser.
+ * JS-rendered board needs --file with text captured from the live browser. A vendor
+ * posting's apply form goes ahead of it, as production sends it.
  */
 import { config } from '@postingwatch/core/config';
 import fs from 'node:fs';
 import * as cheerio from 'cheerio';
 import { jsonrepair } from 'jsonrepair';
+import { withApplyQuestions } from '@postingwatch/core/apply-questions';
 import { buildMergedPrompt, hasMergedFacts, MERGED_FIELDS } from '@postingwatch/core/merged-prompt';
 import { scoreRemote } from '@postingwatch/core/remote-scope';
 import { scoreRelevance } from '@postingwatch/core/relevance-score';
+import { fetchApplyQuestions } from '@postingwatch/fetcher/ats/apply-forms';
 import { llmChat } from './llm-client.js';
 
 const MODELS = (process.env.EVAL_MODELS ?? 'openai/gpt-oss-120b')
@@ -51,11 +54,13 @@ const fileMode = args[0] === '--file';
 const target = fileMode ? args[1] : args[0];
 if (!target) throw new Error('usage: probe-listing <url> | --file <path>');
 
-const body = (await loadBody(target, fileMode)).slice(0, maxChars);
+const form = fileMode ? undefined : await fetchApplyQuestions(target);
+const body = withApplyQuestions(await loadBody(target, fileMode), form).slice(0, maxChars);
 const prompt = buildMergedPrompt();
 if (!prompt.trim()) throw new Error('MERGED_PROMPT is blank in settings.jsonc');
 
 console.log(`\nlisting: ${target}`);
+console.log(`form: ${form?.length ?? 0} questions`);
 console.log(`body: ${body.length} chars (cap ${maxChars})   allowed: [${allowed}] minLoc: ${minLocations}\n`);
 
 for (const model of MODELS) {
