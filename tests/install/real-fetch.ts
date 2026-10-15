@@ -39,7 +39,7 @@ const getOverrides = (sites: Record<RealSite, string>): Record<string, string> =
 
 // The raw answers, each on one line, so a failure shows what the API said. 200 is the largest
 // page the jobs route accepts (`jobsQuery` in packages/api/src/contract.ts). Node reads it from
-// stdin, so neither shell has to quote it.
+// a file, so neither shell has to quote it.
 const REPORT_JS = `const get = (p) => fetch("http://127.0.0.1:1356" + p).then((r) => r.text());
 Promise.all([get("/api/site-health?days=0"), get("/api/jobs?limit=200&days=0")]).then(([health, jobs]) =>
   console.log("REPORT_HEALTH " + health.replace(/\\n/g, " ") + "\\nREPORT_JOBS " + jobs.replace(/\\n/g, " ")));`;
@@ -53,15 +53,16 @@ ${Object.entries(getOverrides(sites))
   .map(([name, value]) => `export ${name}='${value.replaceAll("'", "'\\''")}'`)
   .join('\n')}
 nohup pnpm start > ~/real-api.log 2>&1 &
-for i in $(seq 60); do node -e 'fetch("http://127.0.0.1:1356/api/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' && break; sleep 2; done
+for i in $(seq 60); do pnpm exec node -e 'fetch("http://127.0.0.1:1356/api/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' && break; sleep 2; done
 pnpm fetcher > ~/real-fetch.log 2>&1
 echo "FETCH_EXIT=$?"
 tail -n 40 ~/real-fetch.log
 # The Google sweep fills the tail; LinkedIn's own lines say what its listing showed.
 grep -i linkedin ~/real-fetch.log | head -n 40
-node <<'JS'
+cat > ~/postingwatch-report.js <<'JS'
 ${REPORT_JS}
 JS
+pnpm exec node ~/postingwatch-report.js
 ${STOP_POSTINGWATCH}
 `;
 

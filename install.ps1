@@ -11,7 +11,14 @@
 
   $Repo = if ($env:POSTINGWATCH_REPO) { $env:POSTINGWATCH_REPO } else { 'https://github.com/asmyshlyaev177/jobbot.git' }
   $Ref = $env:POSTINGWATCH_REF
+  $Archive = if ($env:POSTINGWATCH_ARCHIVE) { $env:POSTINGWATCH_ARCHIVE } else {
+    "https://github.com/asmyshlyaev177/jobbot/archive/$(if ($Ref) { $Ref } else { 'HEAD' }).zip"
+  }
+  # Cloning with git, installing it when missing, is the opt-in; otherwise PostingWatch comes as an archive.
+  $UseGit = $env:POSTINGWATCH_GIT -eq '1'
   $Dir = if ($env:POSTINGWATCH_DIR) { $env:POSTINGWATCH_DIR } else { Join-Path $HOME 'postingwatch' }
+  # In an install from a copy: the files that copy brought, so the next one can delete those it dropped.
+  $FilesList = '.postingwatch-files'
 
   function Say([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cyan }
   function Warn([string]$Message) { Write-Host "WARNING: $Message" -ForegroundColor Yellow }
@@ -92,24 +99,113 @@
     (Test-Path $package) -and (Select-String -Path $package -SimpleMatch '"name": "postingwatch"' -Quiet)
   }
 
-  function Get-Checkout {
-    if ($PSScriptRoot -and (Test-PostingWatchCheckout $PSScriptRoot)) {
-      Say "Installing the checkout at $PSScriptRoot"
-      return $PSScriptRoot
+  # A clone, a copy PostingWatch or pnpm has run in, or the install folder itself installs where it is;
+  # any other copy, such as a newer archive unpacked by hand, installs into $Dir.
+  function Test-InstalledWhereItIs([string]$Path) {
+    foreach ($name in '.git', 'settings.jsonc', 'data', 'node_modules') {
+      if (Test-Path -LiteralPath (Join-Path $Path $name)) { return $true }
     }
-    if ((Test-PostingWatchCheckout $Dir) -and (Test-Path (Join-Path $Dir '.git'))) {
-      Say "Updating $Dir"
-      # To the screen: whatever a function prints becomes part of its return value, the path.
-      git -C $Dir pull --ff-only | Out-Host
-      if ($LASTEXITCODE -ne 0) { Warn "$Dir did not update (local changes?), so it installs as it is" }
+    [IO.Path]::GetFullPath($Path).TrimEnd('\') -eq [IO.Path]::GetFullPath($Dir).TrimEnd('\')
+  }
+
+  # Puts the PostingWatch copy in $Source into $Dir. The files the last copy brought go first, so none
+  # dropped upstream lingers (a package left behind fails the frozen install); settings.jsonc and data\,
+  # which no copy brings, stay. Prints nothing: Get-Checkout returns the path.
+  function Install-Copy([string]$Source) {
+    [void][IO.Directory]::CreateDirectory($Dir)
+    $list = Join-Path $Dir $FilesList
+    if (Test-Path -LiteralPath $list) {
+      # Files only: an empty line would name $Dir itself.
+      Get-Content -LiteralPath $list | Where-Object { $_ -and $_ -notmatch '(^|/)\.\.(/|$)' } |
+        ForEach-Object { Join-Path $Dir $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        ForEach-Object { Remove-Item -LiteralPath $_ -Force }
+    }
+    $root = [IO.Path]::GetFullPath($Source).TrimEnd('\')
+    $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force |
+      ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') } |
+      Where-Object { $_ -ne $FilesList })
+    foreach ($file in $files) {
+      $target = Join-Path $Dir $file
+      [void][IO.Directory]::CreateDirectory((Split-Path $target))
+      Copy-Item -LiteralPath (Join-Path $root $file) -Destination $target -Force
+      # Now, not the copy's time, so `pnpm start` sees the file as newer than its last build.
+      [IO.File]::SetLastWriteTime($target, [DateTime]::Now)
+    }
+    Set-Content -LiteralPath $list $files -Encoding UTF8
+  }
+
+  # Every entry sits under one top folder (jobbot-<ref>/), dropped here. Symbolic links (agent docs
+  # only) unpack as text files holding their target, as in a Git for Windows clone.
+  function Expand-PostingWatch([string]$Zip, [string]$Into) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try {
+      # A folder's own entry has no name.
+      foreach ($entry in @($archive.Entries | Where-Object Name)) {
+        $path = ($entry.FullName -split '/', 2)[1]
+        if ($path -match '(^|/)\.\.(/|$)') { throw "the archive holds a path outside its folder: $($entry.FullName)" }
+        $target = Join-Path $Into $path
+        [void][IO.Directory]::CreateDirectory((Split-Path $target))
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+      }
+    } finally {
+      $archive.Dispose()
+    }
+  }
+
+  function Install-Archive {
+    $tmp = Join-Path $env:TEMP "postingwatch-$PID"
+    $zip = "$tmp.zip"
+    try {
+      Invoke-WebRequest $Archive -OutFile $zip -UseBasicParsing
+      Expand-PostingWatch $zip $tmp
+      Install-Copy $tmp
+    } finally {
+      Remove-Item -LiteralPath $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+
+  function Update-Clone {
+    Say "Updating $Dir with git"
+    if (-not (Has git)) {
+      Warn "no git, so $Dir installs as it is"
+      return
+    }
+    git -C $Dir pull --ff-only | Out-Host
+    if ($LASTEXITCODE -ne 0) { Warn "$Dir did not update (local changes?), so it installs as it is" }
+  }
+
+  # To the screen, whatever runs here: a function's printed output becomes part of its return value.
+  function Get-Checkout {
+    $own = if ($PSScriptRoot -and (Test-PostingWatchCheckout $PSScriptRoot)) { $PSScriptRoot }
+    if ($own -and (Test-InstalledWhereItIs $own)) {
+      Say "Installing the checkout at $own"
+      return $own
+    }
+    $isPostingWatch = Test-PostingWatchCheckout $Dir
+    if ($isPostingWatch -and (Test-Path (Join-Path $Dir '.git'))) {
+      if ($own) { throw "$Dir is a git clone: update it with git pull, or set POSTINGWATCH_DIR to another folder" }
+      Update-Clone
       return $Dir
     }
-    if ((Test-Path $Dir) -and (Get-ChildItem -Force $Dir | Select-Object -First 1)) {
+    if (-not $isPostingWatch -and (Test-Path $Dir) -and (Get-ChildItem -Force $Dir | Select-Object -First 1)) {
       throw "$Dir is not a PostingWatch checkout; set POSTINGWATCH_DIR to another folder"
     }
-    Say "Cloning PostingWatch into $Dir"
-    if ($Ref) { git clone --branch $Ref $Repo $Dir | Out-Host } else { git clone $Repo $Dir | Out-Host }
-    Assert-Exit 'git clone'
+    if ($own) {
+      Say "Copying PostingWatch from $own into $Dir"
+      Install-Copy $own
+    } elseif ($isPostingWatch) {
+      Say "Updating $Dir"
+      Install-Archive
+    } elseif ($UseGit) {
+      if (-not (Has git)) { Install-Git }
+      Say "Cloning PostingWatch into $Dir"
+      if ($Ref) { git clone --branch $Ref $Repo $Dir | Out-Host } else { git clone $Repo $Dir | Out-Host }
+      Assert-Exit 'git clone'
+    } else {
+      Say "Downloading PostingWatch into $Dir"
+      Install-Archive
+    }
     $Dir
   }
 
@@ -140,7 +236,6 @@
   }
 
   if ($env:OS -ne 'Windows_NT') { throw 'this installer is for Windows; see the README for Linux and macOS' }
-  if (-not (Has git)) { Install-Git }
   Install-Brave
   $checkout = Get-Checkout
   Set-Location $checkout

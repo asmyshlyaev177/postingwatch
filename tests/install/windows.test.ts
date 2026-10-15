@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getWindowsRealFetchScript, parseReport, readRealSites, SETTINGS } from './real-fetch.js';
-import { publishWorkingTree, serveFiles, WINDOWS_INSTALLER, type FileServer } from './serve.js';
+import {
+  publishWorkingTree,
+  serveFiles,
+  WINDOWS_INSTALLER,
+  type FileServer,
+  type PublishedTree,
+} from './serve.js';
 import { basePath, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
 import { inDesktop, waitForDesktop } from './windows.js';
 
@@ -16,11 +22,41 @@ const UAC_EXIT = 97;
 const SHORTCUT = "Join-Path ([Environment]::GetFolderPath('Desktop')) 'PostingWatch.lnk'";
 
 /** What a user pastes into PowerShell. */
-const getInstallCommand = (url: string): string => `$env:POSTINGWATCH_REPO = '${url}/postingwatch.git'
+const getInstallCommand = (
+  url: string,
+): string => `$env:POSTINGWATCH_ARCHIVE = '${url}/postingwatch.zip'
 $env:POSTINGWATCH_START = '0'
 irm ${url}/install.ps1 | iex
 # An error inside iex ends the installer but not this script, which would exit 0.
 if (-not $?) { exit 1 }`;
+
+const CHECKOUT = "Set-Location (Join-Path $HOME 'postingwatch')";
+
+/** Before a rerun: a file the last archive brought and the next one lacks, as when a package is
+ *  removed upstream. */
+const PLANT_REMOVED_FILE = `${CHECKOUT}
+New-Item -ItemType File -Force packages\\removed\\index.ts | Out-Null
+Add-Content .postingwatch-files 'packages/removed/index.ts'`;
+
+/** A newer version downloaded by hand: unpacked into Downloads and installed with its own script. */
+const getUnpackedInstallCommand = (url: string): string => `$ProgressPreference = 'SilentlyContinue'
+$env:POSTINGWATCH_START = '0'
+$downloads = Join-Path $HOME 'Downloads'
+$copy = Join-Path $downloads 'jobbot-test'
+Remove-Item -LiteralPath $copy -Recurse -Force -ErrorAction SilentlyContinue
+$zip = Join-Path $downloads 'postingwatch.zip'
+Invoke-WebRequest '${url}/postingwatch.zip' -OutFile $zip -UseBasicParsing
+Expand-Archive -LiteralPath $zip -DestinationPath $downloads -Force
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copy 'install.ps1')
+exit $LASTEXITCODE`;
+
+/** The installer of a copy unpacked by hand installed nothing into that copy. */
+const IS_COPY_UNTOUCHED = `$copy = Join-Path $HOME 'Downloads\\jobbot-test'
+if ((Test-Path (Join-Path $copy 'node_modules')) -or (Test-Path (Join-Path $copy '.postingwatch-files'))) { exit 1 }`;
+
+/** After that rerun: the dropped file is gone, and the settings and store PostingWatch wrote stay. */
+const IS_UPDATED_IN_PLACE = `${CHECKOUT}
+if ((Test-Path packages\\removed\\index.ts) -or -not (Test-Path settings.jsonc) -or -not (Test-Path data)) { exit 1 }`;
 
 const HEALTH = `try { Invoke-WebRequest http://127.0.0.1:1356/api/health -UseBasicParsing -TimeoutSec 5 | Out-Null; exit 0 } catch { exit 1 }`;
 
@@ -60,12 +96,12 @@ $window.Quit()`;
 describe.skipIf(!fs.existsSync(basePath(NAME)))('install.ps1 on Windows 11', () => {
   let vm: Vm;
   let server: FileServer;
-  let tree: string | undefined;
+  let tree: PublishedTree | undefined;
 
   beforeAll(async () => {
     resetLogDir(`test-${NAME}`);
     tree = publishWorkingTree();
-    const routes = { '/install.ps1': WINDOWS_INSTALLER, '/postingwatch.git': tree };
+    const routes = { '/install.ps1': WINDOWS_INSTALLER, ...tree.routes };
     // Only for the real fetch; the guest is a snapshot, so the copy and its keys go with it.
     server = await serveFiles(REAL_SITES ? { ...routes, '/settings.jsonc': SETTINGS } : routes);
     vm = await startVm({
@@ -82,7 +118,7 @@ describe.skipIf(!fs.existsSync(basePath(NAME)))('install.ps1 on Windows 11', () 
     await vm?.screenshot('end').catch(() => undefined);
     await vm?.stop();
     await server?.close();
-    if (tree) fs.rmSync(path.dirname(tree), { recursive: true, force: true });
+    if (tree) fs.rmSync(tree.dir, { recursive: true, force: true });
   });
 
   it('starts from a desktop with no git, Node, pnpm, uv or Brave', async () => {
@@ -114,12 +150,22 @@ exit $found.Count`;
     41 * MINUTE,
   );
 
-  it("leaves git, pnpm, uv, Brave and PostingWatch's Node for a new terminal, all under the user profile", async () => {
+  it('unpacks PostingWatch from the archive, and installs no git for it', async () => {
+    const probe = `${CHECKOUT}
+if ((Test-Path .git) -or -not (Test-Path .postingwatch-files)) { exit 1 }
+if (Get-Command git -ErrorAction SilentlyContinue) { exit 2 }`;
+
+    const run = await vm.run(inDesktop(probe));
+
+    expect(run.code, run.output).toBe(0);
+  });
+
+  it("leaves pnpm, uv, Brave and PostingWatch's Node for a new terminal, all under the user profile", async () => {
     // pnpm runs scripts on the Node it downloaded for PostingWatch (devEngines), not on one from PATH.
-    const probe = `Set-Location (Join-Path $HOME 'postingwatch')
+    const probe = `${CHECKOUT}
 pnpm exec node -p process.versions.node
 "TOOL $(pnpm exec node -p process.execPath)"
-foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction Stop).Source)" }
+foreach ($tool in 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction Stop).Source)" }
 "TOOL $(Join-Path $env:LOCALAPPDATA 'BraveSoftware\\Brave-Browser\\Application\\brave.exe' | Where-Object { Test-Path $_ })"
 "PROFILE $env:USERPROFILE"`;
 
@@ -129,7 +175,7 @@ foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction
     expect(run.output).toMatch(new RegExp(`^${WANTED_NODE}\\.\\d+\\.\\d+\\r?$`, 'm'));
     const profile = /^PROFILE (.+?)\r?$/m.exec(run.output)?.[1] ?? '';
     const tools = [...run.output.matchAll(/^TOOL (.*?)\r?$/gm)].map((match) => match[1] ?? '');
-    expect(tools, run.output).toHaveLength(5);
+    expect(tools, run.output).toHaveLength(4);
     // A per-user install needs no administrator rights; Program Files would have needed them.
     expect(tools.filter((tool) => !tool.toLowerCase().startsWith(profile.toLowerCase()))).toEqual(
       [],
@@ -222,8 +268,10 @@ foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction
   );
 
   it(
-    'runs again with nothing reinstalled',
+    'runs again, updating PostingWatch in place, with nothing reinstalled',
     async () => {
+      expect((await vm.run(PLANT_REMOVED_FILE)).code).toBe(0);
+
       const run = await vm.run(inDesktop(getInstallCommand(server.url)), {
         timeoutMs: 15 * MINUTE,
         logName: 'install-2',
@@ -232,6 +280,30 @@ foreach ($tool in 'git', 'pnpm', 'uv') { "TOOL $((Get-Command $tool -ErrorAction
       expect(run.code, tail(run)).toBe(0);
       expect(run.output).toMatch(/pnpm \S+ found/);
       expect(run.output).not.toMatch(/Installing (git|pnpm)|with winget/);
+      // Unpacked files are newer than the last build, so `pnpm start --prepare` rebuilds from them.
+      expect(run.output).toMatch(/building dist.postingwatch\.mjs/);
+      expect((await vm.run(IS_UPDATED_IN_PLACE)).code).toBe(0);
+    },
+    16 * MINUTE,
+  );
+
+  it(
+    'installs a newer version unpacked by hand into the same folder, keeping settings and data',
+    async () => {
+      expect((await vm.run(PLANT_REMOVED_FILE)).code).toBe(0);
+
+      const run = await vm.run(inDesktop(getUnpackedInstallCommand(server.url)), {
+        timeoutMs: 15 * MINUTE,
+        logName: 'install-3',
+      });
+
+      expect(run.code, tail(run)).toBe(0);
+      expect(run.output).toMatch(
+        /Copying PostingWatch from \S+\\Downloads\\jobbot-test into \S+\\postingwatch/,
+      );
+      expect(run.output).toMatch(/building dist.postingwatch\.mjs/);
+      expect((await vm.run(IS_UPDATED_IN_PLACE)).code).toBe(0);
+      expect((await vm.run(IS_COPY_UNTOUCHED)).code).toBe(0);
     },
     16 * MINUTE,
   );

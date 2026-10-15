@@ -42,8 +42,8 @@ function createWindowsShortcut(folder: string | undefined): string | null {
 
 const quoteForShell = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
-/** Terminal runs a .command file in a new window, from a login shell that has loaded nvm. The
- *  escape sequence titles that window. */
+/** Terminal runs a .command file in a new window, from a login shell, which finds pnpm through the
+ *  profile. The escape sequence titles that window. */
 export function getMacLauncher(root: string): string {
   const closer = path.posix.join(root, 'scripts', 'close-terminal-window.jxa');
   return [

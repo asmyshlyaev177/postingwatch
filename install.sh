@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # PostingWatch's installer for Linux and macOS: `curl -fsSL <url>/install.sh | bash`, or `./install.sh` in
-# a checkout. sudo runs only for what the system lacks (git, Brave on Linux); Node, pnpm and uv go
-# under $HOME, and a rerun updates the checkout and installs nothing that is already there.
+# a checkout. sudo runs only for what the system lacks (Brave on Linux); pnpm, the Node it downloads and
+# uv go under $HOME, and a rerun updates PostingWatch and installs nothing that is already there.
 # macOS runs it with bash 3.2: no empty arrays under `set -u`, and no bash 4 features.
 set -euo pipefail
 
 REPO="${POSTINGWATCH_REPO:-https://github.com/asmyshlyaev177/jobbot.git}"
 REF="${POSTINGWATCH_REF:-}"
+ARCHIVE="${POSTINGWATCH_ARCHIVE:-https://github.com/asmyshlyaev177/jobbot/archive/${REF:-HEAD}.tar.gz}"
+# 1 clones with git, installing it when missing; otherwise PostingWatch comes as an archive.
+USE_GIT="${POSTINGWATCH_GIT:-0}"
 DIR="${POSTINGWATCH_DIR:-$HOME/postingwatch}"
-NVM_VERSION=v0.40.8
+# In an install from a copy: the files that copy brought, so the next one can delete those it dropped.
+FILES_LIST=.postingwatch-files
 BRAVE_INSTALLER=https://dl.brave.com/install.sh
 BRAVE_AUR=https://aur.archlinux.org/brave-bin.git
 BRAVE_DMG=https://laptop-updates.brave.com/latest
@@ -92,7 +96,7 @@ find_brave() {
 
 install_system_packages() {
   local pm="$1" tools=() tool packages=()
-  has git || tools+=(git)
+  [ "$USE_GIT" != 1 ] || has git || tools+=(git)
   has curl || has wget || tools+=(curl)
   [ ${#tools[@]} -eq 0 ] || [ -n "$pm" ] || die "install ${tools[*]}, then run this again"
   local will_sudo=''
@@ -194,75 +198,124 @@ install_command_line_tools() {
 
 is_postingwatch_checkout() { grep -qs '"name": "postingwatch"' "$1/package.json"; }
 
-checkout_dir_of_script() {
+# The folder this script started from, when it holds PostingWatch; piped from curl it has none.
+script_dir() {
   local script="${BASH_SOURCE[0]:-}"
   [ -f "$script" ] || return 1
   script="$(cd "$(dirname "$script")" && pwd)"
   is_postingwatch_checkout "$script" && echo "$script"
 }
 
+real_dir() { (cd "$1" 2>/dev/null && pwd -P); }
+
+# A clone, a copy PostingWatch or pnpm has run in, or the install folder itself installs where it is;
+# any other copy, such as a newer archive unpacked by hand, installs into $DIR.
+is_installed_where_it_is() {
+  [ -d "$1/.git" ] || [ -e "$1/settings.jsonc" ] || [ -d "$1/data" ] || [ -d "$1/node_modules" ] ||
+    [ "$(real_dir "$1")" = "$(real_dir "$DIR")" ]
+}
+
+# Puts the PostingWatch copy in $1 into $DIR. The files the last copy brought go first, so none dropped
+# upstream lingers (a package left behind fails the frozen install); settings.jsonc and data/, which no
+# copy brings, stay.
+install_copy() {
+  local source="$1" file
+  mkdir -p "$DIR"
+  if [ -f "$DIR/$FILES_LIST" ]; then
+    while IFS= read -r file; do
+      # An empty line would name $DIR itself.
+      case "/$file/" in // | */../*) continue ;; esac
+      rm -f "$DIR/$file"
+    done <"$DIR/$FILES_LIST"
+  fi
+  (cd "$source" && find . \( -type f -o -type l \) ! -path "./$FILES_LIST" | sed 's,^\./,,') \
+    >"$DIR/$FILES_LIST.new"
+  # Copied, so every file gets the current time and `pnpm start` rebuilds from it.
+  cp -R "$source/." "$DIR/"
+  mv "$DIR/$FILES_LIST.new" "$DIR/$FILES_LIST"
+}
+
+install_archive() {
+  local tmp
+  tmp="$(mktemp -d)"
+  download "$ARCHIVE" "$tmp/postingwatch.tar.gz"
+  mkdir "$tmp/postingwatch"
+  # Every entry sits under one top folder, jobbot-<ref>/.
+  tar -xzf "$tmp/postingwatch.tar.gz" -C "$tmp/postingwatch" --strip-components 1
+  install_copy "$tmp/postingwatch"
+  rm -rf "$tmp"
+}
+
+update_clone() {
+  say "Updating $DIR with git"
+  if ! has git; then
+    warn "no git, so $DIR installs as it is"
+  elif ! git -C "$DIR" pull --ff-only; then
+    warn "$DIR did not update (local changes?), so it installs as it is"
+  fi
+}
+
 get_checkout() {
   local own
-  if own="$(checkout_dir_of_script)"; then
+  own="$(script_dir)" || own=''
+  if [ -n "$own" ] && is_installed_where_it_is "$own"; then
     DIR="$own"
     say "Installing the checkout at $DIR"
-  elif is_postingwatch_checkout "$DIR" && [ -d "$DIR/.git" ]; then
-    say "Updating $DIR"
-    git -C "$DIR" pull --ff-only || warn "$DIR did not update (local changes?), so it installs as it is"
-  elif [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
+  elif [ -d "$DIR/.git" ] && is_postingwatch_checkout "$DIR"; then
+    [ -z "$own" ] || die "$DIR is a git clone: update it with git pull, or set POSTINGWATCH_DIR to another folder"
+    update_clone
+  elif [ -n "$(ls -A "$DIR" 2>/dev/null)" ] && ! is_postingwatch_checkout "$DIR"; then
     die "$DIR is not a PostingWatch checkout; set POSTINGWATCH_DIR to another folder"
-  else
+  elif [ -n "$own" ]; then
+    say "Copying PostingWatch from $own into $DIR"
+    install_copy "$own"
+  elif is_postingwatch_checkout "$DIR"; then
+    say "Updating $DIR"
+    install_archive
+  elif [ "$USE_GIT" = 1 ]; then
     say "Cloning PostingWatch into $DIR"
     git clone ${REF:+--branch "$REF"} "$REPO" "$DIR"
-  fi
-}
-
-node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null; }
-
-nvm_dir() {
-  if [ -n "${NVM_DIR:-}" ]; then
-    echo "$NVM_DIR"
-  elif [ -n "${XDG_CONFIG_HOME:-}" ]; then
-    echo "$XDG_CONFIG_HOME/nvm"
   else
-    echo "$HOME/.nvm"
+    say "Downloading PostingWatch into $DIR"
+    install_archive
   fi
 }
 
-# nvm.sh reads unset variables and returns non-zero from its probes, so it runs with -e and -u off.
-run_nvm() {
-  local status=0
-  set +eu
-  export NVM_DIR
-  NVM_DIR="$(nvm_dir)"
-  # shellcheck source=/dev/null
-  . "$NVM_DIR/nvm.sh" --no-use
-  nvm "$@" || status=$?
-  set -eu
-  return "$status"
+# Where pnpm's installer puts pnpm, found the way that installer finds it.
+pnpm_home() {
+  if [ -n "${PNPM_HOME:-}" ]; then
+    echo "$PNPM_HOME"
+  elif [ -n "${XDG_DATA_HOME:-}" ]; then
+    echo "$XDG_DATA_HOME/pnpm"
+  elif [ "$OS" = Darwin ]; then
+    echo "$HOME/Library/pnpm"
+  else
+    echo "$HOME/.local/share/pnpm"
+  fi
 }
 
-setup_node() {
-  local wanted tmp
-  wanted="$(sed 's/^v//; s/\..*//' .nvmrc)"
-  if [ "$(node_major)" -ge "$wanted" ] 2>/dev/null && has pnpm; then
-    say "Node $(node -v) and pnpm $(pnpm -v) found"
+# pnpm's standalone build runs without Node, and devEngines in package.json has it download the Node
+# PostingWatch runs on, so a Node already installed, of any version, stays as it is.
+setup_pnpm() {
+  local version tmp
+  version="$(sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p' package.json)"
+  # Another major may refuse the project's pinned version, and one before 10 knows no devEngines.
+  if has pnpm && [ "$(pnpm -v 2>/dev/null | cut -d. -f1)" = "${version%%.*}" ]; then
+    say "pnpm $(pnpm -v) found"
     return
   fi
-  if [ ! -s "$(nvm_dir)/nvm.sh" ]; then
-    say "Installing nvm $NVM_VERSION, which installs Node under $(nvm_dir)"
-    # nvm adds itself to the login shell's profile only when that file exists, and a new Mac account
-    # has no ~/.zshrc: a new terminal would then have no Node.
-    [ "$(basename "${SHELL:-}")" != zsh ] || touch "${ZDOTDIR:-$HOME}/.zshrc"
-    tmp="$(mktemp)"
-    download "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh" "$tmp"
-    bash "$tmp"
-    rm -f "$tmp"
-    INSTALLED_NVM=1
-  fi
-  say "Installing Node $wanted with nvm"
-  run_nvm install
-  has pnpm || npm install -g "pnpm@$(node -p 'require("./package.json").packageManager.split("@")[1].split("+")[0]')"
+  say "Installing pnpm $version for this user only; it brings the Node PostingWatch runs on"
+  # pnpm's setup adds pnpm to the login shell's profile, and a new Mac account has no ~/.zshrc.
+  [ "$(basename "${SHELL:-}")" != zsh ] || touch "${ZDOTDIR:-$HOME}/.zshrc"
+  tmp="$(mktemp)"
+  download https://get.pnpm.io/install.sh "$tmp"
+  # It checks the download against the npm registry's signature.
+  PNPM_VERSION="$version" sh "$tmp"
+  rm -f "$tmp"
+  PNPM_HOME="$(pnpm_home)"
+  export PNPM_HOME PATH="$PNPM_HOME/bin:$PATH"
+  has pnpm || die "pnpm did not install; get it from https://pnpm.io/installation and run this again"
+  INSTALLED_PNPM=1
 }
 
 main() {
@@ -272,7 +325,7 @@ main() {
   [ "$(id -u)" != 0 ] || die "run this as your own user, not root; it asks for sudo when it needs to"
   local pm=''
   if [ "$OS" = Darwin ]; then
-    install_command_line_tools
+    [ "$USE_GIT" != 1 ] || install_command_line_tools
   else
     pm="$(package_manager)"
     install_system_packages "$pm"
@@ -280,7 +333,7 @@ main() {
   install_brave "$pm"
   get_checkout
   cd "$DIR"
-  setup_node
+  setup_pnpm
   say "Installing PostingWatch's packages"
   pnpm install --frozen-lockfile
   say "Building PostingWatch and its dashboard, and installing the browser sidecar"
@@ -291,7 +344,7 @@ main() {
   else
     echo "Start it from your app menu (PostingWatch), or with: cd $DIR && pnpm start --open"
   fi
-  [ -z "${INSTALLED_NVM:-}" ] || echo "Open a new terminal first: this one does not have Node on its PATH yet."
+  [ -z "${INSTALLED_PNPM:-}" ] || echo "Open a new terminal first: this one does not have pnpm on its PATH yet."
   if [ "${POSTINGWATCH_START:-1}" = 1 ]; then exec pnpm start --open; fi
 }
 

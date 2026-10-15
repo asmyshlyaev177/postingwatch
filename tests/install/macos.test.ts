@@ -5,8 +5,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DIALOG_EXIT, inTerminal, waitForDesktop } from './macos.js';
 import { getRealFetchScript, parseReport, readRealSites, SETTINGS } from './real-fetch.js';
-import { INSTALLER, publishWorkingTree, serveFiles, type FileServer } from './serve.js';
-import { getInstallCommand, getSudoProgram, SUDO_SPY } from './suite.js';
+import {
+  INSTALLER,
+  publishWorkingTree,
+  serveFiles,
+  type FileServer,
+  type PublishedTree,
+} from './serve.js';
+import {
+  COPIED_FROM_DOWNLOADS,
+  getInstallCommand,
+  getUnpackedInstallCommand,
+  IS_ARCHIVE_INSTALL,
+  IS_COPY_UNTOUCHED,
+  IS_UPDATED_IN_PLACE,
+  PLANT_REMOVED_FILE,
+  readSudoCalls,
+  REBUILT_BUNDLE,
+  SUDO_SPY,
+} from './suite.js';
 import { basePath, MACOS_FIRMWARE, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
 
 const MINUTE = 60_000;
@@ -14,8 +31,6 @@ const NAME = 'macos';
 const WANTED_NODE = fs.readFileSync(path.join(import.meta.dirname, '../../.nvmrc'), 'utf8').trim();
 const REAL_SITES = readRealSites();
 const SHORTCUT = '~/Desktop/PostingWatch.command';
-// softwareupdate installs the Command Line Tools, and xcode-select points the system at them.
-const ROOT_PROGRAMS = new Set(['softwareupdate', 'xcode-select']);
 const HEALTH = 'curl -fsS -m 5 http://127.0.0.1:1356/api/health >/dev/null';
 // The shell Terminal runs the shortcut in, found by its command line; the brackets keep pgrep from
 // matching the SSH command that carries the pattern.
@@ -33,12 +48,12 @@ describe.skipIf(!fs.existsSync(basePath(NAME)) || !fs.existsSync(MACOS_FIRMWARE)
   () => {
     let vm: Vm;
     let server: FileServer;
-    let tree: string | undefined;
+    let tree: PublishedTree | undefined;
 
     beforeAll(async () => {
       resetLogDir(`test-${NAME}`);
       tree = publishWorkingTree();
-      const routes = { '/install.sh': INSTALLER, '/postingwatch.git': tree };
+      const routes = { '/install.sh': INSTALLER, ...tree.routes };
       // Only for the real fetch; the guest is a snapshot, so the copy and its keys go with it.
       server = await serveFiles(REAL_SITES ? { ...routes, '/settings.jsonc': SETTINGS } : routes);
       vm = await startVm({
@@ -56,7 +71,7 @@ describe.skipIf(!fs.existsSync(basePath(NAME)) || !fs.existsSync(MACOS_FIRMWARE)
       await vm?.screenshot('end').catch(() => undefined);
       await vm?.stop();
       await server?.close();
-      if (tree) fs.rmSync(path.dirname(tree), { recursive: true, force: true });
+      if (tree) fs.rmSync(tree.dir, { recursive: true, force: true });
     });
 
     it('starts from a desktop with no Command Line Tools, Node, pnpm, uv or Brave', async () => {
@@ -88,20 +103,18 @@ true`;
       51 * MINUTE,
     );
 
-    it('runs as root only what installs the Command Line Tools', async () => {
-      const calls = (await vm.run('cat ~/sudo-calls 2>/dev/null')).output.trim().split('\n');
-
-      const programs = calls.filter(Boolean).map(getSudoProgram);
-      expect(
-        programs.filter((program) => !ROOT_PROGRAMS.has(program)),
-        calls.join('\n'),
-      ).toEqual([]);
+    // git is what the Command Line Tools were installed for, and the archive needs none.
+    it('unpacks PostingWatch from the archive, with no Command Line Tools and nothing run as root', async () => {
+      expect((await vm.run(IS_ARCHIVE_INSTALL)).code).toBe(0);
+      const tools = await vm.run('xcode-select -p');
+      expect(tools.code, 'the Command Line Tools are installed').not.toBe(0);
+      expect(await readSudoCalls(vm)).toEqual([]);
     });
 
-    it('leaves git, Node, pnpm, uv and Brave in a new terminal', async () => {
+    it("leaves pnpm, PostingWatch's Node, uv and Brave in a new terminal", async () => {
       const run = await vm.run(
         inTerminal(
-          'node -p process.versions.node && pnpm -v && uv --version && git --version && ' +
+          'cd ~/postingwatch && pnpm exec node -p process.versions.node && pnpm -v && uv --version && ' +
             'ls -d "/Applications/Brave Browser.app"',
         ),
       );
@@ -179,17 +192,41 @@ true`;
     );
 
     it(
-      'runs again with no sudo and nothing reinstalled',
+      'runs again, updating PostingWatch in place, with no sudo and nothing reinstalled',
       async () => {
+        expect((await vm.run(PLANT_REMOVED_FILE)).code).toBe(0);
+
         const run = await vm.run(inTerminal(getInstallCommand(server.url)), {
           timeoutMs: 15 * MINUTE,
           logName: 'install-2',
         });
 
         expect(run.code, tail(run)).toBe(0);
-        expect(run.output).toMatch(/Node v\d+\S* and pnpm \S+ found/);
-        expect(run.output).not.toMatch(/Installing (Apple|Brave|nvm)/);
+        expect(run.output).toMatch(/pnpm \S+ found/);
+        expect(run.output).not.toMatch(/Installing (Apple|Brave|pnpm)/);
+        expect(run.output).toMatch(REBUILT_BUNDLE);
+        expect((await vm.run(IS_UPDATED_IN_PLACE)).code).toBe(0);
         expect((await vm.run('test -s ~/sudo-calls')).code, 'sudo ran on the rerun').not.toBe(0);
+      },
+      16 * MINUTE,
+    );
+
+    it(
+      'installs a newer version unpacked by hand into the same folder, keeping settings and data',
+      async () => {
+        expect((await vm.run(PLANT_REMOVED_FILE)).code).toBe(0);
+
+        const run = await vm.run(inTerminal(getUnpackedInstallCommand(server.url)), {
+          timeoutMs: 15 * MINUTE,
+          logName: 'install-3',
+        });
+
+        expect(run.code, tail(run)).toBe(0);
+        expect(run.output).toMatch(COPIED_FROM_DOWNLOADS);
+        expect(run.output).toMatch(REBUILT_BUNDLE);
+        expect((await vm.run(IS_UPDATED_IN_PLACE)).code).toBe(0);
+        expect((await vm.run(IS_COPY_UNTOUCHED)).code).toBe(0);
+        expect((await vm.run('test -s ~/sudo-calls')).code, 'sudo ran').not.toBe(0);
       },
       16 * MINUTE,
     );

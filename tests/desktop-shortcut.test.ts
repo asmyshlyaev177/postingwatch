@@ -204,6 +204,28 @@ describe('createDesktopShortcut', () => {
       expect(run.status).toBe(0);
     });
 
+    // A menu starts no login shell, so the profile line pnpm's installer wrote is never read.
+    it('finds pnpm where its own installer put it, with no nvm and no pnpm on PATH', () => {
+      const dataHome = makeTempDir();
+      const pnpmBin = path.join(dataHome, 'pnpm', 'bin');
+      fs.mkdirSync(pnpmBin, { recursive: true });
+      fs.writeFileSync(path.join(pnpmBin, 'pnpm'), '#!/bin/sh\necho "installed|$*"\n', {
+        mode: 0o755,
+      });
+      const root = makeTempDir();
+      fs.mkdirSync(path.join(root, 'scripts'));
+      const launcher = path.join(root, 'scripts', 'launch-linux.sh');
+      fs.copyFileSync(path.join(repoRoot, 'scripts', 'launch-linux.sh'), launcher);
+
+      const run = spawnSync('bash', [launcher], {
+        env: { HOME: makeTempDir(), PATH: '/usr/bin:/bin', XDG_DATA_HOME: dataHome },
+        encoding: 'utf8',
+      });
+
+      expect(run.stdout).toBe('\x1b]0;PostingWatch\x07installed|start --open\n');
+      expect(run.status).toBe(0);
+    });
+
     it('ends at once after a stop with Ctrl+C, so the terminal closes', () => {
       const { run } = runLinuxLauncher('kill -INT $PPID; exit 130');
 

@@ -3,7 +3,8 @@
 import type { Vm } from './vm.js';
 
 /** What inTerminal exits with when Apple's "Install Command Line Developer Tools" dialog opened:
- *  the installer must get git with no dialog, and a test has nobody to click it. */
+ *  the installer must never call the stubs (git, python3) that open it, and a test has nobody to
+ *  click it. */
 export const DIALOG_EXIT = 97;
 
 /**

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findUv, getUvInstallDirs, installUv } from '#src/uv.js';
+import { findUv, getUvEnv, getUvInstallDirs, installUv } from '#src/uv.js';
 
 const dirs: string[] = [];
 const savedEnv = { ...process.env };
@@ -21,6 +21,22 @@ function makeFakeUv(exitCode: number): string {
   fs.writeFileSync(file, `#!/bin/sh\necho "uv 0.0.0"\nexit ${exitCode}\n`, { mode: 0o755 });
   return dir;
 }
+
+describe('getUvEnv', () => {
+  it("points Apple's stubs at a developer folder that does not exist on a Mac without the tools", () => {
+    const env = getUvEnv({ PATH: '/usr/bin' }, true);
+
+    expect(env.PATH).toBe('/usr/bin');
+    expect(env.DEVELOPER_DIR).toBeTruthy();
+    expect(fs.existsSync(env.DEVELOPER_DIR ?? '')).toBe(false);
+  });
+
+  it('leaves the environment as it is everywhere else', () => {
+    const env = { PATH: '/usr/bin', DEVELOPER_DIR: '/Applications/Xcode.app/Contents/Developer' };
+
+    expect(getUvEnv(env, false)).toBe(env);
+  });
+});
 
 describe('getUvInstallDirs', () => {
   it('follows the installer: UV_INSTALL_DIR, XDG_BIN_HOME, XDG_DATA_HOME/../bin, ~/.local/bin', () => {

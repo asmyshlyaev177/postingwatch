@@ -11,7 +11,13 @@ import {
   SETTINGS,
   STOP_POSTINGWATCH,
 } from './real-fetch.js';
-import { INSTALLER, publishWorkingTree, serveFiles, type FileServer } from './serve.js';
+import {
+  INSTALLER,
+  publishWorkingTree,
+  serveFiles,
+  type FileServer,
+  type PublishedTree,
+} from './serve.js';
 import { getSessionPrefix, waitForSession } from './session.js';
 import { basePath, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
 
@@ -32,17 +38,18 @@ chmod +x ~/spy/sudo`;
 
 /** What a user pastes, with whichever of curl and wget the desktop ships. */
 export const getInstallCommand = (url: string): string => `set -o pipefail
-export PATH="$HOME/spy:$PATH" POSTINGWATCH_REPO=${url}/postingwatch.git POSTINGWATCH_START=0
+export PATH="$HOME/spy:$PATH" POSTINGWATCH_ARCHIVE=${url}/postingwatch.tar.gz POSTINGWATCH_START=0
 rm -f ~/sudo-calls
 if command -v curl >/dev/null; then curl -fsSL ${url}/install.sh | bash
 else wget -qO- ${url}/install.sh | bash; fi`;
 
-/** A new terminal: an interactive bash reads ~/.bashrc, where nvm put itself. */
+/** A new terminal: an interactive bash reads ~/.bashrc, where pnpm's installer put itself. */
 const inNewTerminal = (command: string): string =>
   `bash -ic '${command.replaceAll("'", "'\\''")}' 2>&1`;
 
+// The Node pnpm downloaded for PostingWatch, the only one on the desktop.
 const HEALTH = inNewTerminal(
-  `node -e "fetch('http://127.0.0.1:1356/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`,
+  `cd ~/postingwatch && pnpm exec node -e "fetch('http://127.0.0.1:1356/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`,
 );
 
 const REAL_SITES = readRealSites();
@@ -50,6 +57,45 @@ const REAL_SITES = readRealSites();
 // makepkg calls `sudo -k /usr/bin/pacman …`: the program is the first word that is no option.
 export const getSudoProgram = (call: string): string =>
   path.basename(call.split(' ').find((word) => !word.startsWith('-')) ?? '');
+
+// Arch builds Brave's AUR package, which takes git along with base-devel; that git is Brave's.
+const isGitInstall = (call: string): boolean =>
+  /\bgit\b/.test(call) && !call.includes('base-devel');
+
+export const readSudoCalls = async (vm: Vm): Promise<string[]> =>
+  (await vm.run('cat ~/sudo-calls 2>/dev/null')).output.trim().split('\n').filter(Boolean);
+
+/** An archive install lists the files it unpacked; a clone would have .git instead. */
+export const IS_ARCHIVE_INSTALL =
+  'test ! -e ~/postingwatch/.git && test -s ~/postingwatch/.postingwatch-files';
+
+/** Before a rerun: a file the last archive brought and the next one lacks, as when a package is
+ *  removed upstream. */
+export const PLANT_REMOVED_FILE = `cd ~/postingwatch && mkdir -p packages/removed &&
+touch packages/removed/index.ts && echo packages/removed/index.ts >> .postingwatch-files`;
+
+/** After that rerun: the dropped file is gone, and the settings and store PostingWatch wrote stay. */
+export const IS_UPDATED_IN_PLACE =
+  'cd ~/postingwatch && test ! -e packages/removed/index.ts && test -s settings.jsonc && test -d data';
+
+// Unpacked files are newer than the last build, so `pnpm start --prepare` rebuilds from them.
+export const REBUILT_BUNDLE = /building dist.postingwatch\.mjs/;
+
+/** A newer version downloaded by hand: unpacked into ~/Downloads and installed with its own script. */
+export const getUnpackedInstallCommand = (url: string): string => `set -o pipefail
+export PATH="$HOME/spy:$PATH" POSTINGWATCH_START=0
+rm -f ~/sudo-calls
+rm -rf ~/Downloads/jobbot-test && mkdir -p ~/Downloads
+if command -v curl >/dev/null; then curl -fsSL ${url}/postingwatch.tar.gz
+else wget -qO- ${url}/postingwatch.tar.gz; fi | tar -xz -C ~/Downloads
+cd ~/Downloads/jobbot-test && ./install.sh`;
+
+export const COPIED_FROM_DOWNLOADS =
+  /Copying PostingWatch from \S+\/Downloads\/jobbot-test into \S+\/postingwatch/;
+
+/** The installer of a copy unpacked by hand installed nothing into that copy. */
+export const IS_COPY_UNTOUCHED =
+  'test ! -e ~/Downloads/jobbot-test/node_modules && test ! -e ~/Downloads/jobbot-test/.postingwatch-files';
 
 export function defineInstallSuite(name: string): void {
   const distro = DISTROS[name];
@@ -60,12 +106,12 @@ export function defineInstallSuite(name: string): void {
   describe.skipIf(!fs.existsSync(base))(`install.sh on ${name}`, () => {
     let vm: Vm;
     let server: FileServer;
-    let tree: string | undefined;
+    let tree: PublishedTree | undefined;
 
     beforeAll(async () => {
       resetLogDir(`test-${name}`);
       tree = publishWorkingTree();
-      const routes = { '/install.sh': INSTALLER, '/postingwatch.git': tree };
+      const routes = { '/install.sh': INSTALLER, ...tree.routes };
       // Only for the real fetch; the guest is a snapshot, so the copy and its keys go with it.
       server = await serveFiles(REAL_SITES ? { ...routes, '/settings.jsonc': SETTINGS } : routes);
       vm = await startVm({ name: `test-${name}`, disk: base, isSnapshot: true });
@@ -78,7 +124,7 @@ export function defineInstallSuite(name: string): void {
       await vm?.screenshot('end').catch(() => undefined);
       await vm?.stop();
       await server?.close();
-      if (tree) fs.rmSync(path.dirname(tree), { recursive: true, force: true });
+      if (tree) fs.rmSync(tree.dir, { recursive: true, force: true });
     });
 
     it('starts from a desktop with no Node, pnpm, uv or Brave', async () => {
@@ -104,19 +150,26 @@ export function defineInstallSuite(name: string): void {
     );
 
     it('runs as root only the package managers and their repository setup', async () => {
-      const calls = (await vm.run('cat ~/sudo-calls 2>/dev/null')).output.trim().split('\n');
+      const calls = await readSudoCalls(vm);
 
-      const programs = calls.filter(Boolean).map(getSudoProgram);
+      const programs = calls.map(getSudoProgram);
       expect(
         programs.filter((program) => !ROOT_PROGRAMS.has(program)),
         calls.join('\n'),
       ).toEqual([]);
     });
 
-    it('leaves Node, pnpm, uv, git and Brave in a new terminal', async () => {
+    it('unpacks PostingWatch from the archive, and installs no git for it', async () => {
+      const calls = await readSudoCalls(vm);
+
+      expect((await vm.run(IS_ARCHIVE_INSTALL)).code).toBe(0);
+      expect(calls.filter(isGitInstall), calls.join('\n')).toEqual([]);
+    });
+
+    it("leaves pnpm, PostingWatch's Node, uv and Brave in a new terminal", async () => {
       const run = await vm.run(
         inNewTerminal(
-          'node -p process.versions.node && pnpm -v && uv --version && git --version && ' +
+          'cd ~/postingwatch && pnpm exec node -p process.versions.node && pnpm -v && uv --version && ' +
             '(command -v brave-browser || command -v brave)',
         ),
       );
@@ -186,18 +239,41 @@ export function defineInstallSuite(name: string): void {
       61 * MINUTE,
     );
 
-    // From a terminal opened after the install, as a user would, so nvm's Node is on PATH.
+    // From a terminal opened after the install, as a user would, so pnpm is on PATH.
     it(
-      'runs again with no sudo and nothing reinstalled',
+      'runs again, updating PostingWatch in place, with no sudo and nothing reinstalled',
       async () => {
+        expect((await vm.run(PLANT_REMOVED_FILE)).code).toBe(0);
+
         const run = await vm.run(inNewTerminal(getInstallCommand(server.url)), {
           timeoutMs: 15 * MINUTE,
           logName: 'install-2',
         });
 
         expect(run.code, tail(run)).toBe(0);
-        expect(run.output).toMatch(/Node v\d+\S* and pnpm \S+ found/);
+        expect(run.output).toMatch(/pnpm \S+ found/);
+        expect(run.output).toMatch(REBUILT_BUNDLE);
+        expect((await vm.run(IS_UPDATED_IN_PLACE)).code).toBe(0);
         expect((await vm.run('test -s ~/sudo-calls')).code, 'sudo ran on the rerun').not.toBe(0);
+      },
+      16 * MINUTE,
+    );
+
+    it(
+      'installs a newer version unpacked by hand into the same folder, keeping settings and data',
+      async () => {
+        expect((await vm.run(PLANT_REMOVED_FILE)).code).toBe(0);
+
+        const run = await vm.run(inNewTerminal(getUnpackedInstallCommand(server.url)), {
+          timeoutMs: 15 * MINUTE,
+          logName: 'install-3',
+        });
+
+        expect(run.code, tail(run)).toBe(0);
+        expect(run.output).toMatch(COPIED_FROM_DOWNLOADS);
+        expect(run.output).toMatch(REBUILT_BUNDLE);
+        expect((await vm.run(IS_UPDATED_IN_PLACE)).code).toBe(0);
+        expect((await vm.run(IS_COPY_UNTOUCHED)).code).toBe(0);
       },
       16 * MINUTE,
     );

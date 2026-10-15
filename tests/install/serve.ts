@@ -1,5 +1,6 @@
-// What a guest fetches from the host: install.sh or install.ps1, this working tree as a git repo it
-// can clone over plain HTTP, and the files an unattended OS install reads.
+// What a guest fetches from the host: install.sh or install.ps1, this working tree as the archives
+// the installers download (and as a git repo for POSTINGWATCH_GIT=1, cloned over plain HTTP), and the
+// files an unattended OS install reads.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,10 +17,17 @@ function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): string {
   return run.stdout.trim();
 }
 
+export interface PublishedTree {
+  /** The scratch folder holding all of it, removed when the run ends. */
+  dir: string;
+  /** Server routes: the archive each installer downloads, and the git repo. */
+  routes: Record<string, string>;
+}
+
 /** The working tree as it is, uncommitted and untracked files included, minus what git ignores:
  *  a run tests the installer being written, not the last commit. A scratch index keeps the
  *  checkout's own index and refs untouched. */
-export function publishWorkingTree(): string {
+export function publishWorkingTree(): PublishedTree {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-tree-'));
   const env = {
     GIT_INDEX_FILE: path.join(scratch, 'index'),
@@ -40,7 +48,16 @@ export function publishWorkingTree(): string {
   git(bare, ['symbolic-ref', 'HEAD', 'refs/heads/master']);
   // The dumb HTTP protocol reads the refs from these index files.
   git(bare, ['update-server-info']);
-  return bare;
+  const tarGz = path.join(scratch, 'postingwatch.tar.gz');
+  const zip = path.join(scratch, 'postingwatch.zip');
+  // Under one top folder, as GitHub's archive/<ref> downloads are; -o names the format too.
+  for (const file of [tarGz, zip]) {
+    git(REPO_ROOT, ['archive', '--prefix=jobbot-test/', '-o', file, commit]);
+  }
+  return {
+    dir: scratch,
+    routes: { '/postingwatch.git': bare, '/postingwatch.tar.gz': tarGz, '/postingwatch.zip': zip },
+  };
 }
 
 export interface FileServer {

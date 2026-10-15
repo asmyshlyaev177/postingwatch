@@ -62,6 +62,22 @@ export async function installUv(): Promise<boolean> {
   return run.status === 0;
 }
 
+// Without the Command Line Tools, Apple's stubs uv runs open an install dialog, and fail quietly under a
+// developer folder that does not exist (fetcher CLAUDE.md). /var/empty stays empty by design.
+const MISSING_DEVELOPER_DIR = '/var/empty/no-developer-tools';
+
+const isMacWithoutDeveloperTools = (): boolean =>
+  process.platform === 'darwin' &&
+  spawnSync('xcode-select', ['-p'], { stdio: 'ignore' }).status !== 0;
+
+/** What uv runs with; a Mac that has the tools keeps them, for uv's own use of install_name_tool. */
+export function getUvEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  isWithoutTools = isMacWithoutDeveloperTools(),
+): NodeJS.ProcessEnv {
+  return isWithoutTools ? { ...env, DEVELOPER_DIR: MISSING_DEVELOPER_DIR } : env;
+}
+
 /** `uv run` resolves the PEP 723 header, so there is no venv to manage. */
 export function getSidecarArgs(args: string[]): string[] {
   return ['run', '--script', SIDECAR_SCRIPT, ...args];
@@ -69,5 +85,6 @@ export function getSidecarArgs(args: string[]): string[] {
 
 /** Installs the packages the sidecar's first launch would otherwise fetch under its timeout. */
 export function syncSidecar(uv: string): boolean {
-  return spawnSync(uv, ['sync', '--script', SIDECAR_SCRIPT], { stdio: 'inherit' }).status === 0;
+  const args = ['sync', '--script', SIDECAR_SCRIPT];
+  return spawnSync(uv, args, { stdio: 'inherit', env: getUvEnv() }).status === 0;
 }

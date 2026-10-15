@@ -17,6 +17,7 @@ vi.mock('@postingwatch/core/debug', () => ({ log: (line: string) => logged.push(
 vi.mock('#src/uv.js', () => ({
   findUv: () => process.execPath,
   getSidecarArgs: (args: string[]) => ['-e', FAKE_SIDECAR, ...args],
+  getUvEnv: () => process.env,
 }));
 
 import { launchBrowser, shutdownSidecar } from '#src/sidecar.js';

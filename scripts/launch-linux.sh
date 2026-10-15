@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# The Linux app menu's PostingWatch entry runs this in a terminal. A menu starts no login shell, so nvm is
-# loaded here, at the version .nvmrc names, before `pnpm start --open`.
+# The Linux app menu's PostingWatch entry runs this in a terminal. A menu starts no login shell, so pnpm is
+# found here: where pnpm's own installer puts it, or in nvm's Node at the version .nvmrc names.
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
 printf '\033]0;PostingWatch\007'
+export PNPM_HOME="${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}"
+export PATH="$PNPM_HOME/bin:$PATH"
 NVM_DIR="${NVM_DIR:-${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/nvm}}"
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 if [ -s "$NVM_DIR/nvm.sh" ]; then

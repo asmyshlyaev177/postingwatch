@@ -11,7 +11,7 @@ import {
   killProcessTree,
   TREE_SPAWN_OPTIONS,
 } from '@postingwatch/core/process-tree';
-import { findUv, getSidecarArgs } from './uv.js';
+import { findUv, getSidecarArgs, getUvEnv } from './uv.js';
 
 // The first `uv run` after a dependency change resolves the environment before
 // the browser even starts; later launches take seconds.
@@ -84,6 +84,7 @@ function startChild(): ChildProcess {
     ...TREE_SPAWN_OPTIONS,
     stdio: ['pipe', 'pipe', 'pipe'],
     cwd: repoRoot,
+    env: getUvEnv(),
   });
   // Its own group misses a Stop or a Ctrl+C, which a browser mid-launch then outlived.
   forwardExitSignals(proc);
