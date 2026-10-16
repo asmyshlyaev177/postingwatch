@@ -205,6 +205,12 @@ export const JOB_SITE_CATALOG: readonly CatalogSite[] = [
     url: 'https://landing.jobs/jobs?page=1&gr=true&match=all&hd=false&t_co=false&t_st=false',
     scope: 'software',
   },
+  // Newest first: without the sort the board lists by Best Match, and a run reads its first page.
+  {
+    host: 'www.ziprecruiter.ie',
+    url: 'https://www.ziprecruiter.ie/jobs/search?q={{keyword}}&sort=published_at',
+    scope: 'any',
+  },
 ];
 
 const scopeRank = (scope: SiteScope): number => SITE_SCOPES.indexOf(scope);

@@ -70,6 +70,11 @@ describe('required fields against the saved pages', () => {
     ['workable', 'workable-detail.html', 'https://apply.workable.com/acme/j/1/'],
     ['workatastartup', 'workatastartup-detail.html', 'https://www.workatastartup.com/jobs/1'],
     ['workday', 'workday-detail.html', 'https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/1'],
+    [
+      'ziprecruiter',
+      'ziprecruiter-detail.html',
+      'https://www.ziprecruiter.ie/jobs/599317102-front-end-developer-at-cedar-bison',
+    ],
   ])('%s finds every field it requires on %s', (name, fixture, url) => {
     const html = fs.readFileSync(path.join(import.meta.dirname, '../fixtures', fixture), 'utf8');
     const meta = { title: '', date: '', resolvedUrl: url, html };

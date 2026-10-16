@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { HandlerDrift } from '@postingwatch/api/contract';
+import type { HandlerDrift, JobDetail } from '@postingwatch/api/contract';
 import { fetchLog, healthOf, runFetch, useSuite } from './harness.js';
 import { ARC_HOST, ARC_POSTINGS } from './scenarios/arc.js';
 import { ASHBY_POSTINGS } from './scenarios/ashby.js';
@@ -19,6 +19,11 @@ import {
   resetIndeedScenario,
 } from './scenarios/indeed.js';
 import { googleSearchUrl, googleSiteUrl, resetGoogleScenario } from './scenarios/google.js';
+import {
+  ZIPRECRUITER_HOST,
+  ZIPRECRUITER_POSTINGS,
+  ZIPRECRUITER_SIDEBAR_POSTING,
+} from './scenarios/ziprecruiter.js';
 
 // The live place rules, so a board's parsed work type and place decide as in a real run.
 const suite = useSuite(
@@ -111,6 +116,41 @@ describe('Indeed, whose searches all share the path /jobs', () => {
     // One of the four ships no JSON-LD, so a zero here covers the selector too.
     expect([...INDEED_SEARCHES.beta].map((p) => p.id)).toContain(INDEED_WITHOUT_JSON_LD);
     const health = healthOf(outcome, INDEED_HOST);
+    expect(health.unloaded).toBe(0);
+    expect(health.unparsed).toBe(0);
+  });
+});
+
+describe('ZipRecruiter Ireland, whose feed can file another title before the employer', () => {
+  // 2026-10-16: 29 of 96 postings listed named their employer "<title> @ <Company>".
+  it('stores each listed posting under its employer and place, and nothing its sidebar links', async () => {
+    const outcome = await runFetch(suite.api, [
+      at(ZIPRECRUITER_HOST, '/jobs/search?q=frontend&sort=published_at'),
+    ]);
+    const find = (p: { id: string }) => outcome.jobs.find((j) => j.url.includes(`/jobs/${p.id}-`));
+    const detail = (p: { id: string }) => suite.api.json<JobDetail>(`/api/jobs/${find(p)?.id}`);
+    const { inCity, feedNamed } = ZIPRECRUITER_POSTINGS;
+
+    // Every listed posting was read off the board's host, or the fields below say nothing.
+    for (const p of [inCity, feedNamed]) {
+      expect(find(p)?.title, `${p.title} missing from ${JSON.stringify(outcome.jobs)}`).toBe(
+        p.title,
+      );
+    }
+    expect(feedNamed.employer).toContain(' @ ');
+    expect(find(feedNamed)?.company).toBe(feedNamed.company);
+    expect(find(inCity)?.company).toBe(inCity.company);
+
+    const city = await detail(inCity);
+    expect(city.facts.location).toBe('Waterford, Munster, Ireland');
+    expect((await detail(feedNamed)).facts.location).toBe('Ireland');
+    // The page lists another posting below this one; the description is this one's alone.
+    expect(city.facts.text).toContain(ZIPRECRUITER_SIDEBAR_POSTING.title);
+    expect(city.facts.description).toContain(`${inCity.company} is hiring`);
+    expect(city.facts.description).not.toContain(ZIPRECRUITER_SIDEBAR_POSTING.title);
+    expect(find(ZIPRECRUITER_SIDEBAR_POSTING)).toBeUndefined();
+
+    const health = healthOf(outcome, ZIPRECRUITER_HOST);
     expect(health.unloaded).toBe(0);
     expect(health.unparsed).toBe(0);
   });

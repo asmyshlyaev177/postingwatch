@@ -85,6 +85,11 @@ https://forcepull.com/jobs
 // englishOnly=on (that filter is about the workplace language, not the ad).
 https://devjobs.at/jobs/search?text=react&workingModels=full-remote&englishOnly=on&sort=relevance
 
+// ZipRecruiter Ireland — behind Cloudflare, so list and detail pages go through the
+// browser. Newest first: without sort=published_at it lists by Best Match, and a run
+// reads only the first page of 20.
+https://www.ziprecruiter.ie/jobs/search?q=Frontend&l=New+Ross%2C+County+Wexford%2C+Ireland&lat=52.4&long=-6.94&d=&sort=published_at
+
 // The four below all server-render the full posting + a JSON-LD JobPosting,
 // so their handlers fetch detail pages over plain HTTPS (an http detail source).
 https://www.arbeitnow.com/jobs/locations/remote?search=react&tags=&sort_by=newest&page=1

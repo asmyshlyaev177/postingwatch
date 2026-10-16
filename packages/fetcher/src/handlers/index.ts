@@ -41,6 +41,7 @@ import { smartrecruitersHandler } from './smartrecruiters.js';
 import { recruiteeHandler } from './recruitee.js';
 import { workdayHandler } from './workday.js';
 import { jobviteHandler } from './jobvite.js';
+import { ziprecruiterHandler } from './ziprecruiter.js';
 import { genericHandler } from './generic.js';
 
 const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }> = [
@@ -97,6 +98,8 @@ const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }>
   { match: (url) => url.includes('landing.jobs'), handler: landingjobsHandler },
   { match: (url) => url.includes('nofluffjobs.com'), handler: nofluffjobsHandler },
   { match: (url) => url.includes('nodesk.co'), handler: nodeskHandler },
+  // Not ziprecruiter.com: the US site is another app, and its pages stay generic.
+  { match: (url) => url.includes('ziprecruiter.ie'), handler: ziprecruiterHandler },
   // Google-search launcher (briansjobsearch-style) + the ATS detail domains its
   // results land on. Greenhouse/Workable/LinkedIn are already registered above.
   { match: (url) => url.includes('google.com/search'), handler: googleHandler },

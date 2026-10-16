@@ -19,7 +19,9 @@ It replaces names a page states as data (JSON-LD employer, name and handle field
 - employers on list cards and sidebars, and in job titles ("Senior Engineer, <brand>");
 - "Meet the hiring team", "Contact the job poster", "… and others in your network", pictured employees, testimonials;
 - the signed-in account greeted by first name ("Hi, <first name>!"), which no field repeats;
-- nicknames built from a company name ("Acmers") and slugs inside ids, classes and share links.
+- nicknames built from a company name ("Acmers") and slugs inside ids, classes and share links;
+- postal codes that name one address, such as an Irish Eircode on a sidebar card;
+- ids inside encoded tokens: ZipRecruiter's `data-track` attributes are JWTs whose payload holds the real job id.
 
 List what you find in a names file outside the repo, one per line: `company|person|handle <real> [=> <mock>]`, `#` for comments. Then run `pnpm scrub-fixtures --names <file> <fixture>`. Never commit that file: it maps real names to the pages that held them.
 
