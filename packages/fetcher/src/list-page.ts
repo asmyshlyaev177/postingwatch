@@ -16,6 +16,7 @@ import {
   revealChallengeTab,
   solveChallengeWidget,
 } from './anti-bot/challenge.js';
+import { withSoundOn } from './anti-bot/sound.js';
 import {
   getSearchProfileDir,
   isSearchBrowserOn,
@@ -313,6 +314,7 @@ async function readListPage(
         alertChallenge: async (message: string) => {
           await alertUserToChallenge(activeClient, message);
         },
+        withSoundOn: <T>(wait: () => Promise<T>) => withSoundOn(activeClient, wait),
         solveChallenge: () =>
           solveChallengeWidget({
             profile: handler?.useSearchBrowser ? 'search' : 'main',

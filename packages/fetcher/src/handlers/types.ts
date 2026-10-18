@@ -23,6 +23,8 @@ export interface ExtractContext {
    * only fires on the initial navigation; later boards notify through this.
    */
   alertChallenge: (message: string) => Promise<void>;
+  /** Sound on in the tab's browser while `wait` runs: wrap a challenge's solve and wait in it. */
+  withSoundOn: <T>(wait: () => Promise<T>) => Promise<T>;
   /**
    * Click the captcha widget through SeleniumBase, BOT_BYPASS_MODE=auto only.
    * True means it clicked, not that the wall lifted — check that yourself.

@@ -10,6 +10,7 @@ vi.hoisted(() => {
 
 const { config, parseBotBypassMode, rebuildConfig, repoRoot } = await import('#src/config.js');
 const { getSeenTtlDays } = await import('#src/urls.js');
+const { matchesBlacklistedUrl } = await import('#src/url.js');
 const { DEFAULT_MERGED_PROMPT } = await import('#src/default-merged-prompt.js');
 const { DEFAULT_PAID_MODEL } = await import('#src/tested-models.js');
 
@@ -164,6 +165,20 @@ describe('what settings.jsonc may hold', () => {
     setEnv({ BLACKLISTED_URLS: undefined });
     expect(config.blacklistedUrls).toEqual(expect.arrayContaining(['instagram.com', 'tiktok.com']));
     expect(config.blacklistedUrls).not.toContain('linkedin.com/posts');
+  });
+
+  it('blocks the short-link hosts of the shipped sites, which are their own domains', () => {
+    setEnv({ BLACKLISTED_URLS: undefined });
+    for (const url of [
+      'https://youtu.be/e_SICQg2Wak',
+      'https://fb.watch/abc123/',
+      'https://redd.it/1abcde',
+      'https://instagr.am/p/xyz/',
+      'https://t.co/AbCdEf',
+      'https://vm.tiktok.com/ZMabc/',
+    ]) {
+      expect(matchesBlacklistedUrl(url, config.blacklistedUrls), url).not.toBeNull();
+    }
   });
 
   it('replaces the shipped BLACKLISTED_URLS with the one the settings hold', () => {

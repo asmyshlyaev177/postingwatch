@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "PostingWatch audio",
+  "version": "1.0.0",
+  "description": "Mutes PostingWatch's browser except while a captcha needs the user.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqD7i3aBPvkl8PB2HWO8IY34WyAfUPE88fROgRuICaZIWuGApXB8gEUhDCOproeeWKwts63j3edhfDwd1VhQIqGmpIC7xKc3lcyIUPkDBhcEKsC/WjJcmzKADLHIiYTO/ZB7oaoZ2Zu1x6+x4lxHTkV/M6PnriMytAnK2K1iJwaB4GL1tO57rd+LdeazNyns4Na4u//uPQfrlECGi3Lj5VvpC5YG86k+lMH6Qm3b1IuiOTSRpFIqCocNZJimVULxDv90D1XRINFo55wXxQxczj3hn1BJcOhYsGofYzovO4iDmEUpROX4yhc9ZPEb/YAJNnrzt251KZpxEHnfA1/iMHQIDAQAB",
+  "permissions": [
+    "tabs",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  }
+}

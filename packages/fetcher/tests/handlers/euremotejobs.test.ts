@@ -89,6 +89,7 @@ function makeCtx(overrides: Partial<ExtractContext> = {}): {
     humanScroll: vi.fn().mockResolvedValue(undefined),
     humanClick: vi.fn().mockResolvedValue(true),
     alertChallenge: vi.fn().mockResolvedValue(undefined),
+    withSoundOn: <T>(wait: () => Promise<T>) => wait(),
     ...overrides,
   };
   return { ctx, calls };

@@ -12,6 +12,7 @@ import { log } from '@postingwatch/core/debug';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
 import { listTargets, resetTabsAt } from './tab.js';
+import { AUDIO_EXTENSION_DIR } from './anti-bot/sound.js';
 import {
   BROWSER_WINDOW_CLASS,
   SEARCH_WINDOW_CLASS,
@@ -307,7 +308,8 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
         .map((d) => path.join(extRoot, d))
         .filter((d) => fs.existsSync(path.join(d, 'manifest.json')))
     : [];
-  if (extDirs.length) args.push(`--load-extension=${extDirs.join(',')}`);
+  // Always loaded: it keeps the browser muted outside a captcha (anti-bot/sound.ts).
+  args.push(`--load-extension=${[AUDIO_EXTENSION_DIR, ...extDirs].join(',')}`);
 
   // Seeded only when the window needs placing; without it Chromium restores its own bounds. Appended
   // last, so the seed beats SeleniumBase's --window-position=20,54, which is always the primary monitor.

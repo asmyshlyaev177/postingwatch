@@ -121,10 +121,13 @@ function makeCtx(
   ctx: ExtractContext;
   navigations: Array<{ board: string; start: string | null }>;
   alerts: string[];
+  sound: string[];
   solveCalls: () => number;
 } {
   const navigations: Array<{ board: string; start: string | null }> = [];
   const alerts: string[] = [];
+  // 'on'/'off' as withSoundOn opens and closes, 'alert' for an alert sent meanwhile.
+  const sound: string[] = [];
   let solveCalls = 0;
   let solverCleared = false;
   let current = { board: '', start: null as string | null };
@@ -157,6 +160,15 @@ function makeCtx(
     humanScroll: async () => {},
     alertChallenge: async (message: string) => {
       alerts.push(message);
+      sound.push('alert');
+    },
+    withSoundOn: async <T>(wait: () => Promise<T>) => {
+      sound.push('on');
+      try {
+        return await wait();
+      } finally {
+        sound.push('off');
+      }
     },
     solveChallenge: async () => {
       solveCalls++;
@@ -174,7 +186,7 @@ function makeCtx(
       return true;
     },
   } as unknown as ExtractContext;
-  return { ctx, navigations, alerts, solveCalls: () => solveCalls };
+  return { ctx, navigations, alerts, sound, solveCalls: () => solveCalls };
 }
 
 describe('googleHandler.interactiveExtract', () => {
@@ -380,7 +392,7 @@ describe('googleHandler bot wall in auto mode', () => {
     config.botBypass.manualTimeoutMs = 120_000;
     // One check detects the wall, then it holds past the solver's window and is
     // found gone only by the manual poll.
-    const { ctx, alerts, solveCalls } = makeCtx(walledSerp, {
+    const { ctx, alerts, sound, solveCalls } = makeCtx(walledSerp, {
       blockedOnNav: 2,
       clearWallAfterChecks: 50,
       solver: 'clicks',
@@ -390,6 +402,8 @@ describe('googleHandler bot wall in auto mode', () => {
 
     expect(solveCalls()).toBe(1);
     expect(alerts).toHaveLength(1);
+    // The solve and the user's wait both run with the browser's sound on.
+    expect(sound).toEqual(['on', 'alert', 'off']);
     expect(links).toEqual(['https://acme.com/careers/aaa', 'https://acme.com/careers/bbb']);
   });
 

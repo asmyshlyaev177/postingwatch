@@ -109,6 +109,12 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
       'dev.to',
       'experienceleague.adobe.com',
       'community.home-assistant.io',
+      // Short links are their own domains: youtu.be links reached the fetch on 2026-10-18.
+      'youtu.be',
+      'fb.watch',
+      'redd.it',
+      'instagr.am',
+      't.co',
     ],
     note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts.',
     parse: lowercased,

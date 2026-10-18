@@ -32,6 +32,10 @@ export default [
     rules: { 'local/comment-budget': 'off' },
   },
   {
+    files: ['packages/fetcher/audio-extension/**'],
+    languageOptions: { globals: { chrome: 'readonly' } },
+  },
+  {
     // data/ is runtime state, browser profiles and their extensions' bundles among it.
     ignores: ['**/dist/', '**/node_modules/', 'tests/e2e/fixture-app/', 'data/'],
   },

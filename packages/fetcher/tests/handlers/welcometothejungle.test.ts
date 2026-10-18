@@ -14,6 +14,7 @@ function makeCtx(count: number | null): ExtractContext {
     humanScroll: vi.fn().mockResolvedValue(undefined),
     humanClick: vi.fn().mockResolvedValue(true),
     alertChallenge: vi.fn().mockResolvedValue(undefined),
+    withSoundOn: <T>(wait: () => Promise<T>) => wait(),
   };
 }
 

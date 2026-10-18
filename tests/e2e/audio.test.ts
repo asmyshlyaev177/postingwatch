@@ -1,0 +1,85 @@
+/**
+ * The fetcher's browsers are muted, and a browser holding a captcha is unmuted until the
+ * challenge ends, so the user hears an audio captcha and nothing else.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { openPage, runFetch, useSuite } from './harness.js';
+import { VERIFY_POSTINGS, resetBotWalls, visitsTo } from './scenarios/bot-walls.js';
+
+const suite = useSuite(resetBotWalls);
+
+const on = (pathname: string) => `${suite.server.url}${pathname}`;
+
+// Fixed by the "key" in packages/fetcher/audio-extension/manifest.json.
+const CONTROL_URL = 'chrome-extension://fgonjlbmibndbddeiameejijecofpgcm/control.html';
+
+interface TabSound {
+  url: string;
+  muted: boolean;
+}
+
+/** Every tab's mute state, read through the extension's own page. */
+async function readTabSound(): Promise<TabSound[]> {
+  const page = await openPage(suite.browser.profileDir, CONTROL_URL);
+  try {
+    // openPage's evaluate does not await a promise, so the answer is parked on window.
+    await page.evaluate(
+      `chrome.tabs.query({}).then((ts) => { window.sound = ts.map((t) => ({ url: t.url, muted: t.mutedInfo.muted })); })`,
+    );
+    for (let i = 0; i < 20; i++) {
+      const sound = await page.evaluate<TabSound[] | undefined>('window.sound');
+      if (sound) return sound.filter((t) => t.url !== CONTROL_URL);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('the audio extension did not answer');
+  } finally {
+    await page.close();
+  }
+}
+
+/** Samples every tab's sound until `done` settles. */
+async function sampleWhile(done: Promise<unknown>): Promise<TabSound[]> {
+  const samples: TabSound[] = [];
+  let isDone = false;
+  void done.finally(() => (isDone = true));
+  while (!isDone) {
+    // A run closes every tab at its start and end, the sampling one included.
+    samples.push(...(await readTabSound().catch(() => [])));
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return samples;
+}
+
+describe('the browser sound', () => {
+  it('is muted on a normal page', async () => {
+    const page = await openPage(suite.browser.profileDir, on('/bot-walls/verify/jobs'));
+    try {
+      const tabs = await readTabSound();
+      expect(tabs.map((t) => t.url)).toContain(on('/bot-walls/verify/jobs'));
+      expect(tabs.filter((t) => !t.muted)).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('is on while a challenge is up, and off again once it ends', async () => {
+    const run = runFetch(suite.api, [on('/bot-walls/verify/jobs')]);
+    const samples = await sampleWhile(run);
+    const { jobs, messages } = await run;
+
+    expect(visitsTo('/bot-walls/verify'), 'both postings met the wall').toBe(2);
+    expect(visitsTo('/bot-walls/verify/pass'), 'one wall lifted').toBe(1);
+    expect(jobs.find((j) => j.title === VERIFY_POSTINGS.lifts.title)).toBeDefined();
+
+    const onChallenge = samples.filter((t) => t.url.includes('/bot-walls/verify?'));
+    expect(onChallenge.length, 'a sample caught the challenge page').toBeGreaterThan(0);
+    expect(onChallenge.some((t) => !t.muted), 'unmuted while the challenge was up').toBe(true);
+
+    const after = await readTabSound();
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.filter((t) => !t.muted), 'muted again once both challenges ended').toEqual([]);
+    const soundLines = messages.filter((m) => m.startsWith('[audio]'));
+    expect(soundLines.at(-1)).toMatch(/^\[audio\] muted/);
+  });
+});

@@ -12,6 +12,7 @@ import { log } from '@postingwatch/core/debug';
 import { notifyDesktop } from '@postingwatch/core/notifier';
 import { detectBotWall, readBotWall, readPageSignals } from './bot-bypass.js';
 import { solveCaptcha } from '../sidecar.js';
+import { withSoundOn } from './sound.js';
 
 const run = promisify(execFile);
 
@@ -203,7 +204,10 @@ export async function handleBotChallenge(client: CDP.Client, tab?: ChallengeTab)
     return false;
   }
   log(`[bot-bypass] challenge detected (${wall.evidence})`);
+  return withSoundOn(client, () => resolveChallenge(client, tab));
+}
 
+async function resolveChallenge(client: CDP.Client, tab?: ChallengeTab): Promise<boolean> {
   // Clicking a site's captcha is a decision, so off and manual never do it.
   // The solve itself never fronts; only the fallback below interrupts.
   if (config.botBypass.mode === 'auto' && tab) {
