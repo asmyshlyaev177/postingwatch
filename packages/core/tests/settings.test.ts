@@ -20,6 +20,7 @@ vi.mock('#src/debug.js', () => ({ log: vi.fn(), logEvent: vi.fn() }));
 const { config, rebuildConfig } = await import('#src/config.js');
 const { DEFAULT_JOB_SITES } = await import('#src/default-job-sites.js');
 const { DEFAULT_AREAS } = await import('#src/area-lines.js');
+const { DEFAULT_PRESCREEN_PROMPT } = await import('#src/prescreen-prompt.js');
 const { getSiteLines } = await import('#src/job-site-lines.js');
 const { getLlmConn } = await import('#src/llm.js');
 const { log } = await import('#src/debug.js');
@@ -193,6 +194,38 @@ describe('writeSettings', () => {
       /line 3 is not a web address: htps:\/\/b/,
     );
     expect(() => writeSettings({ jobSites: 'javascript:alert(1)' })).toThrow(/line 1/);
+    expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
+  });
+
+  it('seeds the pre-screen questions as lines and reads a blank back as the shipped wording', () => {
+    writeSettings({ maxAgeDays: 8 });
+    expect(read().PRESCREEN_PROMPT).toEqual(DEFAULT_PRESCREEN_PROMPT.split('\n'));
+    expect(config.prescreenPrompt).toBe(DEFAULT_PRESCREEN_PROMPT);
+
+    const edited = DEFAULT_PRESCREEN_PROMPT.replace(
+      'YES: a single job posting',
+      'YES: one posting',
+    );
+    writeSettings({ prescreenPrompt: edited });
+    expect(read().PRESCREEN_PROMPT).toEqual(edited.split('\n'));
+    expect(config.prescreenPrompt).toBe(edited);
+
+    writeSettings({ prescreenPrompt: '' });
+    expect(config.prescreenPrompt).toBe(DEFAULT_PRESCREEN_PROMPT);
+    expect(readSettings().prescreenPrompt).toBe(DEFAULT_PRESCREEN_PROMPT);
+  });
+
+  it('names the pre-screen question a broken text gets wrong, leaving the file alone', () => {
+    writeSettings({ maxAgeDays: 7 });
+    const before = fs.readFileSync(files.settings, 'utf8');
+    const noSalary = DEFAULT_PRESCREEN_PROMPT.slice(
+      0,
+      DEFAULT_PRESCREEN_PROMPT.indexOf('# belowMinSalary'),
+    );
+    expect(() => writeSettings({ prescreenPrompt: noSalary })).toThrow(/belowMinSalary.*missing/);
+    expect(() => writeSettings({ prescreenPrompt: '# isWhat\nAsk.\nYES: y\nNO: n' })).toThrow(
+      /isWhat/,
+    );
     expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
   });
 

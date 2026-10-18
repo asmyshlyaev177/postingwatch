@@ -51,6 +51,11 @@ function getAreaPromptValues(): Record<string, string> {
 
 /** MERGED_PROMPT with the applicant's thresholds and areas filled in. */
 export function buildMergedPrompt(): string {
+  return fillPromptPlaceholders(config.mergedPrompt);
+}
+
+/** Any prompt text with the applicant's thresholds and areas filled in; unknown names stay. */
+export function fillPromptPlaceholders(text: string): string {
   const minMonthly = config.minMonthlySalaryUsd;
   const values: Record<string, string> = {
     langs: config.allowedLanguages.join(', ') || 'English',
@@ -59,8 +64,5 @@ export function buildMergedPrompt(): string {
     minHourly: String(Math.round((minMonthly * 12) / 2080)),
     ...getAreaPromptValues(),
   };
-  return config.mergedPrompt.replace(
-    /\{\{(\w+)\}\}/g,
-    (whole: string, key: string) => values[key] ?? whole,
-  );
+  return text.replace(/\{\{(\w+)\}\}/g, (whole: string, key: string) => values[key] ?? whole);
 }

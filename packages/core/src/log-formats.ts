@@ -10,6 +10,7 @@
  */
 
 import type { Level } from './debug.js';
+import type { PrescreenAnswers, PrescreenField } from './prescreen.js';
 
 // ── Logger wiring ─────────────────────────────────────────────────────────────
 
@@ -627,6 +628,22 @@ export const scraperDropUsEligibility = simpleDrop(
 
 export const scraperDropBelowSalary = simpleDrop('scraperDropBelowSalary', 'belowMinSalary=true');
 
+export const scraperDropPrescreen = dropEntry(
+  'scraperDropPrescreen',
+  ({ field }: { url: string; field: PrescreenField; probability: number }) => `prescreen:${field}`,
+  ({ probability }) => `p=${probability.toFixed(2)}`,
+);
+
+/** Not a drop: what the decision model answered, kept for tuning the thresholds. */
+export const scraperPrescreen = entry(
+  'scraperPrescreen',
+  ({ url, answers, cost }: { url: string; answers: PrescreenAnswers; cost: number }) =>
+    `[scraper]   prescreen ${url}: ${Object.entries(answers)
+      .map(([field, p]) => `${field}=${p.toFixed(2)}`)
+      .join(' ')} cost=$${cost.toFixed(5)}`,
+  'debug',
+);
+
 /** Read-time only, never logged: GHOST_AS_DROPPED shows a likely ghost as this drop. */
 export const scraperDropGhost = dropEntry(
   'scraperDropGhost',
@@ -663,6 +680,7 @@ export const DROP_EVENTS = new Set(
     scraperDropIsRelevantFalse,
     scraperDropUsEligibility,
     scraperDropBelowSalary,
+    scraperDropPrescreen,
     scraperDropGhost,
   ].map((d) => d.event),
 );

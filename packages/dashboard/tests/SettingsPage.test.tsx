@@ -28,6 +28,8 @@ const VIEW = vi.hoisted(() => ({
   jobSites: '// Boards that need no login.\nhttps://a.example/jobs\nhttps://b.example/jobs',
   openrouterApiKey: '',
   openrouterPaidModel: 'z-ai/glm-5.3-flash',
+  prescreenModel: 'typesafe/jev-1.14',
+  prescreenPrompt: '# isJob\nIs it one posting?\nYES: one posting\nNO: a list',
   telegramEnabled: true,
   telegramBotToken: '',
   telegramChatId: '42',
@@ -209,6 +211,24 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().openrouterPaidModel).toBe('moonshotai/kimi-k3');
+  });
+
+  it('shows the pre-screen model and questions and saves edits to both', async () => {
+    open();
+    await openTab('AI settings');
+    const model = (await screen.findByLabelText(/Pre-screen model/)) as HTMLInputElement;
+    const questions = screen.getByLabelText(/Pre-screen questions/) as HTMLTextAreaElement;
+    expect(model.value).toBe('typesafe/jev-1.14');
+    expect(questions.value).toBe(VIEW.prescreenPrompt);
+
+    const edited = VIEW.prescreenPrompt.replace('NO: a list', 'NO: a list or a login page');
+    fireEvent.change(model, { target: { value: '' } });
+    fireEvent.change(questions, { target: { value: edited } });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().prescreenModel).toBe('');
+    expect(sent().prescreenPrompt).toBe(edited);
   });
 
   it('tests the model in the field with a key typed but not saved, and nothing is saved', async () => {

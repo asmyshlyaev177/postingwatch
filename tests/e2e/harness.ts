@@ -517,6 +517,8 @@ export const modelEnv = (model: FakeModel): Record<string, string> => ({
   OPENROUTER_URL: model.url,
   OPENROUTER_API_KEY: 'sk-stand-in',
   OPENROUTER_PAID_MODEL: 'stand-in/model',
+  // The stand-in answers chat completions only; a Decisions API request would read as a posting.
+  PRESCREEN_MODEL: '',
   MERGED_PROMPT: 'Answer with the facts as one JSON object.',
   LLM_TIMEOUT_MS: '1500',
   // A job's three tries in seconds rather than a minute.

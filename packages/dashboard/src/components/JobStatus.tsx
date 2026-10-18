@@ -46,8 +46,11 @@ export function StatusBadge({ job }: { job: Job }) {
 
 const WARNING_REASONS = new Set([
   'isRemote=false',
-  'requiresUsEligibility=true',
+  'requiresGovEligibility=true',
   'belowMinSalary=true',
+  'prescreen:isRemote',
+  'prescreen:requiresGovEligibility',
+  'prescreen:belowMinSalary',
 ]);
 
 function statusVariant(job: Job): React.ComponentProps<typeof Badge>['variant'] {

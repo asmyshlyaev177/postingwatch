@@ -1,0 +1,218 @@
+// Each FACT rule is copied from the merged prompt on purpose, so the two can be tuned apart.
+// Bench an edit with `pnpm --filter @postingwatch/llm-bench probe-prescreen`.
+
+// Imports nothing: settings-schema.ts uses this file, and what it reaches enters the dashboard typecheck.
+
+export type PrescreenField =
+  | 'isJob'
+  | 'isRemote'
+  | 'requiresGovEligibility'
+  | 'requiresOtherLanguage'
+  | 'belowMinSalary';
+
+/** The order classify runs the matching model gates in. */
+export const PRESCREEN_FIELDS: readonly PrescreenField[] = [
+  'isJob',
+  'isRemote',
+  'requiresGovEligibility',
+  'requiresOtherLanguage',
+  'belowMinSalary',
+];
+
+export interface PrescreenQuestionText {
+  instructions: string;
+  criteria: { true: string; false: string };
+}
+export type PrescreenQuestionTexts = Record<PrescreenField, PrescreenQuestionText>;
+
+export const DEFAULT_PRESCREEN_QUESTIONS: PrescreenQuestionTexts = {
+  isJob: {
+    // The company-paragraphs sentence lifted a posting that opens with three about-us paragraphs from 0.05 to 0.12-0.14 (2026-10-18).
+    instructions: `The page is one specific job posting. It may open with several paragraphs about the company before it names the role.
+
+Rules:
+FACT 1 — isJob: is the main content a single specific job posting (not a list, homepage or login page)?`,
+    criteria: {
+      true: 'a single job posting with a role and its duties or requirements, even after paragraphs about the company',
+      false:
+        'a job list, search results, company or careers homepage, login or error page, article, or an expired/removed posting notice',
+    },
+  },
+  isRemote: {
+    instructions: `The role can be done fully remotely, with no required in-person attendance after hire.
+
+Rules:
+FACT 2 — isRemote: is in-person attendance required AFTER hire?
+  false when the ROLE states: a weekly in-office cadence ("3 days/week in office"); a hybrid label ("(Hybrid)", "Hybrid in <City>"); a relocation REQUIREMENT ("must relocate", "must be based in <city>"); or ANY recurring in-person time, even rare ("occasional travel", "occasional in-person collaboration", "teams meet 2-4 times yearly", "1-2 visits annually").
+  true when: the body says remote/100% remote/Anywhere and never mentions post-hire in-person time; or onsite is mentioned ONLY for the interview stage (a one-off pre-hire visit — ignore it); or the body is silent (a "Remote in <city> + On-site" listing badge alone is NOT evidence).
+  Relocation ASSISTANCE offered as a perk is not a relocation requirement.
+  ONE narrow exception, for an explicit either/or only: when the posting puts remote and an in-person option side by side as alternatives the applicant picks between — "you can work fully remote, OR hybrid if you live close enough", "remote or in-office, whichever you prefer" — answer true, because remote is on the table. Nothing else in this fact is loosened: every trigger in the false list above still wins, including "may involve occasional travel", a hybrid policy, and an onsite rule that applies only to hires near an office — even when the posting also calls itself remote, remote-first, or "flexible".
+  A place name is NEVER evidence for this fact — it belongs to FACT 3.`,
+    criteria: {
+      true: 'no post-hire in-person requirement, or an explicit remote-or-onsite choice',
+      false:
+        'any required office cadence, hybrid label, relocation requirement or recurring in-person time',
+    },
+  },
+  requiresGovEligibility: {
+    instructions: `The posting requires a specific country's citizenship or residency, a government security clearance, or a country-specific work visa.
+
+Rules:
+FACT 5 — requiresGovEligibility: does the posting REQUIRE a specific country's citizenship/residency, a government security clearance, or a country-specific work visa?
+  true for: "Secret"/"Top Secret"/"TS/SCI"/"security clearance"; "must be a US citizen"/"US citizens only"; "must reside in <Country>" as a legal condition; "U.S. visa required"; ITAR/"US Persons only"; or a US role that rules out sponsorship in any wording — "authorized to work in the United States" with "no visa sponsorship", "candidates who can work without any visa sponsorship", "no C2C / no sponsorship", "must be authorized to work in the US without sponsorship now or in the future".
+  NOT true for: event/charity sponsorship; "no visa sponsorship" on a NON-US role with no residency clause; "national origin" in EEO text; timezone phrases; a lone non-US country location; background checks; "TS" meaning TypeScript.
+  In APPLY FORM QUESTIONS only a citizenship or security-clearance question counts here; work authorization, sponsorship and residence questions belong to FACT 3.`,
+    criteria: {
+      true: 'a quotable citizenship, residency, clearance, visa or US no-sponsorship requirement',
+      false: 'none of those; EEO text, background checks, non-US no-sponsorship alone do not count',
+    },
+  },
+  requiresOtherLanguage: {
+    instructions: `The posting requires a human language other than {{langs}}.
+
+Rules:
+FACT 6 — requiresOtherLanguage: does the posting REQUIRE the applicant to speak, write or read a human language OTHER THAN {{langs}}?
+  DEFAULT FALSE. true only for a quotable requirement: "<language> required", "must speak <language>", "fluent <language>", "native <language> speaker", "<language> C1/B2", "working knowledge of the <language> writing system".
+  NOT true for: "<language> is a plus/nice-to-have"; a NATIONALITY of staff ("Ukrainian teachers"); free language classes as a perk; a company name; a location or timezone; "international team".
+  A REQUIREMENT ANYWHERE WINS. Postings often name the same language twice — once as a hard requirement, once under Nice-to-Haves. Scan the WHOLE posting, including any header/meta line ("Language Requirement: Fluent German"), and answer true if ANY line states it as required. A "nice-to-have" mention does not cancel a requirement stated elsewhere; only answer false when EVERY mention is optional.`,
+    criteria: {
+      // Concrete phrases instead of an abstract rule: language drops went 26/40 to 37/40, no new false alarms.
+      true: 'a sentence such as "fluent German required", "must speak French", "native Spanish speaker", "Dutch C1" or "Language Requirement: <language>" naming a language other than {{langs}}, anywhere in the posting',
+      false:
+        'no language other than {{langs}} is named as required; every mention says "a plus", "nice to have" or is a perk, nationality, place or company name',
+    },
+  },
+  belowMinSalary: {
+    instructions: `The posting states compensation whose top end is clearly below {{minMonthly}} USD per month.
+
+Rules:
+FACT 7 — belowMinSalary: does the posting state compensation clearly BELOW {{minMonthly}} USD per MONTH (= {{minAnnual}} USD/year = about {{minHourly}} USD/hour)?
+  DEFAULT FALSE. Only true when you can quote a concrete figure whose TOP end is below that. A posting with no salary is false. Equity, funding raised and donation totals are not compensation.
+  Approximate USD value of one unit: EUR 1.1, GBP 1.3, CHF 1.2, CAD 0.73, AUD 0.65, PLN 0.27, BRL 0.18, INR 0.012, PHP 0.017, HUF 0.0028, UAH 0.024. A monthly figure in a non-USD currency must be converted before comparing.`,
+    // The model missed "4,000 AUD / Month" and "Php 120,000/month" until given rates; salary drops 7/19 to 11-13/19.
+    // Rates are 2026-10-18 and rough on purpose: the question is "clearly below", and the main model re-checks anything near it.
+    criteria: {
+      true: 'a posted pay figure whose top end, converted to USD per month, is under {{minMonthly}}: for example under {{minAnnual}} USD a year or under {{minHourly}} USD an hour',
+      false:
+        'no pay figure stated, or the top end is {{minMonthly}} USD a month ({{minAnnual}} a year) or more',
+    },
+  },
+};
+
+const YES_PREFIX = 'YES: ';
+const NO_PREFIX = 'NO: ';
+// One word only, so a Markdown heading of several words inside the instructions stays text.
+const HEADER_PATTERN = /^#\s+(\S+)\s*$/;
+
+/** The PRESCREEN_PROMPT text: a `# field` section per question, criteria on YES:/NO: lines. */
+export function renderPrescreenPrompt(questions: PrescreenQuestionTexts): string {
+  return PRESCREEN_FIELDS.map((field) => {
+    const { instructions, criteria } = questions[field];
+    return [
+      `# ${field}`,
+      instructions,
+      YES_PREFIX + criteria.true,
+      NO_PREFIX + criteria.false,
+    ].join('\n');
+  }).join('\n\n');
+}
+
+export const DEFAULT_PRESCREEN_PROMPT = renderPrescreenPrompt(DEFAULT_PRESCREEN_QUESTIONS);
+
+type PromptLine =
+  | { kind: 'header'; name: string }
+  | { kind: 'yes' | 'no'; text: string; raw: string }
+  | { kind: 'text'; raw: string };
+
+interface DraftSection {
+  field: PrescreenField;
+  body: string[];
+  yes: string | null;
+  no: string | null;
+}
+
+function classifyLine(raw: string): PromptLine {
+  const header = HEADER_PATTERN.exec(raw);
+  if (header) return { kind: 'header', name: header[1] };
+  if (raw.startsWith(YES_PREFIX))
+    return { kind: 'yes', text: raw.slice(YES_PREFIX.length).trim(), raw };
+  if (raw.startsWith(NO_PREFIX))
+    return { kind: 'no', text: raw.slice(NO_PREFIX.length).trim(), raw };
+  return { kind: 'text', raw };
+}
+
+const isPrescreenField = (name: string): name is PrescreenField =>
+  (PRESCREEN_FIELDS as readonly string[]).includes(name);
+
+function startSection(name: string, seen: ReadonlySet<PrescreenField>): DraftSection {
+  if (!isPrescreenField(name)) {
+    throw new Error(`"# ${name}" is not a pre-screen question; use ${PRESCREEN_FIELDS.join(', ')}`);
+  }
+  if (seen.has(name)) throw new Error(`${name}: the "# ${name}" section appears twice`);
+  return { field: name, body: [], yes: null, no: null };
+}
+
+/** The first YES: and NO: lines are the criteria; a later one is instructions like any other line. */
+function addLine(section: DraftSection, line: Exclude<PromptLine, { kind: 'header' }>): void {
+  if (line.kind === 'yes' && section.yes === null) section.yes = line.text;
+  else if (line.kind === 'no' && section.no === null) section.no = line.text;
+  else section.body.push(line.raw);
+}
+
+function consumeLine(sections: DraftSection[], raw: string, lineNumber: number): void {
+  const line = classifyLine(raw);
+  if (line.kind === 'header') {
+    sections.push(startSection(line.name, new Set(sections.map((section) => section.field))));
+    return;
+  }
+  const current = sections.at(-1);
+  if (current) {
+    addLine(current, line);
+    return;
+  }
+  if (raw.trim() !== '') {
+    throw new Error(`line ${lineNumber} comes before the first "# ${PRESCREEN_FIELDS[0]}" section`);
+  }
+}
+
+function splitSections(text: string): DraftSection[] {
+  const sections: DraftSection[] = [];
+  text.split(/\r?\n/).forEach((raw, index) => consumeLine(sections, raw, index + 1));
+  return sections;
+}
+
+function dropTrailingBlankLines(lines: string[]): string[] {
+  const end = lines.findLastIndex((line) => line.trim() !== '');
+  return lines.slice(0, end + 1);
+}
+
+function finishSection({ field, body, yes, no }: DraftSection): PrescreenQuestionText {
+  if (!yes) throw new Error(`${field}: needs a "YES: <when the answer is yes>" line`);
+  if (!no) throw new Error(`${field}: needs a "NO: <when the answer is no>" line`);
+  const instructions = dropTrailingBlankLines(body).join('\n');
+  if (instructions.trim() === '')
+    throw new Error(`${field}: has no instructions above its criteria`);
+  return { instructions, criteria: { true: yes, false: no } };
+}
+
+/** The questions a PRESCREEN_PROMPT text holds; throws naming the field and the problem. */
+export function parsePrescreenPrompt(text: string): PrescreenQuestionTexts {
+  const byField = new Map(splitSections(text).map((section) => [section.field, section]));
+  const entries = PRESCREEN_FIELDS.map((field): [PrescreenField, PrescreenQuestionText] => {
+    const section = byField.get(field);
+    if (!section) throw new Error(`${field}: missing, add a "# ${field}" section`);
+    return [field, finishSection(section)];
+  });
+  return Object.fromEntries(entries) as PrescreenQuestionTexts;
+}
+
+/** The parser's message for a broken text; null when it parses or is blank (the shipped wording). */
+export function validatePrescreenPrompt(text: string): string | null {
+  if (text.trim() === '') return null;
+  try {
+    parsePrescreenPrompt(text);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}

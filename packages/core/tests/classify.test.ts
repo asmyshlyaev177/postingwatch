@@ -28,6 +28,8 @@ vi.mock('#src/llm.js', () => ({
   llmInUse: () => false,
   getLlmConn: vi.fn(),
 }));
+// The pre-screen passes everything unless a test makes it drop, so every gate below runs as before.
+vi.mock('#src/prescreen.js', () => ({ prescreenJob: vi.fn(async () => null) }));
 
 import { withApplyQuestions } from '#src/apply-questions.js';
 import { classifyJob } from '#src/classify.js';
@@ -37,6 +39,7 @@ import { ghostOf } from '#src/ghost.js';
 import { filterLinks, getJob, submitJob } from '#src/jobs.js';
 import type { JobRow } from '#src/jobs.js';
 import * as llm from '#src/llm.js';
+import * as prescreen from '#src/prescreen.js';
 import * as fmt from '#src/log-formats.js';
 import {
   clearModelOutage,
@@ -66,6 +69,8 @@ const snapshot = {
   maxAgeDays: config.maxAgeDays,
   relevanceMinChars: config.relevanceMinChars,
   allowedLanguages: config.allowedLanguages,
+  minMonthlySalaryUsd: config.minMonthlySalaryUsd,
+  checkLanguageRequirements: config.checkLanguageRequirements,
 };
 
 beforeEach(() => {
@@ -634,6 +639,63 @@ describe('the gates, in order', () => {
     const out = await classify({ text: '', title: 'WTTJ listing', skipClassification: true });
     expect(out).toMatchObject({ status: 'passed', title: 'WTTJ listing' });
     expect(llm.classifyJobPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('the pre-screen ahead of the model gates', () => {
+  const gatesSent = () => vi.mocked(prescreen.prescreenJob).mock.calls[0][2];
+
+  it('drops on its verdict without asking the main model', async () => {
+    vi.mocked(prescreen.prescreenJob).mockResolvedValueOnce({
+      field: 'isRemote',
+      probability: 0.05,
+    });
+    const out = await classify();
+    expect(out).toMatchObject({ status: 'dropped', reason: 'prescreen:isRemote' });
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
+    expect(llm.classifyJobLanguageReq).not.toHaveBeenCalled();
+  });
+
+  it('leaves the model gates to decide when it has no verdict', async () => {
+    vi.mocked(llm.classifyJobPage).mockResolvedValue({ isJob: false });
+    expect((await classify()).reason).toBe('isJob=false');
+    expect(prescreen.prescreenJob).toHaveBeenCalledTimes(1);
+    expect(llm.classifyJobPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs after the language detector, so a German page never reaches it', async () => {
+    const german = 'Wir suchen einen erfahrenen React Entwickler für unser Team in Berlin. '.repeat(
+      20,
+    );
+    expect((await classify({ text: german })).reason).toMatch(/^lang=/);
+    expect(prescreen.prescreenJob).not.toHaveBeenCalled();
+  });
+
+  it('asks every gate the model would drop on, by default', async () => {
+    Object.assign(config, { minMonthlySalaryUsd: 5000, checkLanguageRequirements: true });
+    await classify();
+    expect(gatesSent()).toEqual({
+      isRemote: true,
+      requiresOtherLanguage: true,
+      belowMinSalary: true,
+    });
+  });
+
+  it('skips the remote gate when the source confirmed the work type', async () => {
+    await classify({ workTypes: ['remote'] });
+    expect(gatesSent()).toMatchObject({ isRemote: false });
+  });
+
+  it('skips the salary gate with no minimum salary', async () => {
+    config.minMonthlySalaryUsd = 0;
+    await classify();
+    expect(gatesSent()).toMatchObject({ belowMinSalary: false });
+  });
+
+  it('skips the language gate when language requirements are not checked', async () => {
+    config.checkLanguageRequirements = false;
+    await classify();
+    expect(gatesSent()).toMatchObject({ requiresOtherLanguage: false });
   });
 });
 

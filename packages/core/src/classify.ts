@@ -23,6 +23,7 @@ import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import { recordSiblings } from './ghost.js';
 import { getJobDetail } from './jobs.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
+import { prescreenJob, type PrescreenGates } from './prescreen.js';
 import {
   addUrl,
   computeDescriptionSimhash,
@@ -219,6 +220,15 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   return siblings.length > 0 ? { ...outcome, siblings } : outcome;
 }
 
+/** The optional gates on for this job, under the same conditions the model gates drop on. */
+function getPrescreenGates(workTypeConfirmed: boolean): PrescreenGates {
+  return {
+    isRemote: !workTypeConfirmed,
+    requiresOtherLanguage: config.checkLanguageRequirements && config.allowedLanguages.length > 0,
+    belowMinSalary: config.minMonthlySalaryUsd > 0,
+  };
+}
+
 async function classifyListing(
   job: JobRef,
   facts: JobFacts,
@@ -268,6 +278,8 @@ async function classifyListing(
   if (!langCheck.ok) {
     return drop(fmt.scraperDropLang, { url, langSource: llmSource, lang: langCheck.code }, meta);
   }
+  const prescreened = await prescreenJob(url, modelText, getPrescreenGates(workTypeConfirmed));
+  if (prescreened) return drop(fmt.scraperDropPrescreen, { url, ...prescreened }, meta);
   const langReq = await classifyJobLanguageReq(url, modelText);
   if (langReq?.requiresOtherLanguage) {
     return drop(fmt.scraperDropLang, { url, langSource: 'required' }, meta);

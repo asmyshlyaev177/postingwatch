@@ -163,6 +163,8 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `MAX_DETAIL_FETCHES` | `50` | Detail pages per site per fetch, newest listed first |
 | `NOTIFY_DEBOUNCE_MS` | `60000` | Quiet period before the digest goes out |
 | `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `z-ai/glm-5.3-flashx` | The model every gate asks; both are needed while `MERGED_PROMPT` is set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
+| `PRESCREEN_MODEL` | `typesafe/jev-1.14` | Decision model (OpenRouter Decisions API) asked before the main model; a posting it is sure fails a gate is dropped without the main model call. Empty turns it off |
+| `PRESCREEN_PROMPT` | the shipped questions | The five yes/no questions the pre-screen asks, one `# field` section each with `YES:` and `NO:` criteria lines. Blank uses the shipped wording |
 | `OPENROUTER_URL` | `https://openrouter.ai/api` | OpenRouter, or the base URL of any OpenAI-compatible API |
 | `MERGED_PROMPT` | the shipped prompt | The one prompt per job that answers every model gate; blank turns them off |
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |

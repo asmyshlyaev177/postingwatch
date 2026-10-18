@@ -3,6 +3,7 @@ import { getAreaLineProblems } from './area-lines.js';
 import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
 import { SITE_SCOPES } from './job-site-catalog.js';
 import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
+import { validatePrescreenPrompt } from './prescreen-prompt.js';
 import { SEARCH_MATCHES } from './search-match.js';
 import { WORK_TYPES } from './work-types.js';
 
@@ -67,6 +68,12 @@ const areaLines = envText.superRefine((text, ctx) => {
   );
 });
 
+/** The pre-screen's questions, a `# field` section each (prescreen-prompt.ts); blank is the shipped wording. */
+const prescreenPrompt = envText.superRefine((text, ctx) => {
+  const problem = validatePrescreenPrompt(text);
+  if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
+});
+
 const port = z.number().int().min(1).max(65_535);
 const ms = z.number().int().min(0).max(86_400_000);
 const webAddress = line.refine(isWebAddress, 'not a web address');
@@ -96,6 +103,8 @@ export const settings = z.object({
   jobSites,
   openrouterApiKey: apiKey,
   openrouterPaidModel: line,
+  prescreenModel: line,
+  prescreenPrompt,
 
   telegramEnabled: z.boolean(),
   telegramBotToken: line,
@@ -165,7 +174,7 @@ export type SettingKey = keyof Settings;
  * Stored as an array of lines so the file keeps real newlines rather than one
  * escaped run. Joined with "\n", never ",": a prompt or a URL may hold a comma.
  */
-export const MULTILINE_KEYS = new Set(['MERGED_PROMPT', 'JOB_SITES', 'AREAS']);
+export const MULTILINE_KEYS = new Set(['MERGED_PROMPT', 'JOB_SITES', 'AREAS', 'PRESCREEN_PROMPT']);
 
 /** Write-only: a read returns '' for these and reports only whether one is set. */
 export const SECRET_KEYS = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'] as const;

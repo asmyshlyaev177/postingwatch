@@ -409,6 +409,26 @@ export function SettingsPage() {
                       onChange={(e) => set('mergedPrompt', e.target.value)}
                     />
                   </Field>
+                  <Field
+                    label="Pre-screen model"
+                    hint="Decision model asked before the main model; blank turns the pre-screen off"
+                  >
+                    <Input
+                      value={draft.prescreenModel}
+                      onChange={(e) => set('prescreenModel', e.target.value)}
+                    />
+                  </Field>
+                  <Field
+                    label="Pre-screen questions"
+                    hint="One # section per question with YES:/NO: lines. Blank uses the shipped wording"
+                  >
+                    <Textarea
+                      rows={20}
+                      className="font-mono text-[11px]"
+                      value={draft.prescreenPrompt}
+                      onChange={(e) => set('prescreenPrompt', e.target.value)}
+                    />
+                  </Field>
                 </Section>
               </SettingsTabPanel>
 

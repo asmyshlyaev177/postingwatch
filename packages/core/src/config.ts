@@ -36,7 +36,9 @@ function applySettingsFile(values: Record<string, unknown>): void {
 }
 
 const MULTILINE_ENV_KEYS = new Set(
-  [SETTINGS.mergedPrompt, SETTINGS.jobSites, SETTINGS.areas].map((spec) => spec.env),
+  [SETTINGS.mergedPrompt, SETTINGS.jobSites, SETTINGS.areas, SETTINGS.prescreenPrompt].map(
+    (spec) => spec.env,
+  ),
 );
 
 /** A path setting resolved against the repo root, or the default under data/ when blank. */
@@ -119,6 +121,8 @@ function buildConfig() {
       /** Blank holds the queue while a gate needs the model. */
       apiKey: s.openrouterApiKey,
       paidModel: s.openrouterPaidModel,
+      /** Asked first through the Decisions API; blank turns the pre-screen off. */
+      prescreenModel: s.prescreenModel,
     },
 
     llm: {
@@ -241,6 +245,9 @@ function buildConfig() {
     /** One prompt per job answering every gate (src/merged-prompt.ts). Supports
      *  {{langs}} / {{minMonthly}} / {{minAnnual}} / {{minHourly}}; blank turns the model gates off. */
     mergedPrompt: s.mergedPrompt,
+
+    /** The pre-screen's five questions as `# field` sections (src/prescreen-prompt.ts); same placeholders. */
+    prescreenPrompt: s.prescreenPrompt,
 
     /** Distinct regions a limited posting needs to count as cross-border ("EU /
      *  LatAm / US" = 3). Fewer is held back unless one is in ALLOWED_LOCATIONS. */

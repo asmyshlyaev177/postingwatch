@@ -4,6 +4,7 @@ import { parseBotBypassMode } from './bot-bypass-modes.js';
 import { DEFAULT_JOB_SITES } from './default-job-sites.js';
 import { DEFAULT_MERGED_PROMPT } from './default-merged-prompt.js';
 import { DEFAULT_MAX_AGE_DAYS } from './job-site-catalog.js';
+import { DEFAULT_PRESCREEN_PROMPT } from './prescreen-prompt.js';
 import { toSearchMatch } from './search-match.js';
 import { MULTILINE_KEYS } from './settings-schema.js';
 import type { SettingKey, Settings } from './settings-schema.js';
@@ -145,6 +146,17 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     env: 'OPENROUTER_PAID_MODEL',
     default: DEFAULT_PAID_MODEL,
     note: PAID_MODEL_NOTE,
+    blankIsDefault: true,
+  },
+  prescreenModel: {
+    env: 'PRESCREEN_MODEL',
+    default: 'typesafe/jev-1.14',
+    note: 'Decision model asked before the main model (OpenRouter Decisions API); a posting it is sure fails a gate is dropped without the main model. Empty turns it off.',
+  },
+  prescreenPrompt: {
+    env: 'PRESCREEN_PROMPT',
+    default: DEFAULT_PRESCREEN_PROMPT,
+    note: 'The five yes/no questions the pre-screen asks, one "# field" section each with YES:/NO: criteria lines. Blank uses the shipped wording. Bench an edit: pnpm --filter @postingwatch/llm-bench probe-prescreen.',
     blankIsDefault: true,
   },
   telegramEnabled: {
