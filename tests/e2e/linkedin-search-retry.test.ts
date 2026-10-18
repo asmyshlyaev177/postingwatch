@@ -11,6 +11,7 @@ import {
   LINKEDIN_HOST,
   LINKEDIN_POSTINGS,
   linkedinSearchUrl,
+  linkedinSlowSearchUrl,
   linkedinStats,
   linkedinWalledSearchUrl,
   resetLinkedin,
@@ -53,5 +54,17 @@ describe('a LinkedIn search that lands on the rate limit', () => {
     expect(second).toBeGreaterThanOrEqual(10);
     expect(third).toBeGreaterThanOrEqual(30);
     expect(healthOf(outcome, LINKEDIN_HOST).problems).toEqual([SITE_PROBLEMS.authWall]);
+  });
+});
+
+describe('several LinkedIn searches in one run', () => {
+  // 2026-10-18: three searches started in the same second and the first landed on a wall.
+  it('are read one after another, not side by side', async () => {
+    const searches = ['Frontend', 'Fullstack'].map((k) => linkedinSlowSearchUrl(port(), k));
+    const outcome = await runFetch(suite.api, searches, { SCRAPE_WORKERS: '3' });
+
+    expect(linkedinStats.searchesAt).toHaveLength(2);
+    expect(linkedinStats.maxSearching).toBe(1);
+    expect(healthOf(outcome, LINKEDIN_HOST).problems).toEqual([]);
   });
 });

@@ -582,6 +582,9 @@ export const linkedinPublicSearchHandler: SiteHandler = {
   listWallRetryDelaysMs: [5000, 10_000, 30_000],
   // Trial from 2026-10-14: the main browser's guest searches were bounced home about 1 in 4.
   useSearchBrowser: true,
+  // Parallel guest tabs draw a wall within seconds: three searches started together on
+  // 2026-10-18 and the first was walled a second later.
+  serialEntries: true,
   listSource: { kind: LIST_SOURCE.interactive, extract: interactiveExtractPublic },
   shouldSkipDetail,
   parseDetailPage,

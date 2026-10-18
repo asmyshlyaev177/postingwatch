@@ -200,6 +200,9 @@ export interface SiteHandler {
    */
   maxFetchWorkers?: number;
 
+  /** Its JOB_SITES entries are read one after another, each holding one SCRAPE_WORKERS slot. */
+  serialEntries?: boolean;
+
   /**
    * Run the list-page navigation on the throwaway search profile
    * (config.searchUserDataDir) so search-engine sweeps never touch the user's

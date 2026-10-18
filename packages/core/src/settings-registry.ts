@@ -211,7 +211,8 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   },
   maxDetailFetches: {
     env: 'MAX_DETAIL_FETCHES',
-    default: 50,
+    // A LinkedIn guest search lists up to 160, and a new search found 123 unseen past a cap of 50.
+    default: 160,
     note: 'Detail pages read per site per run, newest listed first.',
   },
   maxExtractChars: {

@@ -160,7 +160,7 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `MIN_MONTHLY_SALARY_USD` | `0` | Drops a job only when it states pay below this |
 | `MAX_AGE_DAYS` | `3` | Ignore anything posted earlier; also how far back the dashboard shows by default |
 | `GHOST_AS_DROPPED` | `false` | Show likely ghost jobs as dropped and keep them out of the email and Telegram. Nothing stored changes, so `false` brings them back |
-| `MAX_DETAIL_FETCHES` | `50` | Detail pages per site per fetch, newest listed first |
+| `MAX_DETAIL_FETCHES` | `160` | Detail pages per site per fetch, newest listed first |
 | `NOTIFY_DEBOUNCE_MS` | `60000` | Quiet period before the digest goes out |
 | `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `z-ai/glm-5.3-flashx` | The model every gate asks; both are needed while `MERGED_PROMPT` is set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
 | `PRESCREEN_MODEL` | `typesafe/jev-1.14` | Decision model (OpenRouter Decisions API) asked before the main model; a posting it is sure fails a gate is dropped without the main model call. Empty turns it off |

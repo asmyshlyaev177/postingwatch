@@ -540,6 +540,27 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
 
 // ── Run all ───────────────────────────────────────────────────────────────────
 
+/** One pool item per site, except that a serialEntries board's entries share one, in order. */
+function groupSerialEntries(sites: SiteConfig[]): SiteConfig[][] {
+  const groups: SiteConfig[][] = [];
+  const serialGroups = new Map<SiteHandler, SiteConfig[]>();
+  for (const site of sites) {
+    const handler = getHandler(site.url);
+    if (!handler.serialEntries) {
+      groups.push([site]);
+      continue;
+    }
+    const group = serialGroups.get(handler);
+    if (group) {
+      group.push(site);
+      continue;
+    }
+    serialGroups.set(handler, [site]);
+    groups.push(serialGroups.get(handler)!);
+  }
+  return groups;
+}
+
 export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   fs.mkdirSync(config.dataDir, { recursive: true });
 
@@ -562,7 +583,16 @@ export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   }
 
   try {
-    return await runPool(enabled, { concurrency: config.scrapeWorkers }, scrapeSite);
+    const results = await runPool(
+      groupSerialEntries(enabled),
+      { concurrency: config.scrapeWorkers },
+      async (group) => {
+        const groupResults: FetchResult[] = [];
+        for (const site of group) groupResults.push(await scrapeSite(site));
+        return groupResults;
+      },
+    );
+    return results.flat();
   } finally {
     await closeAllTabs();
   }

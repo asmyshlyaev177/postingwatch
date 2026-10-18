@@ -6,7 +6,7 @@
  */
 
 import type { Express } from 'express';
-import { jobPostingJsonLd, description, onHost, page } from './html.js';
+import { jobPostingJsonLd, description, onHost, page, sleep } from './html.js';
 import type { Posting } from './html.js';
 
 export const LINKEDIN_HOST = 'linkedin.localhost';
@@ -31,11 +31,11 @@ const WALLED_IDS = new Set(
   [RECHECK_POSTINGS.bounced, RECHECK_POSTINGS.bounced2, RECHECK_POSTINGS.bounced3].map((p) => p.id),
 );
 
-/** When each search request came in during this test, in ms. */
-export const linkedinStats = { searchesAt: [] as number[] };
+/** When each search request came in during this test, in ms, and how many were answered at once. */
+export const linkedinStats = { searchesAt: [] as number[], searching: 0, maxSearching: 0 };
 
 export function resetLinkedin(): void {
-  linkedinStats.searchesAt = [];
+  Object.assign(linkedinStats, { searchesAt: [], searching: 0, maxSearching: 0 });
 }
 
 /** A recheck posting's address on a fixture server listening on `port`. */
@@ -55,8 +55,11 @@ const recheckPage = (p: Posting, extra = ''): string =>
     jobPostingJsonLd(p),
   );
 
-const searchUrl = (port: string, query: string): string =>
-  `http://${LINKEDIN_HOST}:${port}/linkedin.com/jobs/search?keywords=React&f_WT=2${query}`;
+const searchUrl = (port: string, query: string, keywords = 'React'): string =>
+  `http://${LINKEDIN_HOST}:${port}/linkedin.com/jobs/search?keywords=${keywords}&f_WT=2${query}`;
+
+// Long enough that two searches started together are both still being answered.
+const SLOW_SEARCH_MS = 2000;
 
 /** The guest search, bounced home, on a fixture server listening on `port`. */
 export const linkedinSearchUrl = (port: string): string => searchUrl(port, '&bounce=1');
@@ -67,6 +70,10 @@ export const linkedinServedSearchUrl = (port: string): string => searchUrl(port,
 /** The guest search, walled for its first `walls` requests of a test and served after. */
 export const linkedinWalledSearchUrl = (port: string, walls: number): string =>
   searchUrl(port, `&walls=${walls}`);
+
+/** The guest search for `keywords`, answered SLOW_SEARCH_MS late so overlapping searches show. */
+export const linkedinSlowSearchUrl = (port: string, keywords: string): string =>
+  searchUrl(port, '&slow=1', keywords);
 
 // The rate limit's answer as the browser gets it: 429, then a move to the homepage.
 const WALL_PAGE = "<!doctype html><script>location.replace('/')</script>";
@@ -93,10 +100,14 @@ const searchPage = (): string =>
 export function registerLinkedin(app: Express): void {
   app.get(
     '/linkedin.com/jobs/search',
-    onHost(LINKEDIN_HOST, (req, res) => {
+    onHost(LINKEDIN_HOST, async (req, res) => {
       linkedinStats.searchesAt.push(Date.now());
       const walls = req.query.bounce ? Infinity : Number(req.query.walls ?? 0);
       if (linkedinStats.searchesAt.length <= walls) return void res.status(429).type('html').end(WALL_PAGE);
+      linkedinStats.searching++;
+      linkedinStats.maxSearching = Math.max(linkedinStats.maxSearching, linkedinStats.searching);
+      if (req.query.slow) await sleep(SLOW_SEARCH_MS);
+      linkedinStats.searching--;
       res.type('html').end(searchPage());
     }),
   );
