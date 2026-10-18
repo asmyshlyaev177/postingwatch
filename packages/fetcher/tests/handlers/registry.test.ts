@@ -51,6 +51,16 @@ describe('required fields against the saved pages', () => {
     ['arc', 'arc-detail.html', 'https://arc.dev/remote-jobs/j/acme-frontend-engineer-abc'],
     ['ashby', 'ashby-detail.html', 'https://jobs.ashbyhq.com/pine-otter/1'],
     ['dice', 'dice-detail.html', 'https://www.dice.com/job-detail/1'],
+    [
+      'edtechjobs',
+      'edtechjobs-detail-onsite.html',
+      'https://edtechjobs.io/jobs/24d2f7e4-09bf-4355-88a6-a7becb9c32b0-software-engineer-frontend-backend-fullstack',
+    ],
+    [
+      'edtechjobs',
+      'edtechjobs-detail-remote.html',
+      'https://edtechjobs.io/jobs/d9a5ebdb-101f-4cb2-bbb2-a8c35cb70f38-senior-web-developer',
+    ],
     ['forcepull', 'forcepull-detail.html', 'https://forcepull.com/jobs/1'],
     ['greenhouse', 'greenhouse-detail.html', 'https://job-boards.greenhouse.io/acme/jobs/1'],
     ['indeed', 'indeed-detail.html', 'https://www.indeed.com/viewjob?jk=1'],
