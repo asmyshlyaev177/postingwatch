@@ -26,7 +26,7 @@ const MODE_LABELS: Record<BotBypassMode, string> = {
 };
 
 const toMode = (raw: string): BotBypassMode =>
-  BOT_BYPASS_MODES.find((mode) => mode === raw) ?? 'manual';
+  BOT_BYPASS_MODES.find((mode) => mode === raw) ?? 'auto';
 
 function NumberField({
   draft,

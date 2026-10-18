@@ -104,7 +104,7 @@ function buildConfig() {
     jobSites: s.jobSites,
 
     //   off    - ignore; site marked failed via the botBlocked path.
-    //   manual - focus the tab (raising the window), notify, poll (default).
+    //   manual - focus the tab (raising the window), notify, poll.
     botBypass: {
       mode: s.botBypassMode,
       manualTimeoutMs: s.botManualTimeoutMs,

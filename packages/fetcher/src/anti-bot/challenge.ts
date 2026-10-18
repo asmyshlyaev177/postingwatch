@@ -204,7 +204,7 @@ export async function handleBotChallenge(client: CDP.Client, tab?: ChallengeTab)
   }
   log(`[bot-bypass] challenge detected (${wall.evidence})`);
 
-  // Opt-in: clicking a site's captcha is a decision, not a rendering detail.
+  // Clicking a site's captcha is a decision, so off and manual never do it.
   // The solve itself never fronts; only the fallback below interrupts.
   if (config.botBypass.mode === 'auto' && tab) {
     if (await autoResolve(client, tab)) {

@@ -14,9 +14,9 @@ const { DEFAULT_MERGED_PROMPT } = await import('#src/default-merged-prompt.js');
 const { DEFAULT_PAID_MODEL } = await import('#src/tested-models.js');
 
 describe('parseBotBypassMode', () => {
-  it('defaults to manual when the variable is unset or blank', () => {
-    expect(parseBotBypassMode(undefined)).toBe('manual');
-    expect(parseBotBypassMode('')).toBe('manual');
+  it('defaults to auto when the variable is unset or blank', () => {
+    expect(parseBotBypassMode(undefined)).toBe('auto');
+    expect(parseBotBypassMode('')).toBe('auto');
   });
 
   it('accepts both modes, case- and whitespace-insensitively', () => {
@@ -34,8 +34,8 @@ describe('parseBotBypassMode', () => {
   });
 
   it('falls back to the default on a typo', () => {
-    expect(parseBotBypassMode('manaul')).toBe('manual');
-    expect(parseBotBypassMode('automatic')).toBe('manual');
+    expect(parseBotBypassMode('manaul')).toBe('auto');
+    expect(parseBotBypassMode('automatic')).toBe('auto');
   });
 });
 
@@ -140,8 +140,19 @@ describe('what settings.jsonc may hold', () => {
     expect(config.openrouter.url).toBe('https://openrouter.ai/api');
   });
 
+  it('ships 90 seen days, 7 Google profiles and auto captcha clicks', () => {
+    setEnv({
+      SEEN_TTL_DAYS: undefined,
+      SEARCH_PROFILE_COUNT: undefined,
+      BOT_BYPASS_MODE: undefined,
+    });
+    expect(config.seenTtlDays).toBe(90);
+    expect(config.searchProfileDirs).toHaveLength(7);
+    expect(config.botBypass.mode).toBe('auto');
+  });
+
   it('keeps SEEN_TTL_DAYS as written, 0 meaning ten times the max age', () => {
-    setEnv({ SEEN_TTL_DAYS: undefined, MAX_AGE_DAYS: '4' });
+    setEnv({ SEEN_TTL_DAYS: '0', MAX_AGE_DAYS: '4' });
     expect(config.seenTtlDays).toBe(0);
     expect(getSeenTtlDays()).toBe(40);
     setEnv({ SEEN_TTL_DAYS: '70' });

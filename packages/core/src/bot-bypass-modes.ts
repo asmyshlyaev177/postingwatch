@@ -3,8 +3,8 @@
 export const BOT_BYPASS_MODES = ['off', 'auto', 'manual'] as const;
 export type BotBypassMode = (typeof BOT_BYPASS_MODES)[number];
 
-/** An unrecognised value falls back to manual rather than silently turning captcha handling off. */
+/** An unrecognised value falls back to the default, auto, rather than silently turning captcha handling off. */
 export function parseBotBypassMode(raw: string | undefined): BotBypassMode {
   const mode = (raw ?? '').trim().toLowerCase();
-  return BOT_BYPASS_MODES.find((m) => m === mode) ?? 'manual';
+  return BOT_BYPASS_MODES.find((m) => m === mode) ?? 'auto';
 }

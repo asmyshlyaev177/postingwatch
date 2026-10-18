@@ -158,7 +158,7 @@ Aggregators set `skipTextBlockCheck`, which drops the auth and error *phrase* he
 
 ## A run may not take the user's focus
 
-One exception: `BOT_BYPASS_MODE=manual` ([anti-bot/challenge.ts](./anti-bot/challenge.ts)) fronts the challenged tab, raises the window and sends a desktop notification, because a human has 60s to solve the captcha. `BOT_BYPASS_MODE=auto` is the same exception by a shorter route: SeleniumBase activates the tab before clicking a reCAPTCHA or hCaptcha widget, and a click that does not clear the page falls back to the manual wait. It is not the default for that reason (modes `off | auto | manual`, default `manual`).
+One exception: `BOT_BYPASS_MODE=manual` ([anti-bot/challenge.ts](./anti-bot/challenge.ts)) fronts the challenged tab, raises the window and sends a desktop notification, because a human has 60s to solve the captcha. `BOT_BYPASS_MODE=auto` is the same exception by a shorter route: SeleniumBase activates the tab before clicking a reCAPTCHA or hCaptcha widget, and a click that does not clear the page falls back to the manual wait. It is the default anyway (modes `off | auto | manual`, default `auto`), because a solved captcha saves the run a 60s wait for a human.
 
 Raising the window is two paths, because Wayland forbids a client raising its own: `Page.bringToFront` only selects the tab, so under Hyprland `hyprctl` is told instead, targeting the browser pid resolved from the debug port. `wmctrl` is the X11 path and cannot serve the Wayland one.
 

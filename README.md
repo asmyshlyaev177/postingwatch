@@ -48,8 +48,8 @@ Each of these powers a feature that degrades gracefully without it. Windows and 
 
 | Package | Used for | Needed when |
 | --- | --- | --- |
-| `libnotify` (`notify-send`) | Desktop notification when a captcha appears | `BOT_BYPASS_MODE=manual` (the default). Without it the run polls silently. |
-| `wmctrl` | Raising the browser window with that notification | `BOT_BYPASS_MODE=manual`. Best-effort — not every Wayland compositor honours it. |
+| `libnotify` (`notify-send`) | Desktop notification when a captcha appears | `BOT_BYPASS_MODE=manual`, or `auto` when a click does not clear the page. Without it the run polls silently. |
+| `wmctrl` | Raising the browser window with that notification | `BOT_BYPASS_MODE=manual`, or `auto` when a click does not clear the page. Best-effort — not every Wayland compositor honours it. |
 
 ```bash
 sudo dnf install libnotify wmctrl        # Fedora
@@ -169,8 +169,8 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `MERGED_PROMPT` | the shipped prompt | The one prompt per job that answers every model gate; blank turns them off |
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
 | `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
-| `SEARCH_PROFILE_COUNT` | `1` | Aged Google-sweep profiles to rotate between |
-| `BOT_BYPASS_MODE` | `manual` | `off`, `auto` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
+| `SEARCH_PROFILE_COUNT` | `7` | Aged Google-sweep profiles to rotate between |
+| `BOT_BYPASS_MODE` | `auto` | `off`, `auto` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
 | `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
 | `DASHBOARD_PORT` | `1356` | The API port |
@@ -214,7 +214,7 @@ pnpm restore data/backups/postingwatch-20260919-120000.db.gz
 
 The archive is unpacked and verified before anything is touched, and the previous database is kept beside it as `postingwatch.db.replaced-<stamp>`, WAL included.
 
-The store also looks after itself. Every API start rebuilds the file with `VACUUM` and empties its WAL. The daily pass forgets URLs not listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then hands the freed pages back through SQLite's incremental auto-vacuum. The file still grows with the jobs on record, each keeping its page text, until `SEEN_TTL_DAYS` (ten times `MAX_AGE_DAYS` unless set) starts pruning them.
+The store also looks after itself. Every API start rebuilds the file with `VACUUM` and empties its WAL. The daily pass forgets URLs not listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then hands the freed pages back through SQLite's incremental auto-vacuum. The file still grows with the jobs on record, each keeping its page text, until `SEEN_TTL_DAYS` (90 by default, 0 for ten times `MAX_AGE_DAYS`) starts pruning them.
 
 ## Auth walls and broken handlers
 

@@ -221,7 +221,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   },
   seenTtlDays: {
     env: 'SEEN_TTL_DAYS',
-    default: 0,
+    default: 90,
     note: 'Every URL seen is kept so a posting is never read or sent twice. One no board has listed for this many days is forgotten, its job with it once no URL is left, and is read as new if it comes back. 0 = ten times MAX_AGE_DAYS.',
     min: 0,
   },
@@ -284,7 +284,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   },
   searchProfileCount: {
     env: 'SEARCH_PROFILE_COUNT',
-    default: 1,
+    default: 7,
     note: 'Aged Google profiles to rotate between, <dir>-1 to -N. 1 = no rotation.',
     min: 1,
   },
@@ -318,7 +318,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   },
   botBypassMode: {
     env: 'BOT_BYPASS_MODE',
-    default: 'manual',
+    default: 'auto',
     note: 'A captcha: off marks the site blocked, auto lets the sidecar click it, manual fronts the tab and waits for you.',
     parse: parseBotBypassMode,
   },
