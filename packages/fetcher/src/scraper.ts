@@ -25,7 +25,7 @@ import { runPool } from './pool.js';
 import { config } from '@postingwatch/core/config';
 import { log, logEvent, withSite } from '@postingwatch/core/debug';
 import * as fmt from '@postingwatch/core/log-formats';
-import { canonicalUrl } from '@postingwatch/core/url';
+import { canonicalUrl, matchesBlacklistedUrl } from '@postingwatch/core/url';
 import { isSpecificJobUrl } from '@postingwatch/core/utils';
 import type { JobFacts, SiteConfig } from '@postingwatch/core/types';
 import { pageParseOf } from './handler-health.js';
@@ -130,6 +130,11 @@ function uniquePostingUrls(urls: string[], seen = new Set<string>()): string[] {
     // form were dropped for no keywords (2026-09-29, handlers/CLAUDE.md).
     const posting = unwrapApplyForm(workablePostingPage(url));
     if (posting !== url) fmt.scraperReadAsPosting.log({ url, posting });
+    const blacklisted = matchesBlacklistedUrl(posting, config.blacklistedUrls);
+    if (blacklisted) {
+      fmt.scraperBlacklistedUrl.log({ url: posting, entry: blacklisted });
+      continue;
+    }
     const key = canonicalUrl(posting);
     if (seen.has(key)) continue;
     seen.add(key);

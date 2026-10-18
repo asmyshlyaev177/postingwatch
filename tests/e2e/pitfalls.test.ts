@@ -7,16 +7,20 @@ import { describe, it, expect } from 'vitest';
 import type { JobDetail } from '@postingwatch/api/contract';
 import { runFetch, useSuite } from './harness.js';
 import {
+  BLACKLISTED_LINK,
+  BLACKLISTED_PATH,
   CAPPED_POSTINGS,
   CROSS_SITE_POSTINGS,
   INTERSTITIAL_POSTINGS,
   LATE_LIST_POSTINGS,
+  LISTED_BESIDE_BLACKLISTED,
   STALLED_SCRIPT_POSTINGS,
   PLAIN_TEXT_POSTING,
   REDIRECTED_POSTING,
   REPOSTED_POSTING,
   SVG_LINK_POSTING,
   WALLED_POSTING,
+  blacklistedRequests,
   crossSiteHosts,
   plainTextLines,
   resetPitfalls,
@@ -172,6 +176,26 @@ describe('a list page that renders its links after a request', () => {
 
     expect(outcome.jobs.map((j) => j.title)).toEqual(
       expect.arrayContaining(LATE_LIST_POSTINGS.map((p) => p.title)),
+    );
+  });
+});
+
+describe('a board linking a posting beside a link on BLACKLISTED_URLS', () => {
+  it('never asks for the blacklisted link, and still reads the posting', async () => {
+    const entry = `localhost${BLACKLISTED_PATH}`;
+    const outcome = await runFetch(suite.api, [on('/pitfalls/blacklisted/jobs')], {
+      BLACKLISTED_URLS: entry,
+    });
+
+    const listed = `/pitfalls/blacklisted/jobs/${LISTED_BESIDE_BLACKLISTED.id}`;
+    const job = outcome.jobs.find((j) => j.urls.some((u) => u.endsWith(listed)));
+    expect(job?.title, 'the posting beside it was not read').toBe(LISTED_BESIDE_BLACKLISTED.title);
+    expect(blacklistedRequests).toEqual([]);
+    expect(outcome.jobs.filter((j) => j.urls.some((u) => u.endsWith(BLACKLISTED_LINK)))).toEqual(
+      [],
+    );
+    expect(outcome.messages).toContain(
+      `[scraper]   listed link skipped, on BLACKLISTED_URLS (${entry}): ${on(BLACKLISTED_LINK)}`,
     );
   });
 });

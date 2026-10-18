@@ -136,6 +136,15 @@ function plainTextDescription(p: Posting): string {
   return [lead, heading, `${intro}\n${items.join('\n\n')}`].join('\n\n');
 }
 
+// ── A board linking a posting beside a link on BLACKLISTED_URLS ──────────────
+
+export const LISTED_BESIDE_BLACKLISTED = posting('39001', 'Frontend Engineer, Reels', 'Clipworks');
+/** The path the test puts on BLACKLISTED_URLS; nothing under it is ever served a posting. */
+export const BLACKLISTED_PATH = '/pitfalls/blacklisted/social';
+export const BLACKLISTED_LINK = `${BLACKLISTED_PATH}/39002`;
+/** Requests that reached the blacklisted path, each by its path. */
+export const blacklistedRequests: string[] = [];
+
 const byId = new Map(
   [
     ...Object.values(INTERSTITIAL_POSTINGS),
@@ -145,6 +154,7 @@ const byId = new Map(
     ...CAPPED_POSTINGS,
     ...LATE_LIST_POSTINGS,
     ...STALLED_SCRIPT_POSTINGS,
+    LISTED_BESIDE_BLACKLISTED,
   ].map((p) => [p.id, p]),
 );
 
@@ -152,6 +162,7 @@ export function resetPitfalls(): void {
   challengeVisits.clear();
   stalledScript.requests = 0;
   crossSiteHosts.length = 0;
+  blacklistedRequests.length = 0;
 }
 
 function sendPosting(res: Response, id: string): void {
@@ -296,6 +307,24 @@ export function registerPitfalls(app: Express): void {
     crossSiteHosts.push(req.hostname);
     const frames = at % 2 ? '<iframe></iframe>'.repeat(CROSS_SITE_FRAMES) : '';
     res.type('html').end(postingPage(CROSS_SITE_POSTINGS[at], frames));
+  });
+
+  app.get('/pitfalls/blacklisted/jobs', (req, res) => {
+    const links = [
+      {
+        href: `${origin(req)}/pitfalls/blacklisted/jobs/${LISTED_BESIDE_BLACKLISTED.id}`,
+        text: LISTED_BESIDE_BLACKLISTED.title,
+      },
+      { href: `${origin(req)}${BLACKLISTED_LINK}`, text: 'Watch the team reel' },
+    ];
+    res.type('html').end(listPage('Open positions', links));
+  });
+  app.get('/pitfalls/blacklisted/jobs/:id', postingRoute);
+  app.get(`${BLACKLISTED_PATH}/:id`, (req, res) => {
+    blacklistedRequests.push(req.path);
+    res
+      .type('html')
+      .end(postingPage(posting(req.params.id, 'Frontend Engineer, Social', 'Reelhouse')));
   });
 
   app.get(

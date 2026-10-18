@@ -92,6 +92,7 @@ export const settings = z.object({
   relevantAreas: list,
   minRelevantShare: count.max(100),
   blacklistedCompanies: list,
+  blacklistedUrls: list,
   allowedLanguages: list,
   allowedLocations: list,
   excludedLocations: list,

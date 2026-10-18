@@ -498,6 +498,13 @@ export const scraperReadAsPosting = entry(
   'debug',
 );
 
+export const scraperBlacklistedUrl = entry(
+  'scraperBlacklistedUrl',
+  ({ url, entry: listed }: { url: string; entry: string }) =>
+    `[scraper]   listed link skipped, on BLACKLISTED_URLS (${listed}): ${url}`,
+  'debug',
+);
+
 export const scraperListReloadEmpty = entry(
   'scraperListReloadEmpty',
   ({ url }: { url: string }) => `[scraper] list page drew nothing, loading it once more: ${url}`,

@@ -160,6 +160,17 @@ describe('what settings.jsonc may hold', () => {
     expect(getSeenTtlDays()).toBe(70);
   });
 
+  it('ships a BLACKLISTED_URLS of social hosts, leaving linkedin.com/posts fetched', () => {
+    setEnv({ BLACKLISTED_URLS: undefined });
+    expect(config.blacklistedUrls).toEqual(expect.arrayContaining(['instagram.com', 'tiktok.com']));
+    expect(config.blacklistedUrls).not.toContain('linkedin.com/posts');
+  });
+
+  it('replaces the shipped BLACKLISTED_URLS with the one the settings hold', () => {
+    setEnv({ BLACKLISTED_URLS: 'Example.com/Careers, jobs.example.org' });
+    expect(config.blacklistedUrls).toEqual(['example.com/careers', 'jobs.example.org']);
+  });
+
   it('asks the shipped prompt and model until the settings say otherwise', () => {
     setEnv({ MERGED_PROMPT: undefined, OPENROUTER_PAID_MODEL: undefined });
     expect(config.mergedPrompt).toBe(DEFAULT_MERGED_PROMPT);

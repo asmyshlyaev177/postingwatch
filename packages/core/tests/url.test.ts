@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jobIdKey, canonicalUrl, siteKey } from '#src/url.js';
+import { jobIdKey, canonicalUrl, matchesBlacklistedUrl, siteKey } from '#src/url.js';
 
 describe('jobIdKey', () => {
   it('extracts the jk query param from Indeed viewjob URLs', () => {
@@ -97,5 +97,55 @@ describe('canonicalUrl', () => {
 describe('siteKey', () => {
   it('is the hostname', () => {
     expect(siteKey('https://www.indeed.com/viewjob?jk=1')).toBe('www.indeed.com');
+  });
+});
+
+describe('matchesBlacklistedUrl', () => {
+  it('returns the entry a host falls under, www. ignored', () => {
+    expect(matchesBlacklistedUrl('https://www.instagram.com/reel/x/', ['instagram.com'])).toBe(
+      'instagram.com',
+    );
+  });
+
+  it('covers subdomains of a host entry', () => {
+    expect(matchesBlacklistedUrl('https://m.facebook.com/x', ['facebook.com'])).toBe(
+      'facebook.com',
+    );
+  });
+
+  it('does not match a host that only contains or prefixes the entry', () => {
+    expect(matchesBlacklistedUrl('https://notinstagram.com/x', ['instagram.com'])).toBeNull();
+    expect(matchesBlacklistedUrl('https://instagram.com.evil.io/', ['instagram.com'])).toBeNull();
+  });
+
+  it('narrows a host to a path prefix on whole segments', () => {
+    const list = ['linkedin.com/posts'];
+    expect(matchesBlacklistedUrl('https://www.linkedin.com/posts/abc', list)).toBe(
+      'linkedin.com/posts',
+    );
+    expect(matchesBlacklistedUrl('https://www.linkedin.com/posts', list)).toBe(
+      'linkedin.com/posts',
+    );
+    expect(matchesBlacklistedUrl('https://www.linkedin.com/jobs/view/1', list)).toBeNull();
+    expect(matchesBlacklistedUrl('https://www.linkedin.com/postsx', list)).toBeNull();
+  });
+
+  it('reads an entry written as a URL, returning it as written', () => {
+    expect(
+      matchesBlacklistedUrl('https://tiktok.com/@a/video/1', ['https://www.TikTok.com/']),
+    ).toBe('https://www.TikTok.com/');
+  });
+
+  it('ignores the port', () => {
+    expect(matchesBlacklistedUrl('http://localhost:4321/blocked/1', ['localhost/blocked'])).toBe(
+      'localhost/blocked',
+    );
+  });
+
+  it('matches nothing for an unparsable link, an empty list or blank entries', () => {
+    expect(matchesBlacklistedUrl('not a url', ['x.com'])).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/a', [])).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/a', ['  '])).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/a', ['  ', 'x.com'])).toBe('x.com');
   });
 });

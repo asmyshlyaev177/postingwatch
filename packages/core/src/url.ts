@@ -71,3 +71,38 @@ export function jobIdKey(url: string): string | null {
     return null;
   }
 }
+
+/** A blacklist entry as host and optional path, lowercased, scheme, `www.` and trailing `/` dropped. */
+function blacklistEntryParts(entry: string): { host: string; path: string | null } | null {
+  const bare = entry
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/\/+$/, '');
+  if (!bare) return null;
+  const slash = bare.indexOf('/');
+  if (slash === -1) return { host: bare, path: null };
+  return { host: bare.slice(0, slash), path: bare.slice(slash) };
+}
+
+function isUnderBlacklistEntry(host: string, pathname: string, entry: string): boolean {
+  const parts = blacklistEntryParts(entry);
+  if (!parts) return false;
+  if (host !== parts.host && !host.endsWith(`.${parts.host}`)) return false;
+  if (parts.path === null) return true;
+  return pathname === parts.path || pathname.startsWith(`${parts.path}/`);
+}
+
+/** The BLACKLISTED_URLS entry a link falls under, as written, or null. */
+export function matchesBlacklistedUrl(url: string, blacklist: string[]): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const pathname = parsed.pathname.toLowerCase();
+  return blacklist.find((entry) => isUnderBlacklistEntry(host, pathname, entry)) ?? null;
+}

@@ -90,6 +90,29 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     default: [],
     note: 'Dropped before dedup. Word-boundary, case-insensitive.',
   },
+  blacklistedUrls: {
+    env: 'BLACKLISTED_URLS',
+    // None of these hosts gave a passed or geo job in the store on 2026-10-18 (experienceleague
+    // alone drew 308 isJob=false drops); linkedin.com/posts stays off, a hiring post there passed.
+    default: [
+      'instagram.com',
+      'tiktok.com',
+      'facebook.com',
+      'youtube.com',
+      'x.com',
+      'twitter.com',
+      'threads.net',
+      'pinterest.com',
+      'reddit.com',
+      'medium.com',
+      'substack.com',
+      'dev.to',
+      'experienceleague.adobe.com',
+      'community.home-assistant.io',
+    ],
+    note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts.',
+    parse: lowercased,
+  },
   allowedLanguages: {
     env: 'ALLOWED_LANGUAGES',
     default: ['English'],

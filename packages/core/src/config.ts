@@ -226,6 +226,9 @@ function buildConfig() {
      *  "Acme Corp" also drops "Acme  Corp Inc", not "Acmecorp". */
     blacklistedCompanies: s.blacklistedCompanies,
 
+    /** Links never claimed or fetched: a host covers its subdomains, a path narrows it. */
+    blacklistedUrls: s.blacklistedUrls,
+
     /** Full names, e.g. "English,Russian". Empty disables the check. */
     allowedLanguages: s.allowedLanguages,
 

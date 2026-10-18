@@ -321,6 +321,12 @@ export function SettingsPage() {
                     options={options?.companies}
                   />
                   <ChipField
+                    label="Blacklisted URLs"
+                    hint="Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts."
+                    value={draft.blacklistedUrls}
+                    onChange={(next) => set('blacklistedUrls', next)}
+                  />
+                  <ChipField
                     label="Allowed languages"
                     hint="Only what the detectors can name. Empty disables the check."
                     value={draft.allowedLanguages}

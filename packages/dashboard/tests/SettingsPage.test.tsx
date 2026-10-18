@@ -17,6 +17,7 @@ const VIEW = vi.hoisted(() => ({
   relevantAreas: ['frontend'],
   minRelevantShare: 50,
   blacklistedCompanies: [],
+  blacklistedUrls: ['instagram.com'],
   allowedLanguages: ['English'],
   allowedLocations: ['georgia'],
   excludedLocations: [],
@@ -301,6 +302,18 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().blacklistedCompanies).toEqual(['Globex']);
+  });
+
+  it('saves a typed blacklisted URL beside the ones already listed', async () => {
+    open();
+    const urls = await screen.findByLabelText('Blacklisted URLs');
+    fireEvent.focus(urls);
+    fireEvent.change(urls, { target: { value: 'linkedin.com/posts' } });
+    fireEvent.keyDown(urls, { key: 'Enter' });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().blacklistedUrls).toEqual(['instagram.com', 'linkedin.com/posts']);
   });
 
   it("keeps a language off the detectors' list out of the form", async () => {

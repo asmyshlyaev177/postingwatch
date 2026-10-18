@@ -22,6 +22,7 @@ vi.mock('#src/api.js', () => ({
     googleSearchMatch: 'any',
     stopWords: [],
     blacklistedCompanies: [],
+    blacklistedUrls: [],
     allowedLanguages: [],
     allowedLocations: [],
     excludedLocations: [],
