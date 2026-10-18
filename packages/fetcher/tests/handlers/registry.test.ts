@@ -74,6 +74,16 @@ describe('required fields against the saved pages', () => {
     ['linkedin-detail', 'linkedin-detail-remote.html', 'https://www.linkedin.com/jobs/view/1'],
     ['nodesk', 'nodesk-detail.html', 'https://nodesk.co/remote-jobs/acme-frontend/'],
     ['nofluffjobs', 'nofluffjobs-detail.html', 'https://nofluffjobs.com/job/frontend-acme'],
+    [
+      'onlyfrontendjobs',
+      'onlyfrontendjobs-detail-jsonld.html',
+      'https://www.onlyfrontendjobs.com/jobs/senior-software-engineer-typescript-frontend-aiml-lichen-quarry-20524261',
+    ],
+    [
+      'onlyfrontendjobs',
+      'onlyfrontendjobs-detail-label.html',
+      'https://www.onlyfrontendjobs.com/jobs/senior-design-engineer-garnet-meadow-4817',
+    ],
     ['recruitee', 'recruitee-detail.html', 'https://cinderatlas.recruitee.com/o/engineer'],
     ['remotefirstjobs', 'remotefirstjobs-detail-india.html', 'https://remotefirstjobs.com/jobs/1'],
     ['smartrecruiters', 'smartrecruiters-detail.html', 'https://jobs.smartrecruiters.com/Acme/1'],

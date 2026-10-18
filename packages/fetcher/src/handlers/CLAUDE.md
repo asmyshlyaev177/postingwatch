@@ -135,6 +135,7 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow.
   `-requirements`, `-tasks` and `-specs`, and the JSON-LD description carries only
   the first. Localized variants (`/pl/job/…`) are one posting in another UI
   language and normalize to `/job/<slug>`.
+- **onlyfrontendjobs** — reached through the Google sweep; before its handler (2026-10-19) most stored postings had no date or company, so old ones passed the age gate and cross-listings went unmatched. New postings carry a JSON-LD `JobPosting`; on 2026-10-19 the ones without it were from 09-30, and their header label read a capped "14 days ago", which is the date the handler takes. The exact date is a `postedAt` in the Next.js flight data, but both detail readers strip every non-JSON-LD script, so the handler does not read it. The company is the `/companies/` link right after the `h1`; the cards link other companies. Apply reads `disabled` on a logged-out fetch, so it is no closed signal.
 - **remotefrontendjobs** — its own `/<cuid>-<slug>` pages are stubs under 900
   characters with no description. The feed at `/api/jobs` still carries the source
   URL per job in a `link` field; the rendered markup does not, because those URLs
