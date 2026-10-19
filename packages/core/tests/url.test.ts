@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { jobIdKey, canonicalUrl, matchesBlacklistedUrl, siteKey } from '#src/url.js';
+import {
+  jobIdKey,
+  canonicalUrl,
+  fileLinkExtension,
+  matchesBlacklistedUrl,
+  siteKey,
+} from '#src/url.js';
 
 describe('jobIdKey', () => {
   it('extracts the jk query param from Indeed viewjob URLs', () => {
@@ -147,5 +153,62 @@ describe('matchesBlacklistedUrl', () => {
     expect(matchesBlacklistedUrl('https://x.com/a', [])).toBeNull();
     expect(matchesBlacklistedUrl('https://x.com/a', ['  '])).toBeNull();
     expect(matchesBlacklistedUrl('https://x.com/a', ['  ', 'x.com'])).toBe('x.com');
+  });
+});
+
+describe('matchesBlacklistedUrl with a * wildcard', () => {
+  const uploads = ['*/wp-content/uploads/*'];
+
+  it('matches the pattern anywhere it fits host and path, * spanning slashes', () => {
+    expect(
+      matchesBlacklistedUrl('https://abusix.com/wp-content/uploads/2023/11/Jamie.png', uploads),
+    ).toBe('*/wp-content/uploads/*');
+    expect(matchesBlacklistedUrl('https://www.cpa.ca/blog/wp-content/uploads/a', uploads)).toBe(
+      '*/wp-content/uploads/*',
+    );
+  });
+
+  it('anchors the pattern at both ends', () => {
+    expect(matchesBlacklistedUrl('https://x.com/wp-content/uploadsx/a', uploads)).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/a.pdf', ['*.pdf'])).toBe('*.pdf');
+    expect(matchesBlacklistedUrl('https://x.com/a.pdf.html', ['*.pdf'])).toBeNull();
+  });
+
+  it('reads every other character literally', () => {
+    expect(matchesBlacklistedUrl('https://x.com/apdf', ['*.pdf'])).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/jobs/1', ['x.com/jobs/(1)*'])).toBeNull();
+  });
+
+  it('ignores case, the query, the scheme and www. on both sides', () => {
+    expect(
+      matchesBlacklistedUrl('https://www.X.com/Files/A.PDF?download=1', [
+        'https://www.x.com/*.pdf',
+      ]),
+    ).toBe('https://www.x.com/*.pdf');
+  });
+
+  it('reads a trailing slash on either side as absent', () => {
+    expect(matchesBlacklistedUrl('https://x.com/team/careers/', ['*/careers'])).toBe('*/careers');
+    expect(matchesBlacklistedUrl('https://x.com/team/careers', ['*/careers/'])).toBe('*/careers/');
+  });
+});
+
+describe('fileLinkExtension', () => {
+  it('names the extension of a document or image link, whatever its case or query', () => {
+    expect(fileLinkExtension('https://cpa.ca/wp-content/uploads/2026/09/Job-Posting.pdf')).toBe(
+      'pdf',
+    );
+    expect(fileLinkExtension('https://x.com/team/Larry.PNG?ver=2')).toBe('png');
+    expect(fileLinkExtension('https://x.com/careers/role.docx')).toBe('docx');
+  });
+
+  it('reads a page, a bare word or a host that looks like a file as no file', () => {
+    expect(fileLinkExtension('https://x.com/jobs/role.html')).toBeNull();
+    expect(fileLinkExtension('https://x.com/jobs/12345')).toBeNull();
+    expect(fileLinkExtension('https://x.com/careers/pdf')).toBeNull();
+    expect(fileLinkExtension('https://x.com/a.pdf/')).toBeNull();
+    expect(fileLinkExtension('https://report.pdf/')).toBeNull();
+    expect(fileLinkExtension('https://x.com/view?file=a.pdf')).toBeNull();
+    expect(fileLinkExtension('not a url.pdf')).toBeNull();
   });
 });

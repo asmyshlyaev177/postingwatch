@@ -322,7 +322,7 @@ export function SettingsPage() {
                   />
                   <ChipField
                     label="Blacklisted URLs"
-                    hint="Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts."
+                    hint="Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*."
                     value={draft.blacklistedUrls}
                     onChange={(next) => set('blacklistedUrls', next)}
                   />

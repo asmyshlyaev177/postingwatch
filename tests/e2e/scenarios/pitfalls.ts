@@ -5,7 +5,7 @@
  * every run after the first.
  */
 
-import type { Express, Request, Response } from 'express';
+import type { Express, Request, RequestHandler, Response } from 'express';
 import { description, jobPostingJsonLd, onHost, origin, page, sleep } from './html.js';
 import type { Posting } from './html.js';
 
@@ -142,7 +142,12 @@ export const LISTED_BESIDE_BLACKLISTED = posting('39001', 'Frontend Engineer, Re
 /** The path the test puts on BLACKLISTED_URLS; nothing under it is ever served a posting. */
 export const BLACKLISTED_PATH = '/pitfalls/blacklisted/social';
 export const BLACKLISTED_LINK = `${BLACKLISTED_PATH}/39002`;
-/** Requests that reached the blacklisted path, each by its path. */
+/** The wildcard entry the test puts on BLACKLISTED_URLS beside the path, as the README writes it. */
+export const UPLOADS_PATTERN = '*/wp-content/uploads/*';
+export const UPLOADS_LINK = '/pitfalls/blacklisted/wp-content/uploads/2026/10/39003';
+/** Skipped with no BLACKLISTED_URLS entry naming it. */
+export const FILE_LINK = '/pitfalls/blacklisted/files/39004-posting.pdf';
+/** Requests that reached any of the three links never to be fetched, each by its path. */
 export const blacklistedRequests: string[] = [];
 
 const byId = new Map(
@@ -316,16 +321,20 @@ export function registerPitfalls(app: Express): void {
         text: LISTED_BESIDE_BLACKLISTED.title,
       },
       { href: `${origin(req)}${BLACKLISTED_LINK}`, text: 'Watch the team reel' },
+      { href: `${origin(req)}${UPLOADS_LINK}`, text: 'Our office' },
+      { href: `${origin(req)}${FILE_LINK}`, text: 'Frontend Engineer, Print (PDF)' },
     ];
     res.type('html').end(listPage('Open positions', links));
   });
   app.get('/pitfalls/blacklisted/jobs/:id', postingRoute);
-  app.get(`${BLACKLISTED_PATH}/:id`, (req, res) => {
+  // Each answers a posting, so a link fetched by mistake is also stored and shows in the jobs.
+  const neverFetched: RequestHandler = (req, res) => {
     blacklistedRequests.push(req.path);
-    res
-      .type('html')
-      .end(postingPage(posting(req.params.id, 'Frontend Engineer, Social', 'Reelhouse')));
-  });
+    res.type('html').end(postingPage(posting('39002', 'Frontend Engineer, Social', 'Reelhouse')));
+  };
+  app.get(`${BLACKLISTED_PATH}/:id`, neverFetched);
+  app.get(UPLOADS_LINK, neverFetched);
+  app.get(FILE_LINK, neverFetched);
 
   app.get(
     '/jobs',

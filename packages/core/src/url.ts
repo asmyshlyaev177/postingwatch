@@ -1,3 +1,5 @@
+import { escapeRegExp } from './utils.js';
+
 /** Query params that ARE the job id (Indeed's ?jk=, levels.fyi's ?jobId=). */
 const ID_PARAMS = ['jk', 'jobId'];
 
@@ -72,26 +74,33 @@ export function jobIdKey(url: string): string | null {
   }
 }
 
-/** A blacklist entry as host and optional path, lowercased, scheme, `www.` and trailing `/` dropped. */
-function blacklistEntryParts(entry: string): { host: string; path: string | null } | null {
-  const bare = entry
+/** A blacklist entry lowercased, its scheme, `www.` and trailing `/` dropped. */
+function bareBlacklistEntry(entry: string): string {
+  return entry
     .trim()
     .toLowerCase()
     .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
     .replace(/^www\./, '')
     .replace(/\/+$/, '');
-  if (!bare) return null;
-  const slash = bare.indexOf('/');
-  if (slash === -1) return { host: bare, path: null };
-  return { host: bare.slice(0, slash), path: bare.slice(slash) };
+}
+
+// A `*` entry is matched against host and path together, so one pattern can name a
+// folder on every host, e.g. any host's /wp-content/uploads/ folder.
+function isUnderWildcardEntry(host: string, pathname: string, bare: string): boolean {
+  const pattern = new RegExp(`^${bare.split('*').map(escapeRegExp).join('.*')}$`);
+  return pattern.test(`${host}${pathname.replace(/\/+$/, '')}`);
 }
 
 function isUnderBlacklistEntry(host: string, pathname: string, entry: string): boolean {
-  const parts = blacklistEntryParts(entry);
-  if (!parts) return false;
-  if (host !== parts.host && !host.endsWith(`.${parts.host}`)) return false;
-  if (parts.path === null) return true;
-  return pathname === parts.path || pathname.startsWith(`${parts.path}/`);
+  const bare = bareBlacklistEntry(entry);
+  if (!bare) return false;
+  if (bare.includes('*')) return isUnderWildcardEntry(host, pathname, bare);
+  const slash = bare.indexOf('/');
+  const entryHost = slash === -1 ? bare : bare.slice(0, slash);
+  if (host !== entryHost && !host.endsWith(`.${entryHost}`)) return false;
+  if (slash === -1) return true;
+  const path = bare.slice(slash);
+  return pathname === path || pathname.startsWith(`${path}/`);
 }
 
 /** The BLACKLISTED_URLS entry a link falls under, as written, or null. */
@@ -105,4 +114,20 @@ export function matchesBlacklistedUrl(url: string, blacklist: string[]): string 
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
   const pathname = parsed.pathname.toLowerCase();
   return blacklist.find((entry) => isUnderBlacklistEntry(host, pathname, entry)) ?? null;
+}
+
+// The fetcher reads a page's text, and every document or image link it fetched was dropped
+// as empty-page-text: 49 of 49 in the store on 2026-10-19, 37 of them from Google results.
+const FILE_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
+
+/** The extension of a link to a document or image rather than a page, or null. */
+export function fileLinkExtension(url: string): string | null {
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const extension = /\.([a-z0-9]+)$/i.exec(pathname)?.[1].toLowerCase();
+  return extension && FILE_EXTENSIONS.has(extension) ? extension : null;
 }

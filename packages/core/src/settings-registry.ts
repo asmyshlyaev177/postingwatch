@@ -116,7 +116,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
       'instagr.am',
       't.co',
     ],
-    note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts.',
+    note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*.',
     parse: lowercased,
   },
   allowedLanguages: {

@@ -25,7 +25,7 @@ import { runPool } from './pool.js';
 import { config } from '@postingwatch/core/config';
 import { log, logEvent, withSite } from '@postingwatch/core/debug';
 import * as fmt from '@postingwatch/core/log-formats';
-import { canonicalUrl, matchesBlacklistedUrl } from '@postingwatch/core/url';
+import { canonicalUrl, fileLinkExtension, matchesBlacklistedUrl } from '@postingwatch/core/url';
 import { isSpecificJobUrl } from '@postingwatch/core/utils';
 import type { JobFacts, SiteConfig } from '@postingwatch/core/types';
 import { pageParseOf } from './handler-health.js';
@@ -133,6 +133,11 @@ function uniquePostingUrls(urls: string[], seen = new Set<string>()): string[] {
     const blacklisted = matchesBlacklistedUrl(posting, config.blacklistedUrls);
     if (blacklisted) {
       fmt.scraperBlacklistedUrl.log({ url: posting, entry: blacklisted });
+      continue;
+    }
+    const extension = fileLinkExtension(posting);
+    if (extension) {
+      fmt.scraperFileLink.log({ url: posting, extension });
       continue;
     }
     const key = canonicalUrl(posting);

@@ -11,6 +11,7 @@ import {
   BLACKLISTED_PATH,
   CAPPED_POSTINGS,
   CROSS_SITE_POSTINGS,
+  FILE_LINK,
   INTERSTITIAL_POSTINGS,
   LATE_LIST_POSTINGS,
   LISTED_BESIDE_BLACKLISTED,
@@ -19,6 +20,8 @@ import {
   REDIRECTED_POSTING,
   REPOSTED_POSTING,
   SVG_LINK_POSTING,
+  UPLOADS_LINK,
+  UPLOADS_PATTERN,
   WALLED_POSTING,
   blacklistedRequests,
   crossSiteHosts,
@@ -180,22 +183,29 @@ describe('a list page that renders its links after a request', () => {
   });
 });
 
-describe('a board linking a posting beside a link on BLACKLISTED_URLS', () => {
-  it('never asks for the blacklisted link, and still reads the posting', async () => {
+describe('a board linking a posting beside links never to be fetched', () => {
+  it('asks for none of them, a PDF with no entry naming it, and still reads the posting', async () => {
     const entry = `localhost${BLACKLISTED_PATH}`;
     const outcome = await runFetch(suite.api, [on('/pitfalls/blacklisted/jobs')], {
-      BLACKLISTED_URLS: entry,
+      BLACKLISTED_URLS: `${entry}, ${UPLOADS_PATTERN}`,
     });
 
     const listed = `/pitfalls/blacklisted/jobs/${LISTED_BESIDE_BLACKLISTED.id}`;
     const job = outcome.jobs.find((j) => j.urls.some((u) => u.endsWith(listed)));
-    expect(job?.title, 'the posting beside it was not read').toBe(LISTED_BESIDE_BLACKLISTED.title);
-    expect(blacklistedRequests).toEqual([]);
-    expect(outcome.jobs.filter((j) => j.urls.some((u) => u.endsWith(BLACKLISTED_LINK)))).toEqual(
-      [],
+    expect(job?.title, 'the posting beside them was not read').toBe(
+      LISTED_BESIDE_BLACKLISTED.title,
     );
-    expect(outcome.messages).toContain(
-      `[scraper]   listed link skipped, on BLACKLISTED_URLS (${entry}): ${on(BLACKLISTED_LINK)}`,
+    expect(blacklistedRequests).toEqual([]);
+    const skipped = [BLACKLISTED_LINK, UPLOADS_LINK, FILE_LINK];
+    expect(
+      outcome.jobs.filter((j) => j.urls.some((u) => skipped.some((s) => u.endsWith(s)))),
+    ).toEqual([]);
+    expect(outcome.messages).toEqual(
+      expect.arrayContaining([
+        `[scraper]   listed link skipped, on BLACKLISTED_URLS (${entry}): ${on(BLACKLISTED_LINK)}`,
+        `[scraper]   listed link skipped, on BLACKLISTED_URLS (${UPLOADS_PATTERN}): ${on(UPLOADS_LINK)}`,
+        `[scraper]   listed link skipped, a .pdf file, not a page: ${on(FILE_LINK)}`,
+      ]),
     );
   });
 });

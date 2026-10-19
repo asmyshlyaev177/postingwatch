@@ -505,6 +505,13 @@ export const scraperBlacklistedUrl = entry(
   'debug',
 );
 
+export const scraperFileLink = entry(
+  'scraperFileLink',
+  ({ url, extension }: { url: string; extension: string }) =>
+    `[scraper]   listed link skipped, a .${extension} file, not a page: ${url}`,
+  'debug',
+);
+
 export const scraperListReloadEmpty = entry(
   'scraperListReloadEmpty',
   ({ url }: { url: string }) => `[scraper] list page drew nothing, loading it once more: ${url}`,
