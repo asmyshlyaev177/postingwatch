@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { repoRoot } from '@postingwatch/core/paths';
+import { ENV_KEYS } from '@postingwatch/core/settings-registry';
+import { SECRET_KEYS } from '@postingwatch/core/settings-schema';
 
 export const SIDECAR_SCRIPT = path.join(repoRoot, 'packages', 'browser-sidecar', 'sidecar.py');
 
@@ -70,12 +72,20 @@ const isMacWithoutDeveloperTools = (): boolean =>
   process.platform === 'darwin' &&
   spawnSync('xcode-select', ['-p'], { stdio: 'ignore' }).status !== 0;
 
-/** What uv runs with; a Mac that has the tools keeps them, for uv's own use of install_name_tool. */
+// The sidecar's third-party packages and the browsers it launches need none of the secrets, so they never get them.
+const SECRET_ENV_KEYS = new Set<string>(SECRET_KEYS.map((key) => ENV_KEYS[key]));
+
+/** A copy of the env without secrets; a Mac that has the tools keeps them, for uv's own install_name_tool. */
 export function getUvEnv(
   env: NodeJS.ProcessEnv = process.env,
   isWithoutTools = isMacWithoutDeveloperTools(),
 ): NodeJS.ProcessEnv {
-  return isWithoutTools ? { ...env, DEVELOPER_DIR: MISSING_DEVELOPER_DIR } : env;
+  const withoutSecrets = Object.fromEntries(
+    Object.entries(env).filter(([name]) => !SECRET_ENV_KEYS.has(name)),
+  );
+  return isWithoutTools
+    ? { ...withoutSecrets, DEVELOPER_DIR: MISSING_DEVELOPER_DIR }
+    : withoutSecrets;
 }
 
 /** `uv run` resolves the PEP 723 header, so there is no venv to manage. */

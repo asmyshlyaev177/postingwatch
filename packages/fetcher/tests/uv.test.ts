@@ -2,6 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ENV_KEYS } from '@postingwatch/core/settings-registry';
+import { SECRET_KEYS } from '@postingwatch/core/settings-schema';
 import { findUv, getUvEnv, getUvInstallDirs, installUv } from '#src/uv.js';
 
 const dirs: string[] = [];
@@ -34,8 +36,28 @@ describe('getUvEnv', () => {
   it('leaves the environment as it is everywhere else', () => {
     const env = { PATH: '/usr/bin', DEVELOPER_DIR: '/Applications/Xcode.app/Contents/Developer' };
 
-    expect(getUvEnv(env, false)).toBe(env);
+    expect(getUvEnv(env, false)).toEqual(env);
   });
+
+  const secretEnvKeys = SECRET_KEYS.map((key) => ENV_KEYS[key]);
+
+  it.each([true, false])(
+    'drops every secret and keeps PATH (Mac without tools: %s)',
+    (isWithoutTools) => {
+      const env = {
+        PATH: '/usr/bin',
+        ...Object.fromEntries(secretEnvKeys.map((name) => [name, 'sk-or-v1-test'])),
+      };
+      const before = { ...env };
+
+      const result = getUvEnv(env, isWithoutTools);
+
+      expect(secretEnvKeys).toContain('OPENROUTER_API_KEY');
+      expect(result.PATH).toBe('/usr/bin');
+      for (const name of secretEnvKeys) expect(result).not.toHaveProperty(name);
+      expect(env).toEqual(before);
+    },
+  );
 });
 
 describe('getUvInstallDirs', () => {
