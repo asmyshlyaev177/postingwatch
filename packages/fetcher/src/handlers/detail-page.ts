@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { marked } from 'marked';
+import { readJobPostingsLd } from './html-utils.js';
 import { htmlToMarkdown } from '@postingwatch/core/html-markdown';
 import { markdownToText } from '@postingwatch/core/markdown';
 
@@ -146,39 +147,20 @@ export function parseDetailPageGeneric(html: string): {
   let title: string | undefined;
   let description: string | undefined;
 
-  $('script[type="application/ld+json"]').each((_, el) => {
-    if (date && company && title && description) return false;
-    try {
-      const raw: unknown = JSON.parse($(el).html() ?? '');
-      const rawObj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      const items: unknown[] = Array.isArray(raw)
-        ? raw
-        : Array.isArray(rawObj?.['@graph'])
-          ? (rawObj['@graph'] as unknown[])
-          : [raw];
-      for (const item of items) {
-        if (!item || typeof item !== 'object') continue;
-        const obj = item as Record<string, unknown>;
-        const t = obj['@type'];
-        if (t !== 'JobPosting' && !(Array.isArray(t) && (t as string[]).includes('JobPosting')))
-          continue;
-        if (!date && typeof obj.datePosted === 'string') date = obj.datePosted;
-        if (!title && typeof obj.title === 'string') title = obj.title.trim();
-        if (!description && typeof obj.description === 'string') {
-          description = descriptionMarkdown(obj.description);
-        }
-        if (!company) {
-          const org = obj.hiringOrganization;
-          if (org && typeof org === 'object') {
-            const name = (org as Record<string, unknown>).name;
-            if (typeof name === 'string' && name) company = name;
-          }
-        }
-      }
-    } catch {
-      /* malformed JSON-LD — skip */
+  for (const obj of readJobPostingsLd($)) {
+    if (!date && typeof obj.datePosted === 'string') date = obj.datePosted;
+    if (!title && typeof obj.title === 'string') title = obj.title.trim();
+    if (!description && typeof obj.description === 'string') {
+      description = descriptionMarkdown(obj.description);
     }
-  });
+    if (!company) {
+      const org = obj.hiringOrganization;
+      if (org && typeof org === 'object') {
+        const name = (org as Record<string, unknown>).name;
+        if (typeof name === 'string' && name) company = name;
+      }
+    }
+  }
 
   return { date, company, title, description };
 }

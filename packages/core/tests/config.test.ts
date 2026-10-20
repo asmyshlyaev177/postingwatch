@@ -181,6 +181,44 @@ describe('what settings.jsonc may hold', () => {
     }
   });
 
+  // Non-job pages Google results and harvested list pages led the fetcher to, 2026-10-18..20.
+  it('blocks the non-job pages the store holds, and leaves posting pages on the same hosts', () => {
+    setEnv({ BLACKLISTED_URLS: undefined });
+    for (const url of [
+      'https://github.com/ai-dynamo/frontend-crates/commit/36589266c840b656298918da26d062990c931e63',
+      'https://o3-docs.openmrs.org/en-US/docs/migration-guides/migrate-to-core-v5/',
+      'https://grafana.com/docs/grafana-cloud/observe-and-act/testing/synthetic-monitoring/',
+      'https://community.openai.com/t/frontend-question/123456',
+      'https://ie.indeed.com/career/full-stack-developer/salaries',
+      'https://www.ambitionbox.com/reviews/wipro-salary-reviews-44',
+      'https://www.ambitionbox.com/interviews/wipro-interview-questions',
+      'https://www.naukri.com/urban-company-uc-overview-1221608',
+      'https://www.interviewsense.org/opportunities/micron-technology-layout-engineer-full-time-boise-joh9cw/',
+      'https://apps.apple.com/in/app/naukri-job-search-app/id482877505',
+      'https://www.google.com/maps/place/Chen+Plumbing/@33.9331616,-84.2221573,17z',
+      'https://www.linkedin.com/in/someone-1234/',
+      'https://wordpress.org/plugins/frontend-dashboard/',
+      'https://arena.ai/leaderboard/code/webdev',
+      'https://abusix.com/wp-content/themes/abusix/careers.html',
+      'https://chat.whatsapp.com/AbCdEf123',
+      'https://discord.gg/abc123',
+    ]) {
+      expect(matchesBlacklistedUrl(url, config.blacklistedUrls), url).not.toBeNull();
+    }
+    for (const url of [
+      'https://www.linkedin.com/jobs/view/web-developer-4480428416',
+      'https://www.linkedin.com/posts/martinaux_a-startup-i-know-well-is-looking-for-a-senior-activity-7508436208658685953-GIsu',
+      'https://in.indeed.com/viewjob?jk=0123456789abcdef',
+      'https://www.ambitionbox.com/jobs/aem-jobs-in-cognizant-skicmp-Z8LMS',
+      'https://www.naukri.com/job-listings-frontend-developer-acme-bengaluru-3-to-5-years-201025500123',
+      'https://docs.google.com/document/d/1AbCdEf/edit',
+      'https://job-boards.greenhouse.io/fanaticscollectibles/jobs/4456683009',
+      'https://makevisible.notion.site/Growth-Product-Manager-3b2bcfeeca6a817a88f6cbfb55823627',
+    ]) {
+      expect(matchesBlacklistedUrl(url, config.blacklistedUrls), url).toBeNull();
+    }
+  });
+
   it('replaces the shipped BLACKLISTED_URLS with the one the settings hold', () => {
     setEnv({ BLACKLISTED_URLS: 'Example.com/Careers, jobs.example.org' });
     expect(config.blacklistedUrls).toEqual(['example.com/careers', 'jobs.example.org']);

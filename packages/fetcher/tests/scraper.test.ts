@@ -555,6 +555,33 @@ describe('a detail page that turns out to be a list', () => {
     expect(events()).not.toContain('scraperListPage');
   });
 
+  // euremotejobs.com/job/staff-fullstack-engineer/ was read as a listing on every run for
+  // three days (2026-10-17..20), never classified: its slug names no id and it links 4 jobs.
+  it('keeps a slug-only posting that declares a JobPosting, however many jobs it links', async () => {
+    const slugPosting = 'https://jobs.example.com/job/staff-fullstack-engineer/';
+    const jsonLd = (type: unknown) =>
+      `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebPage' }, { '@type': type, title: 'Staff Fullstack Engineer' }] })}</script>`;
+    extractPageContent.mockResolvedValue({
+      text: 'results',
+      html: '',
+      currentUrl: SEARCH,
+      links: [slugPosting],
+      wall: null,
+    });
+    servePages({
+      [slugPosting]: {
+        text: BODY,
+        title: 'Staff Fullstack Engineer',
+        html: `${jsonLd(['JobPosting'])}${listHtml(LISTED)}`,
+      },
+    });
+    await scrapeSite(makeSite({ url: SEARCH }));
+
+    expect(fetchedBatches()).toEqual([[slugPosting]]);
+    expect(submitted().map((f) => f.url)).toEqual([slugPosting]);
+    expect(events()).not.toContain('scraperListPage');
+  });
+
   it('never reads a page whose URL names a posting as a list, however many jobs it links', async () => {
     servePages({
       [LIST_URL]: posting('A real posting at an odd address'),

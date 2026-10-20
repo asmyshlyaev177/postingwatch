@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { stripNoise } from './html-utils.js';
+import { readJobPostingsLd, stripNoise } from './html-utils.js';
 import type { WorkType } from '@postingwatch/core/types';
 
 const DESC_HEADING_RE =
@@ -20,37 +20,10 @@ export const singleWorkType =
  */
 export function parseWorkTypesJsonLd(html: string): WorkType[] {
   if (!html) return [];
-  const $ = cheerio.load(html);
-  let remote = false;
-
-  $('script[type="application/ld+json"]').each((_, el) => {
-    if (remote) return false;
-    try {
-      const raw: unknown = JSON.parse($(el).html() ?? '');
-      const rawObj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      const items: unknown[] = Array.isArray(raw)
-        ? raw
-        : Array.isArray(rawObj?.['@graph'])
-          ? (rawObj['@graph'] as unknown[])
-          : [raw];
-      for (const item of items) {
-        if (!item || typeof item !== 'object') continue;
-        const obj = item as Record<string, unknown>;
-        const t = obj['@type'];
-        if (t !== 'JobPosting' && !(Array.isArray(t) && (t as string[]).includes('JobPosting')))
-          continue;
-        const kind = obj.jobLocationType;
-        const values = Array.isArray(kind) ? kind : [kind];
-        if (values.some((v) => typeof v === 'string' && v.toUpperCase() === 'TELECOMMUTE')) {
-          remote = true;
-          return false;
-        }
-      }
-    } catch {
-      /* malformed JSON-LD — skip */
-    }
+  const remote = readJobPostingsLd(cheerio.load(html)).some(({ jobLocationType }) => {
+    const values: unknown[] = Array.isArray(jobLocationType) ? jobLocationType : [jobLocationType];
+    return values.some((v) => typeof v === 'string' && v.toUpperCase() === 'TELECOMMUTE');
   });
-
   return remote ? ['remote'] : [];
 }
 

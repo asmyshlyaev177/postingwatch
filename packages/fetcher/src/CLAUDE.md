@@ -146,6 +146,7 @@ Aggregators set `skipTextBlockCheck`, which drops the auth and error *phrase* he
 
 - **Why.** On 2026-10-09 the Google sweep surfaced jobvector.de's "13 Full Stack Entwickler Jobs" search page; the model answered `isJob: true` to a page of job cards, relevance called it fullstack and it sat in the geo bucket. The second gap was the sweep's triage, which hands every organic result to detail fetching with no URL check. Only the sweep (and any handler that trusts its links) can hand a list to the detail path: a generic board's own list parse already drops unspecific links.
 - **Why the URL rule comes first.** A posting page links "similar jobs" too, often more than three. Its address names it, so a specific URL is never judged by what it links; only a slug-only or category URL is, and two links there is navigation. The unit tests pin both sides of the boundary.
+- **Why a JobPosting JSON-LD outranks the links.** Slug-only boards' postings name no id, so from 2026-10-09 to 2026-10-20 they were read as lists, never submitted and re-read every run: 63 euremotejobs.com pages in 3 days (1,318 reads), 31 weworkremotely.com, YC, nofluffjobs, findwork. Every one checked carried a schema.org JobPosting and none of the list pages did. A slug-only posting without one (openai.com/careers) is still read as a list.
 - **Why after the batch, not inside the callback.** A nested parallel fetch from inside `forEachPageParallel` would open tabs past `workers`; the drain runs when the batch returns, against the same detail budget.
 
 ## A temporary outage is not a posting

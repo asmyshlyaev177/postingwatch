@@ -1,44 +1,19 @@
 import * as cheerio from 'cheerio';
+import { readJobPostingsLd } from './html-utils.js';
 
 /** JSON-LD, then selectors and meta tags. Null means unknown, which is kept. */
 export function parseLocationGeneric(html: string): string | null {
   if (!html) return null;
   const $ = cheerio.load(html);
 
-  let jsonLdLocation: string | null = null;
-
-  $('script[type="application/ld+json"]').each((_, el) => {
-    if (jsonLdLocation) return false;
-    try {
-      const raw: unknown = JSON.parse($(el).html() ?? '');
-      const rawObj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      const items: unknown[] = Array.isArray(raw)
-        ? raw
-        : Array.isArray(rawObj?.['@graph'])
-          ? (rawObj['@graph'] as unknown[])
-          : [raw];
-      for (const item of items) {
-        if (!item || typeof item !== 'object') continue;
-        const obj = item as Record<string, unknown>;
-        const t = obj['@type'];
-        if (t !== 'JobPosting' && !(Array.isArray(t) && (t as string[]).includes('JobPosting')))
-          continue;
-        // A TELECOMMUTE posting often omits jobLocation, leaving
-        // applicantLocationRequirements as the country it is restricted to.
-        const found =
-          extractLocationString(obj.jobLocation) ??
-          extractLocationString(obj.applicantLocationRequirements);
-        if (found) {
-          jsonLdLocation = found;
-          return false;
-        }
-      }
-    } catch {
-      /* malformed JSON-LD — skip */
-    }
-  });
-
-  if (jsonLdLocation) return jsonLdLocation;
+  for (const posting of readJobPostingsLd($)) {
+    // A TELECOMMUTE posting often omits jobLocation, leaving
+    // applicantLocationRequirements as the country it is restricted to.
+    const found =
+      extractLocationString(posting.jobLocation) ??
+      extractLocationString(posting.applicantLocationRequirements);
+    if (found) return found;
+  }
 
   const selectors = [
     '[itemprop="jobLocation"]',

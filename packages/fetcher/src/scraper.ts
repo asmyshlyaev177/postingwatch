@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import * as cheerio from 'cheerio';
 import {
   clearCdpEndpointCache,
   closeAllTabs,
@@ -10,6 +11,7 @@ import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { genericHandler } from './handlers/generic.js';
 import { unwrapApplyForm } from './handlers/apply-form.js';
+import { readJobPostingsLd } from './handlers/html-utils.js';
 import { workablePostingPage } from './handlers/workable.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import { fetchApplyQuestions } from './ats/apply-forms.js';
@@ -267,6 +269,9 @@ const MIN_LIST_LINKS = 3;
  */
 function listedPostings(facts: JobFacts, html: string): string[] | null {
   if (facts.botWall || !facts.text || isSpecificJobUrl(facts.url)) return null;
+  // Slug-only boards (euremotejobs, nofluffjobs, Recruitee) name no id in the URL; their
+  // JobPosting JSON-LD says what the page is, and no list page measured carried one.
+  if (readJobPostingsLd(cheerio.load(html)).length > 0) return null;
   const pageUrl = facts.resolvedUrl ?? facts.url;
   const own = canonicalUrl(pageUrl);
   const links = genericHandler.parseListPageLinks!(html, pageUrl).filter(
