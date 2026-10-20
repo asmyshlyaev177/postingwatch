@@ -137,9 +137,11 @@ async function loadCoverSettings(): Promise<void> {
   schedule();
 }
 
+// Drawn at once: the worker stores a posting the moment the API takes it, and LinkedIn's redraws
+// while the pane loads would hold a settled pass back by a second or more.
 async function loadSentPostings(): Promise<void> {
   sentPostings = await getSentPostings();
-  schedule();
+  showSent(document, sentPostings);
 }
 
 new MutationObserver(schedule).observe(document.documentElement, {

@@ -1,12 +1,18 @@
 /* The card contains its cover, and keeps its own buttons (dismiss, or undo once
    dismissed) above it so they stay visible and clickable. A flex item, which the
-   button is, takes z-index without being positioned. */
+   button is, takes z-index without being positioned. The logo and the title stay
+   above it too, so a covered card still says which posting it is. */
 [componentkey]:has(> .postingwatch-blocked) {
   position: relative;
   isolation: isolate;
 }
 
 [componentkey]:has(> .postingwatch-blocked) button {
+  z-index: 2;
+}
+
+[componentkey]:has(> .postingwatch-blocked) :is(figure, [data-display-contents] > p) {
+  position: relative;
   z-index: 2;
 }
 
@@ -23,9 +29,9 @@
   inset: 0;
   z-index: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px;
+  align-items: flex-end;
+  /* Clear of the sent tick in the bottom right corner. */
+  padding: 8px 40px 8px 12px;
   background: rgb(128 128 128 / 0.3);
   backdrop-filter: grayscale(1) blur(3px);
 }
@@ -33,10 +39,22 @@
 .postingwatch-blocked > span {
   padding: 4px 12px;
   border-radius: 999px;
-  background: #374151;
   color: #fff;
   font:
     600 13px/1.4 system-ui,
     sans-serif;
   text-align: center;
+}
+
+/* Each at 6.5:1 or more against the white text. */
+.postingwatch-blocked[data-reason='company'] > span {
+  background: #b91c1c;
+}
+
+.postingwatch-blocked[data-reason='location'] > span {
+  background: #1d4ed8;
+}
+
+.postingwatch-blocked[data-reason='work-type'] > span {
+  background: #6d28d9;
 }

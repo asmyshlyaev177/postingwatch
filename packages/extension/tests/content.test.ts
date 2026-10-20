@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { JobFacts, PlaceVerdicts } from '@postingwatch/api/contract';
 import { COVER_CLASS } from '#src/scripts/blocked.js';
 import { NOTICE_ID } from '#src/scripts/notice.js';
+import { SENT_CLASS } from '#src/scripts/sent.js';
 import type {
   CoverSettings,
   JobMessage,
@@ -68,6 +69,13 @@ function fakeChrome(coverSettings: CoverSettings) {
       for (const listener of listeners)
         listener({ coverSettings: { newValue: settings } }, 'local');
     },
+    /** The worker storing a posting the API took. */
+    markSent: (url: string) => {
+      const sentPostings = { ...(local.sentPostings as object), [url]: Date.now() };
+      local.sentPostings = sentPostings;
+      for (const listener of listeners)
+        listener({ sentPostings: { newValue: sentPostings } }, 'local');
+    },
   };
 }
 
@@ -124,7 +132,7 @@ describe('the places the cards show', () => {
 
     browser.answer({ ok: true, verdicts: verdicts('not-allowed') });
     await settle();
-    expect(labels()).toEqual(['Blocked · Hybrid in Ramat Gan']);
+    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
 
     redraw();
     await settle();
@@ -136,7 +144,7 @@ describe('the places the cards show', () => {
     await settle();
     browser.answer({ ok: true, verdicts: verdicts('not-allowed') });
     await settle();
-    expect(labels()).toEqual(['Blocked · Hybrid in Ramat Gan']);
+    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
 
     browser.changeSettings({ ...SETTINGS, allowedLocations: ['israel'] });
     await settle();
@@ -163,7 +171,7 @@ describe('the places the cards show', () => {
 
     browser.answer({ ok: true, verdicts: verdicts('not-allowed') });
     await settle();
-    expect(labels()).toEqual(['Blocked · Hybrid in Ramat Gan']);
+    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
   });
 
   it('are asked again on the next change after the worker could not answer', async () => {
@@ -182,6 +190,24 @@ describe('the places the cards show', () => {
     await openPage({ ...SETTINGS, allowedLocations: [], excludedLocations: [] });
     await settle();
     expect(browser.asked).toEqual([]);
+  });
+});
+
+describe('the sent checkmark', () => {
+  const ticked = () =>
+    [...document.querySelectorAll(`.${SENT_CLASS}`)].map((mark) =>
+      mark.parentElement?.getAttribute('componentkey'),
+    );
+
+  // LinkedIn keeps redrawing the list while a pane loads, which would hold a settled pass back.
+  it('shows as soon as the worker stores the posting, without waiting for the page to settle', async () => {
+    await openPage();
+    await settle();
+    expect(ticked()).toEqual([]);
+    browser.markSent('https://www.linkedin.com/jobs/view/8745318960/');
+    redraw();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ticked()).toEqual(['job-card-component-ref-8745318960']);
   });
 });
 

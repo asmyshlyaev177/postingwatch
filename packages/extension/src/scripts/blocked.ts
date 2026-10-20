@@ -55,14 +55,36 @@ export function placesShown(doc: Document): string[] {
   return [...new Set(places.filter((place): place is string => !!place))];
 }
 
-function workTypeReason(card: Element, settings: CoverSettings): string | null {
+/** Why a card is covered; the stylesheet colours its label by this. */
+export const CoverReason = {
+  workType: 'work-type',
+  location: 'location',
+  company: 'company',
+} as const;
+export type CoverReason = (typeof CoverReason)[keyof typeof CoverReason];
+
+const REASON_NAME: Record<CoverReason, string> = {
+  [CoverReason.workType]: 'Work Type',
+  [CoverReason.location]: 'Location',
+  [CoverReason.company]: 'Company',
+};
+
+interface Cover {
+  reason: CoverReason;
+  text: string;
+}
+
+const coverFor = (reason: CoverReason, value: string | null): Cover | null =>
+  value ? { reason, text: `${REASON_NAME[reason]}: ${value}` } : null;
+
+function workTypeValue(card: Element, settings: CoverSettings): string | null {
   const shown = workTypeShownOn(card);
   return shown && isWorkTypeMismatch(workTypesOf(shown), settings.workTypes) ? shown : null;
 }
 
 // The API's reading is the classifier's own, so it decides once given; the gazetteer alone stands
 // in until then, and leaves a bare city ("Ramat Gan") uncertain, so its card uncovered.
-function excludedPlaceReason(
+function excludedPlaceValue(
   card: Element,
   settings: CoverSettings,
   judged: JudgedPlaces,
@@ -74,7 +96,8 @@ function excludedPlaceReason(
   return verdict === 'excluded' ? place : null;
 }
 
-function notAllowedPlaceReason(
+// Worded as the card's own location line, because the place is barred only for this work type.
+function notAllowedPlaceValue(
   card: Element,
   settings: CoverSettings,
   judged: JudgedPlaces,
@@ -85,10 +108,10 @@ function notAllowedPlaceReason(
   const workTypes = acceptedWorkTypes(workTypesOf(shown), settings.workTypes);
   if (!isBoundByPlace(workTypes, settings.allowedLocations)) return null;
   const verdict = judged.get(place)?.allowed ?? locationVerdict(place, settings.allowedLocations);
-  return verdict === 'not-allowed' ? `${shown} in ${place}` : null;
+  return verdict === 'not-allowed' ? `${place} (${shown})` : null;
 }
 
-function companyReason(card: Element, settings: CoverSettings): string | null {
+function companyValue(card: Element, settings: CoverSettings): string | null {
   const company = companyOf(card);
   return company && matchesBlacklistedCompany(company, settings.blacklistedCompanies)
     ? company
@@ -96,19 +119,20 @@ function companyReason(card: Element, settings: CoverSettings): string | null {
 }
 
 /** In the classifier's gate order, so the label names the drop reason the dashboard shows. */
-function coverTextOf(card: Element, settings: CoverSettings, judged: JudgedPlaces): string | null {
-  const reason =
-    workTypeReason(card, settings) ??
-    excludedPlaceReason(card, settings, judged) ??
-    notAllowedPlaceReason(card, settings, judged) ??
-    companyReason(card, settings);
-  return reason ? `Blocked · ${reason}` : null;
+function coverOf(card: Element, settings: CoverSettings, judged: JudgedPlaces): Cover | null {
+  return (
+    coverFor(CoverReason.workType, workTypeValue(card, settings)) ??
+    coverFor(CoverReason.location, excludedPlaceValue(card, settings, judged)) ??
+    coverFor(CoverReason.location, notAllowedPlaceValue(card, settings, judged)) ??
+    coverFor(CoverReason.company, companyValue(card, settings))
+  );
 }
 
 // No <p> inside: the card is read by counting its paragraphs.
-function createCover(doc: Document, text: string): HTMLElement {
+function createCover(doc: Document, { reason, text }: Cover): HTMLElement {
   const cover = doc.createElement('div');
   cover.className = COVER_CLASS;
+  cover.dataset.reason = reason;
   const label = doc.createElement('span');
   label.textContent = text;
   cover.append(label);
@@ -125,10 +149,11 @@ export function showBlocked(
   judged: JudgedPlaces = NONE_JUDGED,
 ): void {
   for (const card of findCards(doc)) {
-    const text = coverTextOf(card, settings, judged);
+    const wanted = coverOf(card, settings, judged);
     const cover = card.querySelector(`:scope > .${COVER_CLASS}`);
-    if ((cover?.textContent ?? null) === text) continue;
+    // The text names its reason, so equal text means an equal cover.
+    if ((cover?.textContent ?? null) === (wanted?.text ?? null)) continue;
     cover?.remove();
-    if (text) card.append(createCover(doc, text));
+    if (wanted) card.append(createCover(doc, wanted));
   }
 }

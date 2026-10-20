@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { PlaceVerdicts } from '@postingwatch/api/contract';
 import {
   COVER_CLASS,
+  CoverReason,
   companyOf,
   placeOf,
   showBlocked,
@@ -71,24 +72,24 @@ describe('reading a card', () => {
 describe('showBlocked', () => {
   it('covers each card of a blacklisted company once, naming the company', () => {
     showBlocked(document, blacklist('Umber Bison'));
-    expect(labels()).toEqual(['Blocked · Umber Bison']);
+    expect(labels()).toEqual(['Company: Umber Bison']);
     // On the card itself, not on the element LinkedIn nests in it under the same key.
     expect(document.querySelector(`.${COVER_CLASS}`)?.parentElement).toBe(cards()[0]);
   });
 
   it('matches companies the way the classifier does: whole words, any case', () => {
     showBlocked(document, blacklist('onyx', 'Biso', 'aspen beacon'));
-    expect(labels()).toEqual(['Blocked · Onyx Tundra', 'Blocked · Aspen Beacon']);
+    expect(labels()).toEqual(['Company: Onyx Tundra', 'Company: Aspen Beacon']);
   });
 
   it('covers each card whose work type is not selected, naming it', () => {
     showBlocked(document, only('hybrid', 'on-site'));
-    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote']);
+    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote']);
   });
 
   it('keeps a card that shows no work type, and every card when none is selected', () => {
     showBlocked(document, only('on-site'));
-    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote', 'Blocked · Hybrid']);
+    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote', 'Work Type: Hybrid']);
     showBlocked(document, only());
     expect(labels()).toEqual([]);
   });
@@ -105,7 +106,7 @@ describe('showBlocked', () => {
     it('covers one certainly outside them, naming the place', () => {
       placedIn('London, England, United Kingdom');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual(['Blocked · Hybrid in London, England, United Kingdom']);
+      expect(labels()).toEqual(['Location: London, England, United Kingdom (Hybrid)']);
       showBlocked(document, hybridIn('london'));
       expect(labels()).toEqual([]);
     });
@@ -120,7 +121,7 @@ describe('showBlocked', () => {
     it('covers the US state, never a Tbilisi listed beside United States', () => {
       placedIn('Atlanta, Georgia, United States');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual(['Blocked · Hybrid in Atlanta, Georgia, United States']);
+      expect(labels()).toEqual(['Location: Atlanta, Georgia, United States (Hybrid)']);
       placedIn('Tbilisi, Georgia, United States');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
       expect(labels()).toEqual([]);
@@ -136,7 +137,7 @@ describe('showBlocked', () => {
         hybridIn('tbilisi', 'georgia'),
         judged({ place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' }),
       );
-      expect(labels()).toEqual(['Blocked · Hybrid in Ramat Gan']);
+      expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
     });
 
     it('goes by the API once it answers, over the gazetteer', () => {
@@ -173,12 +174,12 @@ describe('showBlocked', () => {
       excluding('india'),
       judged({ place: 'Bengaluru', allowed: 'not-allowed', excluded: 'excluded' }),
     );
-    expect(labels()).toEqual(['Blocked · Bengaluru']);
+    expect(labels()).toEqual(['Location: Bengaluru']);
   });
 
   it('covers each card in an excluded place, naming it, whatever its work type', () => {
     showBlocked(document, excluding('prague'));
-    expect(labels()).toEqual(['Blocked · Prague']);
+    expect(labels()).toEqual(['Location: Prague']);
   });
 
   // The classifier's rule: every place listed must be certainly excluded.
@@ -194,26 +195,26 @@ describe('showBlocked', () => {
     expect(labels()).toEqual([]);
     placedIn('Kyiv, Ukraine');
     showBlocked(document, excluding('ukraine'));
-    expect(labels()).toEqual(['Blocked · Kyiv, Ukraine']);
+    expect(labels()).toEqual(['Location: Kyiv, Ukraine']);
   });
 
   it('excludes a place spelled another way, by the country both resolve to', () => {
     showBlocked(document, excluding('uk'));
-    expect(labels()).toEqual(['Blocked · United Kingdom', 'Blocked · United Kingdom']);
+    expect(labels()).toEqual(['Location: United Kingdom', 'Location: United Kingdom']);
   });
 
   // The classifier checks the excluded places after the work type, and before the
   // allowed places and the blacklist.
   it('names an excluded place after the work type, ahead of the allowed places and the company', () => {
     showBlocked(document, { ...only('hybrid'), excludedLocations: ['united kingdom', 'london'] });
-    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote', 'Blocked · London']);
+    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote', 'Location: London']);
 
     showBlocked(document, {
       ...excluding('london'),
       allowedLocations: ['tbilisi'],
       blacklistedCompanies: ['Aspen Beacon'],
     });
-    expect(labels()).toEqual(['Blocked · London']);
+    expect(labels()).toEqual(['Location: London']);
   });
 
   // The classifier checks the work type before the blacklist, so that is the drop
@@ -223,7 +224,26 @@ describe('showBlocked', () => {
       ...only('hybrid'),
       blacklistedCompanies: ['Umber Bison'],
     });
-    expect(labels()).toEqual(['Blocked · Remote', 'Blocked · Remote']);
+    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote']);
+  });
+
+  // The stylesheet colours a cover by its reason, so each kind reads apart at a glance.
+  it('tags each cover with the kind of reason it names', () => {
+    showBlocked(document, {
+      ...only('hybrid'),
+      excludedLocations: ['london'],
+      blacklistedCompanies: ['Birch Raven'],
+    });
+    const reasons = [...document.querySelectorAll<HTMLElement>(`.${COVER_CLASS}`)].map((c) => [
+      c.dataset.reason,
+      c.textContent,
+    ]);
+    expect(reasons).toEqual([
+      [CoverReason.workType, 'Work Type: Remote'],
+      [CoverReason.workType, 'Work Type: Remote'],
+      [CoverReason.location, 'Location: London'],
+      [CoverReason.company, 'Company: Birch Raven'],
+    ]);
   });
 
   it('leaves the dismiss button, and a dismissed card’s undo, out of the cover', () => {
@@ -244,7 +264,7 @@ describe('showBlocked', () => {
     // LinkedIn reuses a card element for another posting.
     cards()[0]!.querySelectorAll('p')[1]!.textContent = 'Birch Raven';
     showBlocked(document, blacklist('Umber Bison', 'Birch Raven'));
-    expect(labels()).toEqual(['Blocked · Birch Raven', 'Blocked · Birch Raven']);
+    expect(labels()).toEqual(['Company: Birch Raven', 'Company: Birch Raven']);
 
     showBlocked(document, NO_COVER_SETTINGS);
     expect(labels()).toEqual([]);
