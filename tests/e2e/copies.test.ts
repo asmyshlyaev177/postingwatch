@@ -108,14 +108,15 @@ describe('one posting from the extension and from a board that states less', () 
     const board = await fetchBoardCopy(suite.api, suite.server.url);
     expect(board?.status, JSON.stringify(board)).toBe('dropped');
     expect(board?.reason).toBe('not-allowed-location');
-    expect(model.calls.slice(asked).some((url) => url?.includes('/copies/jobs/'))).toBe(false);
+    // Every copy shares the title, and the remote one below is the first sent to the model.
+    expect(model.calls.slice(asked)).not.toContain(COPIED_POSTING.title);
 
     const remote = await submitAndSettle(
       suite.api,
       fromExtension('36002', { workTypes: ['remote'], location: 'United Arab Emirates' }),
     );
     expect(remote?.status, JSON.stringify(remote)).toBe('passed');
-    expect(model.calls.slice(asked).some((url) => url?.includes('/jobs/view/36002/'))).toBe(true);
+    expect(model.calls.slice(asked)).toContain(COPIED_POSTING.title);
 
     expect(await siblingsOf(suite.api, board?.id)).toEqual([onSite?.id, remote?.id]);
     expect(await siblingsOf(suite.api, remote?.id)).toEqual([onSite?.id, board?.id]);

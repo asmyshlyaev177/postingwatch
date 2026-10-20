@@ -19,7 +19,7 @@ let model: FakeModel;
 
 // What the model reads in each posting; the classifier's own scoring does the rest.
 const WORLDWIDE = { hiringScope: 'worldwide', locations: [] };
-const SCOPES: Array<[{ id: string }, Record<string, unknown>]> = [
+const SCOPES: Array<[{ title: string }, Record<string, unknown>]> = [
   [ASHBY_POSTINGS.remoteCanada, { hiringScope: 'limited', locations: ['Canada'] }],
 ];
 
@@ -30,7 +30,7 @@ beforeAll(async () => {
     // The relevance gate reads it on every posting with a parsed description.
     area: 'frontend',
     isRemote: true,
-    ...(SCOPES.find(([p]) => posting?.includes(p.id))?.[1] ?? WORLDWIDE),
+    ...(SCOPES.find(([p]) => posting === p.title)?.[1] ?? WORLDWIDE),
   }));
   Object.assign(env, modelEnv(model));
 });
@@ -38,10 +38,10 @@ beforeAll(async () => {
 afterAll(() => model?.close());
 
 describe('a remote posting whose board names one country', () => {
-  it('drops in an excluded country before the model, and is the model\'s anywhere else', async () => {
+  it("drops in an excluded country before the model, and is the model's anywhere else", async () => {
     const { jobs } = await runFetch(suite.api, [`${suite.server.url}/ashby/jobs`]);
     const find = (p: { title: string }) => jobs.find((j) => j.title === p.title);
-    const asked = (p: { id: string }) => model.calls.some((url) => url?.includes(p.id));
+    const asked = (p: { title: string }) => model.calls.includes(p.title);
     const { remoteIndiaAnywhere, remoteCanadaAnywhere, remoteCanada } = ASHBY_POSTINGS;
 
     const india = find(remoteIndiaAnywhere);

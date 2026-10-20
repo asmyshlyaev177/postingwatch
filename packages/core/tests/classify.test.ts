@@ -32,6 +32,7 @@ vi.mock('#src/llm.js', () => ({
 vi.mock('#src/prescreen.js', () => ({ prescreenJob: vi.fn(async () => null) }));
 
 import { withApplyQuestions } from '#src/apply-questions.js';
+import { postingModelText } from '#src/posting-input.js';
 import { classifyJob } from '#src/classify.js';
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb } from '#src/db.js';
@@ -351,18 +352,53 @@ describe('the gates, in order', () => {
     ).toBe('passed');
   });
 
-  it('drops isRemote=false unless the source confirmed the work type', async () => {
-    vi.mocked(llm.classifyIsRemote).mockResolvedValue({
-      isRemote: false,
-      geoOk: true,
-      kind: 'unspecified',
-      locations: [],
-      reason: 'onsite',
+  // 2026-10-20 review: 8 of 104 passed postings carried a board's remote label over text
+  // such as "three days a week in the office" (Docebo) or quarterly in-person "surges" (Coinbase).
+  describe('isRemote=false', () => {
+    beforeEach(() => {
+      Object.assign(config, {
+        workTypes: ['remote', 'hybrid', 'on-site'],
+        allowedLocations: ['tbilisi', 'georgia'],
+      });
+      vi.mocked(llm.classifyIsRemote).mockResolvedValue({
+        isRemote: false,
+        geoOk: true,
+        kind: 'unspecified',
+        locations: [],
+        reason: 'onsite',
+      });
     });
-    expect((await classify()).reason).toBe('isRemote=false');
-    expect(
-      (await classify({ url: 'https://example.com/jobs/2', workTypes: ['remote'] })).status,
-    ).toBe('passed');
+    let n = 0;
+    const statusOf = async (extra: Partial<JobFacts>) =>
+      (await classify({ url: `https://example.com/jobs/remote-${++n}`, ...extra })).reason;
+
+    it.each<[string, Partial<JobFacts>]>([
+      ['no work type, a place outside the allowed ones', { location: 'Berlin, Germany' }],
+      ["a board's remote label", { workTypes: ['remote'], location: 'United States' }],
+      [
+        'remote or hybrid, the office outside',
+        { workTypes: ['remote', 'hybrid'], location: 'Minsk, Belarus' },
+      ],
+      ['no place at all', {}],
+    ])('drops a posting needing in-person time with %s', async (_, extra) => {
+      expect(await statusOf(extra)).toBe('isRemote=false');
+    });
+
+    it.each<[string, Partial<JobFacts>]>([
+      ['the board lists hybrid there', { workTypes: ['hybrid'], location: 'Tbilisi, Georgia' }],
+      ['the place is allowed and no work type is listed', { location: 'Tbilisi, Georgia' }],
+      [
+        "a board's remote label over an allowed place",
+        { workTypes: ['remote'], location: 'Tbilisi' },
+      ],
+    ])('keeps in-person time where it is accepted: %s', async (_, extra) => {
+      expect(await statusOf(extra)).not.toBe('isRemote=false');
+    });
+
+    it('drops in-person time in an allowed place when the settings take remote work only', async () => {
+      config.workTypes = ['remote'];
+      expect(await statusOf({ location: 'Tbilisi, Georgia' })).toBe('isRemote=false');
+    });
   });
 
   it('drops isRelevant=false, but only asks on a body long enough to judge', async () => {
@@ -681,8 +717,16 @@ describe('the pre-screen ahead of the model gates', () => {
     });
   });
 
-  it('skips the remote gate when the source confirmed the work type', async () => {
+  // At P < 0.15 under a remote label, 12 of 13 drops in the 2026-10-20 review were right; the
+  // 13th was a Mexico-only telework role the geo gate held anyway.
+  it("asks the remote gate under a board's remote label", async () => {
     await classify({ workTypes: ['remote'] });
+    expect(gatesSent()).toMatchObject({ isRemote: true });
+  });
+
+  it('skips the remote gate where in-person work is accepted', async () => {
+    Object.assign(config, { workTypes: ['remote', 'hybrid'], allowedLocations: ['tbilisi'] });
+    await classify({ workTypes: ['hybrid'], location: 'Tbilisi, Georgia' });
     expect(gatesSent()).toMatchObject({ isRemote: false });
   });
 
@@ -924,9 +968,13 @@ describe('a posting with an apply form', () => {
     'Build customer-facing dashboards in React and TypeScript for our remote team. '.repeat(5);
   const FORM = [{ label: 'Are you legally authorized to work in the U.S.?', isRequired: true }];
 
-  it('puts the form ahead of the posting in every model gate', async () => {
+  it('puts the listing, then the form, ahead of the posting in every model gate', async () => {
     await classify({ description: DESCRIPTION, applyQuestions: FORM });
-    const input = withApplyQuestions(DESCRIPTION, FORM);
+    const listing = { title: 'Senior React Developer', company: 'Acme' };
+    const input = postingModelText(DESCRIPTION, listing, FORM);
+    expect(vi.mocked(prescreen.prescreenJob).mock.calls[0][1]).toBe(
+      withApplyQuestions(DESCRIPTION, FORM),
+    );
     for (const gate of [
       llm.classifyJobLanguageReq,
       llm.classifyJobPage,

@@ -429,7 +429,7 @@ export const telegramEnv = (telegram: FakeTelegram): Record<string, string> => (
 
 export interface FakeModel {
   url: string;
-  /** The posting each chat call asked about, in order, or null when the call names none. */
+  /** The listing title each chat call asked about, in order, or null when the call names none. */
   calls: Array<string | null>;
   /** Each chat call's prompt, in the order of `calls`. */
   prompts: string[];
@@ -449,8 +449,8 @@ function getPromptOf(body: string): string {
   return messages.find((m) => m.role === 'user')?.content ?? '';
 }
 
-/** The posting a chat call asks about: the classifier opens its prompt with a `URL:` line. */
-const getPostingOf = (prompt: string): string | null => /^URL: (\S+)/.exec(prompt)?.[1] ?? null;
+/** The posting a chat call asks about, by the `Title:` line the classifier's listing header opens with; it sends no URL. */
+const getPostingOf = (prompt: string): string | null => /^Title: (.+)$/m.exec(prompt)?.[1] ?? null;
 
 /**
  * OpenRouter as the classifier calls it: chat, answered with the facts `answerFor` gives

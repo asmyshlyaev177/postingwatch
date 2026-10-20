@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('#src/config.js', () => ({
@@ -75,6 +76,28 @@ describe('isAllowedLanguage', () => {
       '4、熟悉不同浏览器下的兼容性调整；5、有良好的代码风格和编程素养，较强的逻辑分析和解决问题能力。以担保或任何理由索要财物，扣押证照，均涉嫌违法。';
     expect(CHINESE.length).toBeLessThan(mc.languageMinChars);
     expect((await isAllowedLanguage(CHINESE, url)).ok).toBe(false);
+  });
+
+  it('drops a Polish posting under an English site template', async () => {
+    // nofluffjobs renders category, voivodeships and "Must have" in English; that
+    // header is the first 972 chars, about a fifth of the posting. The rest is Polish.
+    const posting = readFileSync(
+      new URL('./fixtures/nofluffjobs-polish-english-header.md', import.meta.url),
+      'utf8',
+    );
+    expect(posting.length).toBeGreaterThan(mc.languageMinChars); // franc path
+    expect(await isAllowedLanguage(posting, url)).toEqual({ ok: false, code: 'pl' });
+  });
+
+  it('keeps a bilingual posting whose English part is the minority', async () => {
+    const bilingual = LONG_ENGLISH.repeat(6) + LONG_GERMAN.repeat(8);
+    expect(await isAllowedLanguage(bilingual, url)).toEqual({ ok: true, code: 'de' });
+  });
+
+  it('keeps an English posting with a short Polish consent footer', async () => {
+    const footer =
+      'Wyrażam zgodę na przetwarzanie moich danych osobowych dla potrzeb niezbędnych do realizacji procesu rekrutacji zgodnie z RODO. ';
+    expect((await isAllowedLanguage(LONG_ENGLISH.repeat(6) + footer.repeat(2), url)).ok).toBe(true);
   });
 
   it('allowed-list check is case-insensitive', async () => {

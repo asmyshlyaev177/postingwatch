@@ -101,9 +101,9 @@ describe('classifyLanguage (franc)', () => {
   for (const c of cases) {
     const run = FRANC_KNOWN_MISS.has(c.name) ? it.skip : it;
     run(`detects ${c.expected} for: ${c.name}`, () => {
-      const result = classifyLanguage(c.text, `test://${c.name}`);
-      expect(result).not.toBeNull();
-      expect(result!.language.toLowerCase()).toBe(c.expected.toLowerCase());
+      const [top] = classifyLanguage(c.text, `test://${c.name}`);
+      expect(top).toBeDefined();
+      expect(top.language.toLowerCase()).toBe(c.expected.toLowerCase());
     });
   }
 });

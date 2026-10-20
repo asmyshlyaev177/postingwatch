@@ -276,6 +276,14 @@ export interface LocationCountry {
   countryCode: string | null;
 }
 
+/**
+ * The user message every classifier call sends, cut to what the model is given. No URL: on
+ * 2026-10-20 its country codes and slugs (jobleads /at/, "-india-") read as where to live.
+ */
+export function modelUserContent(pageText: string): string {
+  return pageText.slice(0, config.llm.maxPageChars);
+}
+
 // Null on any failure (network, timeout, provider error, unparseable answer).
 async function classify<T extends Record<string, unknown>>(
   name: string,
@@ -286,8 +294,8 @@ async function classify<T extends Record<string, unknown>>(
   // which fails open like a transport failure.
   build: (parsed: Record<string, unknown>) => T | null,
 ): Promise<T | null> {
-  const userContent = `URL: ${url}\n\n${pageText}`.slice(0, config.llm.maxPageChars);
-  log(`[LLM] ${name}\n === ${name} INPUT ===\n${userContent}`, 'debug');
+  const userContent = modelUserContent(pageText);
+  log(`[LLM] ${name} ${url}\n === ${name} INPUT ===\n${userContent}`, 'debug');
   try {
     const raw = await askModel(systemPrompt, userContent);
     log(`=== ${name} OUTPUT ===\n${raw}`, 'debug');

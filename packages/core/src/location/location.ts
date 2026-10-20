@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { log } from '../debug.js';
 import { acceptedWorkTypes } from '../utils.js';
 import { cityReadings } from './cities.js';
-import { isLocationNotAllowed } from './place-resolve.js';
+import { isLocationNotAllowed, locationVerdict } from './place-resolve.js';
 import { getExcludedCountryCodes, locationExclusion } from './excluded.js';
 import type { ExclusionVerdict } from './excluded.js';
 import type { WorkType } from '../types.js';
@@ -41,4 +41,22 @@ export function locationNotAllowed(
   );
   if (notAllowed) log(`[location]   skipping (location="${location}" not in allowedLocations)`);
   return notAllowed;
+}
+
+const IN_PERSON: readonly WorkType[] = ['hybrid', 'on-site'];
+
+/** In-person time is fine when the settings take it and either the board lists only in-person
+ *  arrangements (the place gate bound those) or the place is allowed; a remote label vouches for nothing. */
+export function isInPersonAccepted(
+  location: string | undefined,
+  workTypes: readonly WorkType[],
+): boolean {
+  const accepted = acceptedWorkTypes(IN_PERSON, config.workTypes);
+  if (accepted.length === 0) return false;
+  const listsInPersonOnly =
+    workTypes.length > 0 && workTypes.every((type) => accepted.includes(type));
+  if (listsInPersonOnly) return true;
+  return (
+    !!location && locationVerdict(location, config.allowedLocations, cityReadings) === 'allowed'
+  );
 }

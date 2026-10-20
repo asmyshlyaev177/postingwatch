@@ -71,8 +71,9 @@ const MIN_TEXT_CHARS = 300;
 // A broken endpoint answers null for most calls; past this share the run is not a measurement.
 const MAX_NULL_SHARE = 0.1;
 const ALL_GATES = { isRemote: true, requiresOtherLanguage: true, belowMinSalary: true };
-const BENCH_FIXTURES = ['merged-cases.json', 'merged-form-cases.json'];
+const BENCH_FIXTURES = ['merged-cases.json', 'merged-form-cases.json', 'merged-review-cases.json'];
 const BENCH_FIELDS = [
+  'isJob',
   'isRemote',
   'requiresGovEligibility',
   'requiresOtherLanguage',

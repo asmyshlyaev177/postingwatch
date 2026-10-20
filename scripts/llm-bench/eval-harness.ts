@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '@postingwatch/core/config';
+import { modelUserContent } from '@postingwatch/core/llm';
 import { jsonrepair } from 'jsonrepair';
 import { llmChat } from './llm-client.js';
 
@@ -31,7 +32,7 @@ export function makeProgress(total: number): (variant: string, status: string, n
     done += 1;
     const pct = String(Math.round((done / total) * 100)).padStart(3);
     process.stderr.write(
-      `[${String(done).padStart(2)}/${total}] ${pct}%  ${variant.padEnd(22)} ${status.padEnd(10)} ${note.slice(0, 48)}\n`,
+      `[${String(done).padStart(2)}/${total}] ${pct}%  ${variant.padEnd(22)} ${status.padEnd(26)} ${note.slice(0, 110)}\n`,
     );
   };
 }
@@ -45,7 +46,7 @@ export async function runPrompt(
   return llmChat({
     model: opts?.model ?? model,
     systemPrompt: prompt,
-    userContent: `URL: test\n\n${text}`,
+    userContent: modelUserContent(text),
   });
 }
 

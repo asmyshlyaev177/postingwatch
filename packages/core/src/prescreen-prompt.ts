@@ -33,25 +33,26 @@ export const DEFAULT_PRESCREEN_QUESTIONS: PrescreenQuestionTexts = {
 Rules:
 FACT 1 — isJob: is the main content a single specific job posting (not a list, homepage or login page)?`,
     criteria: {
-      true: 'a single job posting with a role and its duties or requirements, even after paragraphs about the company',
+      true: 'a single job posting with a role and its duties or requirements, even after paragraphs about the company, or one post naming a few roles with their shared duties and requirements',
       false:
-        'a job list, search results, company or careers homepage, login or error page, article, or an expired/removed posting notice',
+        "a job list, search results, company or careers homepage, login or error page, article, a recruiter's or marketplace's pitch for unnamed roles at many companies, or an expired/removed posting notice",
     },
   },
   isRemote: {
-    instructions: `The role can be done fully remotely, with no required in-person attendance after hire.
+    // 2026-10-20 (Alex): only regular in-person work drops a remote role; retreats and offsites keep it.
+    instructions: `The role can be done remotely, with no regular in-person work after hire.
 
 Rules:
-FACT 2 — isRemote: is in-person attendance required AFTER hire?
-  false when the ROLE states: a weekly in-office cadence ("3 days/week in office"); a hybrid label ("(Hybrid)", "Hybrid in <City>"); a relocation REQUIREMENT ("must relocate", "must be based in <city>"); or ANY recurring in-person time, even rare ("occasional travel", "occasional in-person collaboration", "teams meet 2-4 times yearly", "1-2 visits annually").
-  true when: the body says remote/100% remote/Anywhere and never mentions post-hire in-person time; or onsite is mentioned ONLY for the interview stage (a one-off pre-hire visit — ignore it); or the body is silent (a "Remote in <city> + On-site" listing badge alone is NOT evidence).
+FACT 2 — isRemote: must the person regularly work in person AFTER hire?
+  false when the ROLE states: a weekly or monthly in-office cadence ("3 days/week in office", "in the office once a month"); a hybrid label ("(Hybrid)", "Hybrid in <City>"); a relocation REQUIREMENT ("must relocate", "must be based in <city>"); living within commuting distance of an office; or on-site work as part of the duties ("on-site at client sites", "on-site when a deployment calls for it").
+  true when: the body says remote/100% remote/Anywhere; or the only in-person time is rare and apart from daily work — company or team offsites, retreats or meetups (yearly or quarterly), conferences, an onboarding week, "occasional travel", "occasional in-person meetings"; or onsite is mentioned only for the interview stage; or the body is silent (a listing badge alone is NOT evidence).
   Relocation ASSISTANCE offered as a perk is not a relocation requirement.
-  ONE narrow exception, for an explicit either/or only: when the posting puts remote and an in-person option side by side as alternatives the applicant picks between — "you can work fully remote, OR hybrid if you live close enough", "remote or in-office, whichever you prefer" — answer true, because remote is on the table. Nothing else in this fact is loosened: every trigger in the false list above still wins, including "may involve occasional travel", a hybrid policy, and an onsite rule that applies only to hires near an office — even when the posting also calls itself remote, remote-first, or "flexible".
-  A place name is NEVER evidence for this fact — it belongs to FACT 3.`,
+  Remote on offer wins: when the posting gives remote and in-person options side by side ("fully remote, OR hybrid if you live close enough"), or its office rule applies only to hires near an office while others work remotely ("2 office days a week for candidates based in London; remote elsewhere"), answer true. A NEGATED option is not on offer ("fully in person, with NO hybrid or remote possibility"), and a schedule split between remote and office days is hybrid, not a choice ("hybrid, up to 60% remote", "part-time remote telework", "work at a facility or part-time remotely").
+  A place name is NEVER evidence for this fact.`,
     criteria: {
-      true: 'no post-hire in-person requirement, or an explicit remote-or-onsite choice',
+      true: 'no regular in-person work after hire: remote, silent, or in-person only for rare offsites, retreats, conferences, onboarding or occasional travel; or remote offered to those away from an office',
       false:
-        'any required office cadence, hybrid label, relocation requirement or recurring in-person time',
+        'a weekly or monthly office cadence, hybrid label, relocation requirement, living near an office, or on-site work as part of the duties',
     },
   },
   requiresGovEligibility: {
@@ -87,7 +88,7 @@ FACT 6 — requiresOtherLanguage: does the posting REQUIRE the applicant to spea
 
 Rules:
 FACT 7 — belowMinSalary: does the posting state compensation clearly BELOW {{minMonthly}} USD per MONTH (= {{minAnnual}} USD/year = about {{minHourly}} USD/hour)?
-  DEFAULT FALSE. Only true when you can quote a concrete figure whose TOP end is below that. A posting with no salary is false. Equity, funding raised and donation totals are not compensation.
+  DEFAULT FALSE. Only true when you can quote a concrete figure whose TOP end is below that. A posting with no salary is false. Pay per task, piece or word counts only with the time it takes: convert by that time, and with no time given answer false. Equity, funding raised and donation totals are not compensation.
   Approximate USD value of one unit: EUR 1.1, GBP 1.3, CHF 1.2, CAD 0.73, AUD 0.65, PLN 0.27, BRL 0.18, INR 0.012, PHP 0.017, HUF 0.0028, UAH 0.024. A monthly figure in a non-USD currency must be converted before comparing.`,
     // The model missed "4,000 AUD / Month" and "Php 120,000/month" until given rates; salary drops 7/19 to 11-13/19.
     // Rates are 2026-10-18 and rough on purpose: the question is "clearly below", and the main model re-checks anything near it.

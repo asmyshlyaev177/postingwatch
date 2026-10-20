@@ -236,7 +236,7 @@ describe('the request', () => {
     });
     expect(messagesOf(lastCall())[1]).toEqual({
       role: 'user',
-      content: 'URL: https://example.com/jobs/1\n\nReact role',
+      content: 'React role',
     });
   });
 

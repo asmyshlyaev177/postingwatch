@@ -39,7 +39,7 @@ const HEADER = 'APPLY FORM QUESTIONS';
 /** The prompt the model got for a posting, and the job the API holds for it. */
 async function readBack(outcome: FetchOutcome, p: FormPosting) {
   const job = outcome.jobs.find((j) => j.title === p.title);
-  const prompt = model.prompts.find((text) => text.includes(`${p.host}:`) && text.includes(p.path));
+  const prompt = model.prompts.find((_, i) => model.calls[i] === p.title);
   const detail = job ? await suite.api.json<JobDetail>(`/api/jobs/${job.id}`) : undefined;
   return { job, prompt, facts: detail?.facts };
 }

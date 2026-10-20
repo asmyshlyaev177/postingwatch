@@ -48,53 +48,69 @@ export function supportedLanguages(): string[] {
 // with reliable=true. A real sample is a description, so this guards the absurd.
 const MIN_SAMPLE_CHARS = 40;
 
-// Longest sample either detector needs — both are accurate well within this.
-const MAX_SAMPLE_CHARS = 1200;
+// Longest sample cld3 needs; it only sees text under languageMinChars anyway.
+const CLD3_MAX_CHARS = 1200;
+
+// franc reads only its first 2048 chars, so an English site template outvoted the
+// posting below it; 1024 is its reliability floor, and finer windows bound a template closer.
+const FRANC_WINDOW_CHARS = 1024;
+// ~2 ms per window, sync: bounds the event-loop stall on a long page-text fallback.
+const FRANC_MAX_CHARS = 10_000;
 
 let cldPromise: Promise<LanguageIdentifier> | null = null;
 function getCld(): Promise<LanguageIdentifier> {
   // Forces a prediction on short text, since the default 140-byte floor answers
   // 'und' for the short CJK postings this path exists to catch.
-  cldPromise ??= loadModule().then((factory) => factory.create(0, MAX_SAMPLE_CHARS));
+  cldPromise ??= loadModule().then((factory) => factory.create(0, CLD3_MAX_CHARS));
   return cldPromise;
 }
 
+type LanguageShare = { language: string; code: string; chars: number };
+
 // franc: trigram model. Accurate on long prose, unreliable below ~1000 chars.
-export function classifyLanguage(
-  text: string,
-  url: string,
-): { language: string; code: string } | null {
-  const code = franc(text);
-  if (code === 'und') {
-    log(`[lang] franc undetermined ${url} (len=${text.length})`, 'debug');
-    return null;
+// Characters per language across the windows, largest first; empty when undetermined.
+export function classifyLanguage(text: string, url: string): LanguageShare[] {
+  const sample = text.slice(0, FRANC_MAX_CHARS);
+  const charsByCode = new Map<string, number>();
+  for (let start = 0; start < sample.length; start += FRANC_WINDOW_CHARS) {
+    const window = sample.slice(start, start + FRANC_WINDOW_CHARS);
+    const code = franc(window);
+    if (code !== 'und') charsByCode.set(code, (charsByCode.get(code) ?? 0) + window.length);
   }
-  const language = ISO3_TO_NAME[code] ?? 'other';
-  log(`[lang] franc ${url}: ${code} → ${language}`, 'debug');
-  return { language, code: ISO3_TO_ISO1[code] ?? code };
+  const shares = [...charsByCode]
+    .sort((a, b) => b[1] - a[1])
+    .map(([code, chars]) => ({
+      language: ISO3_TO_NAME[code] ?? 'other',
+      code: ISO3_TO_ISO1[code] ?? code,
+      chars,
+    }));
+  const summary = shares.map((s) => `${s.code}:${s.chars}`).join(' ') || 'undetermined';
+  log(`[lang] franc ${url} (len=${text.length}): ${summary}`, 'debug');
+  return shares;
 }
 
 // cld3: neural model. Stays accurate on short samples (a few hundred chars) and
 // reports whether the prediction is reliable, so we can trust it or fail open.
-async function classifyLanguageCld3(
-  text: string,
-  url: string,
-): Promise<{ language: string; code: string } | null> {
+async function classifyLanguageCld3(text: string, url: string): Promise<LanguageShare[]> {
   const cld = await getCld();
   const r = cld.findLanguage(text);
   if (!r.is_reliable || r.language === 'und') {
     log(`[lang] cld3 unreliable ${url} (${r.language} p=${r.probability.toFixed(2)})`, 'debug');
-    return null;
+    return [];
   }
   // cld3 can suffix a script tag (e.g. "bg-Latn"); the base code is the language.
   const base = r.language.split('-')[0];
   const language = ISO1_TO_NAME[base] ?? 'other';
   log(`[lang] cld3 ${url}: ${r.language} → ${language} (p=${r.probability.toFixed(2)})`, 'debug');
-  return { language, code: base };
+  return [{ language, code: base, chars: text.length }];
 }
 
-// False only when a detector is confident of a non-allowed language; short or
-// unsure fails open. `code` is set whenever one committed, for the drop badge.
+// A bilingual posting is readable, so only text mostly outside the allow-list drops.
+// Stored postings 2026-10-20: EN/FR bilinguals ~0.4 English, English site templates ~0.2.
+const MIN_ALLOWED_SHARE = 1 / 3;
+
+// False when allowed languages cover under a third of what a detector committed to;
+// short or unsure fails open. `code` is set whenever one committed, for the drop badge.
 export async function isAllowedLanguage(
   raw: string,
   url: string,
@@ -109,17 +125,17 @@ export async function isAllowedLanguage(
 
   // Short samples go to cld3 (accurate on short text); longer samples to franc
   // (accurate on long prose and synchronous, so no WASM for the common case).
-  const text = sample.slice(0, MAX_SAMPLE_CHARS);
-  const result =
+  const shares =
     sample.length < config.languageMinChars
-      ? await classifyLanguageCld3(text, url)
-      : classifyLanguage(text, url);
-
-  if (result === null) return { ok: true }; // undetermined / unreliable → fail open
-  if (!result.language) return { ok: true };
-
-  log(`[language] check response=${JSON.stringify(result)}`, 'debug');
+      ? await classifyLanguageCld3(sample.slice(0, CLD3_MAX_CHARS), url)
+      : classifyLanguage(sample, url);
+  if (shares.length === 0) return { ok: true }; // undetermined / unreliable → fail open
 
   const allowedLc = new Set(allowed.map((s) => s.toLowerCase()));
-  return { ok: allowedLc.has(result.language), code: result.code };
+  const isAllowedShare = (s: LanguageShare) => allowedLc.has(s.language);
+  const total = shares.reduce((sum, s) => sum + s.chars, 0);
+  const allowedChars = shares.filter(isAllowedShare).reduce((sum, s) => sum + s.chars, 0);
+  const ok = allowedChars / total >= MIN_ALLOWED_SHARE;
+  const badge = ok ? shares[0] : shares.find((s) => !isAllowedShare(s));
+  return { ok, code: badge?.code };
 }

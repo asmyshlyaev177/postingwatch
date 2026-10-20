@@ -5,6 +5,7 @@ import { isAllowedLanguage } from './language.js';
 import {
   countryExcluded,
   excludedCountryCodes,
+  isInPersonAccepted,
   locationNotAllowed,
   placeExclusion,
 } from './location/location.js';
@@ -23,6 +24,7 @@ import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import { recordSiblings } from './ghost.js';
 import { getJobDetail } from './jobs.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
+import { postingModelText } from './posting-input.js';
 import { prescreenJob, type PrescreenGates } from './prescreen.js';
 import {
   addUrl,
@@ -221,9 +223,9 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
 }
 
 /** The optional gates on for this job, under the same conditions the model gates drop on. */
-function getPrescreenGates(workTypeConfirmed: boolean): PrescreenGates {
+function getPrescreenGates(inPersonAccepted: boolean): PrescreenGates {
   return {
-    isRemote: !workTypeConfirmed,
+    isRemote: !inPersonAccepted,
     requiresOtherLanguage: config.checkLanguageRequirements && config.allowedLanguages.length > 0,
     belowMinSalary: config.minMonthlySalaryUsd > 0,
   };
@@ -239,7 +241,7 @@ async function classifyListing(
   const screened = await screen(withCopiesFacts(url, facts, copies));
   if (screened) return screened;
 
-  const workTypeConfirmed = (facts.workTypes?.length ?? 0) > 0;
+  const inPersonAccepted = isInPersonAccepted(facts.location, facts.workTypes ?? []);
   const date = facts.posted ?? '';
   const company = facts.company || companyFromTitle(title) || undefined;
   const meta: Meta = { title, company, posted: date || undefined };
@@ -271,14 +273,16 @@ async function classifyListing(
   const llmSource = description ? 'description' : 'pageText';
   const llmText = description ?? facts.text;
   // The language screen reads the posting alone: an English form would outvote a German posting.
-  const modelText = withApplyQuestions(llmText, facts.applyQuestions);
+  const modelText = postingModelText(llmText, facts, facts.applyQuestions);
+  // The pre-screen's thresholds were measured on the posting and form alone (2026-10-18).
+  const prescreenText = withApplyQuestions(llmText, facts.applyQuestions);
   fmt.scraperDebugLangInput.log({ langSource: llmSource, langText: llmText });
 
   const langCheck = await isAllowedLanguage(llmText, url);
   if (!langCheck.ok) {
     return drop(fmt.scraperDropLang, { url, langSource: llmSource, lang: langCheck.code }, meta);
   }
-  const prescreened = await prescreenJob(url, modelText, getPrescreenGates(workTypeConfirmed));
+  const prescreened = await prescreenJob(url, prescreenText, getPrescreenGates(inPersonAccepted));
   if (prescreened) return drop(fmt.scraperDropPrescreen, { url, ...prescreened }, meta);
   const langReq = await classifyJobLanguageReq(url, modelText);
   if (langReq?.requiresOtherLanguage) {
@@ -305,10 +309,9 @@ async function classifyListing(
   }
   fmt.scraperAgeCheck.log({ url, posted: date, daysAgo: days });
 
-  // Two verdicts from one call: attendance (drops here) and geography (applied
-  // last). A site's own badge outranks the model, but says nothing about where.
+  // Two verdicts from one call: attendance (drops here) and geography (applied last).
   const remote = await classifyIsRemote(url, modelText);
-  if (remote && !remote.isRemote && !workTypeConfirmed) {
+  if (remote && !remote.isRemote && !inPersonAccepted) {
     return drop(fmt.scraperDropIsRemoteFalse, { url }, meta);
   }
   // Too sparse to classify (partial LinkedIn hydration): a model guessed "backend"

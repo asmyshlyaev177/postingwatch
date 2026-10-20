@@ -13,12 +13,15 @@
 import { evalite } from 'evalite';
 import { loadCases, makeProgress, classifyJson, model, trialCount } from './eval-harness.js';
 import { buildMergedPrompt, hasMergedFacts } from '@postingwatch/core/merged-prompt';
-import { withApplyQuestions, type ApplyQuestion } from '@postingwatch/core/apply-questions';
+import type { ApplyQuestion } from '@postingwatch/core/apply-questions';
+import { config } from '@postingwatch/core/config';
+import { postingModelText, type ListingFields } from '@postingwatch/core/posting-input';
 import { scoreRemote } from '@postingwatch/core/remote-scope';
 import { scoreRelevance } from '@postingwatch/core/relevance-score';
 
 /** Only the fields a case actually labels are graded. */
 type Field =
+  | 'isJob'
   | 'isRemote'
   | 'geoOk'
   | 'isRelevant'
@@ -32,6 +35,8 @@ interface Case {
   body: string;
   /** The posting's apply form; production puts it ahead of the body the same way. */
   applyQuestions?: ApplyQuestion[];
+  /** The board's fields beside the posting; production gives them to the model. */
+  listing?: ListingFields;
   expected: Partial<Record<Field, boolean>>;
   note?: string;
 }
@@ -40,9 +45,12 @@ interface Case {
 // move when settings.jsonc does (same as isremote.eval.ts).
 const ALLOWED = ['georgia', 'tbilisi'];
 const MIN_LOCATIONS = 3;
-// The relevance policy the cases were labelled under; the areas themselves reach the
-// prompt from AREAS, as in production.
-const RELEVANCE = { relevantAreas: ['frontend', 'fullstack'], minRelevantShare: 50 };
+// The relevance policy production applies, like the AREAS that reach the prompt. The
+// merged-review cases (2026-10-20) were labelled under it; Topaz Atlas sits at 50, under 55.
+const RELEVANCE = {
+  relevantAreas: config.relevantAreas,
+  minRelevantShare: config.minRelevantShare,
+};
 
 // Comma-separated models give a head-to-head in one table; EVAL_MODEL stays valid for one.
 const MODELS = (process.env.EVAL_MODELS ?? model)
@@ -51,7 +59,9 @@ const MODELS = (process.env.EVAL_MODELS ?? model)
   .filter(Boolean);
 
 // The form cases are their own file: each carries the apply form that decides its geo label.
-const FIXTURES = (process.env.EVAL_FIXTURES ?? 'merged-cases.json,merged-form-cases.json')
+const FIXTURES = (
+  process.env.EVAL_FIXTURES ?? 'merged-cases.json,merged-form-cases.json,merged-review-cases.json'
+)
   .split(',')
   .map((f) => f.trim())
   .filter(Boolean);
@@ -97,9 +107,11 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
   data: async () =>
     cases.map((c) => ({
       input: {
-        body: withApplyQuestions(c.body, c.applyQuestions),
+        body: postingModelText(c.body, c.listing ?? {}, c.applyQuestions),
         url: c.url,
         note: c.note ?? c.name,
+        // Echoed into the progress line only, so a miss names its case and field.
+        expected: c.expected,
       },
       expected: c.expected satisfies Expected,
     })),
@@ -120,6 +132,7 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
     const remote = scoreRemote(parsed, ALLOWED, MIN_LOCATIONS);
     const rel = scoreRelevance(parsed, RELEVANCE);
     const got: Record<Field, boolean> = {
+      isJob: parsed.isJob === true,
       isRemote: remote.isRemote,
       geoOk: remote.geoOk,
       isRelevant: rel.isRelevant,
@@ -127,10 +140,11 @@ evalite.each<{ name: string; model: string }>(variants)('merged', {
       requiresOtherLanguage: parsed.requiresOtherLanguage === true,
       belowMinSalary: parsed.belowMinSalary === true,
     };
+    const misses = missesOf({ got, parsed: true }, input.expected);
     progress(
       variant.name,
-      `${remote.isRemote ? 'remote' : 'onsite'}/${remote.geoOk ? 'reach' : 'geo'}`,
-      `${input.note} [${remote.locations.join(', ')}]`,
+      misses.length ? `MISS ${misses.join(',')}` : 'ok',
+      `${input.note} [${parsed.area ?? ''}; ${remote.locations.join(', ')}]`,
     );
     return { got, parsed: true };
   },

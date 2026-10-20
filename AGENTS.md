@@ -29,6 +29,8 @@ through the LLM gates, sends the digest, and serves the dashboard. The browser
 extension sends the postings you scroll past on LinkedIn to the same API, as the
 facts a handler would have parsed.
 
+**The first rule of every gate: never drop a valid posting.** A few unrelated postings getting through is fine; a valid one lost is the failure that counts (Alex, 2026-10-20). When a gate, prompt or filter change trades recall for precision, keep recall: when unsure, keep the posting, and bench a change by the valid postings it loses before the noise it removes.
+
 ## Packages
 
 ```text

@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 
 const ARCHIVE_RE = /^postingwatch-\d{8}-\d{6}\.db\.gz$/;
 const DB_PARTS = ['', '-wal', '-shm'] as const;
-export const DEFAULT_KEEP = 5;
+export const DEFAULT_KEEP = 2;
 
 /** UTC, so lexical order is age order wherever these names are sorted. */
 export function stamp(now = Date.now()): string {
