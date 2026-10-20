@@ -72,4 +72,18 @@ describe('the shipped taxonomy', () => {
     const labels = parseAreaLines(DEFAULT_AREAS).map((a) => a.label);
     for (const area of DEFAULT_RELEVANT_AREAS) expect(labels).toContain(area);
   });
+
+  it('tries every relevant area before backend, so a mixed role gets the wanted label', () => {
+    const labels = parseAreaLines(DEFAULT_AREAS).map((a) => a.label);
+    for (const area of DEFAULT_RELEVANT_AREAS) {
+      expect(labels.indexOf(area)).toBeLessThan(labels.indexOf('backend'));
+    }
+  });
+
+  it('keeps a UI-led role with a non-Node server in fullstack', () => {
+    const fullstack = parseAreaLines(DEFAULT_AREAS).find((a) => a.label === 'fullstack');
+    expect(fullstack?.definition).toContain(
+      'a server in another language when the UI is at least half',
+    );
+  });
 });

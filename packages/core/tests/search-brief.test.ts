@@ -207,4 +207,11 @@ describe('drafting settings from a description of the search', () => {
     expect(SEARCH_BRIEF_PROMPTS.areas).toContain('frontend: browser UI in React');
     expect(SEARCH_BRIEF_PROMPTS.areas).not.toContain('// ');
   });
+
+  it('asks for wanted areas first and gives them the mixed roles at the edge', () => {
+    expect(SEARCH_BRIEF_PROMPTS.areas).toContain('fullstack before backend');
+    expect(SEARCH_BRIEF_PROMPTS.areas).toContain(
+      'The edge between a wanted area and an unwanted neighbour belongs to the wanted one',
+    );
+  });
 });

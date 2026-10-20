@@ -14,20 +14,21 @@ export const OTHER_AREA = 'other';
 export const DEFAULT_RELEVANT_AREAS = ['frontend', 'fullstack'];
 
 /** Seeded into settings.jsonc as AREAS; tried top to bottom, so the order is the priority. */
+// Wanted areas sit above backend and own the mixed roles at its edge: a dropped posting is never seen.
 export const DEFAULT_AREAS = `// What the model sorts a posting into, one line each as "label: what belongs to it".
 // Tried in this order: the first that fits wins, and a posting fitting none is "other".
 // RELEVANT_AREAS names the labels you want. A line starting with // is a note.
 aitraining: the deliverable is labels or ratings for training AI
 frontend: browser UI in React, Next.js, Vue, Svelte or similar, or the title says Frontend, Front-End or UI Engineer; an Angular-only role is other
-backend: server side only, or the title says Backend or Server-Side; also a role that calls itself backend-heavy, or whose server is Java, Kotlin, Scala, Python, Go, C#, .NET, Ruby, PHP, Rust or Elixir with the browser UI a smaller part
+fullstack: browser UI and a server side together, features owned end to end: a Node.js, TypeScript, Deno or Bun server, or a server in another language when the UI is at least half the work
+backend: server side only, or the title says Backend or Server-Side; also a role that calls itself backend-heavy, or whose Java, Kotlin, Scala, Python, Go, C#, .NET, Ruby, PHP, Rust or Elixir server is most of the work with the browser UI a smaller part
 mobile: React Native, iOS, Android, Flutter
 cms: WordPress, Drupal, Shopify
 devops: DevOps, SRE, Platform or Cloud Engineer, or a week spent provisioning and operating AWS, GCP or Azure, CI/CD, containers and IaC rather than writing application features
 data: Data, ML or AI Engineer, Data Scientist
 design: Product Designer, UX/UI Designer
 management: Manager, Director, Head of, VP
-qa: QA, SDET or Test Engineer, including systems or kernel test roles
-fullstack: browser UI and a Node.js, TypeScript, Deno or Bun server side together, features owned end to end`;
+qa: QA, SDET or Test Engineer, including systems or kernel test roles`;
 
 /** How a label is compared, so the model may echo it in any case or spacing. */
 export function normalizeAreaLabel(raw: unknown): string {
