@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import React from 'react';
 
@@ -96,11 +96,12 @@ const OPTIONS = vi.hoisted(() => ({
   companies: ['Acme Corp', 'Globex'],
 }));
 
+const fetchSettings = vi.fn();
 const saveSettings = vi.fn();
 const testModel = vi.fn();
 const fetchMonitors = vi.fn();
 vi.mock('#src/api.js', () => ({
-  fetchSettings: () => Promise.resolve(VIEW),
+  fetchSettings: () => fetchSettings() as unknown,
   fetchOptions: () => Promise.resolve(OPTIONS),
   saveSettings: (...args: unknown[]) => saveSettings(...args) as unknown,
   testModel: (...args: unknown[]) => testModel(...args) as unknown,
@@ -113,6 +114,8 @@ beforeEach(() => {
   testModel.mockReset();
   fetchMonitors.mockReset();
   saveSettings.mockReset();
+  fetchSettings.mockReset();
+  fetchSettings.mockResolvedValue(VIEW);
   // The API answers with the settings as they now stand, so the form re-seeds.
   saveSettings.mockResolvedValue(VIEW);
 });
@@ -125,7 +128,7 @@ function Search() {
 
 const open = (path = '/settings') => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const rendered = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <SettingsPage />
@@ -133,6 +136,7 @@ const open = (path = '/settings') => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...rendered, client };
 };
 
 const tab = (name: string) => screen.getByRole('tab', { name });
@@ -140,7 +144,7 @@ const openTab = async (name: string) => fireEvent.click(await screen.findByRole(
 const search = () => screen.getByTestId('search').textContent;
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-const sent = () => saveSettings.mock.calls[0][0] as Record<string, unknown>;
+const sent = (call = 0) => saveSettings.mock.calls[call][0] as Record<string, unknown>;
 
 describe('SettingsPage', () => {
   it('fills the form from the API, lists first', async () => {
@@ -157,15 +161,63 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('link', { name: 'Jobs' }).getAttribute('href')).toBe('/');
   });
 
-  it('leaves an untouched secret out of the patch, so a stored one survives', async () => {
+  it('sends an empty patch when nothing changed, so a stored secret survives', async () => {
     open();
     await screen.findByLabelText('Keywords');
     save();
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
-    expect(sent()).not.toHaveProperty('openrouterApiKey');
-    expect(sent()).not.toHaveProperty('telegramBotToken');
-    expect(sent().keywords).toEqual(['react', 'typescript']);
+    expect(sent()).toEqual({});
+  });
+
+  it('sends only the field that was edited', async () => {
+    open();
+    fireEvent.change(await screen.findByLabelText(/Keywords a posting must hold/), {
+      target: { value: '2' },
+    });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent()).toEqual({ minKeywords: 2 });
+  });
+
+  it('measures the edit against the view the form was seeded from, not a later refetch', async () => {
+    const { client } = open();
+    fireEvent.change(await screen.findByLabelText(/Keywords a posting must hold/), {
+      target: { value: '2' },
+    });
+    // Another tab saved a different field meanwhile, and this tab refetched.
+    fetchSettings.mockResolvedValue({ ...VIEW, maxAgeDays: 30 });
+    await act(() => client.refetchQueries({ queryKey: ['settings'] }));
+    // TanStack Query tells its observers on a timeout, so the page sees the refetch one tick later.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent()).toEqual({ minKeywords: 2 });
+  });
+
+  it('measures the next edit against what the last save stored', async () => {
+    saveSettings.mockImplementation((update: Record<string, unknown>) =>
+      Promise.resolve({ ...VIEW, ...update, openrouterApiKey: '' }),
+    );
+    open();
+    fireEvent.change(await screen.findByLabelText(/Keywords a posting must hold/), {
+      target: { value: '2' },
+    });
+    await openTab('AI settings');
+    fireEvent.change(screen.getByLabelText(/OpenRouter API key/), { target: { value: 'sk-new' } });
+    save();
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(sent()).toEqual({ minKeywords: 2, openrouterApiKey: 'sk-new' });
+
+    fireEvent.change(screen.getByLabelText(/AI model/), {
+      target: { value: 'moonshotai/kimi-k3' },
+    });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toEqual({ openrouterPaidModel: 'moonshotai/kimi-k3' });
   });
 
   it('sends a secret once it is typed into', async () => {
@@ -325,7 +377,7 @@ describe('SettingsPage', () => {
     save();
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
-    expect(sent().allowedLanguages).toEqual(['English']);
+    expect(sent()).not.toHaveProperty('allowedLanguages');
   });
 
   it('saves the ghost switch', async () => {
@@ -490,11 +542,12 @@ describe('SettingsPage', () => {
       save();
 
       await waitFor(() => expect(saveSettings).toHaveBeenCalled());
-      expect(sent().scrapeWorkers).toBe(5);
-      expect(sent().botBypassMode).toBe('off');
-      expect(sent().chromeCdpUrl).toBe('http://127.0.0.1:9333');
-      expect(sent().botFocusTab).toBe(false);
-      expect(sent().dataDir).toBe('');
+      expect(sent()).toEqual({
+        scrapeWorkers: 5,
+        botBypassMode: 'off',
+        chromeCdpUrl: 'http://127.0.0.1:9333',
+        botFocusTab: false,
+      });
     });
 
     it('lists the monitors xrandr names on request, and a click fills the field', async () => {

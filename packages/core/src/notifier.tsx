@@ -245,6 +245,8 @@ async function sendEmail(results: SiteResult[]): Promise<void> {
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.secure,
+    // Otherwise a man in the middle strips STARTTLS and the password goes out in clear text.
+    requireTLS: !config.smtp.secure,
     ...(config.smtp.user ? { auth: { user: config.smtp.user, pass: config.smtp.pass } } : {}),
   });
 

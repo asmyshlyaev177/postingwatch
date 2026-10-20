@@ -8,21 +8,36 @@ export type Draft = Settings;
 export type SetSetting = <K extends keyof Draft>(key: K, value: Draft[K]) => void;
 type WorkType = (typeof WORK_TYPES)[number];
 
-const SECRET_FIELDS: SecretKey[] = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'];
+const SECRET_FIELDS: readonly string[] = [
+  'openrouterApiKey',
+  'telegramBotToken',
+  'smtpPass',
+] satisfies SecretKey[];
+const VIEW_ONLY_FIELD: Exclude<keyof SettingsView, keyof Settings> = 'secretsSet';
 
 const MONTHS_PER_YEAR = 12;
 
 const toDraft = (view: SettingsView): Draft => ({ ...view });
 
+const isSameValue = (a: unknown, b: unknown): boolean =>
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && a.every((item, i) => item === b[i])
+    : a === b;
+
 /** The form's save; `SearchStep` has its own, which renders boards into job sites instead. */
-export function toSettingsUpdate(draft: Draft, dirtySecrets: Set<SecretKey>): SettingsUpdate {
-  const update: SettingsUpdate = { ...draft };
-  // An untouched secret input is blank because the API never sent its value,
-  // so leaving it in would clear a stored one.
-  for (const key of SECRET_FIELDS) {
-    if (!dirtySecrets.has(key)) delete update[key];
-  }
-  return update;
+export function toSettingsUpdate(
+  draft: Draft,
+  base: Settings,
+  dirtySecrets: ReadonlySet<string>,
+): SettingsUpdate {
+  // Only what changed, so the server's `[settings] updated` line records exactly the edit.
+  const isChanged = ([key, value]: [string, unknown]): boolean => {
+    if (key === VIEW_ONLY_FIELD) return false;
+    // The base never holds a secret's value, so only a typed-into secret is sent.
+    if (SECRET_FIELDS.includes(key)) return dirtySecrets.has(key);
+    return !isSameValue(value, base[key as keyof Settings]);
+  };
+  return Object.fromEntries(Object.entries(draft).filter(isChanged)) as SettingsUpdate;
 }
 
 export const toggledWorkTypes = (workTypes: WorkType[], type: WorkType, on: boolean): WorkType[] =>
@@ -48,13 +63,18 @@ export function useSettingsDraft() {
   const settings = useSettings();
   const save = useSaveSettings();
   const [draft, setDraft] = useState<Draft | null>(null);
+  // The view the draft was seeded from: measured against a live refetch, a field another
+  // tab saved would look edited here and be written back over that save.
+  const [base, setBase] = useState<SettingsView | null>(null);
   const [dirtySecrets, setDirtySecrets] = useState<Set<SecretKey>>(new Set());
   const view = settings.data;
 
   // Seeded only while there is no draft, so a refetch landing mid-edit cannot
   // throw away what has been typed.
   useEffect(() => {
-    if (!draft && view) setDraft(toDraft(view));
+    if (draft || !view) return;
+    setDraft(toDraft(view));
+    setBase(view);
   }, [draft, view]);
 
   const set: SetSetting = (key, value) => {
@@ -74,8 +94,15 @@ export function useSettingsDraft() {
   const secretPlaceholder = (key: SecretKey) =>
     view?.secretsSet?.[key] ? 'stored — type to replace' : 'not set';
 
+  // Nothing changed still sends `{}`, so the "Saved" note shows; the server writes nothing.
   const submit = () => {
-    if (draft) save.mutate(toSettingsUpdate(draft, dirtySecrets));
+    if (!draft || !base) return;
+    save.mutate(toSettingsUpdate(draft, base, dirtySecrets), {
+      onSuccess: (saved) => {
+        setBase(saved);
+        setDirtySecrets(new Set());
+      },
+    });
   };
 
   const salary = useSalaryUnit(draft, set);

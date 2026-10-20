@@ -238,6 +238,19 @@ describe('writeSettings', () => {
     expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
     expect(config.maxAgeDays).toBe(7);
   });
+
+  it('leaves the file alone and logs nothing for an update that changes nothing', () => {
+    writeSettings({ maxAgeDays: 7 });
+    const before = fs.statSync(files.settings).ino;
+    vi.mocked(log).mockClear();
+
+    const view = writeSettings({});
+
+    expect(view.maxAgeDays).toBe(7);
+    // saveFile renames a temp file over the old one, so a rewrite shows as a new inode.
+    expect(fs.statSync(files.settings).ino).toBe(before);
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('[settings] updated'));
+  });
 });
 
 describe('what the job sites and the prompt may hold', () => {

@@ -181,6 +181,15 @@ export const MULTILINE_KEYS = new Set(['MERGED_PROMPT', 'JOB_SITES', 'AREAS', 'P
 export const SECRET_KEYS = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'] as const;
 export type SecretKey = (typeof SECRET_KEYS)[number];
 
+/** The settings that decide where each secret is sent. A read blanks the secrets, so pointing
+ *  one at a new server is the only way to read it: such a change needs the secret retyped. */
+export const SECRET_DESTINATIONS = {
+  openrouterApiKey: ['openrouterUrl'],
+  smtpPass: ['smtpHost', 'smtpPort', 'smtpSecure'],
+  // Its address is TELEGRAM_API_BASE, read from the environment only, never written here.
+  telegramBotToken: [],
+} as const satisfies Record<SecretKey, readonly SettingKey[]>;
+
 /** A patch: what it leaves out keeps its stored value, secrets included. */
 export const settingsUpdate = settings.partial();
 export type SettingsUpdate = z.infer<typeof settingsUpdate>;

@@ -27,6 +27,7 @@ import {
   readOptions,
   readSettings,
   reloadSettings,
+  SecretDestinationError,
   settingsUpdate,
   writeSettings,
 } from '@postingwatch/core/settings';
@@ -410,6 +411,10 @@ export function createApp(hooks: ServerHooks = {}): App {
       const saved: SettingsView = writeSettings(body);
       res.json(saved);
     } catch (err) {
+      if (err instanceof SecretDestinationError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       // The value was already validated above, so what is left is the file
       // itself — unwritable, or full. Nothing has been applied.
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

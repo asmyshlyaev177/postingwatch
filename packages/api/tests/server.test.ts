@@ -105,6 +105,8 @@ import {
 } from '@postingwatch/core/model-health';
 import { startWorker } from '@postingwatch/core/queue';
 import type { Worker } from '@postingwatch/core/queue';
+import { ENV_KEYS, SECRET_DESTINATIONS, SECRET_KEYS } from '@postingwatch/core/settings';
+import type { SettingKey, SettingsView } from '@postingwatch/core/settings';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import type { Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
@@ -737,6 +739,129 @@ describe('settings', () => {
     expect(refused.status).toBe(400);
     expect(config.botBypass.mode).toBe('off');
   });
+});
+
+// The API has no auth, so whoever reaches it could point a stored secret at their own server.
+describe('settings: where a stored secret is sent', () => {
+  const OLD_URL = 'https://openrouter.example/api';
+  const EVIL_URL = 'https://evil.example/api';
+
+  const readView = async () => (await call('GET', '/api/settings')).json as SettingsView;
+  const errorOf = (json: unknown) => (json as { error: string }).error;
+
+  beforeEach(async () => {
+    const seeded = await call('PATCH', '/api/settings', {
+      openrouterApiKey: 'sk-stored',
+      openrouterUrl: OLD_URL,
+      smtpPass: 'app-password',
+      smtpHost: 'smtp.gmail.com',
+      smtpPort: 587,
+      smtpSecure: false,
+      maxAgeDays: 7,
+    });
+    expect(seeded.status).toBe(200);
+  });
+
+  it('refuses a new OpenRouter URL without the key, and keeps the old one in file and config', async () => {
+    const { status, json } = await call('PATCH', '/api/settings', { openrouterUrl: EVIL_URL });
+
+    expect(status).toBe(400);
+    expect(errorOf(json)).toContain('OPENROUTER_URL');
+    expect(config.openrouter.url).toBe(OLD_URL);
+    // GET reloads settings.jsonc first, so this reads the file as well as the live config.
+    expect((await readView()).openrouterUrl).toBe(OLD_URL);
+    expect(fs.readFileSync(settingsFile, 'utf8')).not.toContain(EVIL_URL);
+  });
+
+  it('takes a new OpenRouter URL when the key comes in the same save', async () => {
+    const { status } = await call('PATCH', '/api/settings', {
+      openrouterUrl: EVIL_URL,
+      openrouterApiKey: 'sk-retyped',
+    });
+
+    expect(status).toBe(200);
+    expect(config.openrouter.url).toBe(EVIL_URL);
+    expect(config.openrouter.apiKey).toBe('sk-retyped');
+  });
+
+  it("takes the dashboard's whole-form save, which leaves an unedited secret out", async () => {
+    const view = await readView();
+    const { secretsSet: _set, ...form } = view;
+    for (const key of SECRET_KEYS) delete form[key];
+
+    const { status } = await call('PATCH', '/api/settings', { ...form, maxAgeDays: 11 });
+
+    expect(status).toBe(200);
+    expect(config.maxAgeDays).toBe(11);
+    expect(config.openrouter.apiKey).toBe('sk-stored');
+  });
+
+  it('applies nothing from a refused save, not even its harmless fields', async () => {
+    const { status } = await call('PATCH', '/api/settings', {
+      openrouterUrl: EVIL_URL,
+      maxAgeDays: 30,
+    });
+
+    expect(status).toBe(400);
+    expect(config.maxAgeDays).toBe(7);
+    expect((await readView()).maxAgeDays).toBe(7);
+  });
+
+  it('refuses a new SMTP host without the password, and takes it with the password', async () => {
+    const refused = await call('PATCH', '/api/settings', { smtpHost: 'smtp.evil.example' });
+    expect(refused.status).toBe(400);
+    expect(errorOf(refused.json)).toContain('SMTP_HOST');
+    expect(config.smtp.host).toBe('smtp.gmail.com');
+
+    const taken = await call('PATCH', '/api/settings', {
+      smtpHost: 'smtp.fastmail.example',
+      smtpPass: 'new-app-password',
+    });
+    expect(taken.status).toBe(200);
+    expect(config.smtp.host).toBe('smtp.fastmail.example');
+  });
+
+  it('takes a new URL when no key is stored, since there is nothing to send', async () => {
+    expect((await call('PATCH', '/api/settings', { openrouterApiKey: '' })).status).toBe(200);
+
+    const { status } = await call('PATCH', '/api/settings', { openrouterUrl: EVIL_URL });
+
+    expect(status).toBe(200);
+    expect(config.openrouter.url).toBe(EVIL_URL);
+  });
+
+  it('names a destination for every secret', () => {
+    expect(Object.keys(SECRET_DESTINATIONS).sort()).toEqual([...SECRET_KEYS].sort());
+  });
+
+  /** A valid value other than `current`, of the same type. */
+  const changedValue = (current: unknown): unknown => {
+    if (typeof current === 'boolean') return !current;
+    if (typeof current === 'number') return current + 1;
+    return 'https://changed.example';
+  };
+
+  for (const secret of SECRET_KEYS) {
+    for (const destination of SECRET_DESTINATIONS[secret]) {
+      it(`guards ${secret} against a change to ${destination}`, async () => {
+        await call('PATCH', '/api/settings', { [secret]: 'stored-secret' });
+        const current = (await readView())[destination as SettingKey];
+        const next = changedValue(current);
+
+        const refused = await call('PATCH', '/api/settings', { [destination]: next });
+        expect(refused.status).toBe(400);
+        expect(errorOf(refused.json)).toContain(ENV_KEYS[destination]);
+        expect((await readView())[destination]).toEqual(current);
+
+        const taken = await call('PATCH', '/api/settings', {
+          [destination]: next,
+          [secret]: 'retyped-secret',
+        });
+        expect(taken.status).toBe(200);
+        expect((await readView())[destination]).toEqual(next);
+      });
+    }
+  }
 });
 
 describe('job sites in settings', () => {

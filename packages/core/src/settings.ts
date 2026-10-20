@@ -5,7 +5,12 @@ import { log } from './debug.js';
 import { knownCompanies, knownLocations } from './jobs.js';
 import { supportedLanguages } from './language.js';
 import { gazetteerNames } from './location/gazetteer-names.js';
-import { MULTILINE_KEYS, settingsUpdate } from './settings-schema.js';
+import {
+  MULTILINE_KEYS,
+  SECRET_DESTINATIONS,
+  SECRET_KEYS,
+  settingsUpdate,
+} from './settings-schema.js';
 import { ENV_KEYS, noteFor, readSettingsFromEnv, toEnvValue } from './settings-registry.js';
 import type {
   SecretKey,
@@ -150,14 +155,53 @@ function setKeys(text: string, entries: [SettingKey, Settings[SettingKey]][]): s
 const currentFileText = (): string =>
   fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : seedFile();
 
+/** A save that would send a stored secret to a new address without the secret retyped. */
+export class SecretDestinationError extends Error {
+  override name = 'SecretDestinationError';
+}
+
+/** Compared as the value reads back, so a blank that means the default is no change. */
+function isChangedBy(clean: SettingsUpdate, field: SettingKey, current: Settings): boolean {
+  const value = clean[field];
+  if (value === undefined) return false;
+  const envKey = ENV_KEYS[field];
+  const next = readSettingsFromEnv({ ...process.env, [envKey]: toEnvValue(value, envKey) });
+  return next[field] !== current[field];
+}
+
+/** Each destination this update moves, with the stored secret it would carry there unretyped. */
+function findUnconfirmedMoves(clean: SettingsUpdate): [SecretKey, SettingKey][] {
+  const current = readSettingsFromEnv(process.env);
+  const stored = storedSecrets();
+  return SECRET_KEYS.flatMap((secret) => {
+    if (!stored[secret] || clean[secret]) return [];
+    const destinations: readonly SettingKey[] = SECRET_DESTINATIONS[secret];
+    return destinations
+      .filter((field) => isChangedBy(clean, field, current))
+      .map((field): [SecretKey, SettingKey] => [secret, field]);
+  });
+}
+
+function assertSecretsKeepTheirAddress(clean: SettingsUpdate): void {
+  const [move] = findUnconfirmedMoves(clean);
+  if (!move) return;
+  const [secret, field] = move.map((key) => ENV_KEYS[key]);
+  throw new SecretDestinationError(
+    `Changing ${field} sends the stored ${secret} to the new address, so enter ${secret} again in the same save.`,
+  );
+}
+
 /** Persist to settings.jsonc, then apply to the running process. */
 export function writeSettings(update: SettingsUpdate): SettingsView {
-  // Parsed here rather than only at the route: a bad value would otherwise
-  // reach the file and the live config through any other caller.
+  // Parsed and guarded here rather than only at the route: a bad value would
+  // otherwise reach the file and the live config through any other caller.
   const clean = settingsUpdate.parse(update);
+  assertSecretsKeepTheirAddress(clean);
   const entries = (Object.entries(clean) as [SettingKey, Settings[SettingKey]][]).filter(
     ([, value]) => value !== undefined,
   );
+  // An empty save is a no-op, so it neither rewrites the file nor logs an empty `updated` line.
+  if (entries.length === 0) return readSettings();
 
   saveFile(setKeys(currentFileText(), entries));
 
