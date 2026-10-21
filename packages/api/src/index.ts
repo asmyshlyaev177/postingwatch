@@ -14,7 +14,7 @@ import { settledEvents, upsertEvents } from './events.js';
 import { logToRun, stopFetchRun } from './fetch-run.js';
 import { armFetchSchedule, stopFetchSchedule } from './fetch-schedule.js';
 import { scheduleHousekeeping } from './housekeeping.js';
-import { startBrowserContainerRefresh } from './container-build.js';
+import { startBrowserContainerRefresh, stopBrowserContainerOnExit } from './container-build.js';
 import { createApp } from './server.js';
 import { stopSiteBrowsers } from './site-browser.js';
 import { runStartup } from './startup.js';
@@ -118,7 +118,8 @@ const shutdown = async () => {
   stopFetchRun();
   stopSiteBrowsers();
   stopDigest();
-  await worker.stop();
+  // After the run's stop: its sidecar reads EOF and closes the browsers within docker stop's grace.
+  await Promise.all([worker.stop(), stopBrowserContainerOnExit()]);
   process.exit(0);
 };
 process.on('SIGINT', shutdown);

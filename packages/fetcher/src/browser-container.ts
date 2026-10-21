@@ -408,6 +408,25 @@ async function findWindowOf(pids: string[]): Promise<string | null> {
   return null;
 }
 
+// docker stop's grace before it kills: supervisord ends Brave, which writes its profile out.
+const STOP_GRACE_SECONDS = 10;
+// Past the grace, so a daemon that stopped answering cannot hold the API's exit.
+const STOP_TIMEOUT_MS = 30_000;
+
+/** Stops the container if one runs; none, or no docker at all, is nothing to stop. */
+export async function stopBrowserContainer(): Promise<void> {
+  try {
+    const args = ['stop', '--time', String(STOP_GRACE_SECONDS), BROWSER_CONTAINER_NAME];
+    await run('docker', args, { timeout: STOP_TIMEOUT_MS });
+    log('[browser-container] stopped the container');
+  } catch (err) {
+    log(
+      `[browser-container] nothing stopped: ${err instanceof Error ? err.message : err}`,
+      'debug',
+    );
+  }
+}
+
 export async function raiseContainerWindow(port: number): Promise<void> {
   try {
     // /usr/bin/brave-browser is a script that does not exec, so it matches too, ahead of the browser.

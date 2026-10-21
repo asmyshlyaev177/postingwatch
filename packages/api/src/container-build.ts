@@ -110,3 +110,16 @@ export function readBrowserContainerStatus(): BrowserContainerStatus {
   if (mode !== 'off' && status.mode !== mode && !inFlight) startBrowserContainerRefresh();
   return getBrowserContainerStatus();
 }
+
+/** For the API's shutdown: the container's browsers and GPU have no use once it is gone. */
+export async function stopBrowserContainerOnExit(): Promise<void> {
+  try {
+    const { stopBrowserContainer } = await import('@postingwatch/fetcher/browser-container');
+    await stopBrowserContainer();
+  } catch (err) {
+    log(
+      `[browser-container] stop on exit failed: ${err instanceof Error ? err.message : err}`,
+      'warn',
+    );
+  }
+}

@@ -43,8 +43,10 @@ const buildBrowserImage = vi.fn(async (onLine: (line: string) => void) => {
   if (buildError) throw buildError;
   return 'built' as const;
 });
+const stopBrowserContainer = vi.fn(async () => {});
 vi.mock('@postingwatch/fetcher/browser-container', () => ({
   buildBrowserImage: (onLine: (line: string) => void) => buildBrowserImage(onLine),
+  stopBrowserContainer: () => stopBrowserContainer(),
 }));
 
 const loadModule = () => import('#src/container-build.js');
@@ -58,6 +60,7 @@ async function finishBuild(): Promise<void> {
 beforeEach(() => {
   vi.resetModules();
   checkContainerDeps.mockClear();
+  stopBrowserContainer.mockClear();
   checkContainerDeps.mockImplementation(async () => OK_CHECKS);
   buildBrowserImage.mockClear();
   getAgentPrompt.mockClear();
@@ -192,5 +195,20 @@ describe('readBrowserContainerStatus', () => {
     const mod = await loadModule();
     expect(mod.readBrowserContainerStatus()).toMatchObject({ mode: 'off', state: 'off' });
     expect(checkContainerDeps).not.toHaveBeenCalled();
+  });
+});
+
+describe('stopping with the API', () => {
+  it('stops the container whatever the setting, since one may outlive a switch back to off', async () => {
+    fakeConfig.browserContainer = 'off';
+    const { stopBrowserContainerOnExit } = await loadModule();
+    await stopBrowserContainerOnExit();
+    expect(stopBrowserContainer).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the API exit even when the stop fails', async () => {
+    stopBrowserContainer.mockRejectedValueOnce(new Error('daemon gone'));
+    const { stopBrowserContainerOnExit } = await loadModule();
+    await expect(stopBrowserContainerOnExit()).resolves.toBeUndefined();
   });
 });

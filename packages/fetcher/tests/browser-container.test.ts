@@ -416,6 +416,24 @@ describe('buildBrowserImage', () => {
   });
 });
 
+describe('stopBrowserContainer', () => {
+  it('stops the container, giving Brave time to close its profiles', async () => {
+    const { stopBrowserContainer } = await loadModule();
+    await stopBrowserContainer();
+    expect(calls).toEqual([['docker', 'stop', '--time', '10', 'postingwatch-browser']]);
+  });
+
+  it('takes no container, or no docker at all, as nothing to stop', async () => {
+    const { stopBrowserContainer } = await loadModule();
+    replies = { stop: { error: new Error('Error response from daemon: No such container') } };
+    await expect(stopBrowserContainer()).resolves.toBeUndefined();
+    replies = {
+      stop: { error: Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' }) },
+    };
+    await expect(stopBrowserContainer()).resolves.toBeUndefined();
+  });
+});
+
 describe('raiseContainerWindow', () => {
   // As measured 2026-10-21: the launcher script and the browser both carry the flag, only the browser a window.
   it('activates the window of whichever matching process owns one', async () => {
