@@ -11,6 +11,7 @@ import {
   killProcessTree,
   TREE_SPAWN_OPTIONS,
 } from '@postingwatch/core/process-tree';
+import { ensureBrowserContainer, getSidecarSpawn, isContainerMode } from './browser-container.js';
 import { findUv, getSidecarArgs, getUvEnv } from './uv.js';
 
 // The first `uv run` after a dependency change resolves the environment before
@@ -54,6 +55,8 @@ interface Reply {
 }
 
 let child: ChildProcess | null = null;
+// Shared by every request that arrives while the container comes up, so they get one sidecar.
+let starting: Promise<ChildProcess> | null = null;
 let nextId = 1;
 const pending = new Map<number, (reply: Reply) => void>();
 
@@ -77,10 +80,31 @@ function consumeLine(line: string): void {
   resolve(reply);
 }
 
-function startChild(): ChildProcess {
-  // The pid lets the child end itself when this process dies without closing stdin. A tree of its
-  // own, so the kill in shutdownSidecar reaches Python and its browsers, not only the uv wrapper.
-  const proc = spawn(findUv() ?? 'uv', getSidecarArgs([String(process.pid)]), {
+/** The command line for the sidecar: uv here, or `docker exec` into the browser container. */
+async function getSidecarCommand(): Promise<{ command: string; args: string[] }> {
+  // The pid lets the child end itself when this process dies without closing stdin.
+  if (!isContainerMode())
+    return { command: findUv() ?? 'uv', args: getSidecarArgs([String(process.pid)]) };
+  await ensureBrowserContainer();
+  // No pid: the container cannot see host pids, so the sidecar would read its owner as gone and
+  // quit. stdin EOF, which a dead or killed `docker exec` client also gives, stops it instead.
+  return getSidecarSpawn();
+}
+
+function getChild(): Promise<ChildProcess> {
+  if (child) return Promise.resolve(child);
+  starting ??= getSidecarCommand()
+    .then(({ command, args }) => (child = startChild(command, args)))
+    .finally(() => {
+      starting = null;
+    });
+  return starting;
+}
+
+function startChild(command: string, args: string[]): ChildProcess {
+  // A tree of its own, so the kill in shutdownSidecar reaches Python and its browsers, not only
+  // the uv wrapper.
+  const proc = spawn(command, args, {
     ...TREE_SPAWN_OPTIONS,
     stdio: ['pipe', 'pipe', 'pipe'],
     cwd: repoRoot,
@@ -102,7 +126,8 @@ function startChild(): ChildProcess {
 
   proc.on('error', (err) => {
     const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
-    const hint = missing ? ' — uv is not installed, and `pnpm start` installs it' : '';
+    const hint =
+      missing && !isContainerMode() ? ' — uv is not installed, and `pnpm start` installs it' : '';
     failAllPending(`sidecar failed to start: ${err.message}${hint}`);
     child = null;
   });
@@ -121,7 +146,7 @@ function startChild(): ChildProcess {
 }
 
 async function request(cmd: string, payload: object, timeoutMs: number): Promise<Reply> {
-  child ??= startChild();
+  const proc = await getChild();
   const id = nextId++;
   const reply = await new Promise<Reply>((resolve) => {
     const timer = setTimeout(() => {
@@ -132,7 +157,7 @@ async function request(cmd: string, payload: object, timeoutMs: number): Promise
       clearTimeout(timer);
       resolve(r);
     });
-    child!.stdin!.write(`${JSON.stringify({ id, cmd, ...payload })}\n`);
+    proc.stdin!.write(`${JSON.stringify({ id, cmd, ...payload })}\n`);
   });
   if (!reply.ok) throw new Error(reply.error ?? `sidecar ${cmd} failed`);
   return reply;
@@ -165,7 +190,8 @@ export async function solveCaptcha(
  * the child stops each browser on EOF — with a kill only if it overstays.
  */
 export async function shutdownSidecar(timeoutMs = 10_000): Promise<void> {
-  const proc = child;
+  // A sidecar still starting would otherwise come up after the shutdown and outlive it.
+  const proc = child ?? (await starting?.catch(() => null));
   if (!proc) return;
   child = null;
   failAllPending('sidecar shutting down');

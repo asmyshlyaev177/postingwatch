@@ -35,7 +35,7 @@ export const SEARCH_WINDOW_CLASS = 'postingwatch-search';
 // then leave every PostingWatch browser out by class instead of reopening it at login.
 export const BROWSER_WINDOW_CLASS = 'postingwatch-browser';
 
-interface WindowPlan {
+export interface WindowPlan {
   /** Native Wayland forbids both absolute positioning and Chromium's own
    *  per-profile bounds persistence, so pinning needs XWayland. */
   useX11: boolean;

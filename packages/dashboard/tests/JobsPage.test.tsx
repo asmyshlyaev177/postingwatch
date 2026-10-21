@@ -68,6 +68,17 @@ vi.mock('#src/api.js', () => ({
     nextRunAt: null,
   }),
   putFetchSchedule: vi.fn(),
+  fetchBrowserContainer: vi.fn().mockResolvedValue({
+    mode: 'off',
+    state: 'off',
+    checks: [],
+    agentPrompt: null,
+    log: [],
+    startedAt: null,
+    endedAt: null,
+    error: null,
+  }),
+  fetchSettings: vi.fn().mockResolvedValue({ browserContainer: 'off' }),
 }));
 
 import { JobsPage } from '#src/pages/JobsPage.js';

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchOptions, fetchSettings, saveSettings } from '../api';
 import type { Health, SettingsUpdate } from '../api';
+import { BROWSER_CONTAINER_KEY } from './useBrowserContainer';
 
 const SETTINGS_KEY = ['settings'] as const;
 
@@ -36,6 +37,8 @@ export function useSaveSettings() {
       void queryClient.invalidateQueries({ queryKey: ['health'] });
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['counts'] });
+      // A save that turns the container on or changes its GPU starts a check on the API.
+      void queryClient.invalidateQueries({ queryKey: BROWSER_CONTAINER_KEY });
     },
   });
 }

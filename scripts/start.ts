@@ -172,6 +172,21 @@ async function openDashboardWhenUp(url: string): Promise<void> {
   say(`WARNING: no API answered at ${url}, so the dashboard was not opened`);
 }
 
+/** The container's browsers have no window on this desktop, so `--open` shows the neko tab too. */
+async function openBrowserContainerView(): Promise<void> {
+  // Imported in place: it loads config, which runs on import, and no module the CLI imports may.
+  const container = await import('@postingwatch/fetcher/browser-container');
+  if (!container.isContainerMode()) return;
+  say('starting the browser container; its first build may take several minutes');
+  try {
+    await container.ensureBrowserContainer();
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return say(`WARNING: the browser container did not start: ${reason}`);
+  }
+  openInDefaultBrowser(container.getBrowserViewUrl());
+}
+
 export async function main(): Promise<void> {
   const shouldOpenDashboard = process.argv.includes('--open');
   // The run that finds no settings.jsonc is the install, so the shortcut is added once, here; the
@@ -187,13 +202,16 @@ export async function main(): Promise<void> {
   const url = getLocalApiUrl(config.api.host, config.api.port);
   if (await isApiAnswering(url)) {
     say(`an API already answers at ${url}; leaving it running`);
-    if (shouldOpenDashboard) openInDefaultBrowser(url);
-    return;
+    if (!shouldOpenDashboard) return;
+    openInDefaultBrowser(url);
+    return openBrowserContainerView();
   }
   await prepare();
   const proxyPort = config.portless ? registerPortless(url, config.api.port) : null;
   say(`starting the API: the dashboard is at ${url}`);
   await import('@postingwatch/api/index');
   if (proxyPort) void announcePortlessName(proxyPort);
-  if (shouldOpenDashboard) void openDashboardWhenUp(url);
+  if (!shouldOpenDashboard) return;
+  await openDashboardWhenUp(url);
+  await openBrowserContainerView();
 }

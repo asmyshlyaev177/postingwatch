@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@postingwatch/core": "workspace:*",
+    "@postingwatch/fetcher": "workspace:*",
     "express": "^5.1.0",
     "ws": "^8.21.0",
     "zod": "^4.6.5"

@@ -24,6 +24,7 @@ fetcher ──▶ core ◀── api        dashboard ──HTTP──▶ api �
   readers, `scraper.ts` (list → fetch → parse → submit), `client.ts` (HTTP to
   the API), `site-health.ts` (write side), `run.ts`. Run by hand:
   `pnpm fetcher`. No cron.
+- `packages/browser-container`: the Docker image `BROWSER_CONTAINER` runs the sidecar and its browsers in (`packages/fetcher/src/browser-container.ts` starts it).
 - `packages/api` (`@postingwatch/api`): express. `contract.ts` (zod schemas, the one
   description of the API; types inferred from it), `server.ts` (routes, the
   dashboard bundle), `live.ts` (the two WebSocket streams), `fetch-run.ts` and

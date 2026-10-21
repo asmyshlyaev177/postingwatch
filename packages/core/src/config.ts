@@ -3,6 +3,7 @@ import { getLocalApiUrl } from './api-address.js';
 import { repoRoot, resolveFromRoot, settingsFile } from './paths.js';
 import { parseBotBypassMode } from './bot-bypass-modes.js';
 import type { BotBypassMode } from './bot-bypass-modes.js';
+import type { BrowserContainerMode } from './browser-container-modes.js';
 import { readSettingsFile } from './settings-file.js';
 import { readSettingsFromEnv, SETTINGS } from './settings-registry.js';
 import type { Settings } from './settings-registry.js';
@@ -45,8 +46,16 @@ const MULTILINE_ENV_KEYS = new Set(
 const pathUnderRoot = (written: string, fallback: string): string =>
   written ? resolveFromRoot(written) : path.resolve(root, 'data', fallback);
 
+const containerProfileRoot = path.resolve(root, 'data', 'container-profiles');
+
+/** The container's Brave cannot read cookies the host keyring encrypted, and its version may
+ *  upgrade a profile the host still opens, so each profile gets a twin of the same name there. */
+const getProfileDir = (mode: BrowserContainerMode, hostDir: string): string =>
+  mode === 'off' ? hostDir : path.join(containerProfileRoot, path.basename(hostDir));
+
 function buildConfig() {
   const s: Settings = readSettingsFromEnv(process.env);
+  const profileDir = (hostDir: string) => getProfileDir(s.browserContainer, hostDir);
 
   // SEARCH_PROFILE_COUNT>1 spreads Google query volume over a pool of aged
   // profiles so no single one looks like a metronome.
@@ -62,19 +71,23 @@ function buildConfig() {
     browserPath: s.browserPath ? resolveFromRoot(s.browserPath) : '',
     /** A postingwatch-owned profile, so it can always bind --remote-debugging-port.
      *  Point at your real Brave profile to reuse its cookies (close it first). */
-    chromeUserDataDir: pathUnderRoot(s.chromeUserDataDir, 'browser-profile'),
+    chromeUserDataDir: profileDir(pathUnderRoot(s.chromeUserDataDir, 'browser-profile')),
     /** One window class for every browser PostingWatch launches, in place of postingwatch-browser and
      *  postingwatch-search, so one compositor rule places them all; '' keeps each browser's own. */
     windowClass: s.windowClass,
+    /** off, or the GPU the container's browsers render on (browser-container.ts). */
+    browserContainer: s.browserContainer,
+    /** Where the container's profiles persist on this machine. */
+    containerProfileRoot,
 
     /** Google queries only: an automated search can flag the ACCOUNT, not just
      *  the IP, so they never run on your login. Sign a throwaway account in once. */
     searchCdpUrl: s.searchCdpUrl,
     searchLaunchPort: s.searchLaunchPort,
-    searchUserDataDir: _searchProfileBase,
+    searchUserDataDir: profileDir(_searchProfileBase),
     /** Aged profiles to rotate between, one random pick per run. Single entry
      *  (default) = no rotation. Google only. */
-    searchProfileDirs: _searchProfileDirs,
+    searchProfileDirs: _searchProfileDirs.map(profileDir),
     /** Google queries per profile before the sweep rotates mid-run, jittered
      *  within [3, this] so it is no fixed cadence. Needs SEARCH_PROFILE_COUNT>1. */
     searchesPerProfile: s.searchesPerProfile,

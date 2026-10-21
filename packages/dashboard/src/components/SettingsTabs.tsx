@@ -3,6 +3,7 @@ import { SETTINGS_TABS, type SettingsTab } from '../routes';
 import { cn } from '../lib/utils';
 
 const LABELS: Record<SettingsTab, string> = {
+  main: 'Main',
   filtering: 'Filtering',
   ai: 'AI settings',
   notifications: 'Notifications',

@@ -60,7 +60,7 @@ describe('the settings queries', () => {
 describe('saving the settings', () => {
   const invalidated = () => vi.spyOn(client, 'invalidateQueries');
 
-  it('puts the answer in the cache and refreshes the list, its tabs and health', async () => {
+  it('puts the answer in the cache and refreshes the list, its tabs, health and the container status', async () => {
     const spy = invalidated();
     const { result } = renderHook(() => useSaveSettings(), { wrapper });
     act(() => result.current.mutate({ maxAgeDays: 3 }));
@@ -69,7 +69,7 @@ describe('saving the settings', () => {
     expect(saveSettings).toHaveBeenCalledWith({ maxAgeDays: 3 });
     expect(client.getQueryData(['settings'])).toEqual({ ...VIEW, maxAgeDays: 3 });
     const keys = spy.mock.calls.map(([f]) => (f?.queryKey as string[])[0]).sort();
-    expect(keys).toEqual(['counts', 'health', 'jobs']);
+    expect(keys).toEqual(['browser-container', 'counts', 'health', 'jobs']);
   });
 
   it('marks setup done the moment a key is saved, without waiting on health', async () => {

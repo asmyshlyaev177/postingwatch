@@ -21,7 +21,14 @@ export function setupStepOf(param: string | null): SetupStep {
 export const jobPath = (id: number): string => generatePath(JOB_PATH, { id: String(id) });
 
 /** The settings tabs in order; the first is the one a bare /settings opens. */
-export const SETTINGS_TABS = ['filtering', 'ai', 'notifications', 'sites', 'advanced'] as const;
+export const SETTINGS_TABS = [
+  'main',
+  'filtering',
+  'ai',
+  'notifications',
+  'sites',
+  'advanced',
+] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export const settingsPath = (tab: SettingsTab): string =>

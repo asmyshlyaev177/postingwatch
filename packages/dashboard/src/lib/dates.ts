@@ -24,3 +24,9 @@ export const formatPosted = (posted: string): string => {
   if (monthNumber === 0) return posted;
   return `${year}-${String(monthNumber).padStart(2, '0')}-${day} ${time}`;
 };
+
+/** How long a run has been going, at the granularity anyone reads it at. */
+export function elapsedOf(startedAt: number, now: number): string {
+  const secs = Math.max(0, Math.round((now - startedAt) / 1000));
+  return `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
+}

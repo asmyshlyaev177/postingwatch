@@ -19,6 +19,8 @@ import {
   SearchMatchSelect,
   Section,
 } from '../components/settings-fields';
+import { BrowserContainerField } from '../components/BrowserContainerField';
+import { BrowserContainerStatus } from '../components/BrowserContainerStatus';
 import { LineCommentTextarea } from '../components/LineCommentTextarea';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -147,16 +149,7 @@ export function SettingsPage() {
 
           {draft && (
             <>
-              <SettingsTabPanel tab="filtering" active={tab}>
-                <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/40 bg-primary/5 px-4 py-3">
-                  <p className="min-w-0 flex-1 text-sm text-foreground">
-                    Searching for something else? Describe it, and the model drafts the keywords,
-                    areas and boards for it.
-                  </p>
-                  <Button size="sm" asChild>
-                    <Link to={setupPath('search')}>Describe the search</Link>
-                  </Button>
-                </div>
+              <SettingsTabPanel tab="main" active={tab}>
                 <Section title="Limits">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Max age (days)" hint="0 keeps every posting.">
@@ -214,7 +207,46 @@ export function SettingsPage() {
                       onChange={(e) => set('remoteScopeMinLocations', Number(e.target.value))}
                     />
                   </Field>
+                </Section>
 
+                <Section title="Languages and locations">
+                  <ChipField
+                    label="Allowed languages"
+                    hint="Only what the detectors can name. Empty disables the check."
+                    value={draft.allowedLanguages}
+                    onChange={(next) => set('allowedLanguages', next)}
+                    options={options?.languages}
+                    allowCustom={false}
+                  />
+                  <ChipField
+                    label="Allowed locations"
+                    hint="Where you can work from: hybrid and on-site jobs must name one."
+                    value={draft.allowedLocations}
+                    onChange={(next) => set('allowedLocations', next)}
+                    options={options?.locations}
+                  />
+                </Section>
+
+                <Section title="Browser">
+                  <BrowserContainerField
+                    value={draft.browserContainer}
+                    onChange={(mode) => set('browserContainer', mode)}
+                  />
+                  <BrowserContainerStatus draftMode={draft.browserContainer} />
+                </Section>
+              </SettingsTabPanel>
+
+              <SettingsTabPanel tab="filtering" active={tab}>
+                <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/40 bg-primary/5 px-4 py-3">
+                  <p className="min-w-0 flex-1 text-sm text-foreground">
+                    Searching for something else? Describe it, and the model drafts the keywords,
+                    areas and boards for it.
+                  </p>
+                  <Button size="sm" asChild>
+                    <Link to={setupPath('search')}>Describe the search</Link>
+                  </Button>
+                </div>
+                <Section title="Ghost jobs">
                   <div className="space-y-1">
                     <Check
                       label="Show likely ghost jobs as dropped"
@@ -327,29 +359,12 @@ export function SettingsPage() {
                     onChange={(next) => set('blacklistedUrls', next)}
                   />
                   <ChipField
-                    label="Allowed languages"
-                    hint="Only what the detectors can name. Empty disables the check."
-                    value={draft.allowedLanguages}
-                    onChange={(next) => set('allowedLanguages', next)}
-                    options={options?.languages}
-                    allowCustom={false}
+                    label="Excluded locations"
+                    hint="Matched against the location the classifier detected."
+                    value={draft.excludedLocations}
+                    onChange={(next) => set('excludedLocations', next)}
+                    options={options?.locations}
                   />
-                  <FieldGroup>
-                    <ChipField
-                      label="Allowed locations"
-                      hint="Where you can work from: hybrid and on-site jobs must name one."
-                      value={draft.allowedLocations}
-                      onChange={(next) => set('allowedLocations', next)}
-                      options={options?.locations}
-                    />
-                    <ChipField
-                      label="Excluded locations"
-                      hint="Matched against the location the classifier detected."
-                      value={draft.excludedLocations}
-                      onChange={(next) => set('excludedLocations', next)}
-                      options={options?.locations}
-                    />
-                  </FieldGroup>
                 </Section>
               </SettingsTabPanel>
 

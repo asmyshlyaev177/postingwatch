@@ -48,6 +48,17 @@ const fetchJob = vi.fn();
 const checkGhost = vi.fn();
 const subscribers: Array<(event: JobEvent) => void> = [];
 vi.mock('#src/api.js', () => ({
+  fetchBrowserContainer: vi.fn().mockResolvedValue({
+    mode: 'off',
+    state: 'off',
+    checks: [],
+    agentPrompt: null,
+    log: [],
+    startedAt: null,
+    endedAt: null,
+    error: null,
+  }),
+  fetchSettings: vi.fn().mockResolvedValue({ browserContainer: 'off' }),
   fetchJobs: vi.fn().mockResolvedValue({ items: [JOB], next: null }),
   fetchCounts: vi.fn().mockResolvedValue({}),
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),

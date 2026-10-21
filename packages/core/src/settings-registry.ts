@@ -1,6 +1,7 @@
 import { DEFAULT_API_PORT } from './api-address.js';
 import { DEFAULT_AREAS, DEFAULT_RELEVANT_AREAS } from './area-lines.js';
 import { parseBotBypassMode } from './bot-bypass-modes.js';
+import { parseBrowserContainerMode } from './browser-container-modes.js';
 import { DEFAULT_JOB_SITES } from './default-job-sites.js';
 import { DEFAULT_FETCH_EVERY_MINUTES, toFetchEveryMinutes } from './fetch-interval.js';
 import { DEFAULT_MERGED_PROMPT } from './default-merged-prompt.js';
@@ -330,6 +331,12 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     env: 'WINDOW_CLASS',
     default: '',
     note: "One window class for every browser PostingWatch launches, for a compositor rule. Blank keeps each browser's own.",
+  },
+  browserContainer: {
+    env: 'BROWSER_CONTAINER',
+    default: 'off',
+    note: 'off runs Brave on this desktop; nvidia, amd or intel runs it in a Docker container on that GPU, seen in a browser tab.',
+    parse: parseBrowserContainerMode,
   },
   searchCdpUrl: {
     env: 'SEARCH_CDP_URL',

@@ -255,3 +255,44 @@ describe('what settings.jsonc may hold', () => {
     expect(config.mergedPrompt).toBe('');
   });
 });
+
+describe('the browser container', () => {
+  const UNSET = {
+    BROWSER_CONTAINER: undefined,
+    CHROME_USER_DATA_DIR: undefined,
+    SEARCH_USER_DATA_DIR: undefined,
+    SEARCH_PROFILE_COUNT: '3',
+  };
+  const containerRoot = () => path.join(repoRoot, 'data', 'container-profiles');
+
+  it('is off by default and keeps the profiles on this desktop', () => {
+    setEnv(UNSET);
+    expect(config.browserContainer).toBe('off');
+    expect(config.chromeUserDataDir).toBe(path.join(repoRoot, 'data', 'browser-profile'));
+    expect(config.searchProfileDirs).toEqual(
+      [1, 2, 3].map((i) => path.join(repoRoot, 'data', `google-profile-${i}`)),
+    );
+  });
+
+  it('moves every profile under data/container-profiles, keeping the rotation distinct', () => {
+    setEnv({ ...UNSET, BROWSER_CONTAINER: 'nvidia' });
+    expect(config.browserContainer).toBe('nvidia');
+    expect(config.containerProfileRoot).toBe(containerRoot());
+    expect(config.chromeUserDataDir).toBe(path.join(containerRoot(), 'browser-profile'));
+    expect(config.searchUserDataDir).toBe(path.join(containerRoot(), 'google-profile'));
+    expect(config.searchProfileDirs).toEqual(
+      [1, 2, 3].map((i) => path.join(containerRoot(), `google-profile-${i}`)),
+    );
+    expect(new Set(config.searchProfileDirs).size).toBe(3);
+  });
+
+  it('reads an unknown mode as off, case- and whitespace-insensitively otherwise', () => {
+    setEnv({ ...UNSET, BROWSER_CONTAINER: 'apple' });
+    expect(config.browserContainer).toBe('off');
+    expect(config.chromeUserDataDir).toBe(path.join(repoRoot, 'data', 'browser-profile'));
+    setEnv({ BROWSER_CONTAINER: ' AMD ' });
+    expect(config.browserContainer).toBe('amd');
+    setEnv({ BROWSER_CONTAINER: 'intel' });
+    expect(config.browserContainer).toBe('intel');
+  });
+});

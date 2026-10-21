@@ -8,6 +8,7 @@ The browser code is split by what each file owns, and [browser.ts](./browser.ts)
 
 - [cdp-endpoint.ts](./cdp-endpoint.ts): the endpoint of each browser, its launch through the sidecar, the host/port caches and the `.postingwatch-cdp` record.
 - [window-placement.ts](./window-placement.ts): where a window opens, per OS and compositor.
+- [browser-container.ts](./browser-container.ts): `BROWSER_CONTAINER`, the Docker container the browsers run in instead, its image and its neko tab.
 - [tab.ts](./tab.ts): one tab's lifecycle, `openTab` (a target and its connection, retried as one), the isolated world (`getIsolatedContextId`, `evaluateIsolated`), the session clear and the tab reset.
 - [page-wait.ts](./page-wait.ts): when a loaded page is ready, and the phase budgets.
 - [page-verdict.ts](./page-verdict.ts): the wall-then-outage verdict every detail path shares.
@@ -61,6 +62,24 @@ On Windows, Brave learns whether the account's password is blank by signing in w
 **A solve is bounded in the sidecar too, at 45 s.** The sidecar runs one command at a time, and a solve on a tab that another extraction had closed never answered. The Node side gave up at 60 s while the sidecar kept waiting, so the search browser's close and relaunch queued behind it and the Google sweep stopped (2026-09-21 11:04, 2026-09-22 17:02). The bound sits under the Node side's so the reply still arrives; `test_sidecar.py` checks the pair.
 
 Profile rotation stays in [list-page.ts](./list-page.ts), over the endpoint caches [cdp-endpoint.ts](./cdp-endpoint.ts) owns, rather than SeleniumBase: Chrome allows one instance per profile dir, so `rotateSearchProfile` closes the live browser and the next resolve launches on the dir it picked.
+
+## The browsers can run in a container
+
+`BROWSER_CONTAINER=nvidia|amd|intel` runs the sidecar and its Brave inside the `postingwatch-browser` container, shown in a browser tab through neko. Measured by hand on 2026-10-21 on an RTX 4050 and a Radeon 680M.
+
+- **The sidecar runs inside the container, through `docker exec -i`,** rather than attaching to a Brave started there, so launch, profile rotation and the captcha solver go through the same code path as on the desktop. Endpoints it reports on 127.0.0.1 reach the host because the container uses `--network host`.
+- **No owner pid is passed in container mode.** The container cannot see host pids, so psutil reported the owner gone and the sidecar exited at once.
+- **stdin EOF is enough to stop it.** Closing stdin and SIGKILL of the `docker exec` client both made the sidecar stop its browsers.
+- **`seccomp=unconfined`:** Docker's default seccomp profile denies the namespaces Brave's own sandbox needs. Unconfined keeps that sandbox on, which beats `--no-sandbox`.
+- **The profiles live under `data/container-profiles`, not the host ones.** Brave on the host encrypts cookies with a keyring key the container cannot read, and the container's Brave version may upgrade a profile the host still opens. Each profile keeps its basename there, so rotation keeps its distinct dirs; the browsers start logged out, which Alex accepted.
+- **No host window placement applies.** The container has one 1920x1080 screen and openbox maximizes every `postingwatch-*` window, so the monitor seeds, `--ozone-platform=x11` and the window files are skipped.
+- **The GPU is reached through ANGLE on Vulkan,** with `--use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist --disable-vulkan-surface` before `--use-gl=angle`. WebGL then read "ANGLE (AMD, Vulkan ... Radeon 680M (RADV))", SeleniumBase's defaults did not override `--enable-features=Vulkan`, and VirtualGL was not needed.
+- **Intel goes through its render node like AMD** (vendor 0x8086, Mesa's ANV, already in the image beside RADV), but no Intel GPU was at hand to run it on: only the lookup and the error for a machine without one are checked (2026-10-21).
+- **neko runs full ICE, not ICE lite.** Under `NEKO_WEBRTC_ICELITE` the stream stayed at ICE "checking" and never connected, to headless Chromium or to the tab, with or without NAT1TO1 or a muxed port; without it the 1280x720 stream connected at once (2026-10-21).
+- **Host networking shares the X server's abstract socket.** A second neko container on the same display `:99` could not start its X server (neko then panics on `/tmp/xf86-input-neko.sock`), so a test container needs its own `DISPLAY`. The container could not open the desktop's own display `:0` (checked the same day).
+- **The API checks the machine and builds the image** on a settings save that turns the container on or changes its GPU, and at API start when it is already on ([browser-container-deps.ts](./browser-container-deps.ts), run by the API's `container-build.ts`); the first fetch no longer waits minutes on a silent build.
+- **`docker build --progress=plain` streams its lines through `spawn`** to the caller (the dashboard's log, or `debug` in a fetch) instead of buffering them in `execFile`, whose 1 MB default had cut a cold build off and needed a 64 MB `maxBuffer`.
+- **The first real fetch through it** (Google sweep over 3 rotating profiles plus workingnomads.com, NVIDIA) launched and rotated every browser inside, cleared two Cloudflare Turnstile walls with the solver, and the audio extension muted and unmuted the container's Brave around each.
 
 ## Stealth is subtraction, not addition
 

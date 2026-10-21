@@ -55,6 +55,7 @@ const VIEW = vi.hoisted(() => ({
   chromeUserDataDir: '',
   chromeCdpUrl: 'http://localhost:9223',
   windowClass: '',
+  browserContainer: 'off',
   searchCdpUrl: 'http://localhost:9224',
   searchLaunchPort: 9224,
   searchUserDataDir: '',
@@ -106,6 +107,17 @@ vi.mock('#src/api.js', () => ({
   saveSettings: (...args: unknown[]) => saveSettings(...args) as unknown,
   testModel: (...args: unknown[]) => testModel(...args) as unknown,
   fetchMonitors: () => fetchMonitors() as unknown,
+  fetchBrowserContainer: () =>
+    Promise.resolve({
+      mode: 'off',
+      state: 'off',
+      checks: [],
+      agentPrompt: null,
+      log: [],
+      startedAt: null,
+      endedAt: null,
+      error: null,
+    }),
 }));
 
 import { SettingsPage } from '#src/pages/SettingsPage.js';
@@ -148,7 +160,7 @@ const sent = (call = 0) => saveSettings.mock.calls[call][0] as Record<string, un
 
 describe('SettingsPage', () => {
   it('fills the form from the API, lists first', async () => {
-    open();
+    open('/settings?tab=filtering');
     await screen.findByLabelText('Keywords');
     expect(screen.getByRole('button', { name: 'Remove react' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove typescript' })).toBeTruthy();
@@ -329,7 +341,7 @@ describe('SettingsPage', () => {
   });
 
   it('offers the area labels as the relevant areas, and flags one the areas no longer name', async () => {
-    open();
+    open('/settings?tab=filtering');
     const relevant = await screen.findByLabelText('Relevant areas');
     fireEvent.focus(relevant);
     fireEvent.change(relevant, { target: { value: 'sal' } });
@@ -345,7 +357,7 @@ describe('SettingsPage', () => {
   });
 
   it('saves a company picked from the ones already seen', async () => {
-    open();
+    open('/settings?tab=filtering');
     const companies = await screen.findByLabelText('Blacklisted companies');
     fireEvent.focus(companies);
     fireEvent.change(companies, { target: { value: 'glob' } });
@@ -420,7 +432,7 @@ describe('SettingsPage', () => {
   });
 
   it('says so once the save lands, until the next edit', async () => {
-    open();
+    open('/settings?tab=filtering');
     await screen.findByLabelText('Keywords');
     save();
     expect(await screen.findByText('Saved')).toBeTruthy();
@@ -430,17 +442,18 @@ describe('SettingsPage', () => {
   });
 
   describe('tabs', () => {
-    it('opens on Filtering, with the other tabs hidden until picked', async () => {
+    it('opens on Main, with the other tabs hidden until picked', async () => {
       open();
       await screen.findByLabelText('Keywords');
       expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+        'Main',
         'Filtering',
         'AI settings',
         'Notifications',
         'Job sites',
         'Advanced',
       ]);
-      expect(tab('Filtering').getAttribute('aria-selected')).toBe('true');
+      expect(tab('Main').getAttribute('aria-selected')).toBe('true');
       expect(screen.queryByRole('button', { name: 'Test connection' })).toBeNull();
 
       fireEvent.click(tab('AI settings'));
@@ -450,6 +463,8 @@ describe('SettingsPage', () => {
       expect(search()).toBe('?tab=ai');
 
       fireEvent.click(tab('Filtering'));
+      expect(search()).toBe('?tab=filtering');
+      fireEvent.click(tab('Main'));
       expect(search()).toBe('');
     });
 
@@ -463,7 +478,29 @@ describe('SettingsPage', () => {
       expect(scroller.scrollTop).toBe(0);
     });
 
-    it('opens the tab its URL names, and Filtering for a name it does not know', async () => {
+    it('holds the limits, the allowed languages and locations, and where the browsers run on Main', async () => {
+      open();
+      await screen.findByLabelText('Keywords');
+      const panelOf = (el: HTMLElement) =>
+        el.closest<HTMLElement>('[role="tabpanel"]')?.dataset.tab;
+      const onMain = [
+        screen.getByLabelText(/^Max age \(days\)/),
+        screen.getAllByLabelText(/^Min salary \(USD\)/)[0]!,
+        screen.getByText('Work types'),
+        screen.getByLabelText(/^Remote scope: min locations/),
+        screen.getByLabelText('Allowed languages'),
+        screen.getByLabelText('Allowed locations'),
+        screen.getByLabelText(/Where the browsers run/),
+      ];
+      expect(onMain.map(panelOf)).toEqual(Array(onMain.length).fill('main'));
+      const onFiltering = [
+        screen.getByLabelText('Excluded locations'),
+        screen.getByRole('checkbox', { name: 'Show likely ghost jobs as dropped', hidden: true }),
+      ];
+      expect(onFiltering.map(panelOf)).toEqual(['filtering', 'filtering']);
+    });
+
+    it('opens the tab its URL names, and Main for a name it does not know', async () => {
       open('/settings?tab=notifications');
       await screen.findByLabelText('Keywords');
       expect(tab('Notifications').getAttribute('aria-selected')).toBe('true');
@@ -472,29 +509,29 @@ describe('SettingsPage', () => {
       cleanup();
       open('/settings?tab=nope');
       await screen.findByLabelText('Keywords');
-      expect(tab('Filtering').getAttribute('aria-selected')).toBe('true');
+      expect(tab('Main').getAttribute('aria-selected')).toBe('true');
     });
 
     it('moves between tabs with the arrow keys, wrapping at the ends, and Home and End', async () => {
       open();
       await screen.findByLabelText('Keywords');
-      fireEvent.keyDown(tab('Filtering'), { key: 'ArrowLeft' });
+      fireEvent.keyDown(tab('Main'), { key: 'ArrowLeft' });
       expect(document.activeElement).toBe(tab('Advanced'));
       expect(tab('Advanced').getAttribute('aria-selected')).toBe('true');
 
       fireEvent.keyDown(tab('Advanced'), { key: 'ArrowRight' });
-      expect(document.activeElement).toBe(tab('Filtering'));
-      fireEvent.keyDown(tab('Filtering'), { key: 'End' });
+      expect(document.activeElement).toBe(tab('Main'));
+      fireEvent.keyDown(tab('Main'), { key: 'End' });
       expect(document.activeElement).toBe(tab('Advanced'));
       fireEvent.keyDown(tab('Advanced'), { key: 'Home' });
-      expect(document.activeElement).toBe(tab('Filtering'));
+      expect(document.activeElement).toBe(tab('Main'));
       // One stop in the Tab order: the arrows move within the list.
-      expect(tab('Filtering').tabIndex).toBe(0);
-      expect(tab('AI settings').tabIndex).toBe(-1);
+      expect(tab('Main').tabIndex).toBe(0);
+      expect(tab('Filtering').tabIndex).toBe(-1);
     });
 
     it('keeps edits made on every tab and sends them in one save', async () => {
-      open();
+      open('/settings?tab=filtering');
       await screen.findByLabelText('Keywords');
       fireEvent.click(screen.getByRole('button', { name: 'Remove react' }));
       fireEvent.click(tab('AI settings'));
@@ -548,6 +585,27 @@ describe('SettingsPage', () => {
         chromeCdpUrl: 'http://127.0.0.1:9333',
         botFocusTab: false,
       });
+    });
+
+    it('offers the browsers on this desktop or in a container on an NVIDIA, AMD or Intel GPU', async () => {
+      open();
+      await screen.findByLabelText('Keywords');
+      const select = screen.getByLabelText(/Where the browsers run/) as HTMLSelectElement;
+      expect([...select.options].map((o) => [o.value, o.text])).toEqual([
+        ['off', 'Brave on this desktop'],
+        ['nvidia', 'In a container, NVIDIA GPU'],
+        ['amd', 'In a container, AMD GPU'],
+        ['intel', 'In a container, Intel GPU'],
+      ]);
+      fireEvent.change(select, { target: { value: 'amd' } });
+      // The status below reads the saved mode, so an unsaved pick only asks for a save.
+      expect(
+        screen.getByText('Save to check this machine and build the browser image.'),
+      ).toBeTruthy();
+      save();
+
+      await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+      expect(sent()).toEqual({ browserContainer: 'amd' });
     });
 
     it('lists the monitors xrandr names on request, and a click fills the field', async () => {

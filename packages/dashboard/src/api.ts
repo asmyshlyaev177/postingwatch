@@ -1,5 +1,6 @@
 import ReconnectingWebSocket from 'partysocket/ws';
 import type {
+  BrowserContainerStatus,
   FetchRunState,
   FetchSchedule,
   FetchScheduleUpdate,
@@ -23,6 +24,8 @@ import type {
 } from '@postingwatch/api/contract';
 
 export type {
+  BrowserContainerStatus,
+  ContainerCheck,
   DegradedSite,
   ModelOutage,
   FetchRunState,
@@ -195,6 +198,13 @@ export const checkGhost = (id: number): Promise<GhostAssessment> =>
 /** Opens the board's front page in the scraping browser, for a login by hand. */
 export const openSiteBrowser = (site: string): Promise<OpenedBrowser> =>
   sendJson('POST', '/api/browser', { site });
+
+/** Whether this machine can run the browser container, and how the image's build went. */
+export const fetchBrowserContainer = (): Promise<BrowserContainerStatus> =>
+  getJson('/api/browser-container');
+/** Checks the machine again, then builds the image if nothing is missing; a 400 while off. */
+export const rebuildBrowserContainer = (): Promise<BrowserContainerStatus> =>
+  sendJson('POST', '/api/browser-container/build');
 
 // Sockets, not EventSource: two streams a tab used up the six connections a browser keeps per
 // origin for all its tabs (dashboard CLAUDE.md). A relative URL opens on the page's origin.

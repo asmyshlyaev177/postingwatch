@@ -8,8 +8,15 @@ import {
 } from '#src/anti-bot/challenge.js';
 import { solveCaptcha } from '#src/sidecar.js';
 import { readBotWall, type BotWall } from '#src/anti-bot/bot-bypass.js';
+import { notifyDesktop } from '@postingwatch/core/notifier';
 
 vi.mock('#src/sidecar.js', () => ({ solveCaptcha: vi.fn() }));
+const container = vi.hoisted(() => ({ isOn: false, raise: vi.fn(() => Promise.resolve()) }));
+vi.mock('#src/browser-container.js', () => ({
+  isContainerMode: () => container.isOn,
+  raiseContainerWindow: container.raise,
+  getBrowserViewUrl: () => 'http://127.0.0.1:1357/?usr=postingwatch&pwd=postingwatch',
+}));
 vi.mock('#src/anti-bot/bot-bypass.js', () => ({
   readBotWall: vi.fn(),
   detectBotWall: vi.fn().mockReturnValue(null),
@@ -114,6 +121,21 @@ describe('raiseBrowserWindow', () => {
     expect(execFile).not.toHaveBeenCalled();
   });
 
+  // The browser's window is on the container's X screen, which no host tool can see.
+  it('raises it inside the browser container, running no host tool', async () => {
+    process.env.HYPRLAND_INSTANCE_SIGNATURE = 'test';
+    container.isOn = true;
+    try {
+      await raiseBrowserWindow(9223, 'linux');
+    } finally {
+      container.isOn = false;
+    }
+
+    expect(container.raise).toHaveBeenCalledWith(9223);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
   it('runs no Linux tool on Windows or macOS', async () => {
     delete process.env.HYPRLAND_INSTANCE_SIGNATURE;
 
@@ -164,6 +186,26 @@ describe('handleBotChallenge in auto mode', () => {
     expect(solveCaptcha).toHaveBeenCalledOnce();
     // The manual path fronts the tab; reaching it is the whole point of the test.
     expect(bringToFront).toHaveBeenCalledOnce();
+  });
+
+  it('names the browser tab to solve it in when the browsers run in the container', async () => {
+    config.botBypass.mode = 'manual';
+    config.botBypass.manualTimeoutMs = 0;
+    vi.mocked(readBotWall).mockResolvedValue(CHALLENGE);
+    const skip = process.env.SKIP_DESKTOP_NOTIFICATIONS;
+    delete process.env.SKIP_DESKTOP_NOTIFICATIONS;
+    container.isOn = true;
+    try {
+      await handleBotChallenge(fakeClient().client, { profile: 'main', targetId: 'T4' });
+    } finally {
+      container.isOn = false;
+      if (skip !== undefined) process.env.SKIP_DESKTOP_NOTIFICATIONS = skip;
+    }
+
+    expect(vi.mocked(notifyDesktop).mock.calls.at(-1)?.[1]).toBe(
+      'Solve the bot challenge in the browser tab at ' +
+        'http://127.0.0.1:1357/?usr=postingwatch&pwd=postingwatch within 0s',
+    );
   });
 
   it('does not reach the solver in manual mode', async () => {

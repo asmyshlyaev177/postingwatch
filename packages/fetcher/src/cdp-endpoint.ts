@@ -11,6 +11,11 @@ import { config } from '@postingwatch/core/config';
 import { log } from '@postingwatch/core/debug';
 import { launchBrowser, closeBrowser, type CdpEndpoint } from './sidecar.js';
 import { findBrowserBinary, getNoBrowserMessage } from './browser-binary.js';
+import {
+  CONTAINER_BRAVE_BINARY,
+  getContainerBrowserArgs,
+  isContainerMode,
+} from './browser-container.js';
 import { listTargets, resetTabsAt } from './tab.js';
 import { AUDIO_EXTENSION_DIR } from './anti-bot/sound.js';
 import {
@@ -22,6 +27,7 @@ import {
   isPlacedByPostingWatch,
   resolveWindowPlan,
   type BrowserProfile,
+  type WindowPlan,
 } from './window-placement.js';
 
 // ── CDP endpoint resolution ──────────────────────────────────────────────────
@@ -257,6 +263,40 @@ interface LaunchOptions {
   attach?: CdpEndpoint;
 }
 
+interface Placement {
+  args: string[];
+  startupArg: string;
+  windowFile?: string;
+}
+
+/** Where the window opens, and the GPU flags in the container, whose openbox maximizes every
+ *  postingwatch-* window on its one screen, so this desktop's monitors do not apply there. */
+async function getPlacement(profile: BrowserProfile, userDataDir: string): Promise<Placement> {
+  if (isContainerMode()) return { args: getContainerBrowserArgs(), startupArg: 'about:blank' };
+  // Seeded only when the window needs placing; without it Chromium restores its own bounds. Appended
+  // last, so the seed beats SeleniumBase's --window-position=20,54, which is always the primary monitor.
+  const windowPlan = await resolveWindowPlan(profile, userDataDir);
+  logWindowPlan(profile, windowPlan);
+  return {
+    args: getWindowArgs(windowPlan),
+    startupArg: getStartupArg(profile),
+    windowFile: isPlacedByPostingWatch(process.platform) ? getWindowFile(profile) : undefined,
+  };
+}
+
+function logWindowPlan(profile: BrowserProfile, windowPlan: WindowPlan): void {
+  if (windowPlan.seed) {
+    const { x, y, width, height } = windowPlan.seed;
+    log(
+      `[browser] placing the ${profile} browser at ${x},${y}` +
+        (width ? ` (${width}x${height})` : '') +
+        (windowPlan.useX11 ? ' via XWayland (--ozone-platform=x11)' : ''),
+    );
+  } else if (windowPlan.useX11) {
+    log('[browser] search window: restoring last saved position/size (XWayland)');
+  }
+}
+
 /**
  * Hands SeleniumBase the binary, profile and flags, and returns the endpoint it
  * bound. The port is its choice: nodriver honours a given port only alongside a
@@ -271,7 +311,8 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
     attach,
   } = opts;
 
-  const binary = findBrowserBinary();
+  // The container ships its own Brave, so this desktop needs none.
+  const binary = isContainerMode() ? CONTAINER_BRAVE_BINARY : findBrowserBinary();
   // An attach runs no binary, so a browser this machine lacks is no reason to refuse CHROME_CDP_URL.
   // The binary still goes along when there is one: SeleniumBase reads the browser's kind from it.
   if (attach) {
@@ -311,31 +352,19 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   // Always loaded: it keeps the browser muted outside a captcha (anti-bot/sound.ts).
   args.push(`--load-extension=${[AUDIO_EXTENSION_DIR, ...extDirs].join(',')}`);
 
-  // Seeded only when the window needs placing; without it Chromium restores its own bounds. Appended
-  // last, so the seed beats SeleniumBase's --window-position=20,54, which is always the primary monitor.
-  const windowPlan = await resolveWindowPlan(profile, userDataDir);
-  args.push(...getWindowArgs(windowPlan));
-  if (windowPlan.seed) {
-    const { x, y, width, height } = windowPlan.seed;
-    log(
-      `[browser] placing the ${profile} browser at ${x},${y}` +
-        (width ? ` (${width}x${height})` : '') +
-        (windowPlan.useX11 ? ' via XWayland (--ozone-platform=x11)' : ''),
-    );
-  } else if (windowPlan.useX11) {
-    log('[browser] search window: restoring last saved position/size (XWayland)');
-  }
+  const placement = await getPlacement(profile, userDataDir);
+  args.push(...placement.args);
 
   // Brave's wrapper puts ~/.config/brave-flags.conf first, and Omarchy's --use-gl=desktop leaves a
   // Wayland browser no WebGL (whoishiring.io renders nothing). A switch's last value wins.
   args.push('--use-gl=angle');
-  args.push(getStartupArg(profile));
+  args.push(placement.startupArg);
 
   // Restored tabs reload their pages before any reset can close them, and a
   // mid-sweep rotation runs no reset at all, so every launch starts blank.
   clearSavedSession(userDataDir);
   log(`[browser] launching ${binary} on ${userDataDir} via the SeleniumBase sidecar`);
-  const windowFile = isPlacedByPostingWatch(process.platform) ? getWindowFile(profile) : undefined;
+  const { windowFile } = placement;
   const endpoint = await launchBrowser({ profile, userDataDir, binary, args, windowFile });
   rememberEndpoint(userDataDir, endpoint);
   return endpoint;

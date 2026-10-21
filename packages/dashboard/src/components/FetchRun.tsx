@@ -3,6 +3,7 @@ import { Play, Search, Square, X } from 'lucide-react';
 import type { FetchRunState } from '../api';
 import { useFetchRun } from '../hooks/useFetchRun';
 import { FetchSchedule } from './FetchSchedule';
+import { elapsedOf } from '../lib/dates';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -16,12 +17,6 @@ type Ended = Exclude<NonNullable<Outcome>, 'running'>;
 
 /** How a run ended, in a word short enough for the status's one width. */
 const ENDED_AS: Record<Ended, string> = { finished: 'done', stopped: 'canceled', failed: 'failed' };
-
-/** How long a run has been going, at the granularity anyone reads it at. */
-function elapsedOf(startedAt: number, now: number): string {
-  const secs = Math.max(0, Math.round((now - startedAt) / 1000));
-  return `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
-}
 
 /** Starts and stops one fetch run, and shows its output as it streams in. */
 export function FetchRun() {

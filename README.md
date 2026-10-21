@@ -171,12 +171,22 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
 | `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
 | `SEARCH_PROFILE_COUNT` | `7` | Aged Google-sweep profiles to rotate between |
+| `BROWSER_CONTAINER` | `off` | `off`, `nvidia`, `amd` or `intel`. Runs the browsers in a Docker container on that GPU instead of on your desktop; see [Browsers in a container](#browsers-in-a-container) |
 | `BOT_BYPASS_MODE` | `auto` | `off`, `auto` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
 | `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
 | `DASHBOARD_PORT` | `1356` | The API port |
 | `POSTINGWATCH_API_URL` | `http://127.0.0.1:<DASHBOARD_PORT>` | Where the fetcher submits |
 | `PORTLESS` | `false` | `true` also serves the dashboard at `http://postingwatch.localhost:1355` |
+
+### Browsers in a container
+
+`BROWSER_CONTAINER=nvidia`, `amd` or `intel` runs PostingWatch's browsers in a Docker container on that GPU, so they never open windows on your desktop. You see and use them in a browser tab at http://127.0.0.1:1357, which `pnpm start --open` opens for you.
+
+- It needs Docker, and for `nvidia` also the NVIDIA Container Toolkit.
+- The first start builds a ~6 GB image, which can take several minutes.
+- The container's browsers start logged out. Their profiles are kept in `data/container-profiles`, apart from the ones Brave uses on your desktop.
+- To remove the container, set the key back to `off` and run `docker rm -f postingwatch-browser`.
 
 ## Data files
 

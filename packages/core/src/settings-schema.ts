@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getAreaLineProblems } from './area-lines.js';
 import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
+import { BROWSER_CONTAINER_MODES } from './browser-container-modes.js';
 import { MAX_FETCH_EVERY_MINUTES, MIN_FETCH_EVERY_MINUTES } from './fetch-interval.js';
 import { SITE_SCOPES } from './job-site-catalog.js';
 import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
@@ -134,6 +135,7 @@ export const settings = z.object({
   chromeUserDataDir: line,
   chromeCdpUrl: webAddress,
   windowClass: line,
+  browserContainer: z.enum(BROWSER_CONTAINER_MODES),
   searchCdpUrl: webAddress,
   searchLaunchPort: port,
   searchUserDataDir: line,

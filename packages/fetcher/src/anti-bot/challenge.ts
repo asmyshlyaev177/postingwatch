@@ -12,6 +12,7 @@ import { log } from '@postingwatch/core/debug';
 import { notifyDesktop } from '@postingwatch/core/notifier';
 import { detectBotWall, readBotWall, readPageSignals } from './bot-bypass.js';
 import { solveCaptcha } from '../sidecar.js';
+import { getBrowserViewUrl, isContainerMode, raiseContainerWindow } from '../browser-container.js';
 import { withSoundOn } from './sound.js';
 
 const run = promisify(execFile);
@@ -31,6 +32,8 @@ export async function raiseBrowserWindow(
   port: number | undefined,
   platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
+  // The container's X screen is one no host tool can see.
+  if (isContainerMode()) return port ? raiseContainerWindow(port) : undefined;
   // wmctrl and hyprctl are Linux tools: on Windows and macOS the CDP front above is all there is.
   if (platform !== 'linux') return;
   if (!process.env.HYPRLAND_INSTANCE_SIGNATURE) {
@@ -128,9 +131,13 @@ async function autoResolve(client: CDP.Client, tab: ChallengeTab): Promise<boole
 async function manualResolve(client: CDP.Client): Promise<boolean> {
   const timeoutMs = config.botBypass.manualTimeoutMs;
   log(`[bot-bypass] manual mode: focusing tab, waiting up to ${timeoutMs}ms for human`);
+  // The container's browsers have no window on this desktop, only the neko tab.
+  const where = isContainerMode()
+    ? `in the browser tab at ${getBrowserViewUrl()}`
+    : 'in the browser';
   await alertUserToChallenge(
     client,
-    `Solve the bot challenge in the browser within ${Math.round(timeoutMs / 1000)}s`,
+    `Solve the bot challenge ${where} within ${Math.round(timeoutMs / 1000)}s`,
     timeoutMs,
   );
 

@@ -51,7 +51,12 @@ import {
   registerBoardsRequest,
   siteHealthQuery,
 } from './contract.js';
-import type { MonitorList, OpenedBrowser } from './contract.js';
+import type { BrowserContainerStatus, MonitorList, OpenedBrowser } from './contract.js';
+import {
+  getBrowserContainerStatus,
+  readBrowserContainerStatus,
+  startBrowserContainerRefresh,
+} from './container-build.js';
 import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
 import type { RunResult } from './fetch-run.js';
 import { armFetchSchedule, readFetchSchedule } from './fetch-schedule.js';
@@ -310,6 +315,27 @@ export function createApp(hooks: ServerHooks = {}): App {
     res.status(202).json(opened);
   });
 
+  // ── The browser container: the machine's check and the image build ────────
+
+  app.get('/api/browser-container', (_req, res) => {
+    const body: BrowserContainerStatus = readBrowserContainerStatus();
+    res.json(body);
+  });
+
+  // JSON only, like the run control: a first build downloads ~5 GB.
+  app.post('/api/browser-container/build', (req, res) => {
+    if (!requireJson(req, res)) return;
+    if (config.browserContainer === 'off') {
+      res
+        .status(400)
+        .json({ error: 'The browser container is off; pick a GPU in Settings first.' });
+      return;
+    }
+    startBrowserContainerRefresh();
+    const body: BrowserContainerStatus = getBrowserContainerStatus();
+    res.status(202).json(body);
+  });
+
   // ── The ATS board registry: the fetcher's, kept here so it outlives the URL record
 
   app.get('/api/ats/boards', (_req, res) => {
@@ -438,9 +464,14 @@ export function createApp(hooks: ServerHooks = {}): App {
   app.patch('/api/settings', (req, res) => {
     const body = parse(settingsUpdate, req.body, res);
     if (!body) return;
+    const containerBefore = config.browserContainer;
     try {
       const saved: SettingsView = writeSettings(body);
       armFetchSchedule(startReportedRun);
+      // Turning the container on is the moment to check the machine, not the first fetch.
+      const containerNow = config.browserContainer;
+      if (containerNow !== 'off' && containerNow !== containerBefore)
+        startBrowserContainerRefresh();
       res.json(saved);
     } catch (err) {
       if (err instanceof SecretDestinationError) {

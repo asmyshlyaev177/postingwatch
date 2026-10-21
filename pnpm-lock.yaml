@@ -269,6 +269,9 @@ importers:
       '@postingwatch/core':
         specifier: workspace:*
         version: link:../core
+      '@postingwatch/fetcher':
+        specifier: workspace:*
+        version: link:../fetcher
       express:
         specifier: ^5.1.0
         version: 5.2.1(supports-color@8.1.1)

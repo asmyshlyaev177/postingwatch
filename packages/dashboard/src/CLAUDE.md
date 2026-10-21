@@ -30,6 +30,7 @@ list's own view state still lives in the query string.
 | a job's status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | the columns: each heading and its grid track | `COLUMNS` in [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | the settings form's tabs and fields, and its Test connection button for the AI model | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx) |
+| the browser container's machine check and image build, under its select; the jobs header's Browser link waits on it | [BrowserContainerStatus.tsx](./components/BrowserContainerStatus.tsx), [useBrowserContainer.ts](./hooks/useBrowserContainer.ts), [BrowserViewLink.tsx](./components/BrowserViewLink.tsx) |
 | the first-run wizard: the model and its key, then the search described in words | [pages/SetupPage.tsx](./pages/SetupPage.tsx), [setup/ModelStep.tsx](./components/setup/ModelStep.tsx), [setup/SearchStep.tsx](./components/setup/SearchStep.tsx) |
 | whether this browser declined the wizard | [lib/setup-skipped.ts](./lib/setup-skipped.ts) |
 | the settings tabs, and the one a `?tab=` opens | [SettingsTabs.tsx](./components/SettingsTabs.tsx), `SETTINGS_TABS` in [routes.ts](./routes.ts) |

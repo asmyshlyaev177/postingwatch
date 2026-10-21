@@ -14,6 +14,8 @@ const searchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-cdp-search
 process.env.SEARCH_USER_DATA_DIR = searchDir;
 process.env.SEARCH_PROFILE_COUNT = '1';
 process.env.SEARCH_CDP_URL = 'http://127.0.0.1:1';
+// Off whatever the live settings say: on, config moves the profile dirs above under data/container-profiles.
+process.env.BROWSER_CONTAINER = 'off';
 
 // resolveCdpEndpoint launches a real browser through the sidecar, so the
 // sidecar and the /json/list probe are stubbed; only the resolve is under test.
@@ -24,6 +26,7 @@ const LIVE = { host: '127.0.0.1', port: 56031 };
 const listening = new Set<number>();
 const launches: Array<{
   userDataDir?: string;
+  binary?: string | null;
   host?: string;
   port?: number;
   args?: string[];
@@ -46,7 +49,19 @@ vi.mock('chrome-remote-interface', () => {
 
 // The binary this machine has; null is a machine with no browser PostingWatch can find.
 const lookup = vi.hoisted(() => ({ binary: '/usr/bin/brave-browser' as string | null }));
-vi.mock('#src/browser-binary.js', () => ({ findBrowserBinary: () => lookup.binary }));
+const findBrowserBinary = vi.hoisted(() => vi.fn());
+vi.mock('#src/browser-binary.js', () => ({
+  findBrowserBinary: findBrowserBinary.mockImplementation(() => lookup.binary),
+  getNoBrowserMessage: () => 'no browser',
+}));
+
+const CONTAINER_GPU_ARGS = ['--use-angle=vulkan', '--enable-features=Vulkan'];
+const container = vi.hoisted(() => ({ isOn: false }));
+vi.mock('#src/browser-container.js', () => ({
+  CONTAINER_BRAVE_BINARY: '/usr/bin/brave-browser-in-container',
+  isContainerMode: () => container.isOn,
+  getContainerBrowserArgs: () => CONTAINER_GPU_ARGS,
+}));
 
 type Area = { device: string; x: number; y: number; width: number; height: number };
 
@@ -193,5 +208,39 @@ describe.each(['win32', 'darwin'] as const)('a main-browser launch on %s', (targ
     await resolveCdpEndpoint();
 
     expect(launches[0]?.args?.some((arg) => arg.startsWith('--window-'))).toBe(false);
+  });
+});
+
+// The container's openbox maximizes every postingwatch-* window on its one screen, and its Brave is
+// the image's own, so nothing about this desktop's monitors or binary applies.
+describe('a main-browser launch in the browser container', () => {
+  const platform = process.platform;
+  beforeEach(() => {
+    container.isOn = true;
+    findBrowserBinary.mockClear();
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    screens.layout = {
+      terminal: { device: 'D1', x: 0, y: 0, width: 1280, height: 1040 },
+      screens: [{ device: 'D1', x: 0, y: 0, width: 1280, height: 1040 }],
+    };
+  });
+  afterEach(() => {
+    container.isOn = false;
+    Object.defineProperty(process, 'platform', { value: platform });
+  });
+
+  it("runs the container's Brave on its GPU, with no placement and no window record", async () => {
+    await resolveCdpEndpoint();
+
+    const launch = launches[0]!;
+    expect(launch.binary).toBe('/usr/bin/brave-browser-in-container');
+    expect(findBrowserBinary).not.toHaveBeenCalled();
+    expect(launch.windowFile).toBeUndefined();
+    expect(launch.args?.some((arg) => arg.startsWith('--window-'))).toBe(false);
+    const angle = launch.args!.indexOf('--use-gl=angle');
+    expect(launch.args!.slice(angle - CONTAINER_GPU_ARGS.length, angle)).toEqual(
+      CONTAINER_GPU_ARGS,
+    );
+    expect(launch.args?.at(-1)).toBe('about:blank');
   });
 });

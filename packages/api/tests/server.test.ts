@@ -99,6 +99,24 @@ vi.mock('#src/fetch-run.js', async (importOriginal) => ({
   startFetchRun: vi.fn(() => ({ ok: false, error: 'no runs in this test' })),
 }));
 
+// A settings save that turns the container on must never run docker here; container-build.test.ts
+// covers the check and the build.
+const containerStatus = vi.hoisted(() => ({
+  mode: 'nvidia' as const,
+  state: 'checking' as const,
+  checks: [],
+  agentPrompt: null,
+  log: [],
+  startedAt: null,
+  endedAt: null,
+  error: null,
+}));
+vi.mock('#src/container-build.js', () => ({
+  startBrowserContainerRefresh: vi.fn(),
+  getBrowserContainerStatus: vi.fn(() => containerStatus),
+  readBrowserContainerStatus: vi.fn(() => containerStatus),
+}));
+
 import { config, settingsFile } from '@postingwatch/core/config';
 import { closeDb, getDb, openDb } from '@postingwatch/core/db';
 import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
@@ -114,6 +132,7 @@ import { startWorker } from '@postingwatch/core/queue';
 import type { Worker } from '@postingwatch/core/queue';
 import { ENV_KEYS, SECRET_DESTINATIONS, SECRET_KEYS } from '@postingwatch/core/settings';
 import type { SettingKey, SettingsView } from '@postingwatch/core/settings';
+import { readBrowserContainerStatus, startBrowserContainerRefresh } from '#src/container-build.js';
 import { stopFetchSchedule } from '#src/fetch-schedule.js';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
@@ -805,6 +824,66 @@ describe('the fetch schedule', () => {
 });
 
 // The API has no auth, so whoever reaches it could point a stored secret at their own server.
+describe('the browser container', () => {
+  const setMode = (browserContainer: string) =>
+    call('PATCH', '/api/settings', { browserContainer });
+
+  beforeEach(async () => {
+    await setMode('off');
+    vi.mocked(startBrowserContainerRefresh).mockClear();
+    vi.mocked(readBrowserContainerStatus).mockClear();
+  });
+  afterAll(() => setMode('off'));
+
+  it('GET answers the status, through the read that starts a first check', async () => {
+    const { status, json } = await call('GET', '/api/browser-container');
+    expect(status).toBe(200);
+    expect(json).toEqual(containerStatus);
+    expect(readBrowserContainerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('POST build is a 400 while the setting is off, and starts nothing', async () => {
+    const { status, json } = await call('POST', '/api/browser-container/build', {});
+    expect(status).toBe(400);
+    expect(json.error).toMatch(/off/);
+    expect(startBrowserContainerRefresh).not.toHaveBeenCalled();
+  });
+
+  it('POST build starts a check and build, answering 202 with the status', async () => {
+    await setMode('nvidia');
+    vi.mocked(startBrowserContainerRefresh).mockClear();
+    const { status, json } = await call('POST', '/api/browser-container/build', {});
+    expect(status).toBe(202);
+    expect(json).toEqual(containerStatus);
+    expect(startBrowserContainerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('POST build wants a JSON body: a first build downloads gigabytes', async () => {
+    await setMode('nvidia');
+    vi.mocked(startBrowserContainerRefresh).mockClear();
+    const { status } = await call('POST', '/api/browser-container/build');
+    expect(status).toBe(415);
+    expect(startBrowserContainerRefresh).not.toHaveBeenCalled();
+  });
+
+  it('a save from off to a GPU starts the check once; saving the same GPU again does not', async () => {
+    expect((await setMode('nvidia')).status).toBe(200);
+    expect(startBrowserContainerRefresh).toHaveBeenCalledTimes(1);
+    await setMode('nvidia');
+    await call('PATCH', '/api/settings', { maxAgeDays: 9 });
+    expect(startBrowserContainerRefresh).toHaveBeenCalledTimes(1);
+    await setMode('amd');
+    expect(startBrowserContainerRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('a save back to off starts nothing', async () => {
+    await setMode('nvidia');
+    vi.mocked(startBrowserContainerRefresh).mockClear();
+    await setMode('off');
+    expect(startBrowserContainerRefresh).not.toHaveBeenCalled();
+  });
+});
+
 describe('settings: where a stored secret is sent', () => {
   const OLD_URL = 'https://openrouter.example/api';
   const EVIL_URL = 'https://evil.example/api';

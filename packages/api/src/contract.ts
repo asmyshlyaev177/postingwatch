@@ -116,6 +116,33 @@ export const fetchSchedule = z.object({
   nextRunAt: z.number().nullable(),
 });
 
+/** What the browser container needs from this machine, one row per thing checked. */
+export const containerCheck = z.object({
+  id: z.enum(['platform', 'docker-cli', 'docker-daemon', 'gpu', 'disk', 'uid']),
+  /** warn does not stop a build; missing does. */
+  status: z.enum(['ok', 'warn', 'missing']),
+  title: z.string(),
+  /** What was found, e.g. the error docker printed. */
+  detail: z.string().nullable(),
+  /** How to fix it, for a person: steps and commands, one per line. Null when ok. */
+  fix: z.string().nullable(),
+});
+
+/** GET /api/browser-container: whether the image can be built, and how its build went. */
+export const browserContainerStatus = z.object({
+  mode: settings.shape.browserContainer,
+  state: z.enum(['off', 'checking', 'missing', 'building', 'ready', 'failed']),
+  checks: z.array(containerCheck),
+  /** Everything missing, as one prompt to paste into an AI coding agent. Null unless state is missing. */
+  agentPrompt: z.string().nullable(),
+  /** The last lines of the build's output, oldest first. */
+  log: z.array(z.string()),
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  /** Why the build failed. Null unless state is failed. */
+  error: z.string().nullable(),
+});
+
 export const fetchScheduleUpdate = z.object({
   everyMinutes: settings.shape.fetchEveryMinutes,
   enabled: z.boolean(),
@@ -362,6 +389,8 @@ export type FetchRunQuery = z.infer<typeof fetchRunQuery>;
 export type FetchRunState = z.infer<typeof fetchRunState>;
 export type FetchSchedule = z.infer<typeof fetchSchedule>;
 export type FetchScheduleUpdate = z.infer<typeof fetchScheduleUpdate>;
+export type ContainerCheck = z.infer<typeof containerCheck>;
+export type BrowserContainerStatus = z.infer<typeof browserContainerStatus>;
 export type AtsBoard = z.infer<typeof atsBoard>;
 export type AtsBoardKey = z.infer<typeof atsBoardKey>;
 export type RegisterBoardsRequest = z.infer<typeof registerBoardsRequest>;
