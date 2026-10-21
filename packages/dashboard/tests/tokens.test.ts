@@ -51,7 +51,7 @@ const SURFACES: Record<string, Rgb> = {
   'a hovered row (bg-muted/40)': over(token('muted'), 0.4, token('background')),
   'a new row (bg-primary/5)': over(token('primary'), 0.05, token('background')),
 };
-const TEXT = ['foreground', 'muted-foreground', 'primary', 'link-visited'];
+const TEXT = ['foreground', 'muted-foreground', 'primary'];
 // Text set on a solid fill: the tabs, the red site-health button, the status badges.
 const FILLS = [
   ['primary-foreground', 'primary'],

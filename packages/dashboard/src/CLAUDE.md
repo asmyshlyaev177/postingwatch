@@ -207,9 +207,7 @@ header tint, the hover tint and the new-row tint, and on its own fill. shadcn's
 defaults failed: Lighthouse measured `--muted-foreground` at 4.42 on the header
 and 4.43 on a new row, and white on `--destructive` at 3.59 (2026-09-25).
 
-- **A read row's address is violet** (`--link-visited`), the web's visited colour.
-  Muted with the rest of the row, it no longer read as a link. The title is text,
-  muted with its row.
+- **An unread row's address is blue** (`--primary`) and a read one greys out with its row, so the links still to open stand out. The title is text, muted with its row.
 - **Dates are monospace** (`DATE_FONT`), set on the value and not the cell: a
   card's label is the cell's `::before` and takes the cell's font.
 

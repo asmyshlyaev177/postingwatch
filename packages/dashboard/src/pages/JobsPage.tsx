@@ -53,8 +53,8 @@ const ROW_LINK =
 /** Above that cover, for what keeps its own click or tooltip; below the sticky header's z-10. */
 const OVER_ROW_LINK = 'relative z-[1]';
 
-/** A read row's address: muted like the rest of the row, it would no longer read as a link. */
-const VISITED = 'text-link-visited';
+/** An unread row's address is blue; once opened it greys out with the rest of the row, as visited links do. */
+const UNREAD_LINK = 'text-primary';
 
 /** On a card these lead and the address follows: under the title it took taps meant for the row. */
 const CARD_LEAD = 'max-lg:-order-1';
@@ -242,7 +242,7 @@ function JobRow({
             className={cn(
               'hover:underline truncate min-w-0 text-sm',
               OVER_ROW_LINK,
-              read && VISITED,
+              !read && UNREAD_LINK,
             )}
             title={job.url}
           >

@@ -139,18 +139,22 @@ describe('the posted column', () => {
 describe('a row already opened', () => {
   afterEach(() => localStorage.clear());
 
-  it('shows its address in the visited colour, and its title in the colour of its text', async () => {
+  it('greys its address out, while an unread address stays the link colour', async () => {
     localStorage.setItem('postingwatch:read', JSON.stringify([1]));
     open();
     const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
     const row = title.closest('tr')!;
     const address = within(row).getByRole('link', { name: 'linkedin.com/jobs/view/1/' });
     expect(row.classList).toContain('text-muted-foreground');
-    expect(address.classList).toContain('text-link-visited');
+    expect(address.classList).not.toContain('text-primary');
     // The row is the link, so a title is not coloured as one, opened or not.
-    expect(title.classList).not.toContain('text-link-visited');
-    const unread = screen.getByRole('link', { name: 'Senior Front End Developer' });
-    expect(unread.classList).not.toContain('text-primary');
+    expect(title.classList).not.toContain('text-primary');
+    const unreadTitle = screen.getByRole('link', { name: 'Senior Front End Developer' });
+    const unreadAddress = within(unreadTitle.closest('tr')!).getByRole('link', {
+      name: /^(?!Senior)/,
+    });
+    expect(unreadAddress.classList).toContain('text-primary');
+    expect(unreadTitle.classList).not.toContain('text-primary');
   });
 });
 
