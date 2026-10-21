@@ -225,6 +225,12 @@ describe('what settings.jsonc may hold', () => {
       'https://abusix.com/wp-content/themes/abusix/careers.html',
       'https://chat.whatsapp.com/AbCdEf123',
       'https://discord.gg/abc123',
+      'https://www.yankodesign.com/2026/10/20/sunseekers-mower-has-lidar-vision-and-a-serious-beef-with-leftover-grass-strips/',
+      'https://theshillongtimes.com/2026/10/19/unresolved-border-dispute-remains-principal-obstacle/',
+      'https://latamcent.com/blog/nearshoring-companies-for-b2b-saas-startups/',
+      'https://www.anthropic.com/news/claude-sonnet-4-6',
+      'https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-5/',
+      'https://example.com/category/frontend/',
     ]) {
       expect(matchesBlacklistedUrl(url, config.blacklistedUrls), url).not.toBeNull();
     }
@@ -237,6 +243,19 @@ describe('what settings.jsonc may hold', () => {
       'https://docs.google.com/document/d/1AbCdEf/edit',
       'https://job-boards.greenhouse.io/fanaticscollectibles/jobs/4456683009',
       'https://makevisible.notion.site/Growth-Product-Manager-3b2bcfeeca6a817a88f6cbfb55823627',
+      // A startup may post a job on its blog or a dated news page.
+      'https://acme.dev/blog/we-are-hiring-a-senior-frontend-engineer',
+      'https://www.donegaldaily.com/2026/10/20/mccaffertys-bars-seek-experienced-graphic-designer-job/',
+      'https://blog.acme.dev/careers/frontend-engineer',
+      'https://example.com/category/jobs/',
+      // A hiring word anywhere in host or path keeps the link, not only after the match.
+      'https://jobs.lever.co/tag/8f1c2a7e-0000-4000-8000-000000000000',
+      'https://acme.com/jobs/2026/10/backend-developer',
+      'https://acme.com/careers/blog/senior-engineer',
+      'https://acme.com/blog/join-our-team',
+      'https://acme.de/blog/wir-suchen-senior-entwickler',
+      'https://acme.fr/blog/nous-recrutons',
+      'https://acme.nl/vacatures/2026/10/medewerker',
     ]) {
       expect(matchesBlacklistedUrl(url, config.blacklistedUrls), url).toBeNull();
     }

@@ -5,7 +5,8 @@ import { parseBotBypassMode } from './bot-bypass-modes.js';
 import type { BotBypassMode } from './bot-bypass-modes.js';
 import type { BrowserContainerMode } from './browser-container-modes.js';
 import { readSettingsFile } from './settings-file.js';
-import { readSettingsFromEnv, SETTINGS } from './settings-registry.js';
+import { readSettingsFromEnv } from './settings-registry.js';
+import { MULTILINE_KEYS } from './settings-schema.js';
 import type { Settings } from './settings-registry.js';
 
 // Imported from here, a path comes with settings.jsonc applied.
@@ -30,17 +31,11 @@ function applySettingsFile(values: Record<string, unknown>): void {
   keysFromSettingsFile = new Set();
   for (const [key, value] of Object.entries(values)) {
     if (shellEnv.has(key) || value === null || value === undefined) continue;
-    const separator = MULTILINE_ENV_KEYS.has(key) ? '\n' : ',';
+    const separator = MULTILINE_KEYS.has(key) ? '\n' : ',';
     process.env[key] = Array.isArray(value) ? value.join(separator) : String(value);
     keysFromSettingsFile.add(key);
   }
 }
-
-const MULTILINE_ENV_KEYS = new Set(
-  [SETTINGS.mergedPrompt, SETTINGS.jobSites, SETTINGS.areas, SETTINGS.prescreenPrompt].map(
-    (spec) => spec.env,
-  ),
-);
 
 /** A path setting resolved against the repo root, or the default under data/ when blank. */
 const pathUnderRoot = (written: string, fallback: string): string =>

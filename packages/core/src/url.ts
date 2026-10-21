@@ -1,3 +1,4 @@
+import { isRegexEntry, toEntryRegExp } from './url-regex-entry.js';
 import { escapeRegExp } from './utils.js';
 
 /** Query params that ARE the job id (Indeed's ?jk=, levels.fyi's ?jobId=). */
@@ -92,6 +93,8 @@ function isUnderWildcardEntry(host: string, pathname: string, bare: string): boo
 }
 
 function isUnderBlacklistEntry(host: string, pathname: string, entry: string): boolean {
+  // A `re:` entry is searched, not anchored, and an unusable one blocks nothing.
+  if (isRegexEntry(entry)) return toEntryRegExp(entry)?.test(`${host}${pathname}`) ?? false;
   const bare = bareBlacklistEntry(entry);
   if (!bare) return false;
   if (bare.includes('*')) return isUnderWildcardEntry(host, pathname, bare);

@@ -32,6 +32,17 @@ export interface SettingSpec<K extends SettingKey> {
 }
 
 const lowercased = (raw: string): string[] => splitList(raw).map((s) => s.toLowerCase());
+// One entry a line, as the file and a fetch run join them. A shell's comma list still splits, up
+// to a `re:` entry, which runs to the line's end: its quantifiers hold commas and its \D is not \d.
+const readUrlEntries = (raw: string): string[] =>
+  raw.split('\n').flatMap((line) => {
+    const regexTail = /^(?:(.*?),)?\s*(re:.*)$/i.exec(line);
+    if (!regexTail) return lowercased(line);
+    return [...lowercased(regexTail[1] ?? ''), regexTail[2].trim()];
+  });
+// A startup may post a job on its blog or a dated news page, so a host or path naming hiring
+// anywhere, in the languages the boards use, is still fetched.
+const UNLESS_HIRING = String.raw`^(?!.*(hir|job|career|karriere|vacanc|vacatur|stellen|empleo|emploi|trabajo|vaga|lavoro|position|opening|recruit|recrut|apply|join|team|role|talent|engineer|developer|entwickl))`;
 const isWorkType = (s: string): s is WorkType => (WORK_TYPES as readonly string[]).includes(s);
 
 export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
@@ -116,8 +127,8 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
       'redd.it',
       'instagr.am',
       't.co',
-      // 2026-10-20: 922 URLs in the store fall under these, none passed or geo. Not docs.* or
-      // blog.*: a startup's posting can be a Google Doc or a blog post.
+      // 2026-10-20: 922 URLs in the store fall under these, none passed or geo. Not docs.*: a
+      // startup's posting can be a Google Doc.
       'github.com',
       'npmjs.com',
       'stackoverflow.com',
@@ -151,9 +162,14 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
       'wa.me',
       'linktr.ee',
       'bsky.app',
+      // 2026-10-21: dated permalinks, blog and news sections and blog hosts held 119 of the
+      // store's not-a-job drops (109 that week) and no passed or geo job.
+      `re:${UNLESS_HIRING}${String.raw`.*/(19|20)\d\d/[01]\d/`}`,
+      `re:${UNLESS_HIRING}.*/(blogs?|news|tag|category|author)/`,
+      `re:${UNLESS_HIRING}${String.raw`blog\.`}`,
     ],
-    note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*.',
-    parse: lowercased,
+    note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*; re: starts a regular expression searched in host and path, e.g. re:/20\\d\\d/[01]\\d/; in a shell list it goes last.',
+    parse: readUrlEntries,
   },
   allowedLanguages: {
     env: 'ALLOWED_LANGUAGES',

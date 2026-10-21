@@ -297,6 +297,33 @@ describe('what the job sites and the prompt may hold', () => {
   });
 });
 
+describe('a re: entry in BLACKLISTED_URLS', () => {
+  const ranged = String.raw`re:/\d{2,4}/[A-Z]`;
+
+  it('reaches the config whole, saved from the form or read from the file', () => {
+    writeSettings({ blacklistedUrls: ['x.com', ranged] });
+    expect(read().BLACKLISTED_URLS).toEqual(['x.com', ranged]);
+    expect(config.blacklistedUrls).toEqual(['x.com', ranged]);
+
+    fs.writeFileSync(files.settings, JSON.stringify({ BLACKLISTED_URLS: [ranged, 'Y.com'] }));
+    reloadSettings();
+    expect(config.blacklistedUrls).toEqual([ranged, 'y.com']);
+  });
+
+  // Each would throw on every link, or drop every link.
+  it('is refused when its pattern does not compile, is empty or matches any text', () => {
+    expect(() => writeSettings({ blacklistedUrls: ['re:('] })).toThrow(/re:\(/);
+    expect(() => writeSettings({ blacklistedUrls: ['re: '] })).toThrow(/no pattern/);
+    for (const entry of ['re:a*', 're:/', 're:.', 're:/(blog|news)*']) {
+      expect(() => writeSettings({ blacklistedUrls: ['x.com', entry] }), entry).toThrow(
+        /blocks job links/,
+      );
+    }
+    // Saved as one entry, it would read back as two.
+    expect(() => writeSettings({ blacklistedUrls: ['re:/a/\nb.com'] })).toThrow(/line break/);
+  });
+});
+
 describe.skipIf(process.platform === 'win32')('the settings file on disk', () => {
   const mode = () => fs.statSync(files.settings).mode & 0o777;
 

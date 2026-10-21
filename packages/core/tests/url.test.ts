@@ -212,3 +212,46 @@ describe('fileLinkExtension', () => {
     expect(fileLinkExtension('not a url.pdf')).toBeNull();
   });
 });
+
+describe('matchesBlacklistedUrl with a re: entry', () => {
+  const dated = String.raw`re:/(19|20)\d\d/[01]\d/`;
+
+  it('searches host and path with the expression, returning the entry as written', () => {
+    expect(
+      matchesBlacklistedUrl(
+        'https://www.yankodesign.com/2026/10/20/sunseekers-mower-has-lidar-vision/',
+        [dated],
+      ),
+    ).toBe(dated);
+    expect(
+      matchesBlacklistedUrl('https://job-boards.greenhouse.io/acme/jobs/4456683009', [dated]),
+    ).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/2026-10-frontend/', [dated])).toBeNull();
+  });
+
+  it('keeps its anchors and ignores case, www. and the query', () => {
+    expect(matchesBlacklistedUrl('https://blog.google/x', [String.raw`re:^blog\.`])).toBe(
+      String.raw`re:^blog\.`,
+    );
+    expect(matchesBlacklistedUrl('https://www.blog.google/x', [String.raw`re:^blog\.`])).toBe(
+      String.raw`re:^blog\.`,
+    );
+    expect(matchesBlacklistedUrl('https://myblog.com/x', [String.raw`re:^blog\.`])).toBeNull();
+    expect(matchesBlacklistedUrl('https://x.com/Blog/A', ['re:/BLOG/'])).toBe('re:/BLOG/');
+    expect(matchesBlacklistedUrl('https://x.com/a?from=blog', ['re:blog'])).toBeNull();
+  });
+
+  it('keeps an upper-case class distinct from its lower-case one', () => {
+    const entry = String.raw`re:/\D\d$`;
+    expect(matchesBlacklistedUrl('https://x.com/a1', [entry])).toBe(entry);
+    expect(matchesBlacklistedUrl('https://x.com/11', [entry])).toBeNull();
+  });
+
+  // Each would otherwise throw on every link, or drop every link.
+  it('matches nothing for a pattern that does not compile, is empty or matches any text', () => {
+    for (const entry of ['re:(', 're:', 're:  ', 're:x*', 're:/', 're:.']) {
+      expect(matchesBlacklistedUrl('https://x.com/a', [entry]), entry).toBeNull();
+    }
+    expect(matchesBlacklistedUrl('https://x.com/a', ['re:(', 'x.com'])).toBe('x.com');
+  });
+});

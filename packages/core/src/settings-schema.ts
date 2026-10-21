@@ -7,6 +7,7 @@ import { SITE_SCOPES } from './job-site-catalog.js';
 import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
 import { validatePrescreenPrompt } from './prescreen-prompt.js';
 import { SEARCH_MATCHES } from './search-match.js';
+import { getRegexEntryProblem } from './url-regex-entry.js';
 import { WORK_TYPES } from './work-types.js';
 
 // Imports nothing but zod and import-free line modules: the API re-exports this file,
@@ -19,6 +20,13 @@ const list = z.preprocess(
   (v) => (Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean) : v),
   z.array(z.string().min(1)).max(500),
 );
+
+/** A `re:` entry must compile and must not match every link, or the matcher skips it. */
+const urlList = list.superRefine((entries, ctx) => {
+  for (const problem of entries.map(getRegexEntryProblem)) {
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  }
+});
 
 const line = z.string().trim().max(500);
 const count = z.number().int().min(0);
@@ -94,7 +102,7 @@ export const settings = z.object({
   relevantAreas: list,
   minRelevantShare: count.max(100),
   blacklistedCompanies: list,
-  blacklistedUrls: list,
+  blacklistedUrls: urlList,
   allowedLanguages: list,
   allowedLocations: list,
   excludedLocations: list,
@@ -180,7 +188,13 @@ export type SettingKey = keyof Settings;
  * Stored as an array of lines so the file keeps real newlines rather than one
  * escaped run. Joined with "\n", never ",": a prompt or a URL may hold a comma.
  */
-export const MULTILINE_KEYS = new Set(['MERGED_PROMPT', 'JOB_SITES', 'AREAS', 'PRESCREEN_PROMPT']);
+export const MULTILINE_KEYS = new Set([
+  'MERGED_PROMPT',
+  'JOB_SITES',
+  'AREAS',
+  'PRESCREEN_PROMPT',
+  'BLACKLISTED_URLS',
+]);
 
 /** Write-only: a read returns '' for these and reports only whether one is set. */
 export const SECRET_KEYS = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'] as const;

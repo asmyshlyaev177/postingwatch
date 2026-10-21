@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSetting, readSettingsFromEnv, SETTINGS } from '#src/settings-registry.js';
+import { readSetting, readSettingsFromEnv, SETTINGS, toEnvValue } from '#src/settings-registry.js';
 
 describe('readSetting', () => {
   it('reads a flag by its word, and anything else as the default', () => {
@@ -57,5 +57,36 @@ describe('readSettingsFromEnv', () => {
     const values = readSettingsFromEnv({ DATA_DIR: 'scratch/data', SMTP_SECURE: '1' });
     expect(values.dataDir).toBe('scratch/data');
     expect(values.smtpSecure).toBe(true);
+  });
+});
+
+describe('BLACKLISTED_URLS', () => {
+  const spec = SETTINGS.blacklistedUrls;
+
+  it('lowercases hosts and paths, keeping a re: entry as written', () => {
+    expect(readSetting(spec, 'Example.com/Careers, jobs.example.org')).toEqual([
+      'example.com/careers',
+      'jobs.example.org',
+    ]);
+    expect(readSetting(spec, String.raw`X.com` + '\n' + String.raw`re:/\D{2,4}/`)).toEqual([
+      'x.com',
+      String.raw`re:/\D{2,4}/`,
+    ]);
+  });
+
+  // A shell value is one line: a pattern runs to its end, so it goes last.
+  it('reads a re: entry in a shell comma list to the end of the line', () => {
+    expect(readSetting(spec, String.raw`X.com, re:/\D{2,4}/`)).toEqual([
+      'x.com',
+      String.raw`re:/\D{2,4}/`,
+    ]);
+  });
+
+  it('reads back what it was written as, commas inside a pattern included', () => {
+    const list = ['x.com', String.raw`re:/\d{2,4}/`, '*/blog/*'];
+    expect(readSetting(spec, toEnvValue(list, spec.env))).toEqual(list);
+    expect(readSetting(spec, toEnvValue([String.raw`re:/\d{2,4}/`], spec.env))).toEqual([
+      String.raw`re:/\d{2,4}/`,
+    ]);
   });
 });

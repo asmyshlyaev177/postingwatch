@@ -20,6 +20,8 @@ export interface ChipInputProps {
   /** Whether a value that matches no option can be added. */
   allowCustom?: boolean;
   placeholder?: string;
+  /** Whether an entry is kept as typed: a comma is part of it and case tells it from another. */
+  isVerbatim?: (entry: string) => boolean;
   id?: string;
   'aria-labelledby'?: string;
 }
@@ -32,6 +34,7 @@ export function ChipInput({
   options = [],
   allowCustom = true,
   placeholder,
+  isVerbatim,
   id,
   'aria-labelledby': labelledBy,
 }: ChipInputProps) {
@@ -62,7 +65,10 @@ export function ChipInput({
     // The stored spelling is the option's, so a typed "english" is saved as the
     // name the detector actually reports.
     const canonical = options.find((o) => sameValue(o, trimmed)) ?? trimmed;
-    if (!value.some((v) => sameValue(v, canonical))) onChange([...value, canonical]);
+    const isSame = isVerbatim?.(canonical)
+      ? (v: string) => v === canonical
+      : (v: string) => sameValue(v, canonical);
+    if (!value.some(isSame)) onChange([...value, canonical]);
     setDraft('');
     setActive(-1);
   }
@@ -76,7 +82,8 @@ export function ChipInput({
       setActive((i) => (matches.length === 0 ? -1 : (i + step + matches.length) % matches.length));
       return;
     }
-    if (event.key === 'Enter' || event.key === ',') {
+    const endsEntry = event.key === ',' && !isVerbatim?.(draft);
+    if (event.key === 'Enter' || endsEntry) {
       event.preventDefault();
       add(active >= 0 && matches[active] ? matches[active] : draft);
       return;

@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router';
 import { testModel } from '../api';
 import type { ModelTestRequest, ModelTestResult } from '../api';
 import { PAID_MODEL_NOTE, TESTED_MODELS } from '@postingwatch/core/tested-models';
+import { isRegexEntry } from '@postingwatch/core/url-regex-entry';
 import { WORK_TYPES } from '@postingwatch/core/work-types';
 import { JOBS_PATH, SETTINGS_TABS, settingsTabOf, setupPath, type SettingsTab } from '../routes';
 import { useSettingsOptions } from '../hooks/useSettings';
@@ -354,9 +355,10 @@ export function SettingsPage() {
                   />
                   <ChipField
                     label="Blacklisted URLs"
-                    hint="Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*."
+                    hint="Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*; re: starts a regular expression searched in host and path, e.g. re:/20\d\d/[01]\d/; in a shell list it goes last."
                     value={draft.blacklistedUrls}
                     onChange={(next) => set('blacklistedUrls', next)}
+                    isVerbatim={isRegexEntry}
                   />
                   <ChipField
                     label="Excluded locations"

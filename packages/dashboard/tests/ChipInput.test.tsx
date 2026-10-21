@@ -166,4 +166,30 @@ describe('when the list has gone away', () => {
       vi.useRealTimers();
     }
   });
+
+  // A pattern's quantifier holds commas, e.g. \d{2,4}.
+  it('keeps a comma in an entry the field keeps verbatim', () => {
+    const { onChange, field } = show({
+      options: [],
+      isVerbatim: (draft) => draft.startsWith('re:'),
+    });
+    type(field, 're:/\\d{2');
+    fireEvent.keyDown(field, { key: ',' });
+    expect(onChange).not.toHaveBeenCalled();
+    type(field, 'x.com');
+    fireEvent.keyDown(field, { key: ',' });
+    expect(onChange).toHaveBeenCalledWith(['x.com']);
+  });
+
+  // \d and \D are opposite patterns, not one entry spelled twice.
+  it('tells verbatim entries apart by case', () => {
+    const { onChange, field } = show({
+      options: [],
+      value: ['re:/\\d+$'],
+      isVerbatim: (draft) => draft.startsWith('re:'),
+    });
+    type(field, 're:/\\D+$');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith(['re:/\\d+$', 're:/\\D+$']);
+  });
 });
