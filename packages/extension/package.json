@@ -14,6 +14,7 @@
   "dependencies": {
     "@postingwatch/api": "workspace:*",
     "@postingwatch/core": "workspace:*",
+    "idb": "^8.0.4",
     "preact": "^10.29.0"
   },
   "devDependencies": {
@@ -21,6 +22,7 @@
     "@bedframe/core": "^0.1.0",
     "@preact/preset-vite": "^2.10.5",
     "@types/chrome": "^0.1.38",
+    "fake-indexeddb": "^6.2.6",
     "happy-dom": "^20.14.5",
     "vite": "^8.0.14"
   }

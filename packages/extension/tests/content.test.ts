@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { JobFacts, PlaceVerdicts } from '@postingwatch/api/contract';
-import { COVER_CLASS } from '#src/scripts/blocked.js';
+import { COVER_CLASS, cardKeyOf } from '#src/scripts/blocked.js';
+import { findCards, jobIdOf } from '#src/scripts/cards.js';
 import { NOTICE_ID } from '#src/scripts/notice.js';
 import { SENT_CLASS } from '#src/scripts/sent.js';
 import type {
@@ -12,6 +13,8 @@ import type {
   JobReply,
   PlacesMessage,
   PlacesReply,
+  SentKeysMessage,
+  SentKeysReply,
 } from '#src/scripts/shared.js';
 import { keyedPaneBody } from './keyed-pane.js';
 
@@ -39,12 +42,20 @@ function fakeChrome(coverSettings: CoverSettings) {
   const asked: PlacesMessage[] = [];
   const waiting: ((reply: PlacesReply) => void)[] = [];
   const sent: JobFacts[] = [];
+  const cardKeys: (string | undefined)[] = [];
+  const askedKeys: string[][] = [];
+  const keysWaiting: ((reply: SentKeysReply) => void)[] = [];
   const chrome = {
     runtime: {
       sendMessage: (message: { type: string }) => {
         if (message.type === 'job') {
           sent.push((message as JobMessage).facts);
+          cardKeys.push((message as JobMessage).cardKey);
           return Promise.resolve<JobReply>({ ok: true, status: 'queued', ghost: null });
+        }
+        if (message.type === 'sent-keys') {
+          askedKeys.push((message as SentKeysMessage).keys);
+          return new Promise<SentKeysReply>((reply) => keysWaiting.push(reply));
         }
         if (message.type !== 'places') return Promise.resolve(undefined);
         asked.push(message as PlacesMessage);
@@ -61,6 +72,12 @@ function fakeChrome(coverSettings: CoverSettings) {
     asked,
     /** The postings the worker was handed, in order. */
     sent,
+    /** The card key handed over with each posting. */
+    cardKeys,
+    /** The keys of each question about the cards' keys. */
+    askedKeys,
+    /** The worker answering the oldest question about keys, finding these among those sent. */
+    answerKeys: (...found: string[]) => keysWaiting.shift()!({ ok: true, sent: found }),
     /** The worker answering the oldest question still open. */
     answer: (reply: PlacesReply) => waiting.shift()!(reply),
     /** The worker storing new settings it read off the API. */
@@ -277,5 +294,92 @@ describe('the notice about the posting the URL names', () => {
     await openPage();
     await vi.advanceTimersByTimeAsync(SETTLE_MS + UNREAD_GRACE_MS + SETTLE_MS);
     expect(notice()).toBeNull();
+  });
+});
+
+describe('the copies of a posting sent lately', () => {
+  const SENT_TITLE = 'Full-Stack Engineer (Frontend-focused) | $55/hr Remote';
+  /** The last card turned into the first's opening, posted elsewhere by the same company. */
+  const COPIED = CARDS.replaceAll(
+    'Senior Web Developer - AI &amp; Data Governance Portals',
+    () => SENT_TITLE,
+  ).replace('>Birch Raven<', '>Umber Bison<');
+  const cardsShown = () => findCards(document);
+  const keyOf = (index: number) => cardKeyOf(cardsShown()[index]!)!;
+  const urlOf = (index: number) =>
+    `https://www.linkedin.com/jobs/view/${jobIdOf(cardsShown()[index]!)}/`;
+
+  beforeEach(() => {
+    document.body.innerHTML = COPIED;
+  });
+
+  it('are asked about once per key, and the copy is labelled once its key is found', async () => {
+    await openPage();
+    await settle();
+    // Three keys: the copy shares the first card's.
+    expect(browser.askedKeys).toEqual([[keyOf(0), keyOf(1), keyOf(2)]]);
+    redraw();
+    await settle();
+    expect(browser.askedKeys).toHaveLength(1);
+
+    browser.answerKeys(keyOf(0));
+    await settle();
+    // Neither card was sent from here, so both are flagged.
+    expect(labels()).toEqual(['Duplicate?', 'Duplicate?']);
+  });
+
+  it('are asked again after a send from any tab, and the card sent is not flagged', async () => {
+    await openPage();
+    await settle();
+    browser.answerKeys();
+    await settle();
+    expect(labels()).toEqual([]);
+
+    // Another tab sends the first card; the worker stores its key, then its checkmark.
+    browser.markSent(urlOf(0));
+    await settle();
+    expect(browser.askedKeys).toEqual([
+      [keyOf(0), keyOf(1), keyOf(2)],
+      [keyOf(0), keyOf(1), keyOf(2)],
+    ]);
+    browser.answerKeys(keyOf(0));
+    await settle();
+    expect(labels()).toEqual(['Duplicate?']);
+    expect(document.querySelector(`.${COVER_CLASS}`)?.parentElement).toBe(cardsShown()[3]);
+  });
+
+  it('drop an answer read before a send, and ask again', async () => {
+    await openPage();
+    await settle();
+    browser.markSent(urlOf(0));
+    browser.answerKeys();
+    await settle();
+    expect(browser.askedKeys).toHaveLength(2);
+
+    browser.answerKeys(keyOf(0));
+    await settle();
+    expect(labels()).toEqual(['Duplicate?']);
+  });
+
+  it('hand the open card’s key to the worker with its posting', async () => {
+    const id = jobIdOf(cardsShown()[0]!)!;
+    history.replaceState(null, '', `/jobs/search-results/?currentJobId=${id}`);
+    document.body.insertAdjacentHTML('beforeend', keyedPaneBody(id));
+    await openPage();
+    await settle();
+    expect(browser.sent.map((facts) => facts.url)).toEqual([urlOf(0)]);
+    expect(browser.cardKeys).toEqual([keyOf(0)]);
+  });
+
+  // Without a key the worker stores nothing, so the posting stands for no copies.
+  it('hand no key for an open card that shows no logo, its posting still sent', async () => {
+    const id = jobIdOf(cardsShown()[0]!)!;
+    cardsShown()[0]!.querySelector('figure img')?.remove();
+    history.replaceState(null, '', `/jobs/search-results/?currentJobId=${id}`);
+    document.body.insertAdjacentHTML('beforeend', keyedPaneBody(id));
+    await openPage();
+    await settle();
+    expect(browser.sent.map((facts) => facts.url)).toEqual([urlOf(0)]);
+    expect(browser.cardKeys).toEqual([undefined]);
   });
 });

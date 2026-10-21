@@ -18,9 +18,12 @@ import type {
   JobReply,
   PlacesMessage,
   PlacesReply,
+  SentKeysMessage,
+  SentKeysReply,
   SentPostings,
   Stats,
 } from './shared';
+import { findSentKeys, rememberSentKey } from './sent-keys';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const POLL_ALARM = 'poll';
@@ -31,8 +34,11 @@ const SETTLE_MS = 6_000;
 // show only on a search with no date.
 const KEEP_SENT_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** A posting on the badge. An unsent one keeps its facts, for the worker to send again. */
-type Counted = { state: 'unsent'; facts: JobFacts } | { state: 'sent' };
+/** What a page hands over: the posting, and its card's key when the list shows one. */
+type Posting = Omit<JobMessage, 'type'>;
+
+/** A posting on the badge. An unsent one keeps what the page handed over, for the worker to send again. */
+type Counted = ({ state: 'unsent' } & Posting) | { state: 'sent' };
 
 /** The API's verdict on the facts, or `rejected` for a body it will never take: no point resending. */
 async function postJob(
@@ -156,8 +162,18 @@ async function restore(): Promise<void> {
   save();
 }
 
-async function handleJob(facts: JobFacts): Promise<JobReply> {
-  countPosting(facts.url, { state: 'unsent', facts });
+/** A failed write costs the card's copies their flag, not the send. */
+async function keepCardKey(cardKey: string | undefined): Promise<void> {
+  if (!cardKey) return;
+  try {
+    await rememberSentKey(cardKey);
+  } catch {
+    // The worker's IndexedDB is unavailable: the copies go unflagged.
+  }
+}
+
+async function handleJob({ facts, cardKey }: Posting): Promise<JobReply> {
+  countPosting(facts.url, { state: 'unsent', facts, cardKey });
   try {
     const result = await postJob(facts);
     // A refused body is never sent again either, so it leaves the count like an answered one.
@@ -167,6 +183,8 @@ async function handleJob(facts: JobFacts): Promise<JobReply> {
       record({ sent: stats.sent + 1, lastError: `${label}: ${result.error}` });
       return { ok: true };
     }
+    // Before the checkmark: storing it is what makes open pages ask about their keys again.
+    await keepCardKey(cardKey);
     markSent(facts.url);
     record({ ...tallySend(stats, result), lastError: null });
     // The API is back, so what it missed goes now.
@@ -179,11 +197,19 @@ async function handleJob(facts: JobFacts): Promise<JobReply> {
   }
 }
 
-function sendJob(facts: JobFacts): Promise<JobReply> {
-  const sending =
-    inFlight.get(facts.url) ?? handleJob(facts).finally(() => inFlight.delete(facts.url));
-  inFlight.set(facts.url, sending);
+function sendJob(posting: Posting): Promise<JobReply> {
+  const { url } = posting.facts;
+  const sending = inFlight.get(url) ?? handleJob(posting).finally(() => inFlight.delete(url));
+  inFlight.set(url, sending);
   return sending;
+}
+
+async function lookUpSentKeys({ keys }: SentKeysMessage): Promise<SentKeysReply> {
+  try {
+    return { ok: true, sent: await findSentKeys(keys) };
+  } catch {
+    return { ok: false };
+  }
 }
 
 /**
@@ -198,7 +224,7 @@ async function resendUnsent(): Promise<void> {
     for (const url of [...counted.keys()]) {
       const entry = counted.get(url);
       if (entry?.state !== 'unsent') continue;
-      if (!(await sendJob(entry.facts)).ok) return;
+      if (!(await sendJob(entry)).ok) return;
     }
   } finally {
     isResending = false;
@@ -210,12 +236,17 @@ const restored = restore();
 
 chrome.runtime.onMessage.addListener(
   (
-    message: JobMessage | PlacesMessage,
+    message: JobMessage | PlacesMessage | SentKeysMessage,
     _sender,
-    reply: (reply: JobReply | PlacesReply) => void,
+    reply: (reply: JobReply | PlacesReply | SentKeysReply) => void,
   ) => {
     if (message?.type === 'job') {
-      void restored.then(() => sendJob(message.facts)).then(reply);
+      const { facts, cardKey } = message;
+      void restored.then(() => sendJob({ facts, cardKey })).then(reply);
+      return true;
+    }
+    if (message?.type === 'sent-keys') {
+      void lookUpSentKeys(message).then(reply);
       return true;
     }
     if (message?.type === 'places') {

@@ -9,7 +9,8 @@ import {
 } from '@postingwatch/core/utils';
 import { findCards } from './cards';
 import { workTypeOfBadge } from './pane';
-import type { CoverSettings } from './shared';
+import { isSent } from './sent';
+import type { CoverSettings, SentPostings } from './shared';
 import './blocked.css';
 
 export const COVER_CLASS = 'postingwatch-blocked';
@@ -18,6 +19,14 @@ export const COVER_CLASS = 'postingwatch-blocked';
 export type JudgedPlaces = ReadonlyMap<string, PlaceVerdicts>;
 
 const NONE_JUDGED: JudgedPlaces = new Map();
+
+/** The card keys the worker found among those sent lately, and the postings sent: a card's copies. */
+export interface SentCopies {
+  keys: ReadonlySet<string>;
+  sent: SentPostings;
+}
+
+const NO_COPIES: SentCopies = { keys: new Set(), sent: {} };
 
 // A card's paragraphs run title, company, location, and a dismissed card keeps them.
 const COMPANY_LINE = 1;
@@ -49,6 +58,36 @@ export function placeOf(card: Element): string | undefined {
   return lineOf(card, LOCATION_LINE)?.replace(WORK_TYPE_SUFFIX, '') || undefined;
 }
 
+// The title's line also holds a screen reader's wording, "Selected, … (Verified job)", which
+// changes as the card is selected; the shown title is the hidden-from-readers half.
+function titleOf(card: Element): string | undefined {
+  const shown = card.querySelector('p')?.querySelector(':scope > span[aria-hidden="true"]');
+  return shown?.textContent?.trim() || undefined;
+}
+
+/** The logo's image without its query, which LinkedIn signs afresh on each page load. */
+function logoOf(card: Element): string | undefined {
+  const src = card.querySelector('figure img')?.getAttribute('src');
+  if (!src) return undefined;
+  try {
+    const { protocol, origin, pathname } = new URL(src);
+    return protocol === 'https:' ? origin + pathname : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The title and company logo, which a company's one opening posted in many places shares while
+ * its location differs.
+ */
+export function cardKeyOf(card: Element): string | undefined {
+  const title = titleOf(card);
+  // None without a logo: companies that show none hardly ever post one opening twice.
+  const logo = logoOf(card);
+  return title && logo ? `${title}\n${logo}` : undefined;
+}
+
 /** Each place the cards show, once, for the API to read. */
 export function placesShown(doc: Document): string[] {
   const places = findCards(doc).map(placeOf);
@@ -60,10 +99,11 @@ export const CoverReason = {
   workType: 'work-type',
   location: 'location',
   company: 'company',
+  duplicate: 'duplicate',
 } as const;
 export type CoverReason = (typeof CoverReason)[keyof typeof CoverReason];
 
-const REASON_NAME: Record<CoverReason, string> = {
+const REASON_NAME: Record<Exclude<CoverReason, typeof CoverReason.duplicate>, string> = {
   [CoverReason.workType]: 'Work Type',
   [CoverReason.location]: 'Location',
   [CoverReason.company]: 'Company',
@@ -74,7 +114,7 @@ interface Cover {
   text: string;
 }
 
-const coverFor = (reason: CoverReason, value: string | null): Cover | null =>
+const coverFor = (reason: keyof typeof REASON_NAME, value: string | null): Cover | null =>
   value ? { reason, text: `${REASON_NAME[reason]}: ${value}` } : null;
 
 function workTypeValue(card: Element, settings: CoverSettings): string | null {
@@ -118,11 +158,24 @@ function companyValue(card: Element, settings: CoverSettings): string | null {
     : null;
 }
 
-// Company first: a blacklisted company is never worth a look, while a work type or place
-// can change. The rest follow the classifier's gate order.
-function coverOf(card: Element, settings: CoverSettings, judged: JudgedPlaces): Cover | null {
+// A card sent itself is no copy: its own key is in the store.
+function duplicateCover(card: Element, copies: SentCopies): Cover | null {
+  const key = cardKeyOf(card);
+  if (!key || !copies.keys.has(key) || isSent(card, copies.sent)) return null;
+  return { reason: CoverReason.duplicate, text: 'Duplicate?' };
+}
+
+// A blacklisted company is never worth a look, and a copy's first card was already judged;
+// a work type or place can change. Those follow the classifier's gate order.
+function coverOf(
+  card: Element,
+  settings: CoverSettings,
+  judged: JudgedPlaces,
+  copies: SentCopies,
+): Cover | null {
   return (
     coverFor(CoverReason.company, companyValue(card, settings)) ??
+    duplicateCover(card, copies) ??
     coverFor(CoverReason.workType, workTypeValue(card, settings)) ??
     coverFor(CoverReason.location, excludedPlaceValue(card, settings, judged)) ??
     coverFor(CoverReason.location, notAllowedPlaceValue(card, settings, judged))
@@ -148,9 +201,10 @@ export function showBlocked(
   doc: Document,
   settings: CoverSettings,
   judged: JudgedPlaces = NONE_JUDGED,
+  copies: SentCopies = NO_COPIES,
 ): void {
   for (const card of findCards(doc)) {
-    const wanted = coverOf(card, settings, judged);
+    const wanted = coverOf(card, settings, judged, copies);
     const cover = card.querySelector(`:scope > .${COVER_CLASS}`);
     // The text names its reason, so equal text means an equal cover.
     if ((cover?.textContent ?? null) === (wanted?.text ?? null)) continue;

@@ -6,12 +6,15 @@ import type { PlaceVerdicts } from '@postingwatch/api/contract';
 import {
   COVER_CLASS,
   CoverReason,
+  cardKeyOf,
   companyOf,
   placeOf,
   showBlocked,
   workTypeShownOn,
 } from '#src/scripts/blocked.js';
-import type { JudgedPlaces } from '#src/scripts/blocked.js';
+import type { JudgedPlaces, SentCopies } from '#src/scripts/blocked.js';
+import { jobIdOf } from '#src/scripts/cards.js';
+import { postingUrl } from '#src/scripts/pane.js';
 import { NO_COVER_SETTINGS } from '#src/scripts/shared.js';
 import type { CoverSettings } from '#src/scripts/shared.js';
 
@@ -326,5 +329,88 @@ describe('showBlocked', () => {
       expect(await writesOf(() => showBlocked(document, blacklist('Globex')))).toHaveLength(0);
       expect(await writesOf(() => showBlocked(document, NO_COVER_SETTINGS))).toHaveLength(0);
     });
+  });
+});
+
+// A company posts one opening in many places at once: the first card sent stands for the rest.
+describe('the copies of a posting sent lately', () => {
+  const SENT_TITLE = 'Full-Stack Engineer (Frontend-focused) | $55/hr Remote';
+  const LOGO = 'https://media.licdn.com/dms/image/v2/D4D0BAQ/company-logo_100_100/0/1700000000000';
+  // LinkedIn signs each logo URL afresh, so two cards of one company differ in the query.
+  const withLogos = (...srcs: (string | null | undefined)[]) =>
+    cards().forEach((card, i) => {
+      const img = card.querySelector('figure img');
+      if (srcs[i] === null) img?.remove();
+      else if (srcs[i]) img?.setAttribute('src', srcs[i]);
+    });
+  /** The last card turned into the first's opening, posted in Prague. */
+  const placeCopy = () => {
+    document.body.innerHTML = CARDS.replaceAll(
+      'Senior Web Developer - AI &amp; Data Governance Portals',
+      () => SENT_TITLE,
+    ).replace('>Birch Raven<', '>Umber Bison<');
+    withLogos(`${LOGO}?e=1761955200&t=first`, null, null, `${LOGO}?e=1761955200&t=second`);
+  };
+  const sentFirst = (): SentCopies => ({
+    keys: new Set([cardKeyOf(cards()[0]!)!]),
+    sent: { [postingUrl(jobIdOf(cards()[0]!)!)]: Date.now() },
+  });
+
+  it('keys a card by its shown title and its logo, whatever the place and the logo’s query', () => {
+    placeCopy();
+    const [first, , , copy] = cards().map(cardKeyOf);
+    expect(first).toBe(`${SENT_TITLE}\n${LOGO}`);
+    expect(copy).toBe(first);
+  });
+
+  // The title's line also carries "Selected, … (Verified job)" for a screen reader.
+  it('keys a selected or verified card by the title it shows', () => {
+    expect(cardKeyOf(cards()[1]!)).toBe('Frontend Developer\nhttps://example.com/image.png');
+  });
+
+  it('gives no key to a card that shows no logo', () => {
+    withLogos(null);
+    expect(cardKeyOf(cards()[0]!)).toBeUndefined();
+  });
+
+  it('leaves a card whose title differs from the one sent, if only in case or spacing', () => {
+    placeCopy();
+    for (const span of cards()[3]!.querySelectorAll('p:first-of-type > span')) {
+      span.textContent = SENT_TITLE.replace('Engineer', 'engineer');
+    }
+    showBlocked(document, NO_COVER_SETTINGS, undefined, sentFirst());
+    expect(labels()).toEqual([]);
+  });
+
+  it('labels a copy of a posting sent under another card, and never the one sent', () => {
+    placeCopy();
+    showBlocked(document, NO_COVER_SETTINGS, undefined, sentFirst());
+    const covers = [...document.querySelectorAll<HTMLElement>(`.${COVER_CLASS}`)];
+    expect(covers.map((c) => [c.parentElement, c.dataset.reason, c.textContent])).toEqual([
+      [cards()[3], CoverReason.duplicate, 'Duplicate?'],
+    ]);
+  });
+
+  it('leaves a card of the same title under another company’s logo', () => {
+    placeCopy();
+    withLogos(undefined, undefined, undefined, 'https://media.licdn.com/dms/image/v2/OTHER/logo');
+    showBlocked(document, NO_COVER_SETTINGS, undefined, sentFirst());
+    expect(labels()).toEqual([]);
+  });
+
+  it('names a copy ahead of its work type and place, and after a blacklisted company', () => {
+    placeCopy();
+    cards()[3]!.querySelectorAll('p')[2]!.textContent = 'Prague (Remote)';
+    showBlocked(
+      document,
+      { ...only('hybrid'), excludedLocations: ['prague'] },
+      undefined,
+      sentFirst(),
+    );
+    // The first card is the one sent: its own reason stands.
+    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote', 'Duplicate?']);
+
+    showBlocked(document, blacklist('Umber Bison'), undefined, sentFirst());
+    expect(labels()).toEqual(['Company: Umber Bison', 'Company: Umber Bison']);
   });
 });

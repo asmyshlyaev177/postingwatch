@@ -205,6 +205,8 @@ In the search list, a card the classifier would drop is covered with the reason:
 
 A card whose posting the API took, new or already known, gets a green tick in its bottom-right corner, in every open list. The extension remembers each posting it sent for 30 days, across browser restarts.
 
+A card with the exact title and the company logo of a posting the API took in the last 3 days is covered as `Duplicate?`, whatever its location, since a company often posts one opening in many places. A card without a logo is never saved or labelled. The service worker keeps those keys in its own IndexedDB, and stores one only after the API answers the send without an error.
+
 An excluded place is matched as the classifier matches it before asking the model: by an entry it names, or by the country it resolves to. A place that resolves to no country, such as `Greater Karachi Area`, stays uncovered unless the list names the city.
 
 ```bash

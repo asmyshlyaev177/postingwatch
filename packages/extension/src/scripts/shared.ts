@@ -15,7 +15,17 @@ export const DEFAULT_API_URL = getLocalApiUrl('127.0.0.1', DEFAULT_API_PORT);
 export interface JobMessage {
   type: 'job';
   facts: JobFacts;
+  /** Its card's key, kept once the API takes it, so the list can flag the card's copies. */
+  cardKey?: string;
 }
+
+/** Content script → service worker: which of the cards' keys the API took in the last days. */
+export interface SentKeysMessage {
+  type: 'sent-keys';
+  keys: string[];
+}
+
+export type SentKeysReply = { ok: true; sent: string[] } | { ok: false };
 
 /** `ok` means the page need not send this posting again, whatever the API said. */
 export interface JobReply {

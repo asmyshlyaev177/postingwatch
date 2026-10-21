@@ -16,7 +16,7 @@ function createMark(doc: Document): HTMLElement {
   return mark;
 }
 
-function isSent(card: Element, sent: SentPostings): boolean {
+export function isSent(card: Element, sent: SentPostings): boolean {
   const id = jobIdOf(card);
   return id !== null && Object.hasOwn(sent, postingUrl(id));
 }

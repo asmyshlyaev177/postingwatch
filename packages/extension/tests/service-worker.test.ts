@@ -1,19 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import type {
   JobFacts,
   PlacesRequest,
   PlaceVerdicts,
   SubmitResult,
 } from '@postingwatch/api/contract';
-import type { JobMessage, JobReply, PlacesMessage, PlacesReply } from '#src/scripts/shared.js';
+import type {
+  JobMessage,
+  JobReply,
+  PlacesMessage,
+  PlacesReply,
+  SentKeysMessage,
+  SentKeysReply,
+} from '#src/scripts/shared.js';
 
-// The real service worker, run against a fake Chrome and a fake PostingWatch API.
+// The real service worker, run against a fake Chrome, a fake IndexedDB and a fake PostingWatch API.
 
-type Listener = (
-  message: JobMessage | PlacesMessage,
-  sender: unknown,
-  reply: (reply: JobReply | PlacesReply) => void,
-) => boolean;
+type Message = JobMessage | PlacesMessage | SentKeysMessage;
+type Reply = JobReply | PlacesReply | SentKeysReply;
+type Listener = (message: Message, sender: unknown, reply: (reply: Reply) => void) => boolean;
 type AlarmListener = (alarm: { name: string }) => void;
 
 function posting(id: string): JobFacts {
@@ -31,6 +38,7 @@ const P3 = posting('3');
 // Pinned here, not imported, so a change to the worker's constants fails these tests.
 const SETTLE_MS = 6_000;
 const KEEP_SENT_MS = 30 * 24 * 60 * 60 * 1000;
+const KEEP_KEYS_MS = 3 * 24 * 60 * 60 * 1000;
 const POLL_ALARM = 'poll';
 const QUEUED: SubmitResult = { status: 'queued', id: 1, ghost: { verdict: 'clear', signals: [] } };
 const KNOWN: SubmitResult = { status: 'known', id: 1, ghost: { verdict: 'clear', signals: [] } };
@@ -85,18 +93,19 @@ function fakeChrome() {
     local: local.items,
     badge: () => badge,
     /** What the content script does with the posting open on the page. */
-    send: (facts: JobFacts) =>
+    send: (facts: JobFacts, cardKey?: string) =>
       new Promise<JobReply>((reply) =>
-        onMessage!({ type: 'job', facts }, {}, reply as (reply: JobReply | PlacesReply) => void),
+        onMessage!({ type: 'job', facts, cardKey }, {}, reply as (reply: Reply) => void),
       ),
     /** What the content script asks of the places its cards show. */
     judge: (request: PlacesRequest) =>
       new Promise<PlacesReply>((reply) =>
-        onMessage!(
-          { type: 'places', ...request },
-          {},
-          reply as (reply: JobReply | PlacesReply) => void,
-        ),
+        onMessage!({ type: 'places', ...request }, {}, reply as (reply: Reply) => void),
+      ),
+    /** What the content script asks of its cards' keys. */
+    lookUp: (keys: string[]) =>
+      new Promise<SentKeysReply>((reply) =>
+        onMessage!({ type: 'sent-keys', keys }, {}, reply as (reply: Reply) => void),
       ),
     /** Chrome firing the worker's minute alarm, which also starts a stopped worker. */
     poll: () => onAlarm!({ name: POLL_ALARM }),
@@ -147,8 +156,17 @@ function fakeApi() {
 let browser: ReturnType<typeof fakeChrome>;
 let api: ReturnType<typeof fakeApi>;
 
-/** Lets the worker's storage and fetch calls finish, the clock standing still. */
-const settle = () => vi.advanceTimersByTimeAsync(0);
+// fake-indexeddb steps each request on setImmediate, which a fake clock standing still never
+// runs; left real, a few dozen turns of it drain any chain of requests the worker makes.
+const IDB_TURNS = 50;
+
+/** Lets the worker's storage, IndexedDB and fetch calls finish, the clock standing still. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < IDB_TURNS; turn++) {
+    await vi.advanceTimersByTimeAsync(0);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
 
 /** Chrome starts the worker, or starts it again after stopping it idle, its timers gone with it. */
 async function startWorker(): Promise<void> {
@@ -158,16 +176,24 @@ async function startWorker(): Promise<void> {
   await settle();
 }
 
-async function sendAnswered(facts: JobFacts, result: SubmitResult = QUEUED): Promise<JobReply> {
-  const reply = browser.send(facts);
+async function sendAnswered(
+  facts: JobFacts,
+  result: SubmitResult = QUEUED,
+  cardKey?: string,
+): Promise<JobReply> {
+  const reply = browser.send(facts, cardKey);
   await settle();
   api.answer(result);
   await settle();
   return reply;
 }
 
-async function sendFailed(facts: JobFacts, failure: 'fail' | 'refuse'): Promise<JobReply> {
-  const reply = browser.send(facts);
+async function sendFailed(
+  facts: JobFacts,
+  failure: 'fail' | 'refuse',
+  cardKey?: string,
+): Promise<JobReply> {
+  const reply = browser.send(facts, cardKey);
   await settle();
   api[failure]();
   await settle();
@@ -177,11 +203,15 @@ async function sendFailed(facts: JobFacts, failure: 'fail' | 'refuse'): Promise<
 const sentUrls = () => Object.keys((browser.local.sentPostings ?? {}) as object);
 
 beforeEach(async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  });
   browser = fakeChrome();
   api = fakeApi();
   vi.stubGlobal('chrome', browser.chrome);
   vi.stubGlobal('fetch', api.fetch);
+  // One browser profile per test; it outlives the worker's restarts within it.
+  vi.stubGlobal('indexedDB', new IDBFactory());
   await startWorker();
 });
 
@@ -402,5 +432,90 @@ describe('how the places on a page read', () => {
     expect(await older).toEqual({ ok: false });
     // The badge reports sending postings: "!" waits for one that failed.
     expect(browser.badge()).toBe('');
+  });
+});
+
+describe('the card keys of postings sent', () => {
+  const K1 = 'full-stack engineer\nhttps://media.licdn.com/dms/image/v2/ONE/company-logo';
+  const K2 = 'senior developer\nhttps://media.licdn.com/dms/image/v2/TWO/company-logo';
+
+  async function sentKeys(...keys: string[]): Promise<SentKeysReply> {
+    const reply = browser.lookUp(keys);
+    await settle();
+    return reply;
+  }
+
+  it('holds the key of each card whose posting the API took, new or known', async () => {
+    await sendAnswered(P1, QUEUED, K1);
+    await sendAnswered(P2, KNOWN, K2);
+    expect(await sentKeys(K1, K2, 'never sent')).toEqual({ ok: true, sent: [K1, K2] });
+  });
+
+  it('leaves out the key of a posting the API refused or never got', async () => {
+    await sendFailed(P1, 'refuse', K1);
+    await sendFailed(P2, 'fail', K2);
+    expect(await sentKeys(K1, K2)).toEqual({ ok: true, sent: [] });
+  });
+
+  it('holds the key of a posting the API never got once a restarted worker sends it', async () => {
+    await sendFailed(P1, 'fail', K1);
+    await startWorker();
+    browser.poll();
+    await settle();
+    api.answer();
+    await settle();
+    expect(await sentKeys(K1)).toEqual({ ok: true, sent: [K1] });
+  });
+
+  // An open page asks about its keys again when the checkmarks change.
+  it('has the key stored by the time the posting is marked sent', async () => {
+    const asked: Promise<SentKeysReply>[] = [];
+    const { set } = browser.chrome.storage.local;
+    browser.chrome.storage.local.set = async (changes: Record<string, unknown>) => {
+      if ('sentPostings' in changes) asked.push(browser.lookUp([K1]));
+      return set(changes);
+    };
+    await sendAnswered(P1, QUEUED, K1);
+    expect(asked).toHaveLength(1);
+    expect(await asked[0]).toEqual({ ok: true, sent: [K1] });
+  });
+
+  it('forgets a key 3 days after the last posting sent under it', async () => {
+    await sendAnswered(P1, QUEUED, K1);
+    await vi.advanceTimersByTimeAsync(KEEP_KEYS_MS / 3);
+    // Another card of the same opening, opened and sent anyway.
+    await sendAnswered(P2, QUEUED, K1);
+    await vi.advanceTimersByTimeAsync(KEEP_KEYS_MS);
+    expect(await sentKeys(K1)).toEqual({ ok: true, sent: [K1] });
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await sentKeys(K1)).toEqual({ ok: true, sent: [] });
+  });
+
+  it('drops expired keys from the store on the next send', async () => {
+    await sendAnswered(P1, QUEUED, K1);
+    await vi.advanceTimersByTimeAsync(KEEP_KEYS_MS + 1);
+    await sendAnswered(P2, QUEUED, K2);
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('postingwatch');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const rows = await new Promise<unknown[]>((resolve) => {
+      const all = db.transaction('sentKeys').objectStore('sentKeys').getAllKeys();
+      all.onsuccess = () => resolve(all.result);
+    });
+    expect(rows).toEqual([K2]);
+  });
+
+  it('answers not ok when the store cannot be read, and a send still succeeds without it', async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new Error('IndexedDB is unavailable');
+      },
+    });
+    await startWorker();
+    expect(await sendAnswered(P1, QUEUED, K1)).toMatchObject({ ok: true, status: 'queued' });
+    expect(sentUrls()).toEqual([P1.url]);
+    expect(await sentKeys(K1)).toEqual({ ok: false });
   });
 });

@@ -58,3 +58,7 @@
 .postingwatch-blocked[data-reason='work-type'] > span {
   background: #6d28d9;
 }
+
+.postingwatch-blocked[data-reason='duplicate'] > span {
+  background: #92400e;
+}

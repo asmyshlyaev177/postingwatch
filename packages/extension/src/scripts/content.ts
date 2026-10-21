@@ -1,5 +1,6 @@
 import type { GhostAssessment, JobFacts, PlaceVerdicts } from '@postingwatch/api/contract';
-import { placesShown, showBlocked } from './blocked';
+import { cardKeyOf, placesShown, showBlocked } from './blocked';
+import { findCards, jobIdOf } from './cards';
 import { showMarker } from './marker';
 import { incompleteText, showNotice, UNREADABLE_TEXT } from './notice';
 import { findOpenPosting, missingFields, openJobId, readPosting } from './pane';
@@ -12,6 +13,8 @@ import type {
   JobReply,
   PlacesMessage,
   PlacesReply,
+  SentKeysMessage,
+  SentKeysReply,
   SentPostings,
 } from './shared';
 
@@ -32,6 +35,12 @@ const judgedPlaces = new Map<string, PlaceVerdicts>();
 // The places of questions still out, so a pass meanwhile does not ask them again.
 const askedPlaces = new Set<string>();
 let sentPostings: SentPostings = {};
+// Whether the worker found each card key among those sent lately. A found key stays found for
+// days, so a send only has the others asked again.
+const sentKeys = new Map<string, boolean>();
+const askedKeys = new Set<string>();
+// Counts the sends seen from any tab: an answer read before one may lack its key.
+let sendsSeen = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sending = false;
 let again = false;
@@ -71,10 +80,16 @@ async function sendOpenJob(): Promise<void> {
   if (open && facts) await sendPosting(open.id, facts);
 }
 
+/** The key of the open posting's card, when the list shows it. */
+function openCardKey(id: string): string | undefined {
+  const card = findCards(document).find((c) => jobIdOf(c) === id);
+  return card && cardKeyOf(card);
+}
+
 async function sendPosting(id: string, facts: JobFacts): Promise<void> {
   sending = true;
   try {
-    const message: JobMessage = { type: 'job', facts };
+    const message: JobMessage = { type: 'job', facts, cardKey: openCardKey(id) };
     const reply = (await chrome.runtime.sendMessage(message)) as JobReply | undefined;
     if (!reply?.ok) return;
     verdicts.set(id, reply.ghost ?? null);
@@ -117,11 +132,44 @@ async function judgeShownPlaces(): Promise<void> {
   }
 }
 
+/** Asks the worker which of the shown cards' keys the API took lately, for the ones not yet asked. */
+async function lookUpShownKeys(): Promise<void> {
+  const shown = new Set(findCards(document).map(cardKeyOf));
+  const keys = [...shown].filter(
+    (key): key is string => !!key && !sentKeys.has(key) && !askedKeys.has(key),
+  );
+  if (keys.length === 0) return;
+  for (const key of keys) askedKeys.add(key);
+  const seen = sendsSeen;
+  try {
+    const message: SentKeysMessage = { type: 'sent-keys', keys };
+    const reply = (await chrome.runtime.sendMessage(message)) as SentKeysReply | undefined;
+    if (!reply?.ok) return;
+    // Read before a send: dropped, and asked again on the pass this schedules.
+    if (seen === sendsSeen) for (const key of keys) sentKeys.set(key, reply.sent.includes(key));
+    schedule();
+  } catch {
+    // The extension was reloaded under this page: the next change asks again.
+  } finally {
+    for (const key of keys) askedKeys.delete(key);
+  }
+}
+
+function forgetUnsentKeys(): void {
+  sendsSeen += 1;
+  for (const [key, isSent] of sentKeys) if (!isSent) sentKeys.delete(key);
+  schedule();
+}
+
+const foundKeys = (): Set<string> =>
+  new Set([...sentKeys].filter(([, isSent]) => isSent).map(([key]) => key));
+
 // Covers and checkmarks are drawn in a hidden tab too, so the list is right the moment it shows.
 function onSettled(): void {
-  showBlocked(document, coverSettings, judgedPlaces);
+  showBlocked(document, coverSettings, judgedPlaces, { keys: foundKeys(), sent: sentPostings });
   showSent(document, sentPostings);
   void judgeShownPlaces();
+  void lookUpShownKeys();
   void sendOpenJob();
 }
 
@@ -154,7 +202,11 @@ document.addEventListener('visibilitychange', schedule);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (changes.coverSettings) void loadCoverSettings();
-  if (changes.sentPostings) void loadSentPostings();
+  if (changes.sentPostings) {
+    // The worker stores a card's key before its checkmark, so the store has it by now.
+    forgetUnsentKeys();
+    void loadSentPostings();
+  }
 });
 void loadCoverSettings();
 void loadSentPostings();
