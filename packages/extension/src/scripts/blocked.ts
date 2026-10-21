@@ -118,13 +118,14 @@ function companyValue(card: Element, settings: CoverSettings): string | null {
     : null;
 }
 
-/** In the classifier's gate order, so the label names the drop reason the dashboard shows. */
+// Company first: a blacklisted company is never worth a look, while a work type or place
+// can change. The rest follow the classifier's gate order.
 function coverOf(card: Element, settings: CoverSettings, judged: JudgedPlaces): Cover | null {
   return (
+    coverFor(CoverReason.company, companyValue(card, settings)) ??
     coverFor(CoverReason.workType, workTypeValue(card, settings)) ??
     coverFor(CoverReason.location, excludedPlaceValue(card, settings, judged)) ??
-    coverFor(CoverReason.location, notAllowedPlaceValue(card, settings, judged)) ??
-    coverFor(CoverReason.company, companyValue(card, settings))
+    coverFor(CoverReason.location, notAllowedPlaceValue(card, settings, judged))
   );
 }
 

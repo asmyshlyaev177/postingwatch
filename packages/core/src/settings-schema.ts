@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getAreaLineProblems } from './area-lines.js';
 import { BOT_BYPASS_MODES } from './bot-bypass-modes.js';
+import { MAX_FETCH_EVERY_MINUTES, MIN_FETCH_EVERY_MINUTES } from './fetch-interval.js';
 import { SITE_SCOPES } from './job-site-catalog.js';
 import { getSiteLines, isWebAddress, quoteLine } from './job-site-lines.js';
 import { validatePrescreenPrompt } from './prescreen-prompt.js';
@@ -166,6 +167,8 @@ export const settings = z.object({
   fetcherApiUrl: line.refine((v) => v === '' || isWebAddress(v), 'not a web address'),
   dataDir: line,
   portless: z.boolean(),
+  fetchEveryMinutes: z.number().int().min(MIN_FETCH_EVERY_MINUTES).max(MAX_FETCH_EVERY_MINUTES),
+  fetchScheduleEnabled: z.boolean(),
 });
 
 export type Settings = z.infer<typeof settings>;

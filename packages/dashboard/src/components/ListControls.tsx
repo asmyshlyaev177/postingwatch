@@ -11,6 +11,8 @@ import { RangeSelect, SELECT_CLASS } from './RangeSelect';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
+const freshLabelOf = (minutes: number) => (minutes === 60 ? '1 hour' : `${minutes} min`);
+
 interface ListControlsProps {
   /** Absent until the tab labels load; the buttons read as bare names until then. */
   counts?: JobCounts;
@@ -61,7 +63,7 @@ export function ListControls({ counts, maxAgeDays }: ListControlsProps) {
       >
         {FRESH_WINDOWS.map((minutes) => (
           <option key={minutes} value={minutes}>
-            New &lt; {minutes} min
+            New &lt; {freshLabelOf(minutes)}
           </option>
         ))}
       </select>

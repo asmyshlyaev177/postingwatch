@@ -47,6 +47,7 @@ loop.
 | POST | `/api/jobs` | fetcher, extension | `JobFacts` → `{status: 'queued', id, ghost}` (202), or `{status: 'known', id, ghost}` when the URL or its landing page is on record. `ghost` is the stored likely-ghost verdict `{verdict, signals}`, null for a known URL with no job; the extension marks the posting with it. A known URL sent with `skipReason: 'closed'` (the extension reading a closed posting) is recorded as a second look. |
 | POST | `/api/fetch/state` | fetcher | `{active, walls, startedAt}` (204). A run declared active holds the digest and clears a model outage that began before `startedAt`, its launch, which resumes the queue; ending one releases the digest, hands over the sites that were blocked, and frees the links it claimed but never submitted. |
 | GET, POST, DELETE | `/api/fetch/run` | dashboard | The run control. GET `?runId=&since=` reads `{runId, outcome, startedAt, endedAt, exitCode, from, lines}`; POST starts a fetch run (202) or 409 if one is in flight; DELETE stops it (202) or 409 if none is. All three answer the same shape. However the run ends, the API reports it ended as `/api/fetch/state` would: a stopped run is killed before it can say so itself. |
+| GET, PUT | `/api/fetch/schedule` | dashboard | `{everyMinutes, enabled, nextRunAt}`: the runs the API starts itself ([fetch-schedule.ts](./fetch-schedule.ts)); `nextRunAt` is the pending tick, null while paused. PUT `{everyMinutes, enabled}` writes `FETCH_EVERY_MINUTES` and `FETCH_SCHEDULE_ENABLED` to the settings file and re-arms; an interval that is not a whole number from 15 to 1440 is a 400, and the file is left alone. JSON body only, like the run control: it starts paid runs. |
 | GET | `/api/fetch/log` | dashboard | WebSocket: the run's output, one `FetchRunState` frame per batch. Opens with the backlog from `?runId=&since=`; a bad cursor is refused with 400. |
 | GET | `/api/jobs` | dashboard | `?status=&ghost=1&q=&days=&before=&limit=` → `{items, next}`, newest first, keyset paged on the id. `days` windows `created_at`: omitted = `MAX_AGE_DAYS`, 0 = all time (`sinceOfDays` in core's `jobs.ts`, which the counts and site-health routes share). `ghost=1` keeps likely ghosts only; any other value is a 400, since `z.coerce.boolean` would read `false` as true. `status` is the status a job reads as, which `GHOST_AS_DROPPED` changes for a ghost. |
 | GET | `/api/jobs/:id` | dashboard | One job for its page: the row `/api/jobs` lists, plus `facts`, the submission as received (description and page text included), which the list leaves out for size. 404 once it merged into another job or was pruned, 400 for an id that is not a positive integer. Registered after `/api/jobs/counts`, which it would otherwise read as an id. |
@@ -144,6 +145,17 @@ Two consequences, and both are why `runId` is on the wire:
   reported — pnpm exits 1 on a SIGTERM it trapped, so a stop and a failure
   share a code and only the outcome separates them. The log line carries both
   (`[run] stopped (exit 1)`), so nothing is hidden.
+
+## The schedule
+
+[fetch-schedule.ts](./fetch-schedule.ts) starts a fetch run every `FETCH_EVERY_MINUTES` while `FETCH_SCHEDULE_ENABLED` is on; the dashboard's duration field and play/pause button beside Log set both through `PUT /api/fetch/schedule`.
+
+- The API owns the timer, because it is the long-lived process and already owns the run. A tick starts a run through the same function as the Run button (`app.startFetchRun`), so a scheduled run reports its end the same way, and its log opens with a `[schedule] started` line.
+- An interval, not a cron: a cron was unfriendly to set by hand. It is a `setTimeout` chain counted from arming; each tick sets the next before it starts a run.
+- A tick while a run is in flight is skipped and logged (`[schedule] skipped: a run is in flight`), never queued: a queued run would fetch the same boards again straight after the first.
+- The floor is 15 min because runs take about that long: 50 finished dashboard runs from 2026-10-15 to 2026-10-20 took 12.3 min on average (median 10.5, 7 to 25), and ~15.6 min on average since 2026-10-19. Re-check with `grep -h "fetch run" data/api-*.log`. The ceiling is a day; core's `toFetchEveryMinutes` also holds a hand-typed value to it, since a timer past 2^31 ms fires at once.
+- It is armed at start and re-armed after every `PATCH /api/settings` and `PUT /api/fetch/schedule`, and re-arming restarts the count from now. A hand edit to `settings.jsonc` applies at the next save from the dashboard or the next start, not at the next run's reload.
+- A `FETCH_SCHEDULE` key left in a settings file by the cron build is read by no setting and ignored (`settings.test.ts`).
 
 ## The live updates are WebSockets
 

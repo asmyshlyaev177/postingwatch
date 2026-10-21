@@ -34,6 +34,7 @@ import {
 import { knownUrls } from '@postingwatch/core/urls';
 import {
   fetchRunQuery,
+  fetchScheduleUpdate,
   fetchStateRequest,
   jobCountsQuery,
   jobFacts,
@@ -52,6 +53,8 @@ import {
 } from './contract.js';
 import type { MonitorList, OpenedBrowser } from './contract.js';
 import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
+import type { RunResult } from './fetch-run.js';
+import { armFetchSchedule, readFetchSchedule } from './fetch-schedule.js';
 import { configuredSiteFrontPage, openSiteBrowser } from './site-browser.js';
 import { createLiveUpdates } from './live.js';
 import type { LiveUpdates } from './live.js';
@@ -59,6 +62,7 @@ import type {
   AtsBoard,
   GhostAssessment,
   FetchRunState,
+  FetchSchedule,
   FetchStateRequest,
   HandlerDrift,
   Health,
@@ -119,7 +123,11 @@ function requireJson(req: Request, res: Response): boolean {
   return false;
 }
 
-export type App = express.Express & LiveUpdates;
+export type App = express.Express &
+  LiveUpdates & {
+    /** Starts a run as the Run button does; the schedule's tick calls it too. */
+    startFetchRun: () => RunResult;
+  };
 
 export function createApp(hooks: ServerHooks = {}): App {
   const app = express();
@@ -169,6 +177,10 @@ export function createApp(hooks: ServerHooks = {}): App {
     if (!state.active) releaseLinkClaims();
     hooks.onFetchState?.(state);
   };
+
+  // A stopped run is killed before it can report its end, which would hold its links six hours.
+  const startReportedRun = (): RunResult =>
+    startFetchRun(() => reportFetchState({ active: false, walls: [] }));
 
   app.post('/api/fetch/state', (req, res) => {
     const body = parse(fetchStateRequest, req.body, res);
@@ -237,8 +249,7 @@ export function createApp(hooks: ServerHooks = {}): App {
     if (!requireJson(req, res)) return;
     const query = parse(fetchRunQuery, req.query, res);
     if (!query) return;
-    // A stopped run is killed before it can report its end, which would hold its links six hours.
-    const result = startFetchRun(() => reportFetchState({ active: false, walls: [] }));
+    const result = startReportedRun();
     if (!result.ok) {
       res.status(409).json({ error: result.error });
       return;
@@ -259,6 +270,26 @@ export function createApp(hooks: ServerHooks = {}): App {
     }
     const state: FetchRunState = readFetchRun(query);
     res.status(202).json(state);
+  });
+
+  app.get('/api/fetch/schedule', (_req, res) => {
+    const body: FetchSchedule = readFetchSchedule();
+    res.json(body);
+  });
+
+  // JSON only, as the run control: an armed schedule starts paid runs.
+  app.put('/api/fetch/schedule', (req, res) => {
+    if (!requireJson(req, res)) return;
+    const body = parse(fetchScheduleUpdate, req.body, res);
+    if (!body) return;
+    try {
+      writeSettings({ fetchEveryMinutes: body.everyMinutes, fetchScheduleEnabled: body.enabled });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    const schedule: FetchSchedule = armFetchSchedule(startReportedRun);
+    res.json(schedule);
   });
 
   // ── The PostingWatch browser: a walled board, opened for a login by hand ────────
@@ -409,6 +440,7 @@ export function createApp(hooks: ServerHooks = {}): App {
     if (!body) return;
     try {
       const saved: SettingsView = writeSettings(body);
+      armFetchSchedule(startReportedRun);
       res.json(saved);
     } catch (err) {
       if (err instanceof SecretDestinationError) {
@@ -439,5 +471,5 @@ export function createApp(hooks: ServerHooks = {}): App {
   });
 
   // `/api/events` and `/api/fetch/log` are sockets: they reach the server as upgrades, not here.
-  return Object.assign(app, createLiveUpdates(app));
+  return Object.assign(app, createLiveUpdates(app), { startFetchRun: startReportedRun });
 }

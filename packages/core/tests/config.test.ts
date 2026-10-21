@@ -81,6 +81,29 @@ describe('the API address', () => {
   });
 });
 
+describe('the fetch schedule', () => {
+  const UNSET = { FETCH_EVERY_MINUTES: undefined, FETCH_SCHEDULE_ENABLED: undefined };
+
+  it('is hourly and paused when nothing is set', () => {
+    setEnv(UNSET);
+    expect(config.fetchSchedule).toEqual({ everyMinutes: 60, enabled: false });
+  });
+
+  it('reads the interval in whole minutes, held to 15..1440', () => {
+    setEnv({ FETCH_EVERY_MINUTES: '90', FETCH_SCHEDULE_ENABLED: 'true' });
+    expect(config.fetchSchedule).toEqual({ everyMinutes: 90, enabled: true });
+    setEnv({ FETCH_EVERY_MINUTES: '5' });
+    expect(config.fetchSchedule.everyMinutes).toBe(15);
+    // A timer past 2^31 ms fires at once, so a huge hand-typed value must not reach one.
+    setEnv({ FETCH_EVERY_MINUTES: '100000000' });
+    expect(config.fetchSchedule.everyMinutes).toBe(1440);
+    setEnv({ FETCH_EVERY_MINUTES: '90.4' });
+    expect(config.fetchSchedule.everyMinutes).toBe(90);
+    setEnv({ FETCH_EVERY_MINUTES: 'hourly' });
+    expect(config.fetchSchedule.everyMinutes).toBe(60);
+  });
+});
+
 describe('paths from the environment', () => {
   // `pnpm start` runs from the repo root and `pnpm api` from packages/api: a path read from the
   // working directory would name a different folder under each.

@@ -1,6 +1,8 @@
 import ReconnectingWebSocket from 'partysocket/ws';
 import type {
   FetchRunState,
+  FetchSchedule,
+  FetchScheduleUpdate,
   GhostAssessment,
   HandlerDrift,
   Health,
@@ -24,6 +26,8 @@ export type {
   DegradedSite,
   ModelOutage,
   FetchRunState,
+  FetchSchedule,
+  FetchScheduleUpdate,
   GhostAssessment,
   Health,
   Job,
@@ -177,6 +181,12 @@ export const startFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('POST', `/api/fetch/run?${runParams(at)}`);
 export const stopFetchRun = (at: RunCursor): Promise<FetchRunState> =>
   sendJson('DELETE', `/api/fetch/run?${runParams(at)}`);
+
+/** When the API starts runs of its own, and when the next one is due. */
+export const getFetchSchedule = (): Promise<FetchSchedule> => getJson('/api/fetch/schedule');
+/** Saves the interval and the switch together; one outside 15..1440 min is a 400. */
+export const putFetchSchedule = (update: FetchScheduleUpdate): Promise<FetchSchedule> =>
+  sendJson('PUT', '/api/fetch/schedule', update);
 
 /** One model call about the job, from its page: the answer joins its ghost signals. */
 export const checkGhost = (id: number): Promise<GhostAssessment> =>

@@ -12,6 +12,7 @@ import { startWorker } from '@postingwatch/core/queue';
 import type { SiteResult } from '@postingwatch/core/types';
 import { settledEvents, upsertEvents } from './events.js';
 import { logToRun, stopFetchRun } from './fetch-run.js';
+import { armFetchSchedule, stopFetchSchedule } from './fetch-schedule.js';
 import { scheduleHousekeeping } from './housekeeping.js';
 import { createApp } from './server.js';
 import { stopSiteBrowsers } from './site-browser.js';
@@ -85,6 +86,7 @@ const app = createApp({
 
 // Passed jobs a crash left unnotified still go out.
 scheduleDigest();
+armFetchSchedule(app.startFetchRun);
 
 // The e2e harness waits for this line before it talks to the API.
 const server = app.createServer().listen(config.api.port, config.api.host, () => {
@@ -109,6 +111,7 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 const shutdown = async () => {
   server.close();
   clearInterval(housekeeping);
+  stopFetchSchedule();
   stopFetchRun();
   stopSiteBrowsers();
   stopDigest();

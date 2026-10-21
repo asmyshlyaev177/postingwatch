@@ -21,6 +21,8 @@ list's own view state still lives in the query string.
 | which site-health problems were marked read | [useSiteHealthRead.ts](./hooks/useSiteHealthRead.ts) |
 | the range select the list and that dialog share | [RangeSelect.tsx](./components/RangeSelect.tsx) |
 | starting and stopping a fetch, and its streamed output | [FetchRun.tsx](./components/FetchRun.tsx), [useFetchRun.ts](./hooks/useFetchRun.ts) |
+| the fetch schedule: the interval field and the play/pause button left of Log | [FetchSchedule.tsx](./components/FetchSchedule.tsx), [useFetchSchedule.ts](./hooks/useFetchSchedule.ts) |
+| a duration as HH:MM spinbuttons: digits, arrows, the wheel (`<input type="time">` is a time of day) | [DurationField.tsx](./components/DurationField.tsx) |
 | the table and its rows | [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | a board's posted value, less its weekday, fraction and zone, and the face dates are set in | [lib/dates.ts](./lib/dates.ts) |
 | the colours, and the contrast each text colour must clear | [index.css](./index.css), [tests/tokens.test.ts](../tests/tokens.test.ts) |

@@ -193,6 +193,9 @@ function buildConfig() {
     /** `pnpm start` also serves the dashboard at postingwatch.localhost through a portless proxy. */
     portless: s.portless,
 
+    /** The API's own fetch runs: the interval, and whether it is armed. */
+    fetchSchedule: { everyMinutes: s.fetchEveryMinutes, enabled: s.fetchScheduleEnabled },
+
     /** Quiet period — no submission, no job settling, no fetch in flight — before
      *  the batch notification goes out, so a session's jobs arrive as one digest. */
     notifyDebounceMs: s.notifyDebounceMs,

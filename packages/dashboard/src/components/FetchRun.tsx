@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Search, Square, X } from 'lucide-react';
 import type { FetchRunState } from '../api';
 import { useFetchRun } from '../hooks/useFetchRun';
+import { FetchSchedule } from './FetchSchedule';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -47,6 +48,7 @@ export function FetchRun() {
     <div className="flex min-w-0 items-center gap-2">
       {/* Log before Run, and Run and the status at one width each: the group sits at the
           header's right edge, so nothing that comes, goes or changes moves Run. */}
+      <FetchSchedule outcome={state.outcome} />
       {lines.length > 0 && <LogButton onOpen={() => setOpen(true)} />}
       <RunButton running={running} onStart={start} onStop={stop} />
       <RunStatus

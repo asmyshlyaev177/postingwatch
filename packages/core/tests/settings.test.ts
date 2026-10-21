@@ -345,6 +345,18 @@ describe('reloadSettings', () => {
     expect(config.jobSites).toBe(DEFAULT_JOB_SITES);
   });
 
+  // FETCH_SCHEDULE held a cron in a build that never shipped; a file one of its APIs seeded still has it.
+  it('ignores a key no setting reads, and still saves around it', () => {
+    handEdit({ FETCH_SCHEDULE: '0 * * * *', FETCH_EVERY_MINUTES: 90, MAX_AGE_DAYS: 21 });
+    reloadSettings();
+
+    expect(config.fetchSchedule).toEqual({ everyMinutes: 90, enabled: false });
+    expect(readSettings()).not.toHaveProperty('fetchSchedule');
+    writeSettings({ fetchScheduleEnabled: true });
+    expect(read()).toMatchObject({ FETCH_EVERY_MINUTES: 90, FETCH_SCHEDULE_ENABLED: true });
+    expect(config.fetchSchedule).toEqual({ everyMinutes: 90, enabled: true });
+  });
+
   it('leaves a key set in the shell as it is', () => {
     const before = config.googleSearchKeywords;
     handEdit({ GOOGLE_SEARCH_KEYWORDS: ['Backend'] });

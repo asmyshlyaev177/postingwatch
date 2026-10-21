@@ -6,7 +6,7 @@ export type Range = 'recent' | 'week' | 'month' | 'all';
 /** How young a row has to be to read as new, in minutes. */
 export type FreshWindow = (typeof FRESH_WINDOWS)[number];
 
-export const FRESH_WINDOWS = [5, 10, 15, 30] as const;
+export const FRESH_WINDOWS = [5, 10, 15, 30, 60] as const;
 export const DEFAULT_FRESH: FreshWindow = 15;
 
 type DashboardState = { filter: Filter; search: string; range: Range; fresh: FreshWindow };

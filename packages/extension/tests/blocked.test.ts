@@ -203,28 +203,26 @@ describe('showBlocked', () => {
     expect(labels()).toEqual(['Location: United Kingdom', 'Location: United Kingdom']);
   });
 
-  // The classifier checks the excluded places after the work type, and before the
-  // allowed places and the blacklist.
-  it('names an excluded place after the work type, ahead of the allowed places and the company', () => {
+  it('names an excluded place after the work type, ahead of the allowed places', () => {
     showBlocked(document, { ...only('hybrid'), excludedLocations: ['united kingdom', 'london'] });
     expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote', 'Location: London']);
 
-    showBlocked(document, {
-      ...excluding('london'),
-      allowedLocations: ['tbilisi'],
-      blacklistedCompanies: ['Aspen Beacon'],
-    });
+    showBlocked(document, { ...excluding('london'), allowedLocations: ['tbilisi'] });
     expect(labels()).toEqual(['Location: London']);
   });
 
-  // The classifier checks the work type before the blacklist, so that is the drop
-  // reason the dashboard shows for the same posting.
-  it('names the work type ahead of the company', () => {
+  it('names the company ahead of the work type and the place', () => {
     showBlocked(document, {
       ...only('hybrid'),
-      blacklistedCompanies: ['Umber Bison'],
+      excludedLocations: ['united kingdom', 'london'],
+      allowedLocations: ['tbilisi'],
+      blacklistedCompanies: ['Umber Bison', 'Aspen Beacon'],
     });
-    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote']);
+    expect(labels()).toEqual([
+      'Company: Umber Bison',
+      'Work Type: Remote',
+      'Company: Aspen Beacon',
+    ]);
   });
 
   // The stylesheet colours a cover by its reason, so each kind reads apart at a glance.

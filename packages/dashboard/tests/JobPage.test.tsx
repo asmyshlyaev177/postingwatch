@@ -62,6 +62,12 @@ vi.mock('#src/api.js', () => ({
   subscribeRun: () => () => {},
   startFetchRun: vi.fn(),
   stopFetchRun: vi.fn(),
+  getFetchSchedule: vi.fn().mockResolvedValue({
+    everyMinutes: 60,
+    enabled: false,
+    nextRunAt: null,
+  }),
+  putFetchSchedule: vi.fn(),
 }));
 
 import App from '#src/App.js';

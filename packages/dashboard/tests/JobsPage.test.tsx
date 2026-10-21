@@ -62,6 +62,12 @@ vi.mock('#src/api.js', () => ({
   subscribeRun: () => () => {},
   startFetchRun: vi.fn(),
   stopFetchRun: vi.fn(),
+  getFetchSchedule: vi.fn().mockResolvedValue({
+    everyMinutes: 60,
+    enabled: false,
+    nextRunAt: null,
+  }),
+  putFetchSchedule: vi.fn(),
 }));
 
 import { JobsPage } from '#src/pages/JobsPage.js';
@@ -142,6 +148,24 @@ describe('the list', () => {
     open();
     const table = await screen.findByRole('table');
     expect(screen.getByRole('main').contains(table)).toBe(true);
+  });
+});
+
+describe('the new-entry window', () => {
+  it('offers minutes up to an hour, and keeps the hour once chosen', async () => {
+    open();
+    const window = await screen.findByRole('combobox', { name: 'Highlight entries newer than' });
+    const options = [...(window as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(options).toEqual([
+      'New < 5 min',
+      'New < 10 min',
+      'New < 15 min',
+      'New < 30 min',
+      'New < 1 hour',
+    ]);
+
+    fireEvent.change(window, { target: { value: '60' } });
+    await waitFor(() => expect((window as HTMLSelectElement).value).toBe('60'));
   });
 });
 

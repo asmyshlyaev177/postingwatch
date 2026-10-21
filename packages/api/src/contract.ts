@@ -108,6 +108,19 @@ export const fetchRunState = z.object({
   lines: z.array(z.string()),
 });
 
+/** The API's own fetch runs, which the dashboard's play/pause button arms. */
+export const fetchSchedule = z.object({
+  everyMinutes: z.number().int(),
+  enabled: z.boolean(),
+  /** The pending tick; null while paused. */
+  nextRunAt: z.number().nullable(),
+});
+
+export const fetchScheduleUpdate = z.object({
+  everyMinutes: settings.shape.fetchEveryMinutes,
+  enabled: z.boolean(),
+});
+
 export const atsBoard = z.object({
   provider: z.string().min(1),
   token: z.string().min(1),
@@ -347,6 +360,8 @@ export type FetchStateRequest = z.infer<typeof fetchStateRequest>;
 export type RunOutcome = z.infer<typeof runOutcome>;
 export type FetchRunQuery = z.infer<typeof fetchRunQuery>;
 export type FetchRunState = z.infer<typeof fetchRunState>;
+export type FetchSchedule = z.infer<typeof fetchSchedule>;
+export type FetchScheduleUpdate = z.infer<typeof fetchScheduleUpdate>;
 export type AtsBoard = z.infer<typeof atsBoard>;
 export type AtsBoardKey = z.infer<typeof atsBoardKey>;
 export type RegisterBoardsRequest = z.infer<typeof registerBoardsRequest>;

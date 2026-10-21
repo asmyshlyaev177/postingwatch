@@ -2,6 +2,7 @@ import { DEFAULT_API_PORT } from './api-address.js';
 import { DEFAULT_AREAS, DEFAULT_RELEVANT_AREAS } from './area-lines.js';
 import { parseBotBypassMode } from './bot-bypass-modes.js';
 import { DEFAULT_JOB_SITES } from './default-job-sites.js';
+import { DEFAULT_FETCH_EVERY_MINUTES, toFetchEveryMinutes } from './fetch-interval.js';
 import { DEFAULT_MERGED_PROMPT } from './default-merged-prompt.js';
 import { DEFAULT_MAX_AGE_DAYS } from './job-site-catalog.js';
 import { DEFAULT_PRESCREEN_PROMPT } from './prescreen-prompt.js';
@@ -510,6 +511,17 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     env: 'PORTLESS',
     default: false,
     note: 'Also serve the dashboard at http://postingwatch.localhost:1355 through a portless proxy. Applies at the next start.',
+  },
+  fetchEveryMinutes: {
+    env: 'FETCH_EVERY_MINUTES',
+    default: DEFAULT_FETCH_EVERY_MINUTES,
+    note: 'How often the API starts a fetch run while FETCH_SCHEDULE_ENABLED is on, in minutes from when it was switched on or the API started. A tick while a run is in flight is skipped. 15 to 1440: most runs take 7-15 min (measured 2026-10-20), so a shorter interval would mostly skip.',
+    parse: (raw) => toFetchEveryMinutes(Number(raw)),
+  },
+  fetchScheduleEnabled: {
+    env: 'FETCH_SCHEDULE_ENABLED',
+    default: false,
+    note: 'Whether FETCH_EVERY_MINUTES runs. The play/pause button beside Log in the dashboard sets it.',
   },
 };
 

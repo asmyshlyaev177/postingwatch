@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render as renderUi, screen } from '@testing-library/react';
 import React from 'react';
 import type { FetchRunState } from '@postingwatch/api/contract';
 
@@ -22,9 +23,15 @@ vi.mock('#src/api.js', () => ({
   },
   startFetchRun: api.start,
   stopFetchRun: api.stop,
+  // The schedule beside Log has its own test (FetchSchedule.test.tsx).
+  getFetchSchedule: () => Promise.resolve({ everyMinutes: 60, enabled: false, nextRunAt: null }),
+  putFetchSchedule: vi.fn(),
 }));
 
 import { FetchRun } from '#src/components/FetchRun.js';
+
+const render = (ui: React.ReactElement) =>
+  renderUi(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 const RUNNING: FetchRunState = {
   runId: 1,
@@ -152,11 +159,13 @@ describe('the run control', () => {
   });
 
   // Log appears with the first line; to the left of Run, it moves nothing Run sits by.
-  it('puts the Log button before Run', async () => {
+  it('puts the schedule, then Log, before Run', async () => {
     render(<FetchRun />);
     await stream(frame({ outcome: 'finished', exitCode: 0, lines: ['[run] finished (exit 0)'] }));
-    const names = screen.getAllByRole('button').map((button) => button.textContent?.trim());
-    expect(names).toEqual(['Log', 'Run']);
+    const names = screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim());
+    expect(names).toEqual(['Start schedule', 'Log', 'Run']);
   });
 
   it('offers Run while idle and Stop while a run is in flight', async () => {

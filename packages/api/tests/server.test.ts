@@ -92,6 +92,13 @@ vi.mock('@postingwatch/core/classify', () => ({
   NO_MODEL_ANSWER: 'no answer from the model',
 }));
 
+// An armed schedule must never start a real fetcher here: a run drives a browser, spends LLM
+// credit and messages Telegram. fetch-run.test.ts covers the run itself.
+vi.mock('#src/fetch-run.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#src/fetch-run.js')>()),
+  startFetchRun: vi.fn(() => ({ ok: false, error: 'no runs in this test' })),
+}));
+
 import { config, settingsFile } from '@postingwatch/core/config';
 import { closeDb, getDb, openDb } from '@postingwatch/core/db';
 import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
@@ -107,9 +114,10 @@ import { startWorker } from '@postingwatch/core/queue';
 import type { Worker } from '@postingwatch/core/queue';
 import { ENV_KEYS, SECRET_DESTINATIONS, SECRET_KEYS } from '@postingwatch/core/settings';
 import type { SettingKey, SettingsView } from '@postingwatch/core/settings';
+import { stopFetchSchedule } from '#src/fetch-schedule.js';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
-import type { Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
+import type { FetchSchedule, Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
 import { connect, openedOf, sendRawHandshake } from './socket-client.js';
 
 let app: App;
@@ -160,6 +168,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  stopFetchSchedule();
   await worker.stop();
   await new Promise((resolve) => server.close(resolve));
   closeDb();
@@ -738,6 +747,60 @@ describe('settings', () => {
     const refused = await call('PATCH', '/api/settings', { botBypassMode: 'sometimes' });
     expect(refused.status).toBe(400);
     expect(config.botBypass.mode).toBe('off');
+  });
+});
+
+describe('the fetch schedule', () => {
+  const fileText = () => fs.readFileSync(settingsFile, 'utf8');
+
+  it('reads the default: hourly, paused', async () => {
+    const { status, json } = await call('GET', '/api/fetch/schedule');
+    expect(status).toBe(200);
+    expect(json).toEqual({ everyMinutes: 60, enabled: false, nextRunAt: null });
+  });
+
+  it('refuses an interval under 15 min, over a day or not whole, and leaves the file alone', async () => {
+    const before = fileText();
+    for (const everyMinutes of [14, 1441, 1.5]) {
+      const { status, json } = await call('PUT', '/api/fetch/schedule', {
+        everyMinutes,
+        enabled: true,
+      });
+      expect(status).toBe(400);
+      expect((json as { error: string }).error).toContain('everyMinutes');
+    }
+    expect(fileText()).toBe(before);
+  });
+
+  it('saves both keys, arms the interval and answers the next run', async () => {
+    const pressed = Date.now();
+    const put = await call('PUT', '/api/fetch/schedule', { everyMinutes: 1440, enabled: true });
+    expect(put.status).toBe(200);
+    const saved = put.json as FetchSchedule;
+    expect(saved).toMatchObject({ everyMinutes: 1440, enabled: true });
+    expect(saved.nextRunAt).toBeGreaterThanOrEqual(pressed + 1440 * 60_000);
+
+    expect(fileText()).toMatch(/"FETCH_EVERY_MINUTES": 1440/);
+    expect(fileText()).toMatch(/"FETCH_SCHEDULE_ENABLED": true/);
+    expect((await call('GET', '/api/fetch/schedule')).json).toEqual(saved);
+
+    const paused = await call('PUT', '/api/fetch/schedule', { everyMinutes: 1440, enabled: false });
+    expect(paused.json).toEqual({ everyMinutes: 1440, enabled: false, nextRunAt: null });
+  });
+
+  it('re-arms after a settings save', async () => {
+    await call('PATCH', '/api/settings', { fetchEveryMinutes: 240, fetchScheduleEnabled: true });
+    const { json } = await call('GET', '/api/fetch/schedule');
+    expect(json).toMatchObject({ everyMinutes: 240, enabled: true });
+    await call('PATCH', '/api/settings', { fetchScheduleEnabled: false });
+  });
+
+  // It starts paid runs, so it takes the run control's guard.
+  it('refuses a write that is not JSON, like POST /api/fetch/run', async () => {
+    const { status } = await call('PUT', '/api/fetch/schedule', undefined, {
+      'content-type': 'text/plain',
+    });
+    expect(status).toBe(415);
   });
 });
 
