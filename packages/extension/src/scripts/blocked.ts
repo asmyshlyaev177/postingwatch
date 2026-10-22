@@ -8,7 +8,7 @@ import {
   matchesBlacklistedCompany,
 } from '@postingwatch/core/utils';
 import { findCards } from './cards';
-import { workTypeOfBadge } from './pane';
+import { UNLABELLED_WORK_TYPE, workTypeOfBadge } from './pane';
 import { isSent } from './sent';
 import type { CoverSettings, SentPostings } from './shared';
 import './blocked.css';
@@ -48,10 +48,14 @@ export function workTypeShownOn(card: Element): string | undefined {
   return lineOf(card, LOCATION_LINE)?.match(WORK_TYPE_SUFFIX)?.[1];
 }
 
-/** A card names one arrangement, or none LinkedIn's wording maps to one. */
-function workTypesOf(shown: string): WorkType[] {
-  const type = workTypeOfBadge(shown);
-  return type ? [type] : [];
+const WORK_TYPE_NAME: Record<WorkType, string> = {
+  remote: 'Remote',
+  hybrid: 'Hybrid',
+  'on-site': 'On-site',
+};
+
+function workTypeOf(card: Element): WorkType {
+  return workTypeOfBadge(workTypeShownOn(card) ?? '') ?? UNLABELLED_WORK_TYPE;
 }
 
 export function placeOf(card: Element): string | undefined {
@@ -118,8 +122,8 @@ const coverFor = (reason: keyof typeof REASON_NAME, value: string | null): Cover
   value ? { reason, text: `${REASON_NAME[reason]}: ${value}` } : null;
 
 function workTypeValue(card: Element, settings: CoverSettings): string | null {
-  const shown = workTypeShownOn(card);
-  return shown && isWorkTypeMismatch(workTypesOf(shown), settings.workTypes) ? shown : null;
+  const type = workTypeOf(card);
+  return isWorkTypeMismatch([type], settings.workTypes) ? WORK_TYPE_NAME[type] : null;
 }
 
 // The API's reading is the classifier's own, so it decides once given; the gazetteer alone stands
@@ -142,13 +146,13 @@ function notAllowedPlaceValue(
   settings: CoverSettings,
   judged: JudgedPlaces,
 ): string | null {
-  const shown = workTypeShownOn(card);
   const place = placeOf(card);
-  if (!shown || !place) return null;
-  const workTypes = acceptedWorkTypes(workTypesOf(shown), settings.workTypes);
+  if (!place) return null;
+  const type = workTypeOf(card);
+  const workTypes = acceptedWorkTypes([type], settings.workTypes);
   if (!isBoundByPlace(workTypes, settings.allowedLocations)) return null;
   const verdict = judged.get(place)?.allowed ?? locationVerdict(place, settings.allowedLocations);
-  return verdict === 'not-allowed' ? `${place} (${shown})` : null;
+  return verdict === 'not-allowed' ? `${place} (${WORK_TYPE_NAME[type]})` : null;
 }
 
 function companyValue(card: Element, settings: CoverSettings): string | null {

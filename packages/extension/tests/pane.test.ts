@@ -165,7 +165,7 @@ describe('readOpenJob', () => {
     expect(facts?.skipReason).toBeUndefined();
   });
 
-  it('leaves out a header field the page lacks rather than read one off another posting', () => {
+  it('leaves out a header field the page lacks rather than read one off another posting, and takes a posting without a badge as on-site', () => {
     const doc = page(
       `<title>Founding Engineer | Acme | LinkedIn</title>${keyedJobPageBody('4000000042')}`,
     );
@@ -174,7 +174,7 @@ describe('readOpenJob', () => {
     const facts = readOpenJob(doc, `${VIEW}4000000042/`);
     expect(facts?.description).toMatch(/^We build dashboards/);
     expect(facts?.location).toBeUndefined();
-    expect(facts?.workTypes).toBeUndefined();
+    expect(facts?.workTypes).toEqual(['on-site']);
   });
 
   // Above a search's pane sit the list's cards, each with a meta line of its own.
@@ -270,13 +270,12 @@ describe('missingFields', () => {
   it('names exactly the fields a read came back without, in a fixed order', () => {
     const whole = readOpenJob(page(keyedPane('4000000042')), `${SEARCH}?currentJobId=4000000042`)!;
     expect(missingFields(whole)).toEqual([]);
-    // Each way a read comes back without one: no value, an empty or blank string, no badge.
+    // Each way a read comes back without one: no value, an empty or blank string.
     const blanks = {
       title: undefined,
       company: '',
       location: '  ',
       posted: undefined,
-      workTypes: [],
       description: '',
     };
     const fields = Object.keys(blanks) as (keyof typeof blanks)[];

@@ -10,7 +10,6 @@ const FIELD_NAMES: Record<ShownField, string> = {
   company: 'company',
   location: 'location',
   posted: 'date',
-  workTypes: 'work type',
   description: 'description',
 };
 const LIST = new Intl.ListFormat('en', { type: 'conjunction' });

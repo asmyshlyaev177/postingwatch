@@ -90,11 +90,27 @@ describe('showBlocked', () => {
     expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote']);
   });
 
-  it('keeps a card that shows no work type, and every card when none is selected', () => {
+  it('takes a card that shows no work type as on-site, and keeps every card when none is selected', () => {
     showBlocked(document, only('on-site'));
     expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote', 'Work Type: Hybrid']);
+    showBlocked(document, only('remote'));
+    expect(labels()).toEqual(['Work Type: Hybrid', 'Work Type: On-site']);
     showBlocked(document, only());
     expect(labels()).toEqual([]);
+  });
+
+  it('binds a card that shows no work type to the allowed places, as an on-site one', () => {
+    showBlocked(
+      document,
+      { ...only('on-site'), allowedLocations: ['tbilisi', 'georgia'] },
+      judged({ place: 'Prague', allowed: 'not-allowed', excluded: 'not-excluded' }),
+    );
+    expect(labels()).toEqual([
+      'Work Type: Remote',
+      'Work Type: Remote',
+      'Work Type: Hybrid',
+      'Location: Prague (On-site)',
+    ]);
   });
 
   describe('a hybrid card and the allowed places', () => {
@@ -102,6 +118,8 @@ describe('showBlocked', () => {
       ...only('hybrid', 'remote'),
       allowedLocations,
     });
+    // The last card shows no work type, so these settings cover it as on-site.
+    const ON_SITE = 'Work Type: On-site';
     const placedIn = (place: string) => {
       document.body.innerHTML = CARDS.replace('>London (Hybrid)<', `>${place} (Hybrid)<`);
     };
@@ -109,38 +127,38 @@ describe('showBlocked', () => {
     it('covers one certainly outside them, naming the place', () => {
       placedIn('London, England, United Kingdom');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual(['Location: London, England, United Kingdom (Hybrid)']);
+      expect(labels()).toEqual(['Location: London, England, United Kingdom (Hybrid)', ON_SITE]);
       showBlocked(document, hybridIn('london'));
-      expect(labels()).toEqual([]);
+      expect(labels()).toEqual([ON_SITE]);
     });
 
     // The server's city list knows every London is outside Georgia; the extension cannot
     // carry it, so the card stays for the classifier and its LLM to judge.
     it('leaves one it cannot place for the classifier', () => {
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual([]);
+      expect(labels()).toEqual([ON_SITE]);
     });
 
     it('covers the US state, never a Tbilisi listed beside United States', () => {
       placedIn('Atlanta, Georgia, United States');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual(['Location: Atlanta, Georgia, United States (Hybrid)']);
+      expect(labels()).toEqual(['Location: Atlanta, Georgia, United States (Hybrid)', ON_SITE]);
       placedIn('Tbilisi, Georgia, United States');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual([]);
+      expect(labels()).toEqual([ON_SITE]);
     });
 
     // LinkedIn often shows the city alone, which only the API's city list can place.
     it('covers one the API placed certainly outside them', () => {
       placedIn('Ramat Gan');
       showBlocked(document, hybridIn('tbilisi', 'georgia'));
-      expect(labels()).toEqual([]);
+      expect(labels()).toEqual([ON_SITE]);
       showBlocked(
         document,
         hybridIn('tbilisi', 'georgia'),
         judged({ place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' }),
       );
-      expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
+      expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)', ON_SITE]);
     });
 
     it('goes by the API once it answers, over the gazetteer', () => {
@@ -154,7 +172,7 @@ describe('showBlocked', () => {
           excluded: 'not-excluded',
         }),
       );
-      expect(labels()).toEqual([]);
+      expect(labels()).toEqual([ON_SITE]);
     });
 
     it('binds a card that may be remote to no place, whatever the API says', () => {
@@ -164,7 +182,7 @@ describe('showBlocked', () => {
         hybridIn('tbilisi', 'georgia'),
         judged({ place: 'Ramat Gan', allowed: 'not-allowed', excluded: 'not-excluded' }),
       );
-      expect(labels()).toEqual([]);
+      expect(labels()).toEqual([ON_SITE]);
     });
   });
 
@@ -208,7 +226,12 @@ describe('showBlocked', () => {
 
   it('names an excluded place after the work type, ahead of the allowed places', () => {
     showBlocked(document, { ...only('hybrid'), excludedLocations: ['united kingdom', 'london'] });
-    expect(labels()).toEqual(['Work Type: Remote', 'Work Type: Remote', 'Location: London']);
+    expect(labels()).toEqual([
+      'Work Type: Remote',
+      'Work Type: Remote',
+      'Location: London',
+      'Work Type: On-site',
+    ]);
 
     showBlocked(document, { ...excluding('london'), allowedLocations: ['tbilisi'] });
     expect(labels()).toEqual(['Location: London']);
@@ -225,6 +248,7 @@ describe('showBlocked', () => {
       'Company: Umber Bison',
       'Work Type: Remote',
       'Company: Aspen Beacon',
+      'Work Type: On-site',
     ]);
   });
 

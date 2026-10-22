@@ -175,15 +175,18 @@ function metaOf(pane: Element, description: Element): { location?: string; poste
 
 export { workTypeOfBadge };
 
+// LinkedIn leaves the arrangement off many on-site postings, so a posting shown without one is on-site.
+export const UNLABELLED_WORK_TYPE: WorkType = 'on-site';
+
 /** LinkedIn's badge names one arrangement, in the header: the description may list "Remote" too. */
-function workTypesOf(pane: Element, description: Element): WorkType[] | undefined {
+function workTypesOf(pane: Element, description: Element): WorkType[] {
   for (const el of pane.querySelectorAll('span, li')) {
     if (!isAbove(el, description)) break;
     if (el.children.length > 0) continue;
     const badge = workTypeOfBadge(el.textContent ?? '');
     if (badge) return [badge];
   }
-  return undefined;
+  return [UNLABELLED_WORK_TYPE];
 }
 
 /** The posting open on the page, and where it sits in it. */
@@ -237,18 +240,10 @@ export function readOpenJob(doc: Document, href: string): JobFacts | null {
 }
 
 /** What every LinkedIn posting shows, so a read without one is the reader's miss. */
-const SHOWN_FIELDS = [
-  'title',
-  'company',
-  'location',
-  'posted',
-  'workTypes',
-  'description',
-] as const;
+const SHOWN_FIELDS = ['title', 'company', 'location', 'posted', 'description'] as const;
 export type ShownField = (typeof SHOWN_FIELDS)[number];
 
-const isBlank = (value: JobFacts[ShownField]): boolean =>
-  typeof value === 'string' ? value.trim() === '' : !value?.length;
+const isBlank = (value: JobFacts[ShownField]): boolean => !value?.trim();
 
 /** The fields every posting shows that this read came back without, in a fixed order. */
 export function missingFields(facts: JobFacts): ShownField[] {

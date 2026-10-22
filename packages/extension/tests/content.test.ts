@@ -149,7 +149,7 @@ describe('the places the cards show', () => {
 
     browser.answer({ ok: true, verdicts: verdicts('not-allowed') });
     await settle();
-    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
+    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)', 'Location: Prague (On-site)']);
 
     redraw();
     await settle();
@@ -161,7 +161,7 @@ describe('the places the cards show', () => {
     await settle();
     browser.answer({ ok: true, verdicts: verdicts('not-allowed') });
     await settle();
-    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
+    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)', 'Location: Prague (On-site)']);
 
     browser.changeSettings({ ...SETTINGS, allowedLocations: ['israel'] });
     await settle();
@@ -188,7 +188,7 @@ describe('the places the cards show', () => {
 
     browser.answer({ ok: true, verdicts: verdicts('not-allowed') });
     await settle();
-    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)']);
+    expect(labels()).toEqual(['Location: Ramat Gan (Hybrid)', 'Location: Prague (On-site)']);
   });
 
   it('are asked again on the next change after the worker could not answer', async () => {
@@ -279,7 +279,7 @@ describe('the notice about the posting the URL names', () => {
     await settle();
     expect(sentUrls()).toEqual([`https://www.linkedin.com/jobs/view/${ID}/`]);
     expect(notice()).toBe(
-      "PostingWatch couldn't read this posting's location, date, and work type. LinkedIn may have changed its layout.",
+      "PostingWatch couldn't read this posting's location and date. LinkedIn may have changed its layout.",
     );
   });
 
