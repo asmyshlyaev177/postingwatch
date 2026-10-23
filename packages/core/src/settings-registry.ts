@@ -167,6 +167,9 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
       `re:${UNLESS_HIRING}${String.raw`.*/(19|20)\d\d/[01]\d/`}`,
       `re:${UNLESS_HIRING}.*/(blogs?|news|tag|category|author)/`,
       `re:${UNLESS_HIRING}${String.raw`blog\.`}`,
+      // 2026-10-23: docs, help, support, forum and answers hosts held 191 URLs and no job;
+      // docs.google.com stays, its forms and docs include application forms.
+      `re:${UNLESS_HIRING}${String.raw`(docs\.(?!google\.)|(help|support|forum|answers)\.)`}`,
     ],
     note: 'Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*; re: starts a regular expression searched in host and path, e.g. re:/20\\d\\d/[01]\\d/; in a shell list it goes last.',
     parse: readUrlEntries,

@@ -231,6 +231,10 @@ describe('what settings.jsonc may hold', () => {
       'https://www.anthropic.com/news/claude-sonnet-4-6',
       'https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-5/',
       'https://example.com/category/frontend/',
+      'https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/ApiOverview/Backend/JavaScript/Modules/Modals.html',
+      'https://docs.duendesoftware.com/identityserver/quickstarts/0-overview/',
+      'https://help.breezy.hr/en/articles/11972522-applicant-insights',
+      'https://answers.netlify.com/t/how-do-you-handle-frontend-deploys-for-a-real-time-trading-app-on-netlify/170193',
     ]) {
       expect(matchesBlacklistedUrl(url, config.blacklistedUrls), url).not.toBeNull();
     }
@@ -241,6 +245,8 @@ describe('what settings.jsonc may hold', () => {
       'https://www.ambitionbox.com/jobs/aem-jobs-in-cognizant-skicmp-Z8LMS',
       'https://www.naukri.com/job-listings-frontend-developer-acme-bengaluru-3-to-5-years-201025500123',
       'https://docs.google.com/document/d/1AbCdEf/edit',
+      'https://docs.google.com/forms/d/e/1FAIpQLSc/viewform',
+      'https://docs.acme.dev/careers/frontend-engineer',
       'https://job-boards.greenhouse.io/fanaticscollectibles/jobs/4456683009',
       'https://makevisible.notion.site/Growth-Product-Manager-3b2bcfeeca6a817a88f6cbfb55823627',
       // A startup may post a job on its blog or a dated news page.
