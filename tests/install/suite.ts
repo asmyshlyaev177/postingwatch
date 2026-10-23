@@ -232,7 +232,7 @@ export function defineInstallSuite(name: string): void {
         expect(report.jobSites.some((site) => site.includes('linkedin'))).toBe(true);
         // The search browser only has to have run and reached Google. What Google answers follows the
         // host address's recent traffic, not the distro: one evening it walled three sweeps and gave a
-        // fourth empty pages (Alex, 2026-10-11). A listing row of any kind means it got that far.
+        // fourth empty pages (2026-10-11). A listing row of any kind means it got that far.
         const google = report.sites.find((s) => s.site.includes('google'));
         expect(google?.listing, JSON.stringify(google)).toBeTruthy();
       },

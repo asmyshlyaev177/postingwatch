@@ -5,7 +5,7 @@
  */
 
 // Each job has had all its tries, so two in a row is the model rather than the postings;
-// waiting for a third only keeps the run fetching into a dead queue (Alex's call, 2026-09-28).
+// waiting for a third only keeps the run fetching into a dead queue.
 const DOWN_AFTER_JOBS = 2;
 /** An error body can be a whole HTML page; the dashboard shows its start. */
 export const MAX_ERROR_CHARS = 300;

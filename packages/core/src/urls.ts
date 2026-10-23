@@ -21,8 +21,8 @@ const toKnown = (r: UrlRow): KnownUrl => ({ url: r.url, jobId: r.job_id });
 
 const DAY_MS = 86_400_000;
 
-// Alex, 2026-10-23: a listing changes slowly, and the postings re-read from such pages
-// kept none (measured in fetcher/src/CLAUDE.md).
+// A listing changes slowly: postings re-read from such pages within three days were all on record
+// already (measured 2026-10-23; the figures are in fetcher/src/CLAUDE.md).
 export const LIST_PAGE_RECHECK_DAYS = 3;
 const LIST_PAGE_RECHECK_MS = LIST_PAGE_RECHECK_DAYS * DAY_MS;
 

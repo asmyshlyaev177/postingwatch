@@ -35,7 +35,7 @@ const COLUMNS = {
   url: { heading: 'URL', track: 'minmax(6rem, 1fr)' },
   company: { heading: 'Company', track: 'minmax(0, 10rem)' },
   posted: { heading: 'Posted', track: 'max-content' },
-  // Room to wrap: one 70-character drop reason on one line made the old table 1317px wide.
+  // Room to wrap: a 70-character drop reason on one line widened a non-wrapping list to 1317px.
   status: { heading: 'Status', track: 'minmax(0, 12rem)' },
   seen: { heading: 'Seen', track: 'max-content' },
 } as const;

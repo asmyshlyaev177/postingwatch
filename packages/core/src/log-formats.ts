@@ -363,8 +363,8 @@ export const scraperAgeCheck = entry(
 );
 
 /**
- * One record, not the old header line plus a JSON line per entry — which forced
- * readers to track how many lines were still part of the block.
+ * One record per batch rather than a header line plus a line per entry: a reader would
+ * otherwise count how many lines still belong to the block.
  */
 export const scraperEntriesSubmitted = entry(
   'scraperEntriesSubmitted',

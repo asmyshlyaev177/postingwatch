@@ -18,7 +18,7 @@ import {
 const suite = useSuite(resetGoogleScenario);
 
 describe('LinkedIn and the Google sweep sharing the search browser', () => {
-  // Each list page used to reset the search browser's tabs as it opened, closing the other's.
+  // A list page that reset the search browser's tabs as it opened would close the other's.
   it('reads both to the end, side by side', async () => {
     const { outcome, snapshots } = await runGoogleBesideLinkedin(suite.api, suite.server.url);
 

@@ -12,7 +12,7 @@ export const VM_DIR =
 const isWindowed = process.env.POSTINGWATCH_VM_GUI === '1';
 const VNC = ['-vnc', '127.0.0.1:0,to=99'];
 export const SSH_KEY = path.join(VM_DIR, 'id_ed25519');
-// The guest account keeps the old name: it is baked into every built base, and a rename means rebuilding them all.
+// Baked into every built base: renaming the guest account means rebuilding them all.
 export const VM_USER = 'jobbot';
 // Seen from a QEMU user-network guest, this address is the host's loopback.
 export const HOST_FROM_GUEST = '10.0.2.2';
@@ -71,7 +71,7 @@ interface Hardware {
 
 const USB_TABLET = ['-device', 'qemu-xhci', '-device', 'usb-tablet'];
 
-// A GPU through virgl, as a real desktop has: Chromium no longer falls back to software WebGL.
+// A GPU through virgl, as a real desktop has: Chromium does not fall back to software WebGL by itself.
 // QEMU refuses VNC beside a GTK window with GL ("incompatible with the GL context").
 const LINUX_HARDWARE: Hardware = {
   machine: 'q35',

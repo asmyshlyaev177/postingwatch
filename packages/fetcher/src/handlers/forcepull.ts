@@ -71,7 +71,7 @@ function shouldSkipDetail(html: string): string | null {
   if (!region) return null; // unknown region → keep
   if (regionAllowed(region)) return null;
   // The field offers "Worldwide", so a narrower region is the employer's choice whatever the
-  // text says; no model call (Alex, 2026-10-03).
+  // text says; no model call.
   log(`[forcepull] skipping (region="${region}" not allowed)`);
   return `region=${region}`;
 }

@@ -195,7 +195,7 @@ describe('list pages', () => {
     return unseen;
   };
 
-  // Alex, 2026-10-23: three days, written out so a change to the constant fails here.
+  // Three days, written out so a change to the constant fails here.
   it('is seen for three days after its read, then new again', () => {
     recordListPages([A], 1);
     expect(unseenAt(1 + 3 * DAY - 1)).toEqual([]);

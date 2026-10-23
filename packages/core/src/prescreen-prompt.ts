@@ -39,7 +39,7 @@ FACT 1 — isJob: is the main content a single specific job posting (not a list,
     },
   },
   isRemote: {
-    // 2026-10-20 (Alex): only regular in-person work drops a remote role; retreats and offsites keep it.
+    // Only regular in-person work drops a remote role; retreats and offsites keep it.
     instructions: `The role can be done remotely, with no regular in-person work after hire.
 
 Rules:

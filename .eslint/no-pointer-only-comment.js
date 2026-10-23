@@ -1,5 +1,5 @@
 // A comment that opens with "see X" carries no reason of its own; an agent reading the
-// file without X learns nothing. Measured in developer/intent-research/findings.md.
+// file without X learns nothing.
 const POINTER =
   /^(?:@?see|cf\.?|refer(?:s)? to|(?:described|documented|explained|discussed) in|details in)\b/i;
 

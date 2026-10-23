@@ -173,7 +173,7 @@ const RESULTS_PER_PAGE = 10;
 const MAX_KNOWN_PAGES_IN_A_ROW = 2;
 // 2026-10-23: one profile answered every query "did not match any documents"; two in a row is rarely chance.
 const SOFT_BLOCK_STREAK = 2;
-// Alex, 2026-10-23: two targets were still 80-100% new at page 9, the old cap.
+// 2026-10-23: two targets were still 80-100% new at page 9, the previous cap.
 const MAX_PAGES = 15;
 
 /**

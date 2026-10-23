@@ -14,7 +14,7 @@ const RECHECK_LIMIT = 60;
 const PAGE_WAIT_MS = 2000;
 const WORKERS = 1;
 // A wall is one rate-limited page that clears on the next request; read on with no pause, 3 of 136
-// pages were walled, two to three seconds apart none of 60 (developer/jobbot-linkedin-wall-research).
+// pages were walled, two to three seconds apart none of 60 (measured 2026-10-14).
 const PACE_MS = [2000, 3000] as const;
 const WALL_PAUSE_MS = [5000, 10_000] as const;
 const MAX_WALLS_IN_ROW = 3;

@@ -355,8 +355,8 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   const placement = await getPlacement(profile, userDataDir);
   args.push(...placement.args);
 
-  // Brave's wrapper puts ~/.config/brave-flags.conf first, and Omarchy's --use-gl=desktop leaves a
-  // Wayland browser no WebGL (whoishiring.io renders nothing). A switch's last value wins.
+  // Brave's wrapper puts ~/.config/brave-flags.conf first, and a distro's --use-gl=desktop there leaves
+  // a Wayland browser no WebGL (whoishiring.io renders nothing). A switch's last value wins.
   args.push('--use-gl=angle');
   args.push(placement.startupArg);
 

@@ -60,7 +60,7 @@ describe('readSettingsFromEnv', () => {
     ).toEqual(['Jobgether', 'Acme Corp']);
   });
 
-  // Alex, 2026-10-23: Jobgether is a junk board, excluded for everyone.
+  // Jobgether is a junk board, excluded for everyone.
   it('excludes Jobgether from the Google sweep and blacklists it by default', () => {
     expect(SETTINGS.googleExcludedCompanies.default).toEqual(['Jobgether']);
     expect(SETTINGS.blacklistedCompanies.default).toContain('Jobgether');

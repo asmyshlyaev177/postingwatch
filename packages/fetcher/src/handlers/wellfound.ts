@@ -50,7 +50,7 @@ function parseDetailPage(html: string): { date?: string; company?: string; descr
   };
 }
 
-// Alex's reading (2026-10-03): "Onsite or remote" offers both, and "WFH flexibility"
+// "Onsite or remote" offers both, and "WFH flexibility"
 // leaves an office posting hybrid or on-site.
 const REMOTE_WORK_POLICY: Record<string, WorkType[]> = {
   'remote only': ['remote'],

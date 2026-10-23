@@ -161,7 +161,7 @@ describe('two sites reading on the search browser at once', () => {
   const read = (pathname: string, beforeRead: () => Promise<void>) =>
     browser.extractPageContent(probe.url(pathname), 'body', 1300, readingPage(beforeRead));
 
-  // Each page used to reset the browser's tabs as it opened, closing the other's.
+  // A page that reset the browser's tabs as it opened would close the other's.
   it('each keeps its tab, and the browser is left with one blank tab', async () => {
     const secondReading = deferred();
     const first = read('/first', () => secondReading.promise);

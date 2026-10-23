@@ -11,7 +11,7 @@ describe('wellfoundHandler.parseWorkTypes (the "Remote Work Policy" field)', () 
   it.each([
     ['Remote only', ['remote']],
     ['In office', ['on-site']],
-    // The two mixed policies, as Alex reads them (2026-10-03).
+    // The two mixed policies: each offers every arrangement it names.
     ['Onsite or remote', ['on-site', 'remote']],
     ['In office - WFH flexibility', ['hybrid', 'on-site']],
   ])('reads %s', (value, workTypes) => {

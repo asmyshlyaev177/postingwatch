@@ -3,7 +3,7 @@
 }
 
 /* A fixed spot under the dismiss button, above a blocked card's cover. It can hide the end of a
-   viewed "Easy Apply" footer, which reaches the edge; Alex accepted that (2026-10-02). */
+   viewed "Easy Apply" footer, which reaches the edge; an accepted trade. */
 .postingwatch-sent {
   position: absolute;
   right: 13px;

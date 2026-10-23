@@ -1,5 +1,5 @@
 /**
- * The companies that ship Alex's open-source libraries — a list you can open
+ * The companies that ship your open-source libraries — a list you can open
  * with "I maintain the library you ship in production", which nobody else in a
  * pile of applicants can.
  *

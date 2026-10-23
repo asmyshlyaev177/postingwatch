@@ -80,7 +80,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   },
   googleExcludedCompanies: {
     env: 'GOOGLE_EXCLUDED_COMPANIES',
-    // Alex, 2026-10-23: Jobgether is a junk board, excluded for everyone.
+    // Jobgether is a junk board, excluded for everyone.
     default: ['Jobgether'],
     note: "Names that fill Google's result pages with postings BLACKLISTED_COMPANIES drops anyway; each is excluded from the sweep's queries. Google reads at most 32 words per query, so the blacklist cannot go in whole.",
   },

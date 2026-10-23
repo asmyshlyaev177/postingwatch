@@ -1,6 +1,6 @@
 // No imports: the dashboard bundles this file, and core's config would pull Node into the page.
 
-/** Paid models tried on the merged prompt, best first (Alex, 2026-09-28); the benches that
+/** Paid models tried on the merged prompt, best first; the benches that
  *  placed flashx, luna and deepseek-v4.1-flash-1017 are in core's CLAUDE.md. */
 export const TESTED_MODELS = [
   'z-ai/glm-5.3-flashx',

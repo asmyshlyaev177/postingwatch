@@ -556,7 +556,7 @@ export const linkedinDetailHttpHandler: SiteHandler = {
   // whose beacons never go quiet.
   skipDetailNetworkIdle: true,
   // LinkedIn walls a kept guest session after ~10 pages and parallel tabs within
-  // seconds (developer/jobbot-linkedin-wall-research, 2026-10-14).
+  // seconds (measured 2026-10-14).
   clearSessionBeforeFetch: true,
   maxFetchWorkers: 1,
 };

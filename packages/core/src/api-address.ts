@@ -1,7 +1,7 @@
 // No side effects, so vite.config.ts, the extension and `pnpm start` read it without loading .env.
 
 /** Where `pnpm start` and `pnpm api` listen, and where the fetcher, the dashboard's dev server
- *  and the extension look first. 3001, the old default, is contested (state-in-url's demo). */
+ *  and the extension look first. 1356 rather than 3001, which state-in-url's demo takes. */
 export const DEFAULT_API_PORT = 1356;
 
 const LOOPBACK_FOR_WILDCARD: Readonly<Record<string, string>> = {

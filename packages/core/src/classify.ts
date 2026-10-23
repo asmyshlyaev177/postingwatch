@@ -136,7 +136,7 @@ function screenPage(url: string, facts: JobFacts): ClassifyOutcome | null {
 async function screenPlace(url: string, facts: JobFacts): Promise<ClassifyOutcome | null> {
   const { location } = facts;
   if (location === undefined) return null;
-  // A blocklist (Alex, 2026-10-03): "work from anywhere" in the text does not lift it.
+  // A blocklist: "work from anywhere" in the text does not lift it.
   if (await isPlaceExcluded(url, location)) {
     return drop(fmt.scraperDropExcludedLocation, { url, location });
   }

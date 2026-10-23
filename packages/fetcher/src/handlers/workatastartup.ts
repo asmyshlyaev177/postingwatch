@@ -81,12 +81,12 @@ interface Posting {
   // here and nowhere in the prose.
   header: string[];
   // Company blurb, role, stack. The blurb alone let three non-engineering roles
-  // pass (2026-09-22); the page no longer renders the stack, the props still do.
+  // pass (2026-09-22); the stack is in these props and not in the rendered page.
   sectionsHtml: string[];
 }
 
-// Props, not markup: the 2026-09-25 redesign kept the Inertia props in the
-// root's data-page and broke every selector the handler had (see CLAUDE.md).
+// Props, not markup: the Inertia props in the root's data-page survive a redesign
+// that replaces every element a selector could read (CLAUDE.md).
 function readPosting(html: string): Posting | null {
   const raw = html ? cheerio.load(html)('[data-page]').first().attr('data-page') : undefined;
   if (!raw) return null;

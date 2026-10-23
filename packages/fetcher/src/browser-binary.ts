@@ -74,7 +74,7 @@ export function findBrowserBinary(lookup: BrowserLookup = getLocalLookup()): str
   return [...getInstallPaths(lookup), ...searchPath(lookup)].find(lookup.isExecutable) ?? null;
 }
 
-// Brave's own installers, the route checked on the VMs (2026-09-29): winget's Brave landed in the
+// Brave's own installers, checked on Windows and macOS VMs (2026-09-29): winget's Brave landed in the
 // SYSTEM account's profile when run over SSH, and brew is not on every Mac.
 const INSTALL_HINTS: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'Install it from https://brave.com/download/',

@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { config } from './config.js';
 
 const SCHEMA_VERSION = 9;
-// v7 was the store in use on 2026-10-03 (Alex); anything older is refused at open.
+// Only the one store in use is carried forward: anything older than v7 is refused at open.
 const OLDEST_VERSION = 7;
 
 const SCHEMA = `

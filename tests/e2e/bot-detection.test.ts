@@ -170,7 +170,7 @@ describe('BotD', () => {
 // whoishiring.io's map throws without WebGL and renders nothing (2026-10-03). Omarchy's
 // brave-flags.conf passes --use-gl=desktop, which leaves a Wayland browser no GL context.
 // POSTINGWATCH_E2E_NO_GPU=1 skips it on a machine with no GPU at all, as a Windows guest in QEMU is:
-// Chromium no longer falls back to software WebGL by itself (tests/install/windows.test.ts).
+// Chromium does not fall back to software WebGL by itself (tests/install/windows.test.ts).
 describe.skipIf(process.env.POSTINGWATCH_E2E_NO_GPU === '1')('WebGL', () => {
   it.each(PAGES)('creates a context on $name', ({ path: pagePath }) => {
     expect(probe.reports.get(pagePath)?.webgl).toMatch(/^WebGL/);

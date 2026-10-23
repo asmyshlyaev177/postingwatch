@@ -24,7 +24,7 @@ export interface CatalogSite {
   days?: readonly DayStep[];
   /** Written above the address as // lines, so the job sites keep the board's note. */
   note?: string;
-  /** Ticked when the wizard lists it: the boards that pass most postings (Alex, 2026-10-09). */
+  /** Ticked when the wizard lists it: the boards that pass most postings. */
   ticked?: boolean;
 }
 
@@ -32,7 +32,7 @@ export interface CatalogSite {
 const dayMenu = (...days: number[]): DayStep[] => days.map((d) => ({ days: d, value: String(d) }));
 
 /** Every board a handler reads, as a search of any field would walk it, best yield first:
- *  the order is measured on the live store (query and figures in CLAUDE.md). */
+ *  the order is by postings passed over 14 days (query and figures in CLAUDE.md). */
 export const JOB_SITE_CATALOG: readonly CatalogSite[] = [
   {
     host: 'www.linkedin.com',
