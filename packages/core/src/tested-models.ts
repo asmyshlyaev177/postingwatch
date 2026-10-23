@@ -1,9 +1,10 @@
 // No imports: the dashboard bundles this file, and core's config would pull Node into the page.
 
-/** Paid models tried on the merged prompt, best first (Alex, 2026-09-28; flashx and luna
- *  placed by a 210-posting replay on 2026-10-14, developer/jobbot-luna-bench-research). */
+/** Paid models tried on the merged prompt, best first (Alex, 2026-09-28); the benches that
+ *  placed flashx, luna and deepseek-v4.1-flash-1017 are in core's CLAUDE.md. */
 export const TESTED_MODELS = [
   'z-ai/glm-5.3-flashx',
+  'deepseek/deepseek-v4.1-flash-1017',
   'z-ai/glm-5.3-flash',
   'openai/gpt-6-luna',
   'deepseek/deepseek-v4-flash',
