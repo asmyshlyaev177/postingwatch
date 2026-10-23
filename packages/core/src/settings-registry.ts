@@ -75,8 +75,14 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   googleSearchMatch: {
     env: 'GOOGLE_SEARCH_MATCH',
     default: 'any',
-    note: '"any": each title is its own search on every board, and an ATS title holding one passes. "all": one search for the titles together, and an ATS title must hold them all.',
+    note: '"any": a result\'s title holds one of the titles, and so must an ATS title. "all": it holds every one of them, and so must an ATS title.',
     parse: toSearchMatch,
+  },
+  googleExcludedCompanies: {
+    env: 'GOOGLE_EXCLUDED_COMPANIES',
+    // Alex, 2026-10-23: Jobgether is a junk board, excluded for everyone.
+    default: ['Jobgether'],
+    note: "Names that fill Google's result pages with postings BLACKLISTED_COMPANIES drops anyway; each is excluded from the sweep's queries. Google reads at most 32 words per query, so the blacklist cannot go in whole.",
   },
   stopWords: {
     env: 'STOP_WORDS',
@@ -100,7 +106,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   },
   blacklistedCompanies: {
     env: 'BLACKLISTED_COMPANIES',
-    default: [],
+    default: ['Jobgether'],
     note: 'Dropped before dedup. Word-boundary, case-insensitive.',
   },
   blacklistedUrls: {
@@ -382,7 +388,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   searchesPerProfile: {
     env: 'SEARCHES_PER_PROFILE',
     default: 5,
-    note: 'Google queries one profile handles before the sweep rotates, jittered down to 3. Needs a pool.',
+    note: 'Google result pages one profile loads before the sweep rotates, jittered down to 3. Needs a pool.',
     min: 1,
   },
   searchDiskCacheMb: {

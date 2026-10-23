@@ -18,12 +18,9 @@ what it names (`POST /api/ats/boards`), and the registry grows on its own:
 the Google sweep stops being the harvest and becomes the board finder. It
 seeded at 735 boards from 13.9k seen URLs on the first run.
 
-[google.ts](../handlers/google.ts) also registers explicitly: `atsBoardsIn`
-reads the board out of every result and calls `registerBoards`. That is why the
-six `site:` targets stay in the sweep — none of these vendors can enumerate its
-own customers, so a result naming a board we don't hold is the only route to
-that employer's postings. Across 30 runs Google named 187 boards and was the
-only source for 169 of them, against 68 named by every other site combined.
+[google.ts](../handlers/google.ts) also registers explicitly: `atsBoardsIn` reads the board out of every result and calls `registerBoards`. That is why the vendor `site:` targets stay in the sweep, and why each provider declares its `searchSites`: none of these vendors can enumerate its own customers, so a result naming a board we don't hold is the only route to that employer's postings. A failed registration logs a warning and the sweep goes on, since the next sweep that lists the board registers it.
+
+Measured before 2026-10-23, on the old hand-written target list: across 30 runs Google named 187 boards and was the only source for 169 of them, against 68 named by every other site combined.
 
 The link is still returned and still fetched. Whichever source reserves the URL
 first wins and the other skips it, so the overlap costs a browser page load the
@@ -32,6 +29,8 @@ the next sweep.
 
 A URL naming no board registers nothing. `jobs.workable.com/view/<code>`
 carries no account.
+
+EU hosts name a board too (probed 2026-10-23): `job-boards.eu.greenhouse.io` boards list on the shared `boards-api.greenhouse.io`, but `api.lever.co` answers 404 for a `jobs.eu.lever.co` account, so those are the `lever-eu` provider, listed on `api.eu.lever.co`.
 
 The registry is the API's `ats_boards` table, reached through `/api/ats/boards`
 ([client.ts](../client.ts)): `registerBoards` adds only boards not yet on

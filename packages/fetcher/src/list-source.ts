@@ -127,7 +127,7 @@ async function* interactiveBatches(input: ListRunInput, settle: Settle): AsyncGe
 }
 
 /**
- * Links arrive board by board through ctx.emitLinks while the sweep runs on, so
+ * Links arrive page by page through ctx.emitLinks while the sweep runs on, so
  * the landing is judged only once it ends; the verdict matters only if nothing
  * was dispatched, which the scraper knows and this runner does not.
  */

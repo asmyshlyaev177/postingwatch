@@ -13,14 +13,17 @@ vi.mock('#src/debug.js', () => ({
 
 import { config } from '#src/config.js';
 import { closeDb, getDb, openDb, reclaimFreePages, vacuumDb } from '#src/db.js';
-import { submitJob } from '#src/jobs.js';
+import { filterLinks, releaseLinkClaims, submitJob } from '#src/jobs.js';
 import {
   addUrl,
   findSimhashMatches,
   findUrl,
   knownUrls,
+  LIST_PAGE_RECHECK_DAYS,
+  listPageReadAt,
   moveUrls,
   pruneUrls,
+  recordListPages,
   rememberSimhash,
   touchUrl,
   getSeenTtlDays,
@@ -182,6 +185,73 @@ describe('pruneUrls', () => {
   });
 });
 
+// A list page the sweep read: never a job, and skipped by the link check until it is due again.
+describe('list pages', () => {
+  const ttl = getSeenTtlDays() * DAY;
+  const recheck = LIST_PAGE_RECHECK_DAYS * DAY;
+  const unseenAt = (now: number, urls = [A]): string[] => {
+    const { unseen } = filterLinks(urls, now);
+    releaseLinkClaims();
+    return unseen;
+  };
+
+  // Alex, 2026-10-23: three days, written out so a change to the constant fails here.
+  it('is seen for three days after its read, then new again', () => {
+    recordListPages([A], 1);
+    expect(unseenAt(1 + 3 * DAY - 1)).toEqual([]);
+    expect(unseenAt(1 + 3 * DAY)).toEqual([A]);
+  });
+
+  it('is recorded under its canonical form, a query-string variant included', () => {
+    recordListPages([`${A}?utm_source=g`], 1);
+    expect(unseenAt(2)).toEqual([]);
+    expect(knownUrls(2)).toEqual([A]);
+  });
+
+  it('counts the interval from the latest read', () => {
+    recordListPages([A], 1);
+    recordListPages([A], 1 + recheck);
+    expect(unseenAt(1 + 2 * recheck - 1)).toEqual([]);
+    expect(unseenAt(1 + 2 * recheck)).toEqual([A]);
+  });
+
+  // The sweep pages a query on while it brings links the store does not hold.
+  it('is a known URL while it is skipped, and not once it is due again', () => {
+    recordListPages([B], 1);
+    expect(knownUrls(1 + recheck - 1)).toEqual([B]);
+    expect(knownUrls(1 + recheck)).toEqual([]);
+  });
+
+  it('leaves a URL on record to the urls table, which keeps it seen and listed', () => {
+    const r = submitJob({ url: A, site: 'example', text: 'React' }, 1);
+    recordListPages([A], 1);
+    expect(unseenAt(1 + recheck)).toEqual([]);
+    // Listed again at 1 + recheck, so a prune that forgets URLs not listed since then keeps it.
+    pruneUrls(1 + recheck + ttl - 1);
+    expect(findUrl(A)?.jobId).toBe(r.id);
+  });
+
+  it('is forgotten by pruneUrls once older than the seen TTL', () => {
+    recordListPages([A], 1);
+    recordListPages([B], ttl + 1);
+    pruneUrls(ttl + 2);
+    expect(listPageReadAt(A)).toBeNull();
+    expect(listPageReadAt(B)).toBe(ttl + 1);
+  });
+
+  it('outlives a seen TTL shorter than the recheck interval until it is due again', () => {
+    const original = config.seenTtlDays;
+    config.seenTtlDays = 1;
+    try {
+      recordListPages([A], 1);
+      pruneUrls(1 + recheck - 1);
+      expect(unseenAt(1 + recheck - 1)).toEqual([]);
+    } finally {
+      config.seenTtlDays = original;
+    }
+  });
+});
+
 describe('the database file', () => {
   let dir: string;
   const originalDataDir = config.dataDir;
@@ -275,7 +345,23 @@ describe('the database file', () => {
       { url: A, text: 'React', location: 'Dublin', workTypes: ['hybrid'] },
       { url: B, text: 'React' },
     ]);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(8);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(9);
+  });
+
+  // Version 9 added list_pages; a version-8 store is the one in use on 2026-10-23.
+  it('gives a version-8 file the list_pages table and leaves its rows as they were', () => {
+    const file = path.join(dir, 'postingwatch.db');
+    openDb(file);
+    queued(A);
+    getDb().exec('DROP TABLE list_pages');
+    getDb().pragma('user_version = 8');
+    closeDb();
+
+    openDb(file);
+    recordListPages([B], 1);
+    expect(listPageReadAt(B)).toBe(1);
+    expect(knownUrls()).toEqual([A]);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(9);
   });
 
   it('refuses a file older than version 7 rather than reading it as the current one', () => {

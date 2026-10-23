@@ -36,6 +36,8 @@ type AtsProvider = {
   listAll?: (opts: GlobalSearchOptions) => Promise<AtsJob[]>;
   /** What the vendor documents; only SmartRecruiters does. Unset takes the shared default. */
   limits?: { concurrency: number; perSecond?: number };
+  /** The `site:` domains the Google sweep finds this vendor's boards under, its only route to new ones. */
+  searchSites?: readonly string[];
 };
 
 type GlobalSearchOptions = {
@@ -105,7 +107,10 @@ const GREENHOUSE_POSTING =
 
 const greenhouse: AtsProvider = {
   name: 'greenhouse',
-  tokenFromUrl: capture(/^https?:\/\/(?:job-boards|boards)\.greenhouse\.io\/([^/?#]+)\/jobs\//),
+  searchSites: ['greenhouse.io'],
+  tokenFromUrl: capture(
+    /^https?:\/\/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/([^/?#]+)\/jobs\//,
+  ),
   // Without `content=true` the list is a tenth of the size (okta: 397KB against
   // 4.1MB), and the body is fetched per surviving job instead.
   listUrl: (token) => `https://boards-api.greenhouse.io/v1/boards/${token}/jobs`,
@@ -143,6 +148,7 @@ const greenhouse: AtsProvider = {
 
 const lever: AtsProvider = {
   name: 'lever',
+  searchSites: ['lever.co'],
   tokenFromUrl: capture(/^https?:\/\/jobs\.lever\.co\/([^/?#]+)\/[^/?#]+/),
   listUrl: (token) => `https://api.lever.co/v0/postings/${token}?mode=json`,
   parse: (payload, token) =>
@@ -162,8 +168,18 @@ const lever: AtsProvider = {
     }),
 };
 
+// An EU account lives on Lever's EU instance alone: api.lever.co answers 404 for it (2026-10-23).
+const leverEu: AtsProvider = {
+  ...lever,
+  name: 'lever-eu',
+  searchSites: ['jobs.eu.lever.co'],
+  tokenFromUrl: capture(/^https?:\/\/jobs\.eu\.lever\.co\/([^/?#]+)\/[^/?#]+/),
+  listUrl: (token) => `https://api.eu.lever.co/v0/postings/${token}?mode=json`,
+};
+
 const ashby: AtsProvider = {
   name: 'ashby',
+  searchSites: ['ashbyhq.com'],
   tokenFromUrl: capture(/^https?:\/\/jobs\.ashbyhq\.com\/([^/?#]+)\/[^/?#]+/),
   listUrl: (token) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(token)}`,
   parse: (payload, token) =>
@@ -189,6 +205,7 @@ const ashby: AtsProvider = {
 
 const smartrecruiters: AtsProvider = {
   name: 'smartrecruiters',
+  searchSites: ['smartrecruiters.com'],
   tokenFromUrl: capture(/^https?:\/\/(?:jobs|careers)\.smartrecruiters\.com\/([^/?#]+)\/\d/),
   listUrl: (token) =>
     `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(token)}/postings?limit=100`,
@@ -241,6 +258,7 @@ const workable: AtsProvider = {
   tokenFromUrl: capture(/^https?:\/\/apply\.workable\.com\/([^/?#]+)\/j\//),
   listUrl: (token) =>
     `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(token)}?details=true`,
+  // No searchSites: this search already reads Workable whole, and a jobs.workable.com/view result names no account.
   listAll: async (opts) => {
     const byUrl = new Map<string, AtsJob>();
     for (const term of opts.terms) {
@@ -320,6 +338,7 @@ export function parseWorkableSearchJob(raw: unknown): AtsJob | null {
 
 const recruitee: AtsProvider = {
   name: 'recruitee',
+  searchSites: ['recruitee.com'],
   tokenFromUrl: capture(/^https?:\/\/([a-z0-9-]+)\.recruitee\.com\//i),
   listUrl: (token) => `https://${token}.recruitee.com/api/offers/`,
   parse: (payload, token) =>
@@ -347,6 +366,7 @@ const recruitee: AtsProvider = {
 
 const dayforce: AtsProvider = {
   name: 'dayforce',
+  searchSites: ['jobs.dayforcehcm.com'],
   tokenFromUrl: capture(/^https?:\/\/jobs\.dayforcehcm\.com\/[^/]+\/([^/?#]+)\//i),
   listUrl: (token) => `https://www.dayforcehcm.com/api/${encodeURIComponent(token)}/V1/JobFeeds`,
   parse: (payload, token) =>
@@ -368,6 +388,7 @@ const dayforce: AtsProvider = {
 
 const breezy: AtsProvider = {
   name: 'breezy',
+  searchSites: ['breezy.hr'],
   tokenFromUrl: capture(/^https?:\/\/([a-z0-9-]+)\.breezy\.hr\/p\//i),
   listUrl: (token) => `https://${token}.breezy.hr/json?verbose=true`,
   parse: (payload, token) =>
@@ -391,6 +412,7 @@ const breezy: AtsProvider = {
 
 const teamtailor: AtsProvider = {
   name: 'teamtailor',
+  searchSites: ['teamtailor.com'],
   tokenFromUrl: capture(/^https?:\/\/([a-z0-9-]+)\.teamtailor\.com\/jobs\//i),
   // JSON Feed 1.1, each item carrying the schema.org JobPosting the page renders.
   listUrl: (token) => `https://${token}.teamtailor.com/jobs.json`,
@@ -418,6 +440,7 @@ const teamtailor: AtsProvider = {
 
 const gem: AtsProvider = {
   name: 'gem',
+  searchSites: ['jobs.gem.com'],
   tokenFromUrl: capture(/^https?:\/\/jobs\.gem\.com\/([^/?#]+)\/\d/i),
   listUrl: (token) => `https://api.gem.com/job_board/v0/${encodeURIComponent(token)}/job_posts/`,
   // Greenhouse-shaped, down to the field names, but the body is raw HTML here.
@@ -440,6 +463,7 @@ const gem: AtsProvider = {
 
 const pinpoint: AtsProvider = {
   name: 'pinpoint',
+  searchSites: ['pinpointhq.com'],
   tokenFromUrl: capture(/^https?:\/\/([a-z0-9-]+)\.pinpointhq\.com\//i),
   listUrl: (token) => `https://${token}.pinpointhq.com/postings.json`,
   parse: (payload, token) =>
@@ -465,6 +489,7 @@ const pinpoint: AtsProvider = {
 
 const personio: AtsProvider = {
   name: 'personio',
+  searchSites: ['jobs.personio.de', 'jobs.personio.com'],
   format: 'xml',
   tokenFromUrl: capture(/^https?:\/\/([a-z0-9-]+)\.jobs\.personio\.(?:de|com)\//i),
   listUrl: (token) => `https://${token}.jobs.personio.de/xml`,
@@ -517,6 +542,7 @@ function decodeEntities(text: string): string {
 export const PROVIDERS: AtsProvider[] = [
   greenhouse,
   lever,
+  leverEu,
   ashby,
   smartrecruiters,
   workable,

@@ -28,6 +28,18 @@ const urlList = list.superRefine((entries, ctx) => {
   }
 });
 
+/** Each item goes into a Google query as a quoted phrase, and Google has no escape inside one. */
+const googleTerms = list.superRefine((items, ctx) => {
+  items.forEach((item, index) => {
+    if (!item.includes('"')) return;
+    ctx.addIssue({
+      code: 'custom',
+      path: [index],
+      message: `no double quotes: Google cannot escape one inside a phrase, and a stray quote drops the date bound from the search (${item})`,
+    });
+  });
+});
+
 const line = z.string().trim().max(500);
 const count = z.number().int().min(0);
 
@@ -95,8 +107,9 @@ export const settings = z.object({
   workTypes: z.array(z.enum(WORK_TYPES)).max(WORK_TYPES.length),
   keywords: list,
   minKeywords: count.max(20),
-  googleSearchKeywords: list,
+  googleSearchKeywords: googleTerms,
   googleSearchMatch: z.enum(SEARCH_MATCHES),
+  googleExcludedCompanies: googleTerms,
   stopWords: list,
   areas: areaLines,
   relevantAreas: list,

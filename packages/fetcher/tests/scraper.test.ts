@@ -7,6 +7,7 @@ vi.mock('#src/browser.js', () => ({
   isBrowserReachable: vi.fn().mockResolvedValue(true),
   closeAllTabs: vi.fn().mockResolvedValue(undefined),
   clearCdpEndpointCache: vi.fn(),
+  rotateSearchProfile: vi.fn(),
 }));
 
 // The API is the only thing the fetcher writes to: every link check and every
@@ -16,6 +17,7 @@ vi.mock('#src/client.js', () => ({
   filterLinks: vi.fn(),
   submitJob: vi.fn(),
   knownUrls: vi.fn().mockResolvedValue([]),
+  recordListPages: vi.fn(),
 }));
 
 // Boards with an http detail source read their postings over plain HTTP, with no browser.
@@ -35,10 +37,11 @@ vi.mock('@postingwatch/core/debug', () => ({
 }));
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import * as fmt from '@postingwatch/core/log-formats';
-import { logEvent } from '@postingwatch/core/debug';
-import { factsFromPage, scrapeSite } from '#src/scraper.js';
+import { log, logEvent } from '@postingwatch/core/debug';
+import { factsFromPage, runAllSites, scrapeSite } from '#src/scraper.js';
 import * as api from '#src/client.js';
 import { config } from '@postingwatch/core/config';
 import * as browserMod from '#src/browser.js';
@@ -58,6 +61,7 @@ const clearCdpEndpointCache = vi.mocked(browserMod.clearCdpEndpointCache);
 const fetchPageHttp = vi.mocked(httpPage.fetchPageHttp);
 const filterLinks = vi.mocked(api.filterLinks);
 const submitJob = vi.mocked(api.submitJob);
+const recordListPages = vi.mocked(api.recordListPages);
 
 const JOB_URL = 'https://example.com/jobs/12345';
 const BODY =
@@ -105,6 +109,7 @@ beforeEach(() => {
   vi.mocked(browserMod.closeAllTabs).mockResolvedValue(undefined);
   // The API says everything is new, and accepts everything.
   filterLinks.mockImplementation(async (urls) => ({ unseen: urls }));
+  recordListPages.mockResolvedValue(undefined);
   submitJob.mockResolvedValue({
     status: 'queued',
     id: 1,
@@ -532,6 +537,37 @@ describe('a detail page that turns out to be a list', () => {
     expect(events()).toContain('scraperListPage');
   });
 
+  // Re-reading a list page led only to postings already read (measured in fetcher/src/CLAUDE.md).
+  it('puts the list itself on record once, and still fetches what it lists', async () => {
+    servePages({
+      [LIST_URL]: { text: 'Frontend jobs: 3 open positions', html: listHtml(LISTED) },
+      [JOB_URL]: posting('Senior React Developer'),
+      ...Object.fromEntries(LISTED.map((u) => [u, posting('Frontend Engineer')])),
+    });
+    await scrapeSite(makeSite({ url: SEARCH }));
+
+    expect(recordListPages).toHaveBeenCalledExactlyOnceWith([LIST_URL]);
+    expect(submitted().map((f) => f.url)).toEqual([JOB_URL, ...LISTED]);
+  });
+
+  it('carries on when the list cannot be put on record, and warns', async () => {
+    recordListPages.mockRejectedValue(new Error('PostingWatch API POST /api/list-pages → 500'));
+    servePages({
+      [LIST_URL]: { text: 'Frontend jobs: 3 open positions', html: listHtml(LISTED) },
+      [JOB_URL]: posting('Senior React Developer'),
+      ...Object.fromEntries(LISTED.map((u) => [u, posting('Frontend Engineer')])),
+    });
+    const result = await scrapeSite(makeSite({ url: SEARCH }));
+
+    expect(result.submitted).toBe(4);
+    expect(vi.mocked(logEvent).mock.calls).toContainEqual([
+      'scraperWarnListPageNotRecorded',
+      { url: LIST_URL, error: 'PostingWatch API POST /api/list-pages → 500' },
+      expect.any(String),
+      'warn',
+    ]);
+  });
+
   it('keeps a slug-only posting that links a couple of other jobs as the posting it is', async () => {
     const slugPosting = 'https://jobs.example.com/careers/senior-frontend-engineer';
     extractPageContent.mockResolvedValue({
@@ -553,6 +589,7 @@ describe('a detail page that turns out to be a list', () => {
     expect(fetchedBatches()).toEqual([[slugPosting]]);
     expect(submitted().map((f) => f.url)).toEqual([slugPosting]);
     expect(events()).not.toContain('scraperListPage');
+    expect(recordListPages).not.toHaveBeenCalled();
   });
 
   // euremotejobs.com/job/staff-fullstack-engineer/ was read as a listing on every run for
@@ -597,20 +634,86 @@ describe('a detail page that turns out to be a list', () => {
     expect(submitted().map((f) => f.url)).toEqual([LIST_URL, JOB_URL]);
   });
 
-  it("charges the list's postings to the site's detail budget", async () => {
+  const withBudget = async <T>(budget: number, run: () => Promise<T>): Promise<T> => {
     const original = config.maxDetailFetches;
-    config.maxDetailFetches = 2;
+    config.maxDetailFetches = budget;
     try {
-      servePages({
-        [LIST_URL]: { text: 'Frontend jobs', html: listHtml(LISTED) },
-        [JOB_URL]: posting('Senior React Developer'),
-      });
-      await scrapeSite(makeSite({ url: SEARCH }));
-      expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL]]);
-      expect(submitted().map((f) => f.url)).toEqual([JOB_URL]);
+      return await run();
     } finally {
       config.maxDetailFetches = original;
     }
+  };
+  const serveList = () =>
+    servePages({
+      [LIST_URL]: { text: 'Frontend jobs', html: listHtml(LISTED) },
+      [JOB_URL]: posting('Senior React Developer'),
+      ...Object.fromEntries(LISTED.map((u) => [u, posting('Frontend Engineer')])),
+    });
+
+  it("charges the list's postings to the site's detail budget, and leaves the list unread", async () => {
+    serveList();
+    await withBudget(2, () => scrapeSite(makeSite({ url: SEARCH })));
+    expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL]]);
+    expect(submitted().map((f) => f.url)).toEqual([JOB_URL]);
+    expect(recordListPages).not.toHaveBeenCalled();
+  });
+
+  // On record, the link check skips the list for days, so a posting the budget cut would be lost.
+  it('records a list only once the budget took every posting it led to', async () => {
+    serveList();
+    await withBudget(4, () => scrapeSite(makeSite({ url: SEARCH })));
+    expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL], LISTED.slice(0, 2)]);
+    expect(recordListPages).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    await withBudget(5, () => scrapeSite(makeSite({ url: SEARCH })));
+    expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL], LISTED]);
+    expect(recordListPages).toHaveBeenCalledExactlyOnceWith([LIST_URL]);
+  });
+
+  it('records a list whose postings are all on record already, fetching none of them', async () => {
+    filterLinks.mockImplementation(async (urls) => ({
+      unseen: urls.filter((u) => !LISTED.includes(u)),
+    }));
+    serveList();
+    await scrapeSite(makeSite({ url: SEARCH }));
+    expect(fetchedBatches()).toEqual([[LIST_URL, JOB_URL]]);
+    expect(recordListPages).toHaveBeenCalledExactlyOnceWith([LIST_URL]);
+  });
+});
+
+// The sweep covers every target whichever line named it, so a second line would only repeat it.
+describe('a second Google line in the job sites', () => {
+  const GOOGLE = 'https://www.google.com/search?q=react';
+  const SECOND = 'https://www.google.com/search?q=vue';
+  const sites = [GOOGLE, SECOND, 'https://example.com/jobs'].map((url) =>
+    makeSite({ url, name: new URL(url).hostname }),
+  );
+  let dataDir: string;
+  const originalDataDir = config.dataDir;
+
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postingwatch-scraper-'));
+    config.dataDir = dataDir;
+    extractPageContent.mockImplementation(async (url) => ({
+      text: 'results',
+      html: '',
+      currentUrl: url,
+      links: [],
+      wall: null,
+    }));
+  });
+  afterEach(() => {
+    config.dataDir = originalDataDir;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it('is dropped with a warning naming it: no navigation, no result', async () => {
+    const results = await runAllSites(sites);
+
+    expect(results.map((r) => r.site.url)).toEqual([GOOGLE, 'https://example.com/jobs']);
+    expect(extractPageContent).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(log)).toHaveBeenCalledWith(expect.stringContaining(SECOND), 'warn');
   });
 });
 

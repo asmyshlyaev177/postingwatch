@@ -6,15 +6,12 @@ export const DEFAULT_JOB_SITES = `// Employer ATS boards read straight from vend
 // Not a real URL: src/handlers/ats.ts answers without navigating.
 https://ats.local/boards
 
-// Google ATS search (briansjobsearch.com approach). The googleHandler ignores
-// this placeholder query and drives the sweep at run time: one Google search per
-// board (site:lever.co "Frontend" after:<today−MAX_AGE_DAYS>, …), then scrapes
-// the organic result links (Lever, Ashby, SmartRecruiters, …) as detail pages.
-// The sweep runs on a SEPARATE throwaway-profile browser (data/google-profile,
-// port 9224) so it never touches the user's logged-in Google account; detail
-// pages are fetched on the main browser. Fetches one page at a time.
-// derived from this board https://briansjobsearch.com/?job=Frontend&time=24hours&campaign=Frontend
-https://www.google.com/search?q=postingwatch-ats-frontend
+// Google sweep: one search per ATS vendor and careers-page path for every search
+// keyword (site:lever.co "Frontend" after:<today−MAX_AGE_DAYS>, …), a title-match
+// pass then a body-match pass. The query below is a placeholder the handler
+// replaces, and this one line runs the whole sweep, on a separate throwaway-profile
+// browser so the user's Google login is never used.
+https://www.google.com/search?q=postingwatch-ats
 
 https://my.greenhouse.io/jobs?query=react&date_posted=past_five_days&work_type[]=remote
 https://wellfound.com/jobs

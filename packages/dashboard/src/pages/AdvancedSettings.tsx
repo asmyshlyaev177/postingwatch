@@ -263,7 +263,7 @@ export function AdvancedSettings(p: PanelProps) {
           <NumberField
             {...p}
             field="searchesPerProfile"
-            label="Searches per profile"
+            label="Result pages per profile"
             hint="Before the sweep rotates; jittered down to 3."
             min={1}
             max={100}

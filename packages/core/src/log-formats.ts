@@ -524,6 +524,13 @@ export const scraperListPage = entry(
     `[scraper]   list page read as a listing, not a posting: ${url} (${postings} postings)`,
 );
 
+export const scraperWarnListPageNotRecorded = entry(
+  'scraperWarnListPageNotRecorded',
+  ({ url, error }: { url: string; error: string }) =>
+    `[scraper]   list page not put on record, the next run reads it again: ${url} (${error})`,
+  'warn',
+);
+
 export const scraperDropNoKeywords = dropEntry(
   'scraperDropNoKeywords',
   ({ found, min }: { url: string; title: string; found: string[]; min: number }) =>
@@ -662,6 +669,104 @@ export const scraperPrescreen = entry(
 export const scraperDropGhost = dropEntry(
   'scraperDropGhost',
   ({ signals }: { url: string; signals: string[] }) => `ghost=${signals.join(',')}`,
+);
+
+// ── Google sweep ─────────────────────────────────────────────────────────────
+
+/** Logged only once every query ran: a wall no rotation cleared, a failed rotation or a spent rotation budget ends the sweep without it. */
+export const googleSweepDone = entry(
+  'googleSweepDone',
+  ({
+    links,
+    pages,
+    newLinks,
+    boards,
+  }: {
+    links: number;
+    pages: number;
+    newLinks: number;
+    boards: number;
+  }) =>
+    `[google]   collected ${links} result links from ${pages} pages, ${newLinks} new (${boards} new ATS boards registered)`,
+);
+
+export const googleQueryTrimmed = entry(
+  'googleQueryTrimmed',
+  ({ dropped }: { dropped: string[] }) =>
+    `[google]   queries past Google's word limit left out: ${dropped.join(', ')}`,
+  'warn',
+);
+
+/** One sweep query: its pass (`title` or `body`) and its `site:` target. A type, since entry() wants an index signature. */
+type GoogleQuery = { pass: string; site: string };
+
+const googleQueryLabel = ({ pass, site }: GoogleQuery) => `${pass} ${site}`;
+
+/** `empty`: Google's no-results answer, which a soft-blocked profile serves for every query. */
+export type GooglePageVerdict = 'results' | 'empty';
+
+export const googlePage = entry(
+  'googlePage',
+  ({
+    profile,
+    page,
+    verdict,
+    links,
+    fresh,
+    known,
+    ...query
+  }: GoogleQuery & {
+    profile: string;
+    page: number;
+    verdict: GooglePageVerdict;
+    links: number;
+    fresh: number;
+    known: number;
+  }) =>
+    `[google]   ${googleQueryLabel(query)} page ${page} on ${profile}: ${links} links, ${fresh} new, ${known} known${verdict === 'empty' ? ' (no results)' : ''}`,
+);
+
+export const googleLink = entry(
+  'googleLink',
+  ({
+    profile,
+    page,
+    url,
+    ...query
+  }: GoogleQuery & { profile: string; page: number; url: string }) =>
+    `[google]   link ${googleQueryLabel(query)} p${page} on ${profile} ${url}`,
+  'debug',
+);
+
+/** What the sweep did about a profile's run of empty first pages. */
+export type GoogleSoftBlockOutcome = 'rotated' | 'no pool' | 'budget spent';
+
+const SOFT_BLOCK_OUTCOMES: Record<GoogleSoftBlockOutcome, string> = {
+  rotated: 'rotating the profile and reading them again',
+  'no pool': 'no profile pool to rotate to, reading on',
+  'budget spent': "this sweep's extra rotations are spent, reading on",
+};
+
+export const googleSoftBlock = entry(
+  'googleSoftBlock',
+  ({
+    profile,
+    queries,
+    outcome,
+  }: {
+    profile: string;
+    queries: GoogleQuery[];
+    outcome: GoogleSoftBlockOutcome;
+  }) =>
+    `[google]   ${profile} found no results for ${queries.map(googleQueryLabel).join(', ')} in a row — ${SOFT_BLOCK_OUTCOMES[outcome]}`,
+  'warn',
+);
+
+export const googleWallRotated = entry(
+  'googleWallRotated',
+  ({ profile, page, ...query }: GoogleQuery & { profile: string; page: number }) =>
+    `[google]   bot wall on ${profile} outlasted the timeout at ${googleQueryLabel(query)} page ${page} — rotating the profile and reading the query again from page 1`,
+  'warn',
 );
 
 // ── Ghost jobs ───────────────────────────────────────────────────────────────

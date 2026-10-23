@@ -119,6 +119,7 @@ vi.mock('#src/container-build.js', () => ({
 
 import { config, settingsFile } from '@postingwatch/core/config';
 import { closeDb, getDb, openDb } from '@postingwatch/core/db';
+import { LIST_PAGE_RECHECK_DAYS } from '@postingwatch/core/urls';
 import { SITE_PROBLEMS } from '@postingwatch/core/health/site-problems';
 import { sendEntryTelegram } from '@postingwatch/core/notifier';
 import { llmInUse, testModelConnection } from '@postingwatch/core/llm';
@@ -510,6 +511,37 @@ describe('the ATS board registry', () => {
       (await call('POST', '/api/ats/boards', { boards: [{ provider: 'lever' }] })).status,
     ).toBe(400);
     expect((await call('PUT', '/api/ats/boards', { boards: [acme] })).status).toBe(400);
+  });
+});
+
+// A sweep result that is itself a listing: the next sweeps' link check skips it until it is due.
+describe('list pages the fetcher has read', () => {
+  const LIST = 'https://jobs.example.org/join-us/';
+  const unseen = async (): Promise<unknown> =>
+    (await call('POST', '/api/links', { urls: [LIST] })).json;
+
+  it('skips a recorded page in the link check until the recheck interval has passed', async () => {
+    const record = await call('POST', '/api/list-pages', { urls: [`${LIST}?utm_source=g`] });
+    expect([record.status, record.json]).toEqual([204, null]);
+    expect(await unseen()).toEqual({ unseen: [] });
+    expect((await call('GET', '/api/urls')).json).toContain(LIST);
+  });
+
+  it('hands a page read longer ago than the recheck interval to the link check again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - LIST_PAGE_RECHECK_DAYS * 86_400_000 });
+    try {
+      await call('POST', '/api/list-pages', { urls: [LIST] });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await unseen()).toEqual({ unseen: [LIST] });
+    expect((await call('GET', '/api/urls')).json).not.toContain(LIST);
+  });
+
+  it('answers 400 to a body that is not a list of URLs', async () => {
+    expect((await call('POST', '/api/list-pages', { url: LIST })).status).toBe(400);
+    expect((await call('POST', '/api/list-pages', { urls: ['not a url'] })).status).toBe(400);
+    expect((await call('POST', '/api/list-pages', { urls: 'x' })).status).toBe(400);
   });
 });
 

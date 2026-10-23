@@ -26,6 +26,8 @@ const { getLlmConn } = await import('#src/llm.js');
 const { log } = await import('#src/debug.js');
 const { ensureSettingsFile, readSettings, reloadSettings, writeSettings } =
   await import('#src/settings.js');
+const { SETTINGS } = await import('#src/settings-registry.js');
+const { settingsUpdate } = await import('#src/settings-schema.js');
 
 const siteUrls = (jobSites: string): string[] => getSiteLines(jobSites).map((l) => l.text);
 
@@ -65,7 +67,9 @@ describe('writeSettings', () => {
     expect(read().GOOGLE_SEARCH_MATCH).toBe('all');
     const keys = Object.keys(read());
     expect(keys.indexOf('GOOGLE_SEARCH_MATCH')).toBe(keys.indexOf('GOOGLE_SEARCH_KEYWORDS') + 1);
-    expect(text).toMatch(/\n {2}\/\/ "any": each title[^\n]*\n {2}"GOOGLE_SEARCH_MATCH": "all",/);
+    expect(text).toContain(
+      `\n  // ${SETTINGS.googleSearchMatch.note}\n  "GOOGLE_SEARCH_MATCH": "all",`,
+    );
   });
 
   it('seeds every key with a comment on the first save', () => {
@@ -263,6 +267,18 @@ describe('what the job sites and the prompt may hold', () => {
       expect(() => writeSettings({ jobSites: siteLine })).toThrow(/line 1 is not a web address/);
     }
   });
+
+  // Google has no escape inside a quoted phrase, so a quote in a term ends the phrase early.
+  it.each(['googleSearchKeywords', 'googleExcludedCompanies'] as const)(
+    'refuses a double quote in an item of %s, naming the item',
+    (key) => {
+      const parsed = settingsUpdate.safeParse({ [key]: ['Frontend', 'Acme "Labs"'] });
+
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([[key, 1]]);
+      expect(settingsUpdate.safeParse({ [key]: ['Frontend', "Acme's Labs"] }).success).toBe(true);
+    },
+  );
 
   // A fetch run is handed both as environment variables, which Windows caps at 32,767 characters.
   it('caps the job sites and the merged prompt at what an environment variable holds', () => {

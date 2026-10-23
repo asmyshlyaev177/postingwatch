@@ -38,6 +38,18 @@ async function readTabSound(): Promise<TabSound[]> {
   }
 }
 
+const SETTLE_MS = 3000;
+
+/** The tabs' sound once no tab is unmuted, or the last reading after SETTLE_MS. */
+async function readTabSoundOnceSettled(): Promise<TabSound[]> {
+  const until = Date.now() + SETTLE_MS;
+  for (;;) {
+    const tabs = await readTabSound();
+    if (tabs.every((t) => t.muted) || Date.now() >= until) return tabs;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 /** Samples every tab's sound until `done` settles. */
 async function sampleWhile(done: Promise<unknown>): Promise<TabSound[]> {
   const samples: TabSound[] = [];
@@ -74,11 +86,19 @@ describe('the browser sound', () => {
 
     const onChallenge = samples.filter((t) => t.url.includes('/bot-walls/verify?'));
     expect(onChallenge.length, 'a sample caught the challenge page').toBeGreaterThan(0);
-    expect(onChallenge.some((t) => !t.muted), 'unmuted while the challenge was up').toBe(true);
+    expect(
+      onChallenge.some((t) => !t.muted),
+      'unmuted while the challenge was up',
+    ).toBe(true);
 
-    const after = await readTabSound();
+    // The run's closing tab reset opens a blank tab the extension's worker mutes on its own
+    // event, after waking; under the full suite's load that lands up to seconds later (2026-10-23).
+    const after = await readTabSoundOnceSettled();
     expect(after.length).toBeGreaterThan(0);
-    expect(after.filter((t) => !t.muted), 'muted again once both challenges ended').toEqual([]);
+    expect(
+      after.filter((t) => !t.muted),
+      'muted again once both challenges ended',
+    ).toEqual([]);
     const soundLines = messages.filter((m) => m.startsWith('[audio]'));
     expect(soundLines.at(-1)).toMatch(/^\[audio\] muted/);
   });

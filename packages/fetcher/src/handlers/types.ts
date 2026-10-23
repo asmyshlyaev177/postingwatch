@@ -57,8 +57,8 @@ export type ListSource =
       kind: typeof LIST_SOURCE.interactive;
       extract: (ctx: ExtractContext) => Promise<string[]>;
       /**
-       * Links go out through ctx.emitLinks as each board finishes, so detail
-       * fetching of earlier boards overlaps the sweep of later ones. The return
+       * Links go out through ctx.emitLinks as each result page is read, so detail
+       * fetching of earlier pages overlaps the sweep of later ones. The return
        * value must still be the full list: it is what vouches for a blocked landing.
        */
       isStreaming?: boolean;

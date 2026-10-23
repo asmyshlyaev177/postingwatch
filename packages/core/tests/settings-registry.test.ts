@@ -53,6 +53,27 @@ describe('readSettingsFromEnv', () => {
     ).toBe(false);
   });
 
+  it('reads the companies the Google sweep excludes as a list', () => {
+    expect(
+      readSettingsFromEnv({ GOOGLE_EXCLUDED_COMPANIES: 'Jobgether, Acme Corp' })
+        .googleExcludedCompanies,
+    ).toEqual(['Jobgether', 'Acme Corp']);
+  });
+
+  // Alex, 2026-10-23: Jobgether is a junk board, excluded for everyone.
+  it('excludes Jobgether from the Google sweep and blacklists it by default', () => {
+    expect(SETTINGS.googleExcludedCompanies.default).toEqual(['Jobgether']);
+    expect(SETTINGS.blacklistedCompanies.default).toContain('Jobgether');
+  });
+
+  // The exclusion note promises these names flood results with postings the blacklist drops anyway.
+  it('blacklists every company the Google sweep excludes by default', () => {
+    const blacklisted = SETTINGS.blacklistedCompanies.default.map((name) => name.toLowerCase());
+    for (const name of SETTINGS.googleExcludedCompanies.default) {
+      expect(blacklisted).toContain(name.toLowerCase());
+    }
+  });
+
   it('reads a key the shell set over the default, as written', () => {
     const values = readSettingsFromEnv({ DATA_DIR: 'scratch/data', SMTP_SECURE: '1' });
     expect(values.dataDir).toBe('scratch/data');

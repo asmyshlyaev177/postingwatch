@@ -354,6 +354,13 @@ export function SettingsPage() {
                     options={options?.companies}
                   />
                   <ChipField
+                    label="Excluded from Google searches"
+                    hint="Blacklisted names that fill Google's result pages; each is excluded from the sweep's queries. Google reads at most 32 words per query, so the blacklist cannot go in whole."
+                    value={draft.googleExcludedCompanies}
+                    onChange={(next) => set('googleExcludedCompanies', next)}
+                    options={draft.blacklistedCompanies}
+                  />
+                  <ChipField
                     label="Blacklisted URLs"
                     hint="Links never fetched. A host covers its subdomains; a path narrows it, e.g. linkedin.com/posts; * stands for any text, e.g. */wp-content/uploads/*; re: starts a regular expression searched in host and path, e.g. re:/20\d\d/[01]\d/; in a shell list it goes last."
                     value={draft.blacklistedUrls}

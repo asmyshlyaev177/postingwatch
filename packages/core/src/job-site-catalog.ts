@@ -43,10 +43,12 @@ export const JOB_SITE_CATALOG: readonly CatalogSite[] = [
   },
   {
     host: 'www.google.com',
-    url: 'https://www.google.com/search?q=postingwatch-ats-{{slug}}',
+    // No placeholder, so it is listed once: the handler sweeps every keyword per line, and a
+    // second line ran the same sweep again in parallel (2026-10-23).
+    url: 'https://www.google.com/search?q=postingwatch-ats',
     scope: 'any',
     ticked: true,
-    note: 'One Google search per ATS vendor for the search keywords, on a throwaway profile. The query here is a placeholder the handler replaces.',
+    note: 'One sweep over the ATS vendors and careers-page paths for every search keyword, title match then body match, on a throwaway Google profile. The query here is a placeholder the handler replaces; one line runs the whole sweep.',
   },
   {
     host: 'ats.local',

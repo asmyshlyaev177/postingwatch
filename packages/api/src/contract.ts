@@ -60,6 +60,8 @@ assertSameShape<z.infer<typeof jobFacts>, CoreJobFacts>(true);
 
 export const linksRequest = z.object({ urls: z.array(z.string()).max(10_000) });
 export const linksResponse = z.object({ unseen: z.array(z.string()) });
+/** Pages read as listings; the link check skips each until LIST_PAGE_RECHECK_DAYS after its read. */
+export const listPagesRequest = z.object({ urls: z.array(httpUrl).max(10_000) });
 
 /** A blocked site, as the fetcher reports it at the end of a run. */
 export const siteWall = z.object({
@@ -382,6 +384,7 @@ export type JobStatus = z.infer<typeof jobStatus>;
 export type JobFacts = z.infer<typeof jobFacts>;
 export type LinksRequest = z.infer<typeof linksRequest>;
 export type LinksResponse = z.infer<typeof linksResponse>;
+export type ListPagesRequest = z.infer<typeof listPagesRequest>;
 export type SiteWall = z.infer<typeof siteWall>;
 export type FetchStateRequest = z.infer<typeof fetchStateRequest>;
 export type RunOutcome = z.infer<typeof runOutcome>;

@@ -98,11 +98,15 @@ function buildConfig() {
 
     /** The job titles every board is searched for, combined as googleSearchMatch says. */
     googleSearchKeywords: s.googleSearchKeywords,
-    /** "any": a search per title, `("Frontend" OR "Fullstack")` on Google. "all": one search
-     *  holding every title, `"Senior" "Firmware"`, and an ATS title must hold them all. */
+    /** "any": one of the titles, `("Frontend" OR "Fullstack")` on Google. "all": every title,
+     *  `"Senior" "Firmware"`, and an ATS title must hold them all. */
     googleSearchMatch: s.googleSearchMatch,
+    /** Excluded from every sweep query (`-"Jobgether"`): Google reads 32 words, so not the whole blacklist. */
+    googleExcludedCompanies: s.googleExcludedCompanies,
     /** The e2e suite points the sweep at its fixture search page and wall. */
     googleSearchUrl: process.env.GOOGLE_SEARCH_URL ?? 'https://www.google.com/search',
+    /** Scales the sweep's human pauses; the e2e suite sets it low, nothing else sets it. */
+    searchPaceScale: Number(process.env.SEARCH_PACE_SCALE ?? 1),
 
     /** Bezier-curve mouse moves, real CDP key events, wheel-burst scrolling and the stealth
      *  shim. Costs ~1–3 s per page in input delays. */

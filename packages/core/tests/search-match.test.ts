@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  compoundSpellings,
   matchesSearchTitle,
   SEARCH_MATCHES,
   searchQueries,
@@ -43,9 +44,38 @@ describe('matchesSearchTitle', () => {
     expect(matchesSearchTitle('Senior PMs wanted', ['pm'], 'any')).toBe(true);
   });
 
+  it('reads a compound closed, spaced or hyphenated as one word, on either side', () => {
+    for (const title of [
+      'Front End Developer',
+      'Senior Front-End Developer',
+      'Frontend Developer',
+    ]) {
+      expect(matchesSearchTitle(title, ['Frontend'], 'any'), title).toBe(true);
+    }
+    expect(matchesSearchTitle('Frontend Developer', ['Front End'], 'any')).toBe(true);
+    expect(matchesSearchTitle('Senior Full Stack Engineer', ['Fullstack', 'Senior'], 'all')).toBe(
+      true,
+    );
+    expect(matchesSearchTitle('Back End Developer', ['Frontend'], 'any')).toBe(false);
+  });
+
   it('passes nothing with no keyword: an empty "all" is not vacuously true', () => {
     for (const match of SEARCH_MATCHES)
       expect(matchesSearchTitle('Anything', [], match)).toBe(false);
+  });
+});
+
+describe('compoundSpellings', () => {
+  it('adds the spaced spelling of a compound written closed', () => {
+    expect(compoundSpellings('Frontend')).toEqual(['Frontend', 'Front End']);
+    expect(compoundSpellings('backend')).toEqual(['backend', 'Back End']);
+    expect(compoundSpellings('FullStack')).toEqual(['FullStack', 'Full Stack']);
+  });
+
+  it('leaves every other keyword as it is', () => {
+    for (const keyword of ['Front End', 'Full-Stack', 'React', 'Frontend Engineer', 'Frontstack']) {
+      expect(compoundSpellings(keyword)).toEqual([keyword]);
+    }
   });
 });
 

@@ -17,6 +17,7 @@ const VIEW = vi.hoisted(() => ({
   relevantAreas: ['frontend'],
   minRelevantShare: 50,
   blacklistedCompanies: [],
+  googleExcludedCompanies: [],
   blacklistedUrls: ['instagram.com'],
   allowedLanguages: ['English'],
   allowedLocations: ['georgia'],
@@ -366,6 +367,18 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().blacklistedCompanies).toEqual(['Globex']);
+  });
+
+  it('saves a typed Google search exclusion', async () => {
+    open('/settings?tab=filtering');
+    const excluded = await screen.findByLabelText('Excluded from Google searches');
+    fireEvent.focus(excluded);
+    fireEvent.change(excluded, { target: { value: 'Initech' } });
+    fireEvent.keyDown(excluded, { key: 'Enter' });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().googleExcludedCompanies).toEqual(['Initech']);
   });
 
   it('saves a typed blacklisted URL beside the ones already listed', async () => {

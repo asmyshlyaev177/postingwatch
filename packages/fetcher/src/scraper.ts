@@ -10,9 +10,8 @@ import {
 import { getHandler } from './handlers/index.js';
 import type { SiteHandler } from './handlers/index.js';
 import { genericHandler } from './handlers/generic.js';
-import { unwrapApplyForm } from './handlers/apply-form.js';
 import { readJobPostingsLd } from './handlers/html-utils.js';
-import { workablePostingPage } from './handlers/workable.js';
+import { readPostingLink } from './posting-link.js';
 import type { BotWall } from './anti-bot/bot-bypass.js';
 import { fetchApplyQuestions } from './ats/apply-forms.js';
 import * as api from './client.js';
@@ -27,7 +26,7 @@ import { runPool } from './pool.js';
 import { config } from '@postingwatch/core/config';
 import { log, logEvent, withSite } from '@postingwatch/core/debug';
 import * as fmt from '@postingwatch/core/log-formats';
-import { canonicalUrl, fileLinkExtension, matchesBlacklistedUrl } from '@postingwatch/core/url';
+import { canonicalUrl } from '@postingwatch/core/url';
 import { isSpecificJobUrl } from '@postingwatch/core/utils';
 import type { JobFacts, SiteConfig } from '@postingwatch/core/types';
 import { pageParseOf } from './handler-health.js';
@@ -130,22 +129,19 @@ function uniquePostingUrls(urls: string[], seen = new Set<string>()): string[] {
   for (const url of urls) {
     // A form lacks its posting's text: 41 of the 74 postings read only as their
     // form were dropped for no keywords (2026-09-29, handlers/CLAUDE.md).
-    const posting = unwrapApplyForm(workablePostingPage(url));
-    if (posting !== url) fmt.scraperReadAsPosting.log({ url, posting });
-    const blacklisted = matchesBlacklistedUrl(posting, config.blacklistedUrls);
-    if (blacklisted) {
-      fmt.scraperBlacklistedUrl.log({ url: posting, entry: blacklisted });
+    const link = readPostingLink(url);
+    if (link.posting !== url) fmt.scraperReadAsPosting.log({ url, posting: link.posting });
+    if (link.kind === 'blacklisted') {
+      fmt.scraperBlacklistedUrl.log({ url: link.posting, entry: link.entry });
       continue;
     }
-    const extension = fileLinkExtension(posting);
-    if (extension) {
-      fmt.scraperFileLink.log({ url: posting, extension });
+    if (link.kind === 'file') {
+      fmt.scraperFileLink.log({ url: link.posting, extension: link.extension });
       continue;
     }
-    const key = canonicalUrl(posting);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    postings.push(posting);
+    if (seen.has(link.key)) continue;
+    seen.add(link.key);
+    postings.push(link.posting);
   }
   return postings;
 }
@@ -278,6 +274,34 @@ function listedPostings(facts: JobFacts, html: string): string[] | null {
     (link) => canonicalUrl(link) !== own,
   );
   return links.length >= MIN_LIST_LINKS ? links : null;
+}
+
+/** A list page read this run and the postings it links. */
+interface FoundList {
+  url: string;
+  postings: string[];
+}
+
+/** The lists none of whose postings the budget left unfetched; `cut` holds the keys it left. */
+const listsFullyTaken = (lists: FoundList[], cut: Set<string>): string[] =>
+  lists
+    .filter((list) =>
+      list.postings.every((url) => {
+        const link = readPostingLink(url);
+        return link.kind !== 'posting' || !cut.has(link.key);
+      }),
+    )
+    .map((list) => list.url);
+
+/** A failed record costs the lists one more read next run, never this site's postings. */
+async function rememberListPages(urls: string[]): Promise<void> {
+  if (urls.length === 0) return;
+  try {
+    await api.recordListPages(urls);
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    for (const url of urls) fmt.scraperWarnListPageNotRecorded.log({ url, error });
+  }
 }
 
 // ── Detail sources ────────────────────────────────────────────────────────────
@@ -446,7 +470,9 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     const seenPostings = new Set<string>();
     // A list reached as a detail page hands over its postings, fetched after the batch
     // that found it, so the tab count stays at `workers`.
-    const listPageLinks: string[] = [];
+    const foundLists: FoundList[] = [];
+    // Unseen postings the budget left: a list leading to one is not recorded, so it is read again.
+    const cutPostings = new Set<string>();
 
     // Feeds the cross-run handler-health check in site-health.ts.
     const linkStats = { links: 0, jobLinks: 0 };
@@ -465,11 +491,10 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       ? Math.min(handler.maxFetchWorkers, config.fetchWorkers)
       : config.fetchWorkers;
     const onFacts: FactsCallback = async (facts, parser, html) => {
-      // Never submitted, so its claim lapses with the run and the next one reads it again.
       const postings = listedPostings(facts, html);
       if (postings) {
         fmt.scraperListPage.log({ url: facts.url, postings: postings.length });
-        listPageLinks.push(...postings);
+        foundLists.push({ url: facts.url, postings });
         return;
       }
       const parse = pageParseOf(parser, facts, handler);
@@ -496,6 +521,7 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
     let fetchBudget = config.maxDetailFetches;
     const takeBudget = (urls: string[]): string[] => {
       const allowed = urls.slice(0, Math.max(0, fetchBudget));
+      for (const url of urls.slice(allowed.length)) cutPostings.add(canonicalUrl(url));
       fetchBudget -= allowed.length;
       return allowed;
     };
@@ -516,11 +542,14 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       for (const [dh, groupUrls] of fetchGroups) await fetchDetails(dh, groupUrls);
     };
 
-    // Claimed only while there is budget to fetch them, so nothing is held for nobody.
+    // Claimed only while there is budget, so nothing is held for nobody. A recorded list is skipped
+    // for days (re-reads led nowhere, fetcher/src/CLAUDE.md), so only a fully taken one is recorded.
     const drainListPages = async (): Promise<void> => {
-      while (listPageLinks.length > 0 && fetchBudget > 0) {
-        const batch = { urls: listPageLinks.splice(0), listed: [] };
+      while (foundLists.length > 0 && fetchBudget > 0) {
+        const lists = foundLists.splice(0);
+        const batch = { urls: lists.flatMap((list) => list.postings), listed: [] };
         await dispatchDetailFetch(await claimBatch(batch, seenPostings, takeBudget, logLinks));
+        await rememberListPages(listsFullyTaken(lists, cutPostings));
       }
     };
 
@@ -554,6 +583,20 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
 }
 
 // ── Run all ───────────────────────────────────────────────────────────────────
+
+const isGoogleLine = (site: SiteConfig): boolean => getHandler(site.url).name === 'google';
+
+/** The sites with only the first Google line: the sweep covers every target whichever line named it. */
+function withOneGoogleLine(sites: SiteConfig[]): SiteConfig[] {
+  const repeats = sites.filter(isGoogleLine).slice(1);
+  for (const site of repeats) {
+    log(
+      `[scraper] Skipped ${site.url}: a run sweeps Google once, from the first Google line`,
+      'warn',
+    );
+  }
+  return sites.filter((site) => !repeats.includes(site));
+}
 
 /** One pool item per site, except that a serialEntries board's entries share one, in order. */
 function groupSerialEntries(sites: SiteConfig[]): SiteConfig[][] {
@@ -591,7 +634,7 @@ export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   // No-op unless SEARCH_PROFILE_COUNT>1. Never the main browser.
   await rotateSearchProfile();
 
-  const enabled = sites.filter((s) => s.enabled);
+  const enabled = withOneGoogleLine(sites.filter((s) => s.enabled));
   if (enabled.length === 0) {
     fmt.scraperNoEnabledSites.log();
     return [];

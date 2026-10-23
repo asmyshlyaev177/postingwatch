@@ -19,9 +19,21 @@ interface UrlRow {
 
 const toKnown = (r: UrlRow): KnownUrl => ({ url: r.url, jobId: r.job_id });
 
-/** Every URL on record. The ATS registry mines these for board tokens. */
-export function knownUrls(): string[] {
-  const rows = getDb().prepare('SELECT url FROM urls').all() as Array<{ url: string }>;
+const DAY_MS = 86_400_000;
+
+// Alex, 2026-10-23: a listing changes slowly, and the postings re-read from such pages
+// kept none (measured in fetcher/src/CLAUDE.md).
+export const LIST_PAGE_RECHECK_DAYS = 3;
+const LIST_PAGE_RECHECK_MS = LIST_PAGE_RECHECK_DAYS * DAY_MS;
+
+/**
+ * Every URL on record, and every list page still skipped: the ATS registry mines these for
+ * board tokens, and the Google sweep stops paging a query that brings only these.
+ */
+export function knownUrls(now = Date.now()): string[] {
+  const rows = getDb()
+    .prepare('SELECT url FROM urls UNION SELECT url FROM list_pages WHERE read_at > ?')
+    .all(now - LIST_PAGE_RECHECK_MS) as Array<{ url: string }>;
   return rows.map((r) => r.url);
 }
 
@@ -50,6 +62,30 @@ export function addUrl(url: string, jobId: number | null, now = Date.now()): voi
     )
     .run(key, jobId, now);
 }
+
+/** Date a read of each list page, in one transaction. */
+export function recordListPages(urls: string[], now = Date.now()): void {
+  const db = getDb();
+  const upsert = db.prepare(
+    `INSERT INTO list_pages (url, read_at) VALUES (?, ?)
+     ON CONFLICT(url) DO UPDATE SET read_at = excluded.read_at`,
+  );
+  db.transaction(() => {
+    for (const url of urls) upsert.run(canonicalUrl(url), now);
+  })();
+}
+
+/** When a list page was last read; null for one never read as a list. */
+export function listPageReadAt(url: string): number | null {
+  const row = getDb()
+    .prepare('SELECT read_at FROM list_pages WHERE url = ?')
+    .get(canonicalUrl(url)) as { read_at: number } | undefined;
+  return row?.read_at ?? null;
+}
+
+/** Read as a list within LIST_PAGE_RECHECK_DAYS, so the link check skips it. */
+export const isListPageFresh = (url: string, now: number): boolean =>
+  (listPageReadAt(url) ?? -Infinity) > now - LIST_PAGE_RECHECK_MS;
 
 /** Store a page's fingerprint on its URL, putting the URL on record if it was not. */
 export function rememberSimhash(url: string, simhash: string, now = Date.now()): void {
@@ -102,11 +138,16 @@ export function getSeenTtlDays(): number {
   return config.seenTtlDays > 0 ? config.seenTtlDays : config.maxAgeDays * 10;
 }
 
-/** Forget URLs not listed for SEEN_TTL_DAYS, and the jobs left with no address. */
+/** Forget URLs not listed and list pages not read for SEEN_TTL_DAYS, and jobs left with no address. */
 export function pruneUrls(now = Date.now()): void {
   const db = getDb();
+  const ttl = getSeenTtlDays() * DAY_MS;
   db.transaction(() => {
-    db.prepare('DELETE FROM urls WHERE last_seen_at < ?').run(now - getSeenTtlDays() * 86_400_000);
+    db.prepare('DELETE FROM urls WHERE last_seen_at < ?').run(now - ttl);
+    // A list page forgotten early would be read again before it is due.
+    db.prepare('DELETE FROM list_pages WHERE read_at < ?').run(
+      now - Math.max(ttl, LIST_PAGE_RECHECK_MS),
+    );
     db.prepare(
       'DELETE FROM jobs WHERE NOT EXISTS (SELECT 1 FROM urls WHERE urls.job_id = jobs.id)',
     ).run();

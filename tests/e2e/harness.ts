@@ -32,6 +32,10 @@ export const ROOT = path.resolve(import.meta.dirname, '../..');
 export function quietEnv(dataDir: string): Record<string, string> {
   return {
     SETTINGS_FILE: path.join(dataDir, 'none.jsonc'),
+    // A live BROWSER_CONTAINER setting moved the suite's profiles under data/container-profiles (2026-10-23).
+    BROWSER_CONTAINER: 'off',
+    // The sweep's human pauses (1.3 s per page, 2.5 s per query, 33 queries) set the suite's length at 346 s for the paging file alone (2026-10-23).
+    SEARCH_PACE_SCALE: '0.05',
     DATA_DIR: dataDir,
     KEYWORDS: '',
     MAX_AGE_DAYS: '3',

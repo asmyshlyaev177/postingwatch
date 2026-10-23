@@ -60,6 +60,18 @@ describe('the job site catalog', () => {
     );
   });
 
+  // The Google handler ignores the query and sweeps every keyword itself; a second line ran
+  // the same sweep again in parallel (127 extra URLs over 25 runs, 2026-10-23).
+  it('lists Google once for any number of titles, as the shipped job sites carry it', () => {
+    const google = JOB_SITE_CATALOG.find((site) => site.host === 'www.google.com')!;
+    const line = 'https://www.google.com/search?q=postingwatch-ats';
+    expect(buildSiteUrls(google, ['Frontend', 'Product Manager', 'C++'], 7)).toEqual([line]);
+    const text = renderJobSites(sitesForScope('any'), ['Frontend', 'React Developer']);
+    const lines = getSiteLines(text).map((l) => l.text);
+    expect(lines.filter((url) => new URL(url).hostname === 'www.google.com')).toEqual([line]);
+    expect(getSiteLines(DEFAULT_JOB_SITES).map((l) => l.text)).toContain(line);
+  });
+
   it('encodes the keyword for a query and slugs it for a path', () => {
     const indeed = JOB_SITE_CATALOG.find((site) => site.host === 'www.indeed.com')!;
     const remoteok = JOB_SITE_CATALOG.find((site) => site.host === 'remoteok.com')!;

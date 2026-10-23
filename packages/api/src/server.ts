@@ -31,7 +31,7 @@ import {
   settingsUpdate,
   writeSettings,
 } from '@postingwatch/core/settings';
-import { knownUrls } from '@postingwatch/core/urls';
+import { knownUrls, recordListPages } from '@postingwatch/core/urls';
 import {
   fetchRunQuery,
   fetchScheduleUpdate,
@@ -41,6 +41,7 @@ import {
   jobIdParams,
   jobsQuery,
   linksRequest,
+  listPagesRequest,
   modelTestRequest,
   openBrowserRequest,
   placesRequest,
@@ -196,6 +197,13 @@ export function createApp(hooks: ServerHooks = {}): App {
 
   app.get('/api/urls', (_req, res) => {
     res.json(knownUrls());
+  });
+
+  app.post('/api/list-pages', (req, res) => {
+    const body = parse(listPagesRequest, req.body, res);
+    if (!body) return;
+    recordListPages(body.urls);
+    res.status(204).end();
   });
 
   // ── The second look: the fetcher reads notified postings again for a closure ─

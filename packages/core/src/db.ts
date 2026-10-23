@@ -3,7 +3,9 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { config } from './config.js';
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
+// v7 was the store in use on 2026-10-03 (Alex); anything older is refused at open.
+const OLDEST_VERSION = 7;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS jobs (
@@ -40,6 +42,10 @@ CREATE TABLE IF NOT EXISTS ats_boards (
   misses INTEGER NOT NULL DEFAULT 0,
   etag TEXT,
   PRIMARY KEY (provider, token)
+);
+CREATE TABLE IF NOT EXISTS list_pages (
+  url TEXT PRIMARY KEY,
+  read_at INTEGER NOT NULL
 );
 `;
 
@@ -111,14 +117,16 @@ export function closeDb(): void {
   _db = null;
 }
 
-/** An empty file is new; v7, the store before this one, is the only one carried forward. */
+/** An empty file is new; v7 and v8 are carried forward, v7 with its work types listed. */
 function migrate(db: Database.Database): void {
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version >= SCHEMA_VERSION) return;
   // The first stores set no version: one holding jobs is older than v7, never a new file.
   const isNew = version === 0 && !hasJobsTable(db);
-  if (!isNew && version < SCHEMA_VERSION - 1) {
-    throw new Error(`postingwatch.db is at schema v${version}; this build opens v7 and later`);
+  if (!isNew && version < OLDEST_VERSION) {
+    throw new Error(
+      `postingwatch.db is at schema v${version}; this build opens v${OLDEST_VERSION} and later`,
+    );
   }
   db.transaction(() => {
     db.exec(SCHEMA);

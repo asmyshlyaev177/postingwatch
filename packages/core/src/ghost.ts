@@ -8,6 +8,7 @@ import { daysSincePosted, postedAt } from './format-date.js';
 import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import * as fmt from './log-formats.js';
 import { askGhostModel } from './ghost-model.js';
+import { closeCompounds } from './search-match.js';
 import { CLOSED_SKIP_REASON, GHOST_SIGNALS, GHOST_VERDICT, JOB_STATUS } from './types.js';
 import type {
   GhostAssessment,
@@ -113,13 +114,12 @@ const SENIORITY = /\b(?:senior|sr|junior|jr|lead|staff|principal|mid|middle)\b/g
 /** One role however a board spells it: "Senior Front End Developer" is "frontend engineer". */
 export function titleKey(title: string): string {
   // Bold and other styled letters (𝗙𝗿𝗼𝗻𝘁) fold to plain ones; [^a-z0-9] would erase them.
-  return title
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\bfront[\s-]*end\b/g, 'frontend')
-    .replace(/\bback[\s-]*end\b/g, 'backend')
-    .replace(/\bfull[\s-]*stack\b/g, 'fullstack')
+  return closeCompounds(
+    title
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/\([^)]*\)/g, ' '),
+  )
     .replace(/\bdeveloper\b/g, 'engineer')
     .replace(SENIORITY, ' ')
     .replace(/[^a-z0-9]+/g, ' ')

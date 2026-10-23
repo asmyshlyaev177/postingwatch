@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { canonicalUrl } from '@postingwatch/core/url';
 import { runFetch, useSuite } from './harness.js';
 import {
   GOOGLE_APPLY_FORM,
@@ -30,14 +31,17 @@ describe('the search browser meeting a /sorry wall on its first page', () => {
     expect(outcome.jobs.map((j) => j.title)).toEqual(
       expect.arrayContaining(GOOGLE_RESULTS.map((p) => p.title)),
     );
-    // The results list the first posting's apply form beside it: read as the posting, never recorded.
+    // The results list the first posting's apply form beside it: the sweep reads it as the posting, so it is never fetched or recorded.
     expect(outcome.jobs.filter((j) => j.url.endsWith(GOOGLE_APPLY_FORM))).toEqual([]);
-    expect(outcome.events).toContain('scraperReadAsPosting');
     // A result that lists postings is read as a listing: its postings arrive, it is never recorded.
     expect(outcome.jobs.map((j) => j.title)).toEqual(
       expect.arrayContaining(GOOGLE_LIST_POSTINGS.map((p) => p.title)),
     );
     expect(outcome.jobs.filter((j) => j.url.endsWith(GOOGLE_LIST_PAGE))).toEqual([]);
     expect(outcome.events).toContain('scraperListPage');
+    // On record as read, so the link checks of the next few days skip it.
+    expect(await suite.api.json<string[]>('/api/urls')).toContain(
+      canonicalUrl(`${suite.server.url}${GOOGLE_LIST_PAGE}`),
+    );
   });
 });

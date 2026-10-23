@@ -4,6 +4,7 @@
  */
 
 import path from 'node:path';
+import { googleSweepDone } from '@postingwatch/core/log-formats';
 import { openTabs, runFetch, type Api, type FetchOutcome } from './harness.js';
 import { googleSearchUrl, googleSiteUrl } from './scenarios/google.js';
 import { LINKEDIN_HOST, linkedinServedSearchUrl } from './scenarios/linkedin.js';
@@ -52,6 +53,6 @@ export const linkedinReadAll = (outcome: FetchOutcome, count: number): boolean =
     m.startsWith(`[scraper] ${LINKEDIN_HOST}: ${count} links → ${count} job links`),
   );
 
-/** The sweep's closing line, logged only once it has searched every board: a killed tab ends it early. */
+/** The sweep's closing event, logged only once it has run every query: a killed tab ends it early. */
 export const googleSweptAll = (outcome: FetchOutcome): boolean =>
-  outcome.messages.some((m) => /\[google\]\s+collected \d+ result links across/.test(m));
+  outcome.events.includes(googleSweepDone.event);

@@ -12,7 +12,7 @@ import {
 } from './ghost.js';
 import type { GhostAssessment, GhostVerdict } from './ghost.js';
 import * as fmt from './log-formats.js';
-import { addUrl, findUrl, touchUrl } from './urls.js';
+import { addUrl, findUrl, isListPageFresh, touchUrl } from './urls.js';
 import { canonicalUrl } from './url.js';
 import { CLOSED_SKIP_REASON, JOB_STATUS, type JobFacts, type JobStatus } from './types.js';
 
@@ -64,6 +64,8 @@ export function filterLinks(urls: string[], now = Date.now()): LinkVerdicts {
         touchUrl(known.url, now);
         continue;
       }
+      // A list page re-read before it is due leads to postings already read (fetcher/src/CLAUDE.md).
+      if (isListPageFresh(url, now)) continue;
       const key = canonicalUrl(url);
       if (held.has(key)) continue;
       held.set(key, now + RESERVATION_MS);

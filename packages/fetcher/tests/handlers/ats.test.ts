@@ -4,6 +4,7 @@ import {
   normalizeWorkType,
   parseWorkableSearchJob,
   providerByName,
+  PROVIDERS,
 } from '#src/ats/providers.js';
 import { applyPollResult, boardKey, selectDueBoards, type PollOutcome } from '#src/ats/registry.js';
 import type { AtsBoard } from '@postingwatch/api/contract';
@@ -16,30 +17,33 @@ import type { WorkType } from '@postingwatch/core/types';
 const parse = (provider: string, payload: unknown, token: string) =>
   providerByName(provider)!.parse(payload, token);
 
+/** A job URL of each provider's, with the provider and board token it names. */
+const BOARD_URLS: Array<[url: string, provider: string, token: string]> = [
+  ['https://job-boards.greenhouse.io/descript/jobs/7986059003', 'greenhouse', 'descript'],
+  ['https://boards.greenhouse.io/okta/jobs/8079108', 'greenhouse', 'okta'],
+  ['https://job-boards.eu.greenhouse.io/moniepoint/jobs/4972341101', 'greenhouse', 'moniepoint'],
+  ['https://boards.eu.greenhouse.io/nix/jobs/4402', 'greenhouse', 'nix'],
+  ['https://jobs.lever.co/lendbuzz/f3c0d168-fc27-4a3e-89f4-b3efcf1db4b4', 'lever', 'lendbuzz'],
+  ['https://jobs.eu.lever.co/olx/5827a97c-156c-4af5-ade6-0a22c45c72da', 'lever-eu', 'olx'],
+  ['https://jobs.ashbyhq.com/g2i/b2f1846c-ae29-4f24-b2b6-33b6b71eb7a4', 'ashby', 'g2i'],
+  ['https://jobs.smartrecruiters.com/Versant3/744000147018709', 'smartrecruiters', 'Versant3'],
+  ['https://apply.workable.com/vecten/j/869397D5EE/', 'workable', 'vecten'],
+  ['https://codepepper.recruitee.com/o/project-manager-2', 'recruitee', 'codepepper'],
+  ['https://jobs.dayforcehcm.com/en-US/gannett/CANDIDATEPORTAL/jobs/91629', 'dayforce', 'gannett'],
+  ['https://census.breezy.hr/p/05c93e26908b01-application-security-lead', 'breezy', 'census'],
+  ['https://lunar.teamtailor.com/jobs/8378099-senior-finance-engineer', 'teamtailor', 'lunar'],
+  ['https://jobs.gem.com/gem/4965519002', 'gem', 'gem'],
+  [
+    'https://workwithus.pinpointhq.com/en/postings/ce6c9e5c-a2d3-42b0-a01e-9edeae315b04',
+    'pinpoint',
+    'workwithus',
+  ],
+  ['https://personio.jobs.personio.de/job/1834171', 'personio', 'personio'],
+  ['https://acme.jobs.personio.com/job/2210945', 'personio', 'acme'],
+];
+
 describe('boardFromUrl', () => {
-  it.each([
-    ['https://job-boards.greenhouse.io/descript/jobs/7986059003', 'greenhouse', 'descript'],
-    ['https://boards.greenhouse.io/okta/jobs/8079108', 'greenhouse', 'okta'],
-    ['https://jobs.lever.co/lendbuzz/f3c0d168-fc27-4a3e-89f4-b3efcf1db4b4', 'lever', 'lendbuzz'],
-    ['https://jobs.ashbyhq.com/g2i/b2f1846c-ae29-4f24-b2b6-33b6b71eb7a4', 'ashby', 'g2i'],
-    ['https://jobs.smartrecruiters.com/Versant3/744000147018709', 'smartrecruiters', 'Versant3'],
-    ['https://apply.workable.com/vecten/j/869397D5EE/', 'workable', 'vecten'],
-    ['https://codepepper.recruitee.com/o/project-manager-2', 'recruitee', 'codepepper'],
-    [
-      'https://jobs.dayforcehcm.com/en-US/gannett/CANDIDATEPORTAL/jobs/91629',
-      'dayforce',
-      'gannett',
-    ],
-    ['https://census.breezy.hr/p/05c93e26908b01-application-security-lead', 'breezy', 'census'],
-    ['https://lunar.teamtailor.com/jobs/8378099-senior-finance-engineer', 'teamtailor', 'lunar'],
-    ['https://jobs.gem.com/gem/4965519002', 'gem', 'gem'],
-    [
-      'https://workwithus.pinpointhq.com/en/postings/ce6c9e5c-a2d3-42b0-a01e-9edeae315b04',
-      'pinpoint',
-      'workwithus',
-    ],
-    ['https://personio.jobs.personio.de/job/1834171', 'personio', 'personio'],
-  ])('reads the board out of %s', (url, provider, token) => {
+  it.each(BOARD_URLS)('reads the board out of %s', (url, provider, token) => {
     expect(boardFromUrl(url)).toEqual({ provider, token });
   });
 
@@ -48,9 +52,56 @@ describe('boardFromUrl', () => {
     'https://jobs.workable.com/view/idacSir68iqDATNg96ZPkf/remote-software-engineer',
     'https://jobs.lever.co/acme',
     'https://www.linkedin.com/jobs/view/4466027647',
-    'https://boards.eu.greenhouse.io/nix/jobs/4402',
+    'https://jobs.eu.lever.co/olx',
   ])('yields no board for %s', (url) => {
     expect(boardFromUrl(url)).toBeNull();
+  });
+});
+
+// A vendor's boards are discovered only through a Google `site:` query, so a reader without one finds no board.
+const NOT_SEARCHED_ON_GOOGLE: Record<string, string> = {
+  workable: 'its global search reads it whole, and jobs.workable.com/view names no account',
+};
+
+describe("each vendor's Google site", () => {
+  // `site:a.b` returns every host under a.b as well.
+  const isUnder = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
+
+  it('is declared by every provider but the exempt ones', () => {
+    const undeclared = PROVIDERS.filter((p) => (p.searchSites ?? []).length === 0);
+    expect(undeclared.map((p) => p.name)).toEqual(Object.keys(NOT_SEARCHED_ON_GOOGLE));
+  });
+
+  it.each(BOARD_URLS.filter(([, provider]) => !(provider in NOT_SEARCHED_ON_GOOGLE)))(
+    'holds %s',
+    (url, provider) => {
+      const host = new URL(url).hostname;
+      const sites = providerByName(provider)?.searchSites ?? [];
+      expect(sites.some((site) => isUnder(host, site))).toBe(true);
+    },
+  );
+});
+
+// Probed 2026-10-23: boards-api.greenhouse.io lists EU boards (moniepoint, 141 jobs), while
+// api.lever.co answers 404 for EU accounts (olx, creatio, pnlfin) and api.eu.lever.co lists them.
+describe('EU boards', () => {
+  it('lists an EU Greenhouse board on the shared boards-api', () => {
+    const board = boardFromUrl('https://job-boards.eu.greenhouse.io/moniepoint/jobs/4972341101')!;
+    expect(providerByName(board.provider)!.listUrl(board.token)).toBe(
+      'https://boards-api.greenhouse.io/v1/boards/moniepoint/jobs',
+    );
+  });
+
+  it('lists an EU Lever board on the EU API and keeps its postings on the EU host', () => {
+    const board = boardFromUrl(
+      'https://jobs.eu.lever.co/olx/5827a97c-156c-4af5-ade6-0a22c45c72da',
+    )!;
+    const provider = providerByName(board.provider)!;
+    expect(provider.listUrl(board.token)).toBe('https://api.eu.lever.co/v0/postings/olx?mode=json');
+    const hostedUrl = 'https://jobs.eu.lever.co/olx/ff926e8f-098c-4cf8-80dd-4df08e053bd0';
+    expect(provider.parse([{ text: 'Frontend Engineer', hostedUrl }], 'olx')).toMatchObject([
+      { url: hostedUrl, title: 'Frontend Engineer', company: 'Olx' },
+    ]);
   });
 });
 

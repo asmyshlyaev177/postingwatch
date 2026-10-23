@@ -5,6 +5,7 @@ import type {
   AtsBoardKey,
   FetchStateRequest,
   LinksResponse,
+  ListPagesRequest,
   RecheckCandidate,
   RegisterBoardsResponse,
   SiteWall,
@@ -67,9 +68,14 @@ export function setFetchState(
   } satisfies FetchStateRequest);
 }
 
-/** Every URL on record; the ATS registry mines these for board tokens. */
+/** Every URL on record and every list page the link check still skips. */
 export function knownUrls(): Promise<string[]> {
   return request('GET', '/api/urls');
+}
+
+/** Pages read as listings; the link check skips each for a few days after its read. */
+export function recordListPages(urls: string[]): Promise<void> {
+  return request('POST', '/api/list-pages', { urls } satisfies ListPagesRequest);
 }
 
 /** The ATS board registry, which the API keeps so it outlives the URL record. */

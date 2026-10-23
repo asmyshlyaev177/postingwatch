@@ -12,7 +12,7 @@ A handler names where its links come from (`listSource`) and how a listed postin
 | `listSource.kind` | What runs | Who |
 | --- | --- | --- |
 | `page` (default) | navigate, `applyFilters`, then `parseListPageLinks` over the served HTML; no parser means no links | every board whose links are in the markup |
-| `interactive` | navigate, then `extract(ctx)` drives the live tab; `isStreaming` hands links out per board through `ctx.emitLinks` | linkedin (both searches), levels.fyi, workday, wttj, google (streaming) |
+| `interactive` | navigate, then `extract(ctx)` drives the live tab; `isStreaming` hands links out per result page through `ctx.emitLinks` | linkedin (both searches), levels.fyi, workday, wttj, google (streaming) |
 | `feed` | `fetchLinks()` in Node, no browser; an empty feed ends the site without `linkStats`, so site health is left alone | ats |
 
 | `detailSource.kind` | What runs | Who |
@@ -182,32 +182,36 @@ skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow.
 
 ## The Google sweep
 
-One query per ATS domain (`site:lever.co "Frontend" after:<date>`), scraping the
-organic result links — direct ATS detail-page URLs their own handlers parse.
-Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAUDE.md).
+Google queries per ATS domain and per self-hosted career path, scraping the organic result links — direct ATS detail-page URLs their own handlers parse. Board discovery is the other half of its job; see [../ats/CLAUDE.md](../ats/CLAUDE.md). Measurements below are from 2026-10-23 unless dated otherwise.
 
-- **Results are wrapped in `/goto?url=<blob>` since 2026-09**, and the blob is
-  encrypted server-side — the target is readable only from the 302's `Location`.
-  The page cannot read it (a cross-origin fetch gives an opaque redirect), so the
-  resolve happens in Node, cookieless, one request per unique wrapper. Successes
-  are cached for the run; a failure is not, so the next sweep retries it.
-- **No `humanInput`.** Real wheel and click input trips `/sorry` less often, but
-  it only reaches a *selected* tab, and selecting one throws the browser window
-  in front of whatever the user is doing, every run. `HUMAN_INPUT=1` trades the
-  interruption back for the lower wall rate.
-- **A `/sorry` wall is not fatal.** The search browser is headful, so the sweep
-  waits out the manual timeout for a human to clear it. Later boards re-hit
-  `/sorry`, which is why handlers notify through `ctx.alertChallenge` rather than
-  the initial-navigation path.
-- **`ctx.solveChallenge()` gets first refusal, and `BLOCKED_JS` still decides.**
-  The sweep reads its page through `ctx.evaluate`, with no tab client to hand
-  the shared `readPageSignals`, so the handler checks the wall itself. That
-  check is what confirms a solved wall; the solver's return value only says a
-  widget was clicked. After a click it polls
-  for the 15 s the first-load path allows before waking anyone: a single look at
-  2 s woke the user 7 times for walls that lifted 6-11 s later (2026-09-21/22).
-- **`GOOGLE_SEARCH_URL`** points the sweep at the e2e suite's search page and
-  `/sorry` wall. Nothing else sets it.
+- **Live sweep, 2026-10-23** (fetch-20261023-153408.log): 55 pages, 361 links, 193 new, 9 rotations, 5 walls. Page 1 of every established ATS target was 100% known; Workday and `*/jobs/*` hit the 9-page cap with 8-10 new links on page 9; recruitee, breezy and iCIMS returned 0 in the body pass, which then used only the configured spellings, while their title pass found 3-8.
+- **Two passes, title then body.** The title pass runs on every target, the body pass on vendor targets only.
+- **`intitle:` makes every result on-keyword** and is what keeps the path-wildcard targets (`*/jobs/*`) from returning listing pages ("Browse jobs"); that is why wildcards get no body pass.
+- **The body pass still finds postings with a generic title** ("Software Engineer II") and pays off only on ATS hosts. It runs second, so the title pass's finds read as repeats and stop its paging early.
+- **Both passes add the spaced spelling** of Frontend, Backend and Fullstack ("Front End"), from `compoundSpellings` in core's search-match.ts, the same table the ATS title gate and the ghost check's title key read. Google reads a hyphen inside a quoted phrase as a space, so it also finds "Front-End". With `GOOGLE_SEARCH_MATCH=all` a title's spellings stay OR'd and the titles are ANDed.
+- **Vendor targets come from the readers' `searchSites`** in [../ats/providers.ts](../ats/providers.ts), plus iCIMS and Workday, which have no reader, so a new reader is searched without touching this handler. A site under another target's site (jobs.eu.lever.co under lever.co) is left to that broader query.
+- **Dropped on measurement (25 runs, 2026-10-21 to 23):** jobvite.com, workforcenow.adp.com, myjobs.adp.com, rippling.com, rippling-ats.com and `*/openings/*` returned under 6 links a query and 0-8 new URLs in all, mostly reddit and pypi padding; `*/join-us/*` returned spam hosts (32 rows each from two of them, 0 passed); workable.com's 424 rows passed 4 and the global Workable search already reads it whole.
+- **Added:** teamtailor, pinpoint, personio, gem and dayforce have feed readers in [../ats/](../ats/) but no target named their boards, so none was ever discovered; a `site:` query is the only discovery route a vendor has.
+- **Ten results a page, and `num=100` no longer works.** Lever alone had 55 distinct results in the 3-day window across 11+ pages, and pages repeat results, so a page count is the wrong stop.
+- **Stop rule:** a query ends after two pages in a row bring no new link, not one, because a known-only page 1 said nothing of page 2 in the live sweep above. The page cap of 15 is Alex's (2026-10-23), from the two targets still 80-100% new at page 9.
+- **A link is new by the key the store records its posting under** (`readPostingLink` in [../posting-link.ts](../posting-link.ts), checked against `knownUrls()`, read once per sweep), so the sweep and the scraper agree: an `/apply` link whose posting is stored is known, and a blacklisted or file link is neither new nor handed on.
+- **Paging is the `#pnnext` click only**, after a skim to the bottom. A direct `start=` load is the load-then-jump Google flags, so a missing or unclickable Next ends the query. The next page is read only once `location.href` has changed, because the click returns before the navigation commits.
+- **`GOOGLE_EXCLUDED_COMPANIES`** (default Jobgether, which `BLACKLISTED_COMPANIES` also lists by default: a junk board, Alex 2026-10-23) adds `-"<name>"` to every query. Jobgether held ~93 of lever's 120 results; Clera and EPAM do the same on Ashby and careers pages.
+- **Google reads at most 32 words per query**, so `BLACKLISTED_COMPANIES` cannot go into the query whole; only the names that flood result pages belong in the exclusion list. A query past the limit loses its exclusions, then its spaced spellings, never `site:`, `after:` or a keyword, and the sweep logs `googleQueryTrimmed` once.
+- **Neither Google list takes a double quote.** Google has no escape inside a quoted phrase, and a stray quote drops the `after:` bound, so the settings schema refuses one.
+- **`googleSweepDone` is logged only when every query ran.** A wall no profile got past, or a failed rotation, ends the sweep without it, and the e2e suite reads it as proof the sweep was not cut short.
+- **One Google line runs the whole sweep.** The scraper drops any further Google line before scheduling and names it in a warning, so a duplicate left from the old per-keyword catalog costs nothing; `serialEntries` keeps a Google line off the search browser while another is on it.
+- **The first query is not loaded twice.** The scraper lands on `resolveUrl()`, the first target's title-pass page 1; the sweep reads that page when its `q` matches, since Google rewrites the other parameters.
+- **Profile rotation counts SERP page loads**, checked between queries and never after the last one.
+- **A profile can be soft-blocked: Google answers every query "did not match any documents", with no captcha**, so `BLOCKED_JS` sees nothing. In fetch-20261023-161229.log google-profile-8 read 0 links on all 8 of its queries, `*/jobs/*` among them, which had filled 9 pages an hour before on profile 4; the same profile read nothing in its first 52 s of that morning's run (fetch-20261023-082954.log, which has no per-page lines). So a page reads as `results`, `empty` (that text, or a results box with no result link) or `blocked` (the wall), and the page line (`googlePage`, `googleLink`) names the profile.
+- **Two empty page 1s in a row on one profile rotate to the next**, which reads both queries again; a query empty on two profiles in a row is Google's answer and is not read a third time. A later page that comes back empty ends its query and does not count. Without a pool (`SEARCH_PROFILE_COUNT=1`) the sweep logs `googleSoftBlock` and reads on.
+- **A wall that outlasts the solver and the manual timeout rotates too** (profile 6 outlasted the 60 s in the same run and the sweep stopped with its remaining queries unread). The next profile reads the query again from page 1, and the pages read before the wall do not count toward the two-known-pages stop. Without a pool the sweep stops, as before.
+- **Those rotations share a budget of one per pool profile per sweep** (`searchProfileDirs.length`), so a Google-wide outage cannot rotate forever. Once it is spent a soft block is logged and read past, and a held wall stops the sweep. The periodic rotation above is not counted.
+- **Results are wrapped in `/goto?url=<blob>` since 2026-09**, and the blob is encrypted server-side — the target is readable only from the 302's `Location`. The page cannot read it (a cross-origin fetch gives an opaque redirect), so the resolve happens in Node, cookieless, one request per unique wrapper. Successes are cached for the run; a failure is not, so the next sweep retries it.
+- **No `humanInput`.** Real wheel and click input trips `/sorry` less often, but it only reaches a _selected_ tab, and selecting one throws the browser window in front of whatever the user is doing, every run. `HUMAN_INPUT=1` trades the interruption back for the lower wall rate.
+- **A `/sorry` wall is not fatal.** The search browser is headful, so the sweep waits out the manual timeout for a human to clear it, then rotates if it is still up. Later queries re-hit `/sorry`, which is why handlers notify through `ctx.alertChallenge` rather than the initial-navigation path.
+- **`ctx.solveChallenge()` gets first refusal, and `BLOCKED_JS` still decides.** The sweep reads its page through `ctx.evaluate`, with no tab client to hand the shared `readPageSignals`, so the handler checks the wall itself. That check is what confirms a solved wall; the solver's return value only says a widget was clicked. After a click it polls for the 15 s the first-load path allows before waking anyone: a single look at 2 s woke the user 7 times for walls that lifted 6-11 s later (2026-09-21/22).
+- **`GOOGLE_SEARCH_URL`** points the sweep at the e2e suite's search page and `/sorry` wall. Nothing else sets it.
 
 ## Apply-form links are read as their posting
 

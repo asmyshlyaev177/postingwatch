@@ -422,6 +422,18 @@ describe('a title', () => {
     expect(titleKey('Back end engineer, Payments')).toBe('backend engineer payments');
   });
 
+  it('keys the closed, spaced and hyphenated spellings of a compound alike', () => {
+    expect(new Set(['Front-End', 'front end', 'Frontend'].map(titleKey))).toEqual(
+      new Set(['frontend']),
+    );
+    expect(new Set(['Full-Stack', 'full stack', 'Fullstack'].map(titleKey))).toEqual(
+      new Set(['fullstack']),
+    );
+    expect(new Set(['Back-End', 'back end', 'Backend'].map(titleKey))).toEqual(
+      new Set(['backend']),
+    );
+  });
+
   // 2026-10-05: a posting relisted four times set its title in bold letters (U+1D5D4 and on),
   // which read as no letters at all, so none of its listings named the others as siblings.
   it('reads a title set in styled letters as the plain one', () => {
