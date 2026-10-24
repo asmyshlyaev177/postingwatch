@@ -313,6 +313,29 @@ describe('what the job sites and the prompt may hold', () => {
   });
 });
 
+describe('a company or place holding a comma', () => {
+  it('stays one entry, saved from the form or read from the file', () => {
+    writeSettings({
+      blacklistedCompanies: ['Alation, Inc.'],
+      excludedLocations: ['Moldova, Republic of'],
+    });
+    expect(read().BLACKLISTED_COMPANIES).toEqual(['Alation, Inc.']);
+    expect(config.blacklistedCompanies).toEqual(['Alation, Inc.']);
+    expect(config.excludedLocations).toEqual(['moldova, republic of']);
+
+    fs.writeFileSync(
+      files.settings,
+      JSON.stringify({
+        BLACKLISTED_COMPANIES: ['Smith, Jones & Co'],
+        EXCLUDED_LOCATIONS: ['Korea, Republic of', 'Iran'],
+      }),
+    );
+    reloadSettings();
+    expect(config.blacklistedCompanies).toEqual(['Smith, Jones & Co']);
+    expect(config.excludedLocations).toEqual(['korea, republic of', 'iran']);
+  });
+});
+
 describe('a re: entry in BLACKLISTED_URLS', () => {
   const ranged = String.raw`re:/\d{2,4}/[A-Z]`;
 

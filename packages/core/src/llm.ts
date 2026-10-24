@@ -20,7 +20,9 @@ export interface LlmConn {
 }
 
 /** The provider turned the model or the key down: asking again gets the same answer. */
-class ModelRefusedError extends Error {}
+export class ModelRefusedError extends Error {}
+/** The refusal a top-up lifts, unlike an unknown model or a rejected key. */
+export class CreditExhaustedError extends ModelRefusedError {}
 
 /**
  * True when a gate asks the model. With none on (the structure-only e2e run) the
@@ -75,9 +77,14 @@ function labelOf(url: string): string {
  * `AbortSignal.timeout` throws a bare "This operation was aborted", naming
  * neither the model nor the wait. Anything not an abort passes through.
  */
-function timeoutError(err: unknown, signal: AbortSignal, label: string, model: string): unknown {
+function timeoutError(
+  err: unknown,
+  signal: AbortSignal,
+  label: string,
+  { model, timeoutMs }: { model: string; timeoutMs: number },
+): unknown {
   if (!signal.aborted) return err;
-  const secs = Math.round(config.llm.timeoutMs / 1000);
+  const secs = Math.round(timeoutMs / 1000);
   return new Error(`${label} timed out after ${secs}s (model ${model}) — no response`, {
     cause: err,
   });
@@ -124,14 +131,21 @@ const readProviderError = (error: ProviderError): string =>
  * The provider's "no" as an error: a refusal when asking again gets the same answer
  * (no credit, an unknown model, a rejected key). Any other 400 can be one posting's length.
  */
-function providerError(status: number, message: string, failure: string): Error {
+function providerError(
+  status: number,
+  message: string,
+  failure: string,
+  { isMainModel }: { isMainModel: boolean },
+): Error {
   const isOutOfCredit = status === 402 || CREDIT_EXHAUSTED_RE.test(message);
-  if (isOutOfCredit) alertCreditExhausted(failure);
+  // The alert says postings wait in the queue, which only the main model's credit decides.
+  if (isOutOfCredit && isMainModel) alertCreditExhausted(failure);
   const isRefused =
     isOutOfCredit ||
     status === 401 ||
     status === 404 ||
     (status === 400 && /not a valid model/i.test(message));
+  if (isOutOfCredit) return new CreditExhaustedError(failure);
   return isRefused ? new ModelRefusedError(failure) : new Error(failure);
 }
 
@@ -191,22 +205,49 @@ interface ChatCompletion {
     message?: { content?: string | null; reasoning?: string | null };
     finish_reason?: string | null;
   }>;
+  /** OpenRouter's charge for the call, in dollars; other providers send none. */
+  usage?: { cost?: number };
   error?: ProviderError;
 }
 
-// One round-trip, returning the raw model output. Throws on any failure, a 429 included:
-// the worker retries an unanswered job after LLM_RETRY_MS, so nothing retries here.
-// Exported for one-off asks (the setup wizard's draft) that must not count toward an outage.
+/** A model's raw output and what the provider charged for it, 0 when it says nothing. */
+export interface ModelAnswer {
+  content: string;
+  cost: number;
+}
+
+interface AskOptions {
+  maxTokens?: number;
+  /** Another model on the same provider connection; the configured one when absent. */
+  model?: string;
+  /** The configured LLM_TIMEOUT_MS when absent. */
+  timeoutMs?: number;
+}
+
+/** The raw model output, for one-off asks (the setup wizard's draft) that must not count toward an outage. */
 export async function askModel(
   systemPrompt: string,
   userContent: string,
-  options: { maxTokens?: number } = {},
+  options: AskOptions = {},
 ): Promise<string> {
-  const conn = getLlmConn();
+  return (await askModelAnswer(systemPrompt, userContent, options)).content;
+}
+
+// One round-trip, with the provider's charge. Throws on any failure, a 429 included:
+// the worker retries an unanswered job after LLM_RETRY_MS, so nothing retries here.
+export async function askModelAnswer(
+  systemPrompt: string,
+  userContent: string,
+  options: AskOptions = {},
+): Promise<ModelAnswer> {
+  const base = getLlmConn();
+  const conn = { ...base, model: options.model ?? base.model };
+  const isMainModel = options.model === undefined;
   const label = labelOf(conn.url);
+  const timeoutMs = options.timeoutMs ?? config.llm.timeoutMs;
   // One deadline for headers AND body. Node's fetch has none, so a provider
   // that connects and never answers would wedge this serially-awaited worker.
-  const signal = AbortSignal.timeout(config.llm.timeoutMs);
+  const signal = AbortSignal.timeout(timeoutMs);
   let data: ChatCompletion;
   try {
     const res = await fetch(chatCompletionsUrl(conn.url), {
@@ -220,19 +261,20 @@ export async function askModel(
     });
     if (!res.ok) {
       const body = await res.text();
-      throw providerError(res.status, body, `${label} ${res.status}: ${body}`);
+      throw providerError(res.status, body, `${label} ${res.status}: ${body}`, { isMainModel });
     }
     // Reading the body can stall on its own (headers arrive, tokens never do),
     // so it stays under the same signal.
     data = (await res.json()) as ChatCompletion;
   } catch (err) {
-    throw timeoutError(err, signal, label, conn.model);
+    throw timeoutError(err, signal, label, { model: conn.model, timeoutMs });
   }
   if (data.error) {
     const message = readProviderError(data.error);
-    throw providerError(200, message, `${label}: ${message}`);
+    throw providerError(200, message, `${label}: ${message}`, { isMainModel });
   }
-  isCreditAlertShown = false;
+  // Only the main model's answer shows its credit is back.
+  if (isMainModel) isCreditAlertShown = false;
   const choice = data.choices?.[0];
   // A capped answer that ran out is cut mid-object: parsed, it would read as the fields
   // it reached, every later one defaulted. Only a capped call can tell.
@@ -244,7 +286,7 @@ export async function askModel(
   // Some reasoning models (z-ai/glm-4.7) answer in `reasoning` and leave
   // `content` null; reading only `content` fails open on every one of them.
   const msg = choice?.message;
-  return msg?.content || msg?.reasoning || '';
+  return { content: msg?.content || msg?.reasoning || '', cost: data.usage?.cost ?? 0 };
 }
 
 function boolField(parsed: Record<string, unknown>, key: string): boolean {

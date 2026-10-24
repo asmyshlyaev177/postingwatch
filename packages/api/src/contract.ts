@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { APPLY_FORM_LIMITS } from '@postingwatch/core/apply-questions';
 import type { AtsBoard as CoreAtsBoard } from '@postingwatch/core/ats-boards';
 import type { ModelOutage as CoreModelOutage } from '@postingwatch/core/model-health';
-import { apiKey, settings } from '@postingwatch/core/settings-schema';
+import { apiKey, BLOCK_LIST_KEYS, list, settings } from '@postingwatch/core/settings-schema';
 import {
   assertSameShape,
   BOT_WALL_KINDS,
@@ -42,6 +42,7 @@ export const jobFacts = z.object({
   url: httpUrl,
   resolvedUrl: httpUrl.optional(),
   site: z.string().min(1),
+  handler: z.string().optional(),
   title: z.string().optional(),
   company: z.string().optional(),
   posted: z.string().optional(),
@@ -221,8 +222,25 @@ export const job = z.object({
   ghost: ghostAssessment.nullable(),
 });
 
-/** A job's page: the row the list shows, plus the facts it was submitted with. */
-export const jobDetail = job.extend({ facts: jobFacts });
+/** What Block adds to a list, and the entries Unblock removes; empty when nothing blocks it. */
+const blockReading = z.object({ entry: z.string(), blockedBy: z.array(z.string()) });
+
+/** How each block list reads a job, by core's matchers and the server's city list (block-readings.ts). */
+export const jobBlockReadings = z.object({
+  company: blockReading.nullable(),
+  website: blockReading.nullable(),
+  places: z.array(blockReading.extend({ text: z.string() })),
+});
+
+/** A job's page: the row the list shows, the facts it was submitted with, and how the block lists read it. */
+export const jobDetail = job.extend({ facts: jobFacts, blocks: jobBlockReadings });
+
+/** One block list edited on the server, read and written in one step, so a stale tab drops no entry. */
+export const settingsListEdit = z.object({
+  key: z.enum(BLOCK_LIST_KEYS),
+  add: list,
+  remove: list,
+});
 
 const asList = (v: unknown): unknown[] => {
   if (v === undefined) return [];
@@ -406,6 +424,8 @@ export type RecheckResult = z.infer<typeof recheckResult>;
 export type SubmitResult = z.infer<typeof submitResult>;
 export type Job = z.infer<typeof job>;
 export type JobDetail = z.infer<typeof jobDetail>;
+export type JobBlockReadings = z.infer<typeof jobBlockReadings>;
+export type SettingsListEdit = z.infer<typeof settingsListEdit>;
 export type JobsQuery = z.infer<typeof jobsQuery>;
 export type JobsPage = z.infer<typeof jobsPage>;
 export type JobCountsQuery = z.infer<typeof jobCountsQuery>;

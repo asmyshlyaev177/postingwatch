@@ -11,7 +11,9 @@ Core takes `JobFacts` from any source (the fetcher, the extension) and applies e
 | the decision-model pre-screen | [prescreen.ts](./prescreen.ts), [prescreen-prompt.ts](./prescreen-prompt.ts) |
 | the remote and relevance verdicts read off the facts | [remote-scope.ts](./remote-scope.ts), [relevance-score.ts](./relevance-score.ts), [area-lines.ts](./area-lines.ts) |
 | the model's input text, with the apply form | [posting-input.ts](./posting-input.ts), [apply-questions.ts](./apply-questions.ts) |
+| the title and company of a page no board handler knows | [job-names.ts](./job-names.ts) |
 | the place screens | [location/](./location/CLAUDE.md) |
+| what Block adds and Unblock removes on a job's page, read by the gates' own matchers | [block-readings.ts](./block-readings.ts) |
 | the language screen | [language.ts](./language.ts) |
 | settings: the registry, the schema, the file | [settings-registry.ts](./settings-registry.ts), [settings-schema.ts](./settings-schema.ts), [settings.ts](./settings.ts), [config.ts](./config.ts) |
 | the job sites: default list, catalog, line reader, the wizard's draft | [default-job-sites.ts](./default-job-sites.ts), [job-site-catalog.ts](./job-site-catalog.ts), [job-site-lines.ts](./job-site-lines.ts), [search-brief.ts](./search-brief.ts), [search-match.ts](./search-match.ts) |
@@ -30,6 +32,7 @@ Core takes `JobFacts` from any source (the fetcher, the extension) and applies e
 | add a gate, or move one in the ladder | `classifyListing` in [classify.ts](./classify.ts); its drop as a `dropEntry` or `simpleDrop` in [log-formats.ts](./log-formats.ts); a drop placed before the simhash merge also joins `isFreeCheckReason` there | `pnpm vitest run packages/core/tests/classify packages/core/tests/log-formats` |
 | add a fact to `JobFacts` | `JobFacts` in [types.ts](./types.ts) and `jobFacts` in [../../api/src/contract.ts](../../api/src/contract.ts); `assertSameShape` fails typecheck while they differ | `pnpm typecheck` |
 | change the merged prompt | `DEFAULT_MERGED_PROMPT` in [default-merged-prompt.ts](./default-merged-prompt.ts); a new answer field also goes in `MERGED_FIELDS` in [merged-prompt.ts](./merged-prompt.ts) | `pnpm --filter @postingwatch/llm-bench eval:merged` |
+| change what a generic page sends the model | `pickPostingInput` in [posting-input.ts](./posting-input.ts), [job-names.ts](./job-names.ts) | `pnpm --filter @postingwatch/llm-bench probe-generic` |
 | change a pre-screen question or threshold | `DEFAULT_PRESCREEN_QUESTIONS` in [prescreen-prompt.ts](./prescreen-prompt.ts); `PRESCREEN_DROP` in [prescreen.ts](./prescreen.ts) | `pnpm --filter @postingwatch/llm-bench probe-prescreen` (`--questions file.json` or `--prompt file.txt` tries a variant without editing the repo, `--seed` picks the store sample) |
 | change the default model | `DEFAULT_PAID_MODEL` and `TESTED_MODELS` in [tested-models.ts](./tested-models.ts) | `pnpm --filter @postingwatch/llm-bench eval:merged` |
 | add a board | its URL in `DEFAULT_JOB_SITES` in [default-job-sites.ts](./default-job-sites.ts) and its entry in `JOB_SITE_CATALOG` in [job-site-catalog.ts](./job-site-catalog.ts) | `pnpm vitest run packages/core/tests/job-site-catalog` |
@@ -46,7 +49,7 @@ The bench package is [../../../scripts/llm-bench](../../../scripts/llm-bench): `
 
 The worker in [queue.ts](./queue.ts) runs `claimNextJob`, then `classifyJob`, then `completeJob`, or `mergeJob` when the fingerprint matched a job on record. The order in `classify.ts`:
 
-bot wall, empty page, keywords, work type, excluded place, allowed place, handler skip reason, blacklisted company, simhash merge, stop-word, language, pre-screen, `classifyJobLanguageReq`, `classifyJobPage` (isJob), age, `classifyIsRemote`, `classifyJobRelevance`, `classifyJobEligibility`, `classifyJobSalary`, geo hold-back.
+bot wall, empty page, keywords, work type, excluded place, allowed place, handler skip reason, simhash merge, language, the job names call (a generic page only), blacklisted company, stop-word, pre-screen, `classifyJobLanguageReq`, `classifyJobPage` (isJob), age, `classifyIsRemote`, `classifyJobRelevance`, `classifyJobEligibility`, `classifyJobSalary`, geo hold-back.
 
 - The fingerprint is taken before the first check, so a posting the free checks drop still names its later copies (Storage below).
 - Everything up to the simhash merge is a free check: no model call. `isFreeCheckReason` in `log-formats.ts` names those drops by their stored reason, and `log-formats.test.ts` fails when one moves.
@@ -123,6 +126,14 @@ Every cheaper model misses more geo limits. `TESTED_MODELS` lists them best firs
 - The drop reason is `prescreen:<field>`, which keeps these drops apart from the main model's in the store.
 - The e2e stand-in model answers every path, so the harness sets `PRESCREEN_MODEL=''`; a decisions request there would be counted as a posting.
 
+## Pages no board handler knows
+
+A page the generic handler read (`facts.handler === GENERIC_HANDLER`) is never judged on its JSON-LD description, which on careers sites is often one paragraph with no work type or city: the gates read the page text. On 47 live generic pages (2026-10-24, production merged prompt, temperature 0) isRemote was right 38 times on the description (7 in-person roles notified, 2 remote ones lost) and 45 on the page text (2 notified, none lost). A cheap model's own cut of the posting with its work-type label scored 43 and lost 3 remote roles, so the model never reads it.
+
+- [job-names.ts](./job-names.ts) asks `EXTRACT_MODEL` only for what names the job: title and company reach the blocklists, the JOB BOARD LISTING lines, the stored row and the notification (cplusoft's banner `<h1>` and `admin@gmail.com` JSON-LD became the role and the employer). Its work type never reaches the gates or `facts.workTypes`: a confirmed work type outranks the model on the in-person question, and this is a model's reading.
+- A failed names call fails open to the handler's names and never reports to model-health, like the pre-screen; a refused model or key turns the step off until restart. The harness sets `EXTRACT_MODEL=''`; `tests/e2e/careers-site.test.ts` turns it on.
+- The simhash still reads the JSON-LD description: a clean text is what dedup needs.
+
 ## The apply form
 
 Many employers say who may apply only in their apply form; `JobFacts.applyQuestions` carries it from the ATS vendor (see [../../fetcher/src/ats/CLAUDE.md](../../fetcher/src/ats/CLAUDE.md)) and [apply-questions.ts](./apply-questions.ts) builds the model's input.
@@ -141,7 +152,7 @@ Every setting is one entry in [settings-registry.ts](./settings-registry.ts): it
 
 Rules of the write:
 
-- `MERGED_PROMPT`, `JOB_SITES`, `AREAS` and the other `MULTILINE_KEYS` ([settings-schema.ts](./settings-schema.ts)) are stored as arrays of lines, joined with `\n` on read and split again on write. JSONC has no multi-line string, so the alternative is one escaped run the length of the prompt, which nobody can read or edit in place. Every other array is a list and joins on `,`. A single-line value stays a plain string.
+- `MERGED_PROMPT`, `JOB_SITES`, `AREAS` and the other `MULTILINE_KEYS` ([settings-schema.ts](./settings-schema.ts)) are stored as arrays of lines, joined with `\n` on read and split again on write. JSONC has no multi-line string, so the alternative is one escaped run the length of the prompt, which nobody can read or edit in place. `BLACKLISTED_URLS`, `BLACKLISTED_COMPANIES` and `EXCLUDED_LOCATIONS` are lists among them, one entry a line, because an entry may hold a comma ("Alation, Inc.", "Moldova, Republic of"); a shell's one-line value still splits on commas, and a single entry holding one is written with a trailing `\n` so it reads back whole. Every other array is a list and joins on `,`. A single-line value stays a plain string.
 - JSONC is edited through `jsonc-parser`'s `modify`, not re-serialized, so comments and any key added by hand survive an edit.
 - A path or address is stored as written, never as the absolute default it resolves to, or the first save would pin that default into the file. The view reads the registry's parse of the environment, not `config`, whose paths are resolved. An address entry is `blankIsDefault`, so a blank saved from the form is the default.
 - A write is a rename over a temp file, because that file is the only copy of three secrets and a torn write loses them.

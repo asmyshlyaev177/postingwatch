@@ -29,6 +29,16 @@ const { JOB, DETAIL } = vi.hoisted(() => {
 
   const DETAIL: JobDetail = {
     ...JOB,
+    // As the API reads it: the company free, the website blocked by two entries, one place of three.
+    blocks: {
+      company: { entry: 'Acme', blockedBy: [] },
+      website: { entry: 'linkedin.com', blockedBy: ['linkedin.com', 'linkedin.com/jobs'] },
+      places: [
+        { text: 'Berlin, Germany', entry: 'Germany', blockedBy: ['germany'] },
+        { text: 'Kochi', entry: 'Kochi', blockedBy: [] },
+        { text: 'Remote, EU', entry: 'Remote EU', blockedBy: [] },
+      ],
+    },
     facts: {
       url: JOB.url,
       site: JOB.site,
@@ -37,7 +47,7 @@ const { JOB, DETAIL } = vi.hoisted(() => {
       // Markdown, as the fetcher writes it. The raw <b> is scraped markup: text, never an element.
       description: '## What you will do\n\n-   Build <b>fast</b> UIs.\n-   Own **checkout**.',
       text: 'Frontend Engineer\nAcme\nBuild fast UIs\nApply',
-      location: 'Remote, EU',
+      location: 'Berlin, Germany; Kochi; Remote, EU',
       workTypes: ['on-site', 'remote'],
     },
   };
@@ -46,6 +56,7 @@ const { JOB, DETAIL } = vi.hoisted(() => {
 
 const fetchJob = vi.fn();
 const checkGhost = vi.fn();
+const patchSettingsList = vi.fn();
 const subscribers: Array<(event: JobEvent) => void> = [];
 vi.mock('#src/api.js', () => ({
   fetchBrowserContainer: vi.fn().mockResolvedValue({
@@ -59,6 +70,7 @@ vi.mock('#src/api.js', () => ({
     error: null,
   }),
   fetchSettings: vi.fn().mockResolvedValue({ browserContainer: 'off' }),
+  patchSettingsList: (...args: unknown[]) => patchSettingsList(...args) as unknown,
   fetchJobs: vi.fn().mockResolvedValue({ items: [JOB], next: null }),
   fetchCounts: vi.fn().mockResolvedValue({}),
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
@@ -87,6 +99,7 @@ setupIntersectionMocking(vi.fn);
 
 beforeEach(() => {
   fetchJob.mockReset().mockResolvedValue(DETAIL);
+  patchSettingsList.mockReset().mockResolvedValue({});
   localStorage.clear();
 });
 afterEach(cleanup);
@@ -149,12 +162,7 @@ describe("a job's page", () => {
     expect(within(description).getByText('checkout').tagName).toBe('STRONG');
     expect(description.querySelector('b')).toBeNull();
     // A posting may offer several arrangements: Wellfound's "Onsite or remote".
-    for (const saved of [
-      'Acme · www.linkedin.com',
-      'Remote, EU',
-      'on-site or remote',
-      '2 days ago',
-    ]) {
+    for (const saved of ['Acme', 'linkedin.com', 'Remote, EU', 'on-site or remote', '2 days ago']) {
       expect(within(page).getByText(saved)).toBeTruthy();
     }
     expect(within(page).getByText('pending')).toBeTruthy();
@@ -171,7 +179,7 @@ describe("a job's page", () => {
     expect(page.textContent).not.toContain('Build fast UIs\nApply');
   });
 
-  /** Each description list's terms, in order: the key facts first, then the rest of the record. */
+  /** Each description list's terms, in order: who and where, when, then the rest of the record. */
   const factLists = (page: HTMLElement) =>
     [...page.querySelectorAll('dl')].map((dl) =>
       [...dl.querySelectorAll('dt')].map((dt) => dt.firstChild?.textContent),
@@ -179,7 +187,7 @@ describe("a job's page", () => {
 
   // The heading is in the body, over the facts a reader checks first; the header bar carries
   // a copy of it, on one line, for while the description scrolls.
-  it('leads with the title, then posted, location and seen, and names the job in the bar too', async () => {
+  it('leads with the title, then company, website and location, then posted and seen, and names the job in the bar too', async () => {
     at('/jobs/7');
     const page = await waitFor(jobPage);
     const title = await within(page).findByRole('heading', { level: 1, name: 'Frontend Engineer' });
@@ -187,8 +195,10 @@ describe("a job's page", () => {
     const bar = screen.getByRole('link', { name: 'Back to list' }).closest('header')!;
     expect(within(bar).getByText('Frontend Engineer')).toBeTruthy();
     expect(within(bar).queryByRole('heading')).toBeNull();
+    // A LinkedIn job's board is its website, so no Found on.
     expect(factLists(page)).toEqual([
-      ['Posted', 'Location', 'Seen'],
+      ['Company', 'Website', 'Location'],
+      ['Posted', 'Seen'],
       ['Work type', 'Ghost check', 'Also at'],
     ]);
   });
@@ -197,12 +207,164 @@ describe("a job's page", () => {
     fetchJob.mockResolvedValue({
       ...DETAIL,
       posted: null,
+      blocks: { ...DETAIL.blocks, places: [] },
       facts: { ...DETAIL.facts, location: undefined },
     });
     at('/jobs/7');
     const page = await waitFor(jobPage);
     await within(page).findByText('Seen');
-    expect(factLists(page)[0]).toEqual(['Seen']);
+    expect(factLists(page).slice(0, 2)).toEqual([['Company', 'Website'], ['Seen']]);
+  });
+
+  /** One row of the company, website and location column, found by its label. */
+  const blockRow = (page: HTMLElement, label: string) =>
+    within(page).getByText(label, { selector: 'dt' }).closest('div')!;
+  const openRow = async (label: string) => {
+    at('/jobs/7');
+    const page = await waitFor(jobPage);
+    await within(page).findByText(label, { selector: 'dt' });
+    return { page, row: blockRow(page, label) };
+  };
+  const PLACES = ['Berlin, Germany', 'Kochi', 'Remote, EU', 'Oslo, Norway', 'Lisbon, Portugal'].map(
+    (text) => ({ text, entry: text, blockedBy: [] }),
+  );
+
+  // A Google result opens on another site, so the board it was found on is a fact of its own.
+  it('names the board it was found on when that is not the website', async () => {
+    fetchJob.mockResolvedValue({
+      ...DETAIL,
+      site: 'www.google.com',
+      url: 'https://www.jobright.ai/jobs/info/7',
+      blocks: { ...DETAIL.blocks, website: { entry: 'jobright.ai', blockedBy: [] } },
+    });
+    at('/jobs/7');
+    const page = await waitFor(jobPage);
+    const found = (await within(page).findByText('Found on')).closest('div')!;
+    expect(within(found).getByText('www.google.com')).toBeTruthy();
+    expect(within(blockRow(page, 'Website')).getByText('jobright.ai')).toBeTruthy();
+  });
+
+  it('blocks the company by adding it to its list, and offers to unblock it once the job reads blocked', async () => {
+    const { row } = await openRow('Company');
+    const block = within(row).getByRole('button', { name: 'Block company Acme' });
+    expect(block.textContent).toBe('Block');
+    fetchJob.mockResolvedValue({
+      ...DETAIL,
+      blocks: { ...DETAIL.blocks, company: { entry: 'Acme', blockedBy: ['Acme'] } },
+    });
+
+    fireEvent.click(block);
+
+    const unblock = await within(row).findByRole('button', { name: 'Unblock company Acme' });
+    expect(unblock.textContent).toBe('Unblock');
+    expect(patchSettingsList).toHaveBeenCalledTimes(1);
+    expect(patchSettingsList).toHaveBeenCalledWith({
+      key: 'blacklistedCompanies',
+      add: ['Acme'],
+      remove: [],
+    });
+  });
+
+  it('unblocks a website by removing every entry that blocks it, and names them', async () => {
+    const { row } = await openRow('Website');
+    const unblock = within(row).getByRole('button', { name: /^Unblock/ });
+    expect(unblock.textContent).toBe('Unblock linkedin.com, linkedin.com/jobs');
+    expect(unblock.getAttribute('aria-label')).toContain('website linkedin.com');
+
+    fireEvent.click(unblock);
+
+    await waitFor(() =>
+      expect(patchSettingsList).toHaveBeenCalledWith({
+        key: 'blacklistedUrls',
+        add: [],
+        remove: ['linkedin.com', 'linkedin.com/jobs'],
+      }),
+    );
+  });
+
+  it('shows a chip per place, pressed when blocked, each press toggling that place alone', async () => {
+    const { row } = await openRow('Location');
+    const germany = within(row).getByRole('button', { name: 'Block Berlin, Germany' });
+    const kochi = within(row).getByRole('button', { name: 'Block Kochi' });
+    expect(germany.getAttribute('aria-pressed')).toBe('true');
+    expect(kochi.getAttribute('aria-pressed')).toBe('false');
+    // A pointer learns what a press does from the tooltip; the name stays put for a toggle.
+    expect(germany.getAttribute('title')).toBe('Unblock Berlin, Germany');
+    expect(kochi.getAttribute('title')).toBe('Block Kochi');
+    // The board's text lists more than one place, so it is shown beside them.
+    expect(within(row).getByText('Berlin, Germany; Kochi; Remote, EU')).toBeTruthy();
+
+    fireEvent.click(kochi);
+    await waitFor(() =>
+      expect(patchSettingsList).toHaveBeenLastCalledWith({
+        key: 'excludedLocations',
+        add: ['Kochi'],
+        remove: [],
+      }),
+    );
+    await waitFor(() => expect(germany.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(germany);
+    await waitFor(() =>
+      expect(patchSettingsList).toHaveBeenLastCalledWith({
+        key: 'excludedLocations',
+        add: [],
+        remove: ['germany'],
+      }),
+    );
+  });
+
+  it('shows three places and a chip for the rest, which lists them and shows them on a press', async () => {
+    fetchJob.mockResolvedValue({ ...DETAIL, blocks: { ...DETAIL.blocks, places: PLACES } });
+    const { row } = await openRow('Location');
+    expect(within(row).getAllByRole('button', { name: /^Block / })).toHaveLength(3);
+    const more = within(row).getByRole('button', { name: '+2 more' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(more.getAttribute('title')).toBe('Oslo, Norway, Lisbon, Portugal');
+
+    fireEvent.click(more);
+
+    expect(within(row).getAllByRole('button', { name: /^Block / })).toHaveLength(5);
+    expect(within(row).queryByRole('button', { name: '+2 more' })).toBeNull();
+    // The pressed button is gone, so focus lands on the first place it revealed.
+    expect(document.activeElement?.textContent).toBe('Oslo, Norway');
+  });
+
+  it("shows a board's place count as text, with nothing to press", async () => {
+    fetchJob.mockResolvedValue({
+      ...DETAIL,
+      blocks: { ...DETAIL.blocks, places: [] },
+      facts: { ...DETAIL.facts, location: '2 Locations' },
+    });
+    const { row } = await openRow('Location');
+    expect(within(row).getByText('2 Locations')).toBeTruthy();
+    expect(within(row).queryByRole('button')).toBeNull();
+  });
+
+  it('says a save is in progress, and is ready from the first paint', async () => {
+    let finish: (value: unknown) => void = () => {};
+    patchSettingsList.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { row } = await openRow('Company');
+    const block = within(row).getByRole('button', { name: 'Block company Acme' });
+    expect(block.hasAttribute('disabled')).toBe(false);
+
+    fireEvent.click(block);
+
+    await waitFor(() => expect(block.textContent).toBe('Saving…'));
+    expect(block.hasAttribute('disabled')).toBe(true);
+    await act(async () => finish({}));
+    await waitFor(() => expect(block.textContent).toBe('Block'));
+  });
+
+  it('shows why a block was not saved, under its own row only', async () => {
+    patchSettingsList.mockRejectedValue(new Error('settings 500: disk full'));
+    const { page, row } = await openRow('Company');
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Block company Acme' }));
+
+    const alert = await within(row).findByRole('alert');
+    expect(alert.textContent).toBe('settings 500: disk full');
+    expect(within(page).getAllByRole('alert')).toHaveLength(1);
+    expect(within(blockRow(page, 'Website')).queryByRole('alert')).toBeNull();
   });
 
   it("shows the apply form's questions in a block of their own, and none without a form", async () => {

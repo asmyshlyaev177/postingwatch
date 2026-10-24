@@ -223,6 +223,7 @@ export function factsFromPage(
   if (meta.botWall || !pageText) return facts;
 
   const handler = parserOf(facts, parser);
+  facts.handler = handler.name;
   const html = meta.html ?? '';
   if (handler.parseWorkTypes !== undefined) {
     const workTypes = handler.parseWorkTypes(html, effectiveUrl);

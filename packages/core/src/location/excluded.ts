@@ -7,7 +7,7 @@ import type { CityReadings, Place } from './place-resolve.js';
 export type ExclusionVerdict = 'excluded' | 'not-excluded' | 'uncertain';
 
 /** A country entry ("india", "usa", "ind"); a city or region entry is matched by name instead. */
-const countryOfEntry = (entry: string): string | null =>
+export const countryOfEntry = (entry: string): string | null =>
   countryNamed(entry) ?? countryCoded(entry.trim().toUpperCase());
 
 // Keyed by the list itself: a rebuilt config replaces config.excludedLocations

@@ -41,6 +41,8 @@ export function quietEnv(dataDir: string): Record<string, string> {
     MAX_AGE_DAYS: '3',
     MERGED_PROMPT: '',
     OPENROUTER_API_KEY: '',
+    // A test that reads a careers page through the job names call turns it on itself.
+    EXTRACT_MODEL: '',
     MIN_MONTHLY_SALARY_USD: '0',
     CHECK_LANGUAGE_REQUIREMENTS: 'false',
     EXCLUDED_LOCATIONS: '',
@@ -437,6 +439,8 @@ export interface FakeModel {
   calls: Array<string | null>;
   /** Each chat call's prompt, in the order of `calls`. */
   prompts: string[];
+  /** Each chat call's model, in the order of `calls`. */
+  models: string[];
   /** Hold the next `n` chat calls open, as a stalled provider does, then answer again. */
   stallNext(n: number): void;
   /** Hold every chat call open until set back: the model is down. */
@@ -446,11 +450,12 @@ export interface FakeModel {
   close(): Promise<void>;
 }
 
-function getPromptOf(body: string): string {
-  const { messages = [] } = JSON.parse(body) as {
+function readChatRequest(body: string): { prompt: string; model: string } {
+  const { messages = [], model = '' } = JSON.parse(body) as {
     messages?: Array<{ role: string; content: string }>;
+    model?: string;
   };
-  return messages.find((m) => m.role === 'user')?.content ?? '';
+  return { prompt: messages.find((m) => m.role === 'user')?.content ?? '', model };
 }
 
 /** The posting a chat call asks about, by the `Title:` line the classifier's listing header opens with; it sends no URL. */
@@ -461,14 +466,17 @@ const getPostingOf = (prompt: string): string | null => /^Title: (.+)$/m.exec(pr
  * the posting or never answered, so the classifier's own timeout gives up.
  */
 export async function startFakeModel(
-  answerFor: (posting: string | null) => Record<string, unknown> = () => ({ isJob: true }),
+  answerFor: (posting: string | null, model: string) => Record<string, unknown> = () => ({
+    isJob: true,
+  }),
 ): Promise<FakeModel> {
   const calls: Array<string | null> = [];
   const prompts: string[] = [];
+  const models: string[] = [];
   let stalls = 0;
   let down = false;
   let unknown = false;
-  const answerChat = (res: http.ServerResponse, posting: string | null): void => {
+  const answerChat = (res: http.ServerResponse, posting: string | null, model: string): void => {
     if (down) return;
     if (unknown) {
       res.writeHead(400, { 'content-type': 'application/json' });
@@ -480,24 +488,26 @@ export async function startFakeModel(
       return;
     }
     res.writeHead(200, { 'content-type': 'application/json' });
-    const content = JSON.stringify(answerFor(posting));
+    const content = JSON.stringify(answerFor(posting, model));
     res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
-      const prompt = getPromptOf(body);
+      const { prompt, model } = readChatRequest(body);
       const posting = getPostingOf(prompt);
       calls.push(posting);
       prompts.push(prompt);
-      answerChat(res, posting);
+      models.push(model);
+      answerChat(res, posting, model);
     });
   });
   return {
     url: await listenOnFreePort(server),
     calls,
     prompts,
+    models,
     stallNext: (n) => {
       stalls = n;
     },

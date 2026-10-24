@@ -51,6 +51,8 @@ export interface JobFacts {
   resolvedUrl?: string;
   /** The board's host, the extension's LinkedIn postings included: `www.linkedin.com`. */
   site: string;
+  /** The fetcher handler that read the page; `GENERIC_HANDLER` means no board handler knew it. */
+  handler?: string;
   title?: string;
   company?: string;
   /** Raw posting-date text, parsed at classification. */
@@ -75,6 +77,9 @@ export interface JobFacts {
   botWall?: BotWallKind;
   networkIdleTimedOut?: boolean;
 }
+
+/** The handler of a page no board handler claims: its JSON-LD description is often one paragraph, so the gates read the page text (./CLAUDE.md). */
+export const GENERIC_HANDLER = 'generic';
 
 /** A check a person or the solver can clear, or a refusal nothing clears. */
 export const BOT_WALL_KINDS = ['challenge', 'block'] as const;

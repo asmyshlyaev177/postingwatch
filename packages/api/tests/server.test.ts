@@ -137,7 +137,15 @@ import { readBrowserContainerStatus, startBrowserContainerRefresh } from '#src/c
 import { stopFetchSchedule } from '#src/fetch-schedule.js';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
-import type { FetchSchedule, Health, Job, JobCounts, JobsPage, SiteReport } from '#src/contract.js';
+import type {
+  FetchSchedule,
+  Health,
+  Job,
+  JobCounts,
+  JobDetail,
+  JobsPage,
+  SiteReport,
+} from '#src/contract.js';
 import { connect, openedOf, sendRawHandshake } from './socket-client.js';
 
 let app: App;
@@ -354,7 +362,24 @@ describe('one job', () => {
 
     const res = await call('GET', `/api/jobs/${id}`);
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ...listed, facts: submitted });
+    expect(res.json).toEqual({ ...listed, facts: submitted, blocks: expect.anything() });
+  });
+
+  it('says what each block list would add for the job and which entries block it', async () => {
+    const submitted = {
+      ...facts('https://www.blocks.test/jobs/1', 'Blocks role'),
+      company: 'Acme, Inc.',
+    };
+    const id = (await call('POST', '/api/jobs', submitted)).json.id as number;
+    await call('PATCH', '/api/settings', { blacklistedUrls: ['blocks.test', 'blocks.test/jobs'] });
+
+    const { json } = await call('GET', `/api/jobs/${id}`);
+    await call('PATCH', '/api/settings', { blacklistedUrls: [] });
+    expect((json as JobDetail).blocks).toEqual({
+      company: { entry: 'Acme, Inc.', blockedBy: [] },
+      website: { entry: 'blocks.test', blockedBy: ['blocks.test', 'blocks.test/jobs'] },
+      places: [],
+    });
   });
 
   it('refuses an apply form that is not a list of labelled questions', async () => {
@@ -749,6 +774,36 @@ describe('settings', () => {
     expect(config.keywords).toEqual(['svelte']);
     // The window the job list defaults to is read off the same config.
     expect(((await call('GET', '/api/health')).json as { maxAgeDays: number }).maxAgeDays).toBe(12);
+  });
+
+  // The server reads the list and writes it in one step, so a tab holding an older copy
+  // cannot drop an entry another tab added.
+  it('adds to and removes from one list, keeping what else it holds', async () => {
+    await call('PATCH', '/api/settings', { blacklistedCompanies: ['Globex'] });
+    const lists = (body: object) => call('POST', '/api/settings/lists', body);
+
+    const added = await lists({ key: 'blacklistedCompanies', add: ['Alation, Inc.'], remove: [] });
+    expect(added.status).toBe(200);
+    expect((added.json as SettingsView).blacklistedCompanies).toEqual(['Globex', 'Alation, Inc.']);
+    expect(config.blacklistedCompanies).toEqual(['Globex', 'Alation, Inc.']);
+
+    const again = await lists({ key: 'blacklistedCompanies', add: ['Alation, Inc.'], remove: [] });
+    expect((again.json as SettingsView).blacklistedCompanies).toEqual(['Globex', 'Alation, Inc.']);
+
+    const removed = await lists({
+      key: 'blacklistedCompanies',
+      add: [],
+      remove: ['Alation, Inc.'],
+    });
+    expect((removed.json as SettingsView).blacklistedCompanies).toEqual(['Globex']);
+    expect(config.blacklistedCompanies).toEqual(['Globex']);
+
+    expect((await lists({ key: 'keywords', add: ['x'], remove: [] })).status).toBe(400);
+    // A list matches without case, so an entry differing only in case is already there.
+    await lists({ key: 'excludedLocations', add: ['Kochi'], remove: [] });
+    const twice = await lists({ key: 'excludedLocations', add: ['KOCHI'], remove: [] });
+    expect((twice.json as SettingsView).excludedLocations).toEqual(['kochi']);
+    await call('PATCH', '/api/settings', { blacklistedCompanies: [], excludedLocations: [] });
   });
 
   it('names what was wrong and changes nothing', async () => {

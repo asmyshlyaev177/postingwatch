@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { shownOptions } from '@postingwatch/core/apply-questions';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
@@ -6,9 +7,10 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { Link, useLocation, useNavigate } from 'react-router';
-import type { GhostAssessment, JobDetail } from '../api';
+import type { GhostAssessment, JobDetail, SettingsListEdit } from '../api';
 import { checkGhost } from '../api';
 import { jobKey, useJob } from '../hooks/useJobs';
+import { useEditSettingsList } from '../hooks/useSettings';
 import { DATE_FONT, DATE_TIME, formatPosted } from '../lib/dates';
 import { isLikelyGhost } from '../list';
 import { JOBS_PATH, jobPath, oneStepFurther, stepsToList } from '../routes';
@@ -102,18 +104,15 @@ function BackToList() {
   );
 }
 
-/** Under the title: who posted it, where it stands, and the posting itself. */
+/** Under the title: where it stands, and the posting itself. */
 function JobSummary({ job }: { job: JobDetail }) {
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        {[job.company, job.site].filter(Boolean).join(' · ')}
-      </p>
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge job={job} />
         {isLikelyGhost(job) && <GhostChip ghost={job.ghost} />}
       </div>
-      <ExternalUrl url={job.url} />
+      <ExternalUrl url={job.url} isLead />
     </>
   );
 }
@@ -141,11 +140,11 @@ function JobDetails({ job }: { job: JobDetail }) {
   return (
     <>
       {/* What a reader checks first, read at a glance; the rest of the record follows. */}
+      <BlockableFacts job={job} />
       <dl className="flex flex-wrap gap-x-8 gap-y-2">
         <KeyFact label="Posted">
           {job.posted && <span className={DATE_FONT}>{formatPosted(job.posted)}</span>}
         </KeyFact>
-        <KeyFact label="Location">{facts.location}</KeyFact>
         <KeyFact label="Seen">
           <Time ms={job.createdAt} />
         </KeyFact>
@@ -180,6 +179,7 @@ function JobDetails({ job }: { job: JobDetail }) {
             </>
           )}
         </Fact>
+        <Fact label="Found on">{getFoundOn(job)}</Fact>
         <Fact label="Also at">
           {aliases.length > 0 && (
             <ul>
@@ -211,6 +211,207 @@ function JobDetails({ job }: { job: JobDetail }) {
         </section>
       )}
     </>
+  );
+}
+
+/** The board the job was found on, when the posting itself lives elsewhere (a Google result). */
+function getFoundOn(job: JobDetail): string | null {
+  const board = job.site.toLowerCase().replace(/^www\./, '');
+  return board === job.blocks.website?.entry ? null : job.site;
+}
+
+type BlockReading = NonNullable<JobDetail['blocks']['company']>;
+type PlaceReading = JobDetail['blocks']['places'][number];
+type ListKey = SettingsListEdit['key'];
+
+/** What a press sends: the entry when free, every entry that blocks it when blocked. */
+const getEdit = (key: ListKey, reading: BlockReading): SettingsListEdit =>
+  reading.blockedBy.length > 0
+    ? { key, add: [], remove: reading.blockedBy }
+    : { key, add: [reading.entry], remove: [] };
+
+/** Company, website and location, each beside the settings list that can drop jobs like it. */
+function BlockableFacts({ job }: { job: JobDetail }) {
+  const { company, website, places } = job.blocks;
+  return (
+    <dl className="space-y-2">
+      {company && <BlockRow label="Company" listKey="blacklistedCompanies" reading={company} />}
+      {website && <BlockRow label="Website" listKey="blacklistedUrls" reading={website} />}
+      <LocationRow location={job.facts.location} places={places} />
+    </dl>
+  );
+}
+
+type BlockFactProps = { label: string; children: React.ReactNode; error: Error | null };
+
+/** A label, its value and controls, and the reason a save from this row failed. */
+function BlockFact({ label, children, error }: BlockFactProps) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <dt className="w-20 shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        {children}
+        {error && (
+          <p role="alert" className="basis-full break-words text-xs text-destructive">
+            {error.message}
+          </p>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+// Half-transparent pink, solid on hover; dark text in both states, as white on pink-500 is 3.5:1.
+const BLOCK_FILL =
+  'border border-pink-500/60 bg-pink-500/50 text-foreground hover:bg-pink-500 hover:text-foreground';
+// A long name wraps inside its button rather than running past the row on a phone.
+const WRAPPING = 'h-auto min-h-7 whitespace-normal py-1 text-left';
+
+/** The visible text: Unblock names the entries it removes when they are not the value shown. */
+function getBlockText(reading: BlockReading): string {
+  const { entry, blockedBy } = reading;
+  if (blockedBy.length === 0) return 'Block';
+  const isEntryAlone = blockedBy.length === 1 && blockedBy[0] === entry;
+  return isEntryAlone ? 'Unblock' : `Unblock ${blockedBy.join(', ')}`;
+}
+
+/** Names the row and its value, so a screen reader's list of buttons is not three "Block"s. */
+function getBlockName(text: string, label: string, entry: string): string {
+  const fact = `${label.toLowerCase()} ${entry}`;
+  return text === 'Block' || text === 'Unblock' ? `${text} ${fact}` : `${text} (${fact})`;
+}
+
+type BlockRowProps = { label: string; listKey: ListKey; reading: BlockReading };
+
+/** One list edit on the server; the job keeps its status until a fetch drops it. */
+function BlockRow({ label, listKey, reading }: BlockRowProps) {
+  const edit = useEditSettingsList();
+  const isBlocked = reading.blockedBy.length > 0;
+  const text = getBlockText(reading);
+  return (
+    <BlockFact label={label} error={edit.error}>
+      <span className="min-w-0 break-words">{reading.entry}</span>
+      <Button
+        type="button"
+        variant={isBlocked ? 'default' : 'outline'}
+        size="sm"
+        className={isBlocked ? WRAPPING : `${BLOCK_FILL} ${WRAPPING}`}
+        aria-label={getBlockName(text, label, reading.entry)}
+        disabled={edit.isPending}
+        onClick={() => edit.mutate(getEdit(listKey, reading))}
+      >
+        {edit.isPending ? 'Saving…' : text}
+      </Button>
+    </BlockFact>
+  );
+}
+
+/** Three chips at most before the rest fold into one. */
+const SHOWN_PLACES = 3;
+
+type LocationRowProps = { location: string | undefined; places: PlaceReading[] };
+
+/** The board's text when no chip repeats it, then a chip per place a reader can block. */
+function LocationRow({ location, places }: LocationRowProps) {
+  const edit = useEditSettingsList();
+  const isTextShown = location !== undefined && !places.some((p) => p.text === location);
+  if (!isTextShown && places.length === 0) return null;
+  return (
+    <BlockFact label="Location" error={edit.error}>
+      {isTextShown && <span className="min-w-0 break-words">{location}</span>}
+      {places.length > 0 && (
+        <PlaceChips
+          places={places}
+          isPending={edit.isPending}
+          onToggle={(place) => edit.mutate(getEdit('excludedLocations', place))}
+        />
+      )}
+    </BlockFact>
+  );
+}
+
+type PlaceChipsProps = {
+  places: PlaceReading[];
+  isPending: boolean;
+  onToggle: (place: PlaceReading) => void;
+};
+
+function PlaceChips({ places, isPending, onToggle }: PlaceChipsProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const firstHidden = useRef<HTMLButtonElement>(null);
+  const isFolded = places.length > SHOWN_PLACES && !isExpanded;
+  const shown = isFolded ? places.slice(0, SHOWN_PLACES) : places;
+  const hidden = places.slice(SHOWN_PLACES);
+  // The fold button goes once pressed, so focus moves to the first place it revealed.
+  const expand = () => {
+    flushSync(() => setIsExpanded(true));
+    firstHidden.current?.focus();
+  };
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {shown.map((place, i) => (
+        <li key={place.entry}>
+          <PlaceChip
+            ref={i === SHOWN_PLACES ? firstHidden : undefined}
+            place={place}
+            isDisabled={isPending}
+            onToggle={onToggle}
+          />
+        </li>
+      ))}
+      {isFolded && (
+        <li>
+          <MorePlaces hidden={hidden} onExpand={expand} />
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** The places past the first three: named in its tooltip, shown in full on a press. */
+function MorePlaces({ hidden, onExpand }: { hidden: PlaceReading[]; onExpand: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={false}
+      title={hidden.map((p) => p.text).join(', ')}
+      onClick={onExpand}
+      className={`${CHIP} border-border bg-background text-foreground hover:bg-muted`}
+    >
+      +{hidden.length} more
+    </button>
+  );
+}
+
+const CHIP =
+  'rounded-full border px-2.5 py-1 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
+const CHIP_BLOCKED = 'border-primary bg-primary text-primary-foreground hover:bg-primary/90';
+
+type PlaceChipProps = {
+  ref?: React.Ref<HTMLButtonElement>;
+  place: PlaceReading;
+  isDisabled: boolean;
+  onToggle: (place: PlaceReading) => void;
+};
+
+/** A toggle: its name stays "Block <place>" and `aria-pressed` says whether it is blocked. */
+function PlaceChip({ ref, place, isDisabled, onToggle }: PlaceChipProps) {
+  const isBlocked = place.blockedBy.length > 0;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-pressed={isBlocked}
+      aria-label={`Block ${place.text}`}
+      title={isBlocked ? `Unblock ${place.text}` : `Block ${place.text}`}
+      disabled={isDisabled}
+      onClick={() => onToggle(place)}
+      className={`${CHIP} ${isBlocked ? CHIP_BLOCKED : BLOCK_FILL}`}
+    >
+      {place.text}
+    </button>
   );
 }
 
@@ -320,15 +521,20 @@ function KeyFact({ label, children }: FactProps) {
   );
 }
 
-function ExternalUrl({ url }: { url: string }) {
+type ExternalUrlProps = {
+  url: string;
+  /** The posting's own address: a full-width row, tall enough to hit on a phone. */
+  isLead?: boolean;
+};
+
+function ExternalUrl({ url, isLead = false }: ExternalUrlProps) {
+  // py-2 at text-sm makes the lead a 36px target; -mx-2 widens it past the text without moving it.
+  const size = isLead
+    ? 'block -mx-2 rounded-md px-2 py-2 text-sm hover:bg-muted'
+    : 'inline-block py-1 text-xs';
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="break-all text-xs text-primary hover:underline"
-    >
-      {url}
+    <a href={url} target="_blank" rel="noreferrer" className={`${size} break-all text-primary`}>
+      <span className="hover:underline">{url}</span>
       <ExternalLink className="ml-1 inline h-3 w-3" aria-hidden />
     </a>
   );

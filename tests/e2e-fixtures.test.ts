@@ -4,13 +4,18 @@
  * e2e run reported a posting missing minutes in.
  */
 import { describe, it, expect } from 'vitest';
-import { computeSimhash, hammingDistance } from '@postingwatch/core/simhash';
+import {
+  computeDescriptionSimhash,
+  computeSimhash,
+  hammingDistance,
+} from '@postingwatch/core/simhash';
 import { config } from '@postingwatch/core/config';
 import { description } from './e2e/scenarios/html.js';
 import type { Posting } from './e2e/scenarios/html.js';
 import { ARC_POSTINGS } from './e2e/scenarios/arc.js';
 import { CLOSED_FORM, FORM_POSTINGS } from './e2e/scenarios/apply-forms.js';
 import { ASHBY_POSTINGS } from './e2e/scenarios/ashby.js';
+import { ABOUT_THE_ROLE, CAREERS_BANNER } from './e2e/scenarios/careers-site.js';
 import { COPIED_POSTING } from './e2e/scenarios/copies.js';
 import { driftPostings } from './e2e/scenarios/drift.js';
 import { INDEED_SEARCHES } from './e2e/scenarios/indeed.js';
@@ -50,10 +55,12 @@ const postings: Posting[] = [
 
 // What the classifier fingerprints: the title, then the parsed description.
 const fingerprint = (p: Posting) => computeSimhash(`${p.title}\n${description(p)}`);
+// The careers page's title is its banner <h1> and its description the JSON-LD paragraph.
+const careersPrint = computeDescriptionSimhash(CAREERS_BANNER, ABOUT_THE_ROLE);
 
 describe('e2e fixture postings', () => {
   it('sit well past the merge distance from one another', () => {
-    const prints = postings.map(fingerprint);
+    const prints = [...postings.map(fingerprint), careersPrint];
     let closest = Infinity;
     for (let i = 0; i < prints.length; i++) {
       for (let j = i + 1; j < prints.length; j++) {

@@ -5,8 +5,7 @@ import { parseBotBypassMode } from './bot-bypass-modes.js';
 import type { BotBypassMode } from './bot-bypass-modes.js';
 import type { BrowserContainerMode } from './browser-container-modes.js';
 import { readSettingsFile } from './settings-file.js';
-import { readSettingsFromEnv } from './settings-registry.js';
-import { MULTILINE_KEYS } from './settings-schema.js';
+import { readSettingsFromEnv, toEnvValue } from './settings-registry.js';
 import type { Settings } from './settings-registry.js';
 
 // Imported from here, a path comes with settings.jsonc applied.
@@ -31,8 +30,8 @@ function applySettingsFile(values: Record<string, unknown>): void {
   keysFromSettingsFile = new Set();
   for (const [key, value] of Object.entries(values)) {
     if (shellEnv.has(key) || value === null || value === undefined) continue;
-    const separator = MULTILINE_KEYS.has(key) ? '\n' : ',';
-    process.env[key] = Array.isArray(value) ? value.join(separator) : String(value);
+    // The file's arrays join as a save joins them, or one entry holding a comma reads as two.
+    process.env[key] = Array.isArray(value) ? toEnvValue(value as string[], key) : String(value);
     keysFromSettingsFile.add(key);
   }
 }
@@ -135,6 +134,8 @@ function buildConfig() {
       paidModel: s.openrouterPaidModel,
       /** Asked first through the Decisions API; blank turns the pre-screen off. */
       prescreenModel: s.prescreenModel,
+      /** Names the job on a page no board handler read; blank keeps the page's own names. */
+      extractModel: s.extractModel,
     },
 
     llm: {

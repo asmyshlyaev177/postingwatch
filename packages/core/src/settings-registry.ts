@@ -32,6 +32,15 @@ export interface SettingSpec<K extends SettingKey> {
 }
 
 const lowercased = (raw: string): string[] => splitList(raw).map((s) => s.toLowerCase());
+// One entry a line, as the file and a fetch run join them, so "Alation, Inc." stays one entry;
+// a shell's one-line value is still a comma list.
+const readLineEntries = (raw: string): string[] =>
+  raw.includes('\n')
+    ? raw
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : splitList(raw);
 // One entry a line, as the file and a fetch run join them. A shell's comma list still splits, up
 // to a `re:` entry, which runs to the line's end: its quantifiers hold commas and its \D is not \d.
 const readUrlEntries = (raw: string): string[] =>
@@ -108,6 +117,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     env: 'BLACKLISTED_COMPANIES',
     default: ['Jobgether'],
     note: 'Dropped before dedup. Word-boundary, case-insensitive.',
+    parse: readLineEntries,
   },
   blacklistedUrls: {
     env: 'BLACKLISTED_URLS',
@@ -195,7 +205,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     env: 'EXCLUDED_LOCATIONS',
     default: [],
     note: 'Matched against the location the classifier detected.',
-    parse: lowercased,
+    parse: (raw) => readLineEntries(raw).map((s) => s.toLowerCase()),
   },
   minMonthlySalaryUsd: {
     env: 'MIN_MONTHLY_SALARY_USD',
@@ -242,6 +252,11 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
     env: 'PRESCREEN_MODEL',
     default: 'typesafe/jev-1.14',
     note: 'Decision model asked before the main model (OpenRouter Decisions API); a posting it is sure fails a gate is dropped without the main model. Empty turns it off.',
+  },
+  extractModel: {
+    env: 'EXTRACT_MODEL',
+    default: 'google/gemini-2.5-flash-lite',
+    note: "Cheap model that names the job (title, company) on a careers page no board handler knows. Empty keeps the page's own names.",
   },
   prescreenPrompt: {
     env: 'PRESCREEN_PROMPT',
@@ -572,7 +587,7 @@ export const noteFor = (envKey: string): string => NOTE_BY_ENV[envKey] ?? '';
 const TRUE_WORDS = new Set(['1', 'true', 'yes', 'on']);
 const FALSE_WORDS = new Set(['0', 'false', 'no', 'off']);
 
-/** Lists are comma-separated in the environment; prose keys keep their newlines. */
+/** A list as a shell writes it, comma-separated; the MULTILINE_KEYS lists are one entry a line. */
 export function splitList(raw: string): string[] {
   return raw
     .split(',')
@@ -583,7 +598,10 @@ export function splitList(raw: string): string[] {
 /** The environment form of a value: lists joined, everything else as text. */
 export function toEnvValue(value: Settings[SettingKey], envKey: string): string {
   if (!Array.isArray(value)) return String(value);
-  return value.join(MULTILINE_KEYS.has(envKey) ? '\n' : ',');
+  if (!MULTILINE_KEYS.has(envKey)) return value.join(',');
+  const lines = value.join('\n');
+  // One entry holding a comma has no newline to mark it as lines, and would read as a comma list.
+  return lines.includes(',') && !lines.includes('\n') ? `${lines}\n` : lines;
 }
 
 function readByType<K extends SettingKey>(spec: SettingSpec<K>, raw: string): Settings[K] {
@@ -615,7 +633,8 @@ export function readSetting<K extends SettingKey>(
   if (text === '' && (typeof spec.default !== 'string' || spec.blankIsDefault)) {
     return spec.default;
   }
-  if (spec.parse) return spec.parse(text);
+  // A list's reader trims each entry itself, and the trailing newline toEnvValue may add is its marker.
+  if (spec.parse) return spec.parse(Array.isArray(spec.default) ? raw : text);
   return readByType(spec, text);
 }
 

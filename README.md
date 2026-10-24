@@ -165,6 +165,7 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `NOTIFY_DEBOUNCE_MS` | `60000` | Quiet period before the digest goes out |
 | `OPENROUTER_API_KEY` / `OPENROUTER_PAID_MODEL` | — / `z-ai/glm-5.3-flashx` | The model every gate asks; both are needed while `MERGED_PROMPT` is set. The model is also the dashboard's Settings → AI model, which lists the tested ones |
 | `PRESCREEN_MODEL` | `typesafe/jev-1.14` | Decision model (OpenRouter Decisions API) asked before the main model; a posting it is sure fails a gate is dropped without the main model call. Empty turns it off |
+| `EXTRACT_MODEL` | `google/gemini-2.5-flash-lite` | Cheap model that names the job (title, company) on a careers page no board handler knows. Empty keeps the page's own names |
 | `PRESCREEN_PROMPT` | the shipped questions | The five yes/no questions the pre-screen asks, one `# field` section each with `YES:` and `NO:` criteria lines. Blank uses the shipped wording |
 | `OPENROUTER_URL` | `https://openrouter.ai/api` | OpenRouter, or the base URL of any OpenAI-compatible API |
 | `MERGED_PROMPT` | the shipped prompt | The one prompt per job that answers every model gate; blank turns them off |

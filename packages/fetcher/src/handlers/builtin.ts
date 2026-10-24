@@ -44,6 +44,19 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
+// A multi-location posting shows "4 Locations" and keeps the names in the label's Bootstrap
+// tooltip, one innermost <div> each; "; " is a place separator the classifier splits on.
+function parseLocationList(tooltip: string | undefined): string | null {
+  if (!tooltip) return null;
+  const $ = cheerio.load(tooltip);
+  const names = $('div')
+    .filter((_, div) => $(div).children('div').length === 0)
+    .map((_, div) => $(div).text().replace(/\s+/g, ' ').trim())
+    .get()
+    .filter(Boolean);
+  return names.length > 0 ? names.join('; ') : null;
+}
+
 // The grandparent block keeps "Hiring Remotely in Prague, CZE" whole; HQ rows
 // use fa-map-location-dot and are out. See CLAUDE.md.
 function parseLocation(html: string): string | null {
@@ -55,7 +68,10 @@ function parseLocation(html: string): string | null {
     const grandparent = $(el).parent().parent();
     const txt = grandparent.text().replace(/\s+/g, ' ').trim();
     if (txt && !/^HQ:/i.test(txt)) {
-      result = txt.slice(0, 200);
+      // Bootstrap renames data-bs-title once it has read it, so a page saved after load has the other.
+      const label = grandparent.find('[data-bs-toggle="tooltip"]');
+      const tooltip = label.attr('data-bs-title') ?? label.attr('data-bs-original-title');
+      result = parseLocationList(tooltip) ?? txt.slice(0, 200);
       return false;
     }
   });

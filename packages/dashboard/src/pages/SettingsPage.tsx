@@ -449,6 +449,15 @@ export function SettingsPage() {
                     />
                   </Field>
                   <Field
+                    label="Extraction model"
+                    hint="Names the job (title, company) on a careers page no board handler knows; blank keeps the page's own names"
+                  >
+                    <Input
+                      value={draft.extractModel}
+                      onChange={(e) => set('extractModel', e.target.value)}
+                    />
+                  </Field>
+                  <Field
                     label="Pre-screen questions"
                     hint="One # section per question with YES:/NO: lines. Blank uses the shipped wording"
                   >

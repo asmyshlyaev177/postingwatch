@@ -89,8 +89,10 @@ describe('builtinHandler.parseLocation', () => {
     );
   });
 
-  it('handles multi-location postings', () => {
-    expect(builtinHandler.parseLocation!(locFixture('builtin-detail-3.html'))).toBe('4 Locations');
+  it('reads the places behind an "N Locations" label, one per line of its tooltip', () => {
+    expect(builtinHandler.parseLocation!(locFixture('builtin-detail-3.html'))).toBe(
+      'Toronto, ON, CAN; Seattle, WA, USA; New York, NY, USA; San Francisco, CA, USA',
+    );
   });
 
   it('returns null when only HQ rows are present', () => {

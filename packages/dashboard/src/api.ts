@@ -17,6 +17,7 @@ import type {
   MonitorList,
   OpenedBrowser,
   SearchDraft,
+  SettingsListEdit,
   SettingsOptions,
   SettingsUpdate,
   SettingsView,
@@ -46,6 +47,7 @@ export type {
   SearchDraft,
   SecretKey,
   Settings,
+  SettingsListEdit,
   SettingsOptions,
   SettingsUpdate,
   SettingsView,
@@ -149,6 +151,12 @@ export function fetchOptions(): Promise<SettingsOptions> {
  *  settings as they now stand, so the form never guesses what it saved. */
 export function saveSettings(update: SettingsUpdate): Promise<SettingsView> {
   return sendJson('PATCH', '/api/settings', update);
+}
+
+/** Block or Unblock from a job's page: the API edits the stored list itself, so this tab's copy
+ *  of it, however old, drops no entry another tab added. */
+export function patchSettingsList(edit: SettingsListEdit): Promise<SettingsView> {
+  return sendJson('POST', '/api/settings/lists', edit);
 }
 
 /** The monitors the sweep window can be pinned to, as xrandr names them on the API's machine. */

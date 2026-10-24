@@ -17,7 +17,9 @@ import {
   submitJob,
 } from '@postingwatch/core/jobs';
 import { readHealth } from '@postingwatch/core/health/api-health';
+import { cityReadings } from '@postingwatch/core/location/cities';
 import { placeVerdicts } from '@postingwatch/core/location/place-verdicts';
+import { editBlockList, readJobBlocks } from '@postingwatch/core/block-readings';
 import { listMonitors } from '@postingwatch/core/monitors';
 import { testModelConnection } from '@postingwatch/core/llm';
 import { draftSearchSettings } from '@postingwatch/core/search-brief';
@@ -46,6 +48,7 @@ import {
   openBrowserRequest,
   placesRequest,
   searchBriefRequest,
+  settingsListEdit,
   recheckQuery,
   recheckResult,
   recordPollsRequest,
@@ -386,11 +389,13 @@ export function createApp(hooks: ServerHooks = {}): App {
   app.get('/api/jobs/:id', (req, res) => {
     const params = parse(jobIdParams, req.params, res);
     if (!params) return;
-    const detail: JobDetail | null = getJobDetail(params.id);
-    if (!detail) {
+    const view = getJobDetail(params.id);
+    if (!view) {
       res.status(404).json({ error: `no job ${params.id}` });
       return;
     }
+    // Typed by the contract, so core's readings must keep the shape the dashboard reads.
+    const detail: JobDetail = { ...view, blocks: readJobBlocks(view, config, cityReadings) };
     res.json(detail);
   });
 
@@ -467,6 +472,21 @@ export function createApp(hooks: ServerHooks = {}): App {
     reloadSettings();
     const body: SettingsView = readSettings();
     res.json(body);
+  });
+
+  // Block and Unblock on a job's page: the server reads the list and writes it in one step.
+  app.post('/api/settings/lists', (req, res) => {
+    const body = parse(settingsListEdit, req.body, res);
+    if (!body) return;
+    try {
+      // A hand edit to the file counts, as it does for a form seeded by GET.
+      reloadSettings();
+      const next = editBlockList(readSettings()[body.key], body.add, body.remove);
+      const saved: SettingsView = writeSettings({ [body.key]: next });
+      res.json(saved);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.patch('/api/settings', (req, res) => {

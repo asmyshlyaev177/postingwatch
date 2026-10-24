@@ -1,7 +1,7 @@
 {
   "name": "@postingwatch/llm-bench",
   "version": "0.1.0",
-  "description": "evalite benches for the merged prompt and the location fallback; probe-prescreen measures the decision-model pre-screen (accuracy per field, drops, wrong drops) over the fixtures and a seeded store sample, and --questions <file.json> merges a partial Record<field, {instructions, criteria}> over the default wording — run with pnpm --filter @postingwatch/llm-bench <script>",
+  "description": "evalite benches for the merged prompt and the location fallback; probe-prescreen measures the decision-model pre-screen (accuracy per field, drops, wrong drops) over the fixtures and a seeded store sample, and --questions <file.json> merges a partial Record<field, {instructions, criteria}> over the default wording — run with pnpm --filter @postingwatch/llm-bench <script>; probe-generic measures what the gates read on a careers page no board handler knows (fixtures/generic-cases.json, --add <url> --expect remote|in-person appends a case)",
   "type": "module",
   "private": true,
   "scripts": {
@@ -10,7 +10,8 @@
     "eval:location": "evalite run location.eval.ts",
     "eval:merged": "evalite run merged.eval.ts",
     "probe-listing": "tsx probe-listing.ts",
-    "probe-prescreen": "tsx prescreen-probe.ts"
+    "probe-prescreen": "tsx prescreen-probe.ts",
+    "probe-generic": "tsx probe-generic.ts"
   },
   "devDependencies": {
     "@postingwatch/core": "workspace:*",

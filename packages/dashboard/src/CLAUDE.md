@@ -16,6 +16,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 | the table, its columns and rows | [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | the controls above the list | [ListControls.tsx](./components/ListControls.tsx), [RangeSelect.tsx](./components/RangeSelect.tsx) |
 | a job's page, and the way back to the list | [pages/JobPage.tsx](./pages/JobPage.tsx) |
+| a job's company, website and location rows: what Block adds and Unblock removes comes from the API's `blocks` on the job, and a press is one `POST /api/settings/lists` (`useEditSettingsList`) | [pages/JobPage.tsx](./pages/JobPage.tsx), [useSettings.ts](./hooks/useSettings.ts) |
 | the status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | a board's posted value and the date font | [lib/dates.ts](./lib/dates.ts) |
 | the colours, and the contrast each text colour must clear | [index.css](./index.css), [tests/tokens.test.ts](../tests/tokens.test.ts) |

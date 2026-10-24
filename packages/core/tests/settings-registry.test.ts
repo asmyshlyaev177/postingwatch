@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import { readSetting, readSettingsFromEnv, SETTINGS, toEnvValue } from '#src/settings-registry.js';
 
 describe('readSetting', () => {
@@ -109,5 +110,43 @@ describe('BLACKLISTED_URLS', () => {
     expect(readSetting(spec, toEnvValue([String.raw`re:/\d{2,4}/`], spec.env))).toEqual([
       String.raw`re:/\d{2,4}/`,
     ]);
+  });
+});
+
+describe('a list whose entries may hold a comma', () => {
+  const companies = SETTINGS.blacklistedCompanies;
+  const places = SETTINGS.excludedLocations;
+  const roundTrip = <K extends 'blacklistedCompanies' | 'excludedLocations'>(
+    key: K,
+    list: string[],
+  ) => readSetting(SETTINGS[key], toEnvValue(list, SETTINGS[key].env));
+
+  it('reads back every entry it was written as, commas included', () => {
+    for (const list of [['Alation, Inc.'], ['Acme', 'Smith, Jones & Co'], []]) {
+      expect(roundTrip('blacklistedCompanies', list)).toEqual(list);
+    }
+    expect(roundTrip('excludedLocations', ['Moldova, Republic of'])).toEqual([
+      'moldova, republic of',
+    ]);
+  });
+
+  // What the settings schema lets through: trimmed entries, none blank, none holding a line break.
+  const entry = fc
+    .string({ minLength: 1, maxLength: 12 })
+    .map((s) => s.replace(/[\r\n]/g, ' ').trim())
+    .filter(Boolean);
+
+  it('round-trips any list the form can save', () => {
+    fc.assert(
+      fc.property(fc.array(entry, { maxLength: 6 }), (list) => {
+        expect(roundTrip('blacklistedCompanies', list)).toEqual(list);
+        expect(roundTrip('excludedLocations', list)).toEqual(list.map((e) => e.toLowerCase()));
+      }),
+    );
+  });
+
+  it('still reads a shell value as a comma list', () => {
+    expect(readSetting(companies, 'Acme, Globex')).toEqual(['Acme', 'Globex']);
+    expect(readSetting(places, 'Russia, Belarus')).toEqual(['russia', 'belarus']);
   });
 });

@@ -31,6 +31,7 @@ const VIEW = vi.hoisted(() => ({
   openrouterApiKey: '',
   openrouterPaidModel: 'z-ai/glm-5.3-flash',
   prescreenModel: 'typesafe/jev-1.14',
+  extractModel: 'google/gemini-2.5-flash-lite',
   prescreenPrompt: '# isJob\nIs it one posting?\nYES: one posting\nNO: a list',
   telegramEnabled: true,
   telegramBotToken: '',
@@ -295,6 +296,19 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(sent().prescreenModel).toBe('');
     expect(sent().prescreenPrompt).toBe(edited);
+  });
+
+  it('shows the extraction model and saves a blank one', async () => {
+    open();
+    await openTab('AI settings');
+    const model = (await screen.findByLabelText(/Extraction model/)) as HTMLInputElement;
+    expect(model.value).toBe(VIEW.extractModel);
+
+    fireEvent.change(model, { target: { value: '' } });
+    save();
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().extractModel).toBe('');
   });
 
   it('tests the model in the field with a key typed but not saved, and nothing is saved', async () => {

@@ -30,6 +30,8 @@ vi.mock('#src/llm.js', () => ({
 }));
 // The pre-screen passes everything unless a test makes it drop, so every gate below runs as before.
 vi.mock('#src/prescreen.js', () => ({ prescreenJob: vi.fn(async () => null) }));
+// A generic page keeps its handler's names unless a test has EXTRACT_MODEL name the job.
+vi.mock('#src/job-names.js', () => ({ extractJobNames: vi.fn(async () => null) }));
 
 import { withApplyQuestions } from '#src/apply-questions.js';
 import { postingModelText } from '#src/posting-input.js';
@@ -41,6 +43,7 @@ import { filterLinks, getJob, submitJob } from '#src/jobs.js';
 import type { JobRow } from '#src/jobs.js';
 import * as llm from '#src/llm.js';
 import * as prescreen from '#src/prescreen.js';
+import * as jobNames from '#src/job-names.js';
 import * as fmt from '#src/log-formats.js';
 import {
   clearModelOutage,
@@ -51,6 +54,7 @@ import {
 import { claimNextJob, completeJob, mergeJob, startWorker } from '#src/queue.js';
 import type { WorkerOptions } from '#src/queue.js';
 import { computeSimhash, findUrl } from '#src/urls.js';
+import { GENERIC_HANDLER } from '#src/types.js';
 import type { ClassifyOutcome, JobFacts, WorkType } from '#src/types.js';
 
 const URL_A = 'https://example.com/jobs/12345';
@@ -1002,6 +1006,68 @@ describe('a posting with an apply form', () => {
       applyQuestions: englishForm,
     });
     expect(out).toMatchObject({ status: 'dropped', reason: 'lang=description=DE' });
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page no board handler knows', () => {
+  const ENGLISH_LD =
+    'We are hiring a senior React and TypeScript engineer to build customer dashboards with our ' +
+    'product team, owning features from design to production. ';
+  const GERMAN_PAGE =
+    'Wir suchen einen erfahrenen Frontend-Entwickler für unser Team in Berlin. Du entwickelst ' +
+    'moderne Webanwendungen mit React und TypeScript und arbeitest eng mit Produkt und Design zusammen. ';
+  const generic = (extra: Partial<JobFacts> = {}) =>
+    classify({
+      handler: GENERIC_HANDLER,
+      title: 'Infinite Possibilities. One Team',
+      company: 'admin@gmail.com',
+      description: ENGLISH_LD.repeat(3),
+      ...extra,
+    });
+  const named = (names: { title?: string; company?: string }) =>
+    vi.mocked(jobNames.extractJobNames).mockResolvedValue(names);
+
+  it('screens the language on the page text, not the JSON-LD description', async () => {
+    const out = await generic({ text: GERMAN_PAGE.repeat(3) });
+    expect(out, JSON.stringify(out)).toMatchObject({
+      status: 'dropped',
+      reason: 'lang=pageText=DE',
+    });
+  });
+
+  it('stores a drop under the names EXTRACT_MODEL gave', async () => {
+    named({ title: 'Senior React Developer', company: 'Indium' });
+    vi.mocked(llm.classifyJobPage).mockResolvedValue({ isJob: false });
+    const out = await generic();
+    expect(out, JSON.stringify(out)).toMatchObject({
+      status: 'dropped',
+      reason: 'isJob=false',
+      title: 'Senior React Developer',
+      company: 'Indium',
+    });
+  });
+
+  it('drops an extracted company on BLACKLISTED_COMPANIES', async () => {
+    config.blacklistedCompanies = ['Indium'];
+    named({ title: 'Senior React Developer', company: 'Indium' });
+    const out = await generic();
+    expect(out, JSON.stringify(out)).toMatchObject({
+      status: 'dropped',
+      reason: 'blacklisted-company=Indium',
+      company: 'Indium',
+    });
+    expect(llm.classifyJobPage).not.toHaveBeenCalled();
+  });
+
+  it('drops an extracted title holding a stop word', async () => {
+    named({ title: 'Senior Angular Developer', company: 'Indium' });
+    const out = await generic();
+    expect(out, JSON.stringify(out)).toMatchObject({
+      status: 'dropped',
+      reason: 'stop-word=Angular',
+      title: 'Senior Angular Developer',
+    });
     expect(llm.classifyJobPage).not.toHaveBeenCalled();
   });
 });

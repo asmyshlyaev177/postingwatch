@@ -67,7 +67,7 @@ tests/             root-level tests (the bundle, the scrubber, the install harne
 
 ## The facts contract
 
-`JobFacts` ([packages/core/src/types.ts](packages/core/src/types.ts)) is what a source submits: `url` (the listed link, the dedup key), `site`, `text` (visible page text, a line per block), plus whatever the handler parsed: title, company, posted, description (markdown), location, work types, skip reason, resolved URL, bot wall, apply-form questions.
+`JobFacts` ([packages/core/src/types.ts](packages/core/src/types.ts)) is what a source submits: `url` (the listed link, the dedup key), `site`, `text` (visible page text, a line per block), `handler` (the handler that read the page; on a generic page the gates read `text`, not the JSON-LD description), plus whatever the handler parsed: title, company, posted, description (markdown), location, work types, skip reason, resolved URL, bot wall, apply-form questions.
 
 **A source states facts; the classifier applies every policy.** The fetcher never decides that a work type mismatches or a location is excluded. It sends `workTypes: ['on-site']` and the API drops it, so the dashboard shows the drop and the extension gets the same treatment for free. `skipClassification: true` is the one exception, for status-only sites that vouch for their links.
 

@@ -16,7 +16,7 @@ import { WORK_TYPES } from './work-types.js';
 /** Every setting, typed: the file, the form and a fetch run's environment all go through it. */
 
 /** Trimmed, blanks dropped: a trailing comma in the form is not an empty entry. */
-const list = z.preprocess(
+export const list = z.preprocess(
   (v) => (Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean) : v),
   z.array(z.string().min(1)).max(500),
 );
@@ -128,6 +128,7 @@ export const settings = z.object({
   openrouterApiKey: apiKey,
   openrouterPaidModel: line,
   prescreenModel: line,
+  extractModel: line,
   prescreenPrompt,
 
   telegramEnabled: z.boolean(),
@@ -207,7 +208,17 @@ export const MULTILINE_KEYS = new Set([
   'AREAS',
   'PRESCREEN_PROMPT',
   'BLACKLISTED_URLS',
+  'BLACKLISTED_COMPANIES',
+  'EXCLUDED_LOCATIONS',
 ]);
+
+/** The lists a job's page can add its company, website or place to. */
+export const BLOCK_LIST_KEYS = [
+  'blacklistedCompanies',
+  'blacklistedUrls',
+  'excludedLocations',
+] as const;
+export type BlockListKey = (typeof BLOCK_LIST_KEYS)[number];
 
 /** Write-only: a read returns '' for these and reports only whether one is set. */
 export const SECRET_KEYS = ['openrouterApiKey', 'telegramBotToken', 'smtpPass'] as const;

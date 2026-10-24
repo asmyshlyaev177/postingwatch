@@ -310,6 +310,7 @@ describe('scrapeSite', () => {
       {
         url: JOB_URL,
         site: 'example',
+        handler: 'generic',
         text: BODY,
         title: 'Senior React Developer',
         posted: '2 days ago',
@@ -834,6 +835,7 @@ describe('factsFromPage', () => {
     expect(factsFromPage(site, JOB_URL, BODY, meta('<html/>'), handler)).toEqual({
       url: JOB_URL,
       site: 'example',
+      handler: 'test',
       text: BODY,
       workTypes: ['on-site'],
       workTypeSkipUnknown: true,
@@ -856,6 +858,7 @@ describe('factsFromPage', () => {
     expect(factsFromPage(site, JOB_URL, BODY, meta('<html/>'), handler)).toEqual({
       url: JOB_URL,
       site: 'example',
+      handler: 'test',
       text: BODY,
       workTypeSkipUnknown: true,
       title: 'Meta Title',
@@ -920,6 +923,7 @@ describe('factsFromPage', () => {
     expect(getHandler(url).parseDetailPage).toBeDefined();
     expect(facts.description).toContain('Merchant Portal MVP'.length > 0 ? 'React' : '');
     expect(facts.title).toBe('Senior Frontend Engineer');
+    expect(facts.handler).toBe(getHandler(url).name);
   });
 });
 

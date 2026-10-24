@@ -20,11 +20,17 @@ import {
   classifyLocationCountry,
   withJobFacts,
 } from './llm.js';
-import { MIN_PARSED_DESCRIPTION_CHARS } from './health/page-kind.js';
 import { recordSiblings } from './ghost.js';
 import { getJobDetail } from './jobs.js';
+import { extractJobNames } from './job-names.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
-import { postingModelText } from './posting-input.js';
+import {
+  isGenericPage,
+  parsedDescription,
+  pickPostingInput,
+  postingModelText,
+  type PostingInput,
+} from './posting-input.js';
 import { prescreenJob, type PrescreenGates } from './prescreen.js';
 import {
   addUrl,
@@ -146,12 +152,6 @@ async function screenPlace(url: string, facts: JobFacts): Promise<ClassifyOutcom
   return null;
 }
 
-/** The parsed description, or null when the page gave too little to be one. */
-function parsedDescription(facts: JobFacts): string | null {
-  const description = facts.description ?? '';
-  return description.length >= MIN_PARSED_DESCRIPTION_CHARS ? description : null;
-}
-
 /**
  * The page's copies on record, nearest first. Its own fingerprint is kept before any check
  * runs, so a posting the free checks drop still names its later copies.
@@ -222,6 +222,34 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
   return siblings.length > 0 ? { ...outcome, siblings } : outcome;
 }
 
+/**
+ * The names the blocklists, the row and the notification all read. They used to differ, so
+ * blocking "Indium" off a cplusoft row (Block reads `job.company`) never dropped its next copy.
+ */
+async function readNames(url: string, facts: JobFacts, listed: Meta): Promise<Meta> {
+  const extracted = isGenericPage(facts) ? await extractJobNames(url, facts.text) : null;
+  return {
+    ...listed,
+    title: extracted?.title ?? listed.title,
+    company: extracted?.company ?? listed.company,
+  };
+}
+
+/** BLACKLISTED_COMPANIES and STOP_WORDS, on the names the row is stored with. */
+function screenNames(url: string, meta: Meta): ClassifyOutcome | null {
+  const title = meta.title ?? '';
+  const blacklisted = matchesBlacklistedCompany(meta.company, config.blacklistedCompanies);
+  if (blacklisted) {
+    const args = { url, company: blacklisted, title: title.slice(0, 60) };
+    return drop(fmt.scraperDropBlacklistedCompany, args, meta);
+  }
+  const stop = matchesStopWord(title, config.stopWords);
+  if (stop) {
+    return drop(fmt.scraperDropStopWord, { url, stopWord: stop, title: title.slice(0, 80) }, meta);
+  }
+  return null;
+}
+
 /** The optional gates on for this job, under the same conditions the model gates drop on. */
 function getPrescreenGates(inPersonAccepted: boolean): PrescreenGates {
   return {
@@ -241,47 +269,53 @@ async function classifyListing(
   const screened = await screen(withCopiesFacts(url, facts, copies));
   if (screened) return screened;
 
-  const inPersonAccepted = isInPersonAccepted(facts.location, facts.workTypes ?? []);
   const date = facts.posted ?? '';
   const company = facts.company || companyFromTitle(title) || undefined;
-  const meta: Meta = { title, company, posted: date || undefined };
+  const listed: Meta = { title, company, posted: date || undefined };
+  // On the listed names first, so a blacklisted or stop-word row costs nothing and never merges
+  // into a kept twin; screenNames repeats it on the names the row is stored with.
+  const listedBlacklist = screenNames(url, listed);
+  if (listedBlacklist) return listedBlacklist;
+  const twin = copies.find((copy) => !isFreeCheckDrop(copy));
+  if (twin) return duplicate(job, url, twin, listed);
 
-  const blacklisted = matchesBlacklistedCompany(company, config.blacklistedCompanies);
-  if (blacklisted) {
-    return drop(
-      fmt.scraperDropBlacklistedCompany,
-      { url, company: blacklisted, title: title.slice(0, 60) },
-      meta,
-    );
+  const posting = pickPostingInput(facts);
+  fmt.scraperDebugLangInput.log({ langSource: posting.source, langText: posting.text });
+  // The language screen reads the posting alone: an English form would outvote a German posting.
+  const langCheck = await isAllowedLanguage(posting.text, url);
+  if (!langCheck.ok) {
+    const args = { url, langSource: posting.source, lang: langCheck.code };
+    return drop(fmt.scraperDropLang, args, listed);
   }
 
-  const twin = copies.find((copy) => !isFreeCheckDrop(copy));
-  if (twin) return duplicate(job, url, twin, meta);
-
-  const stop = matchesStopWord(title, config.stopWords);
-  if (stop)
-    return drop(fmt.scraperDropStopWord, { url, stopWord: stop, title: title.slice(0, 80) }, meta);
-
-  fmt.scraperClassifying.log({ url, title: title.slice(0, 60), company, source: job.site });
+  const meta = await readNames(url, facts, listed);
+  const named = screenNames(url, meta);
+  if (named) return named;
+  fmt.scraperClassifying.log({
+    url,
+    title: (meta.title ?? '').slice(0, 60),
+    company: meta.company,
+    source: job.site,
+  });
   if (facts.networkIdleTimedOut) {
     fmt.scraperWarnNetworkIdleTimeout.log({ url, chars: facts.text.length });
   }
+  return classifyPosting(url, facts, posting, meta);
+}
 
-  // The parsed description excludes site chrome (nav, sidebar, country lists)
-  // that dilutes the signal and wastes LLM context; full page text is fallback.
-  const description = parsedDescription(facts);
-  const llmSource = description ? 'description' : 'pageText';
-  const llmText = description ?? facts.text;
-  // The language screen reads the posting alone: an English form would outvote a German posting.
-  const modelText = postingModelText(llmText, facts, facts.applyQuestions);
+/** The pre-screen, then the model gates, on the posting text under the stored names. */
+async function classifyPosting(
+  url: string,
+  facts: JobFacts,
+  posting: PostingInput,
+  meta: Meta,
+): Promise<ClassifyOutcome> {
+  const inPersonAccepted = isInPersonAccepted(facts.location, facts.workTypes ?? []);
+  const date = facts.posted ?? '';
+  const listing = { title: meta.title, company: meta.company, workTypes: facts.workTypes };
+  const modelText = postingModelText(posting.text, listing, facts.applyQuestions);
   // The pre-screen's thresholds were measured on the posting and form alone (2026-10-18).
-  const prescreenText = withApplyQuestions(llmText, facts.applyQuestions);
-  fmt.scraperDebugLangInput.log({ langSource: llmSource, langText: llmText });
-
-  const langCheck = await isAllowedLanguage(llmText, url);
-  if (!langCheck.ok) {
-    return drop(fmt.scraperDropLang, { url, langSource: llmSource, lang: langCheck.code }, meta);
-  }
+  const prescreenText = withApplyQuestions(posting.text, facts.applyQuestions);
   const prescreened = await prescreenJob(url, prescreenText, getPrescreenGates(inPersonAccepted));
   if (prescreened) return drop(fmt.scraperDropPrescreen, { url, ...prescreened }, meta);
   const langReq = await classifyJobLanguageReq(url, modelText);
@@ -316,7 +350,7 @@ async function classifyListing(
   }
   // Too sparse to classify (partial LinkedIn hydration): a model guessed "backend"
   // for half of these. A parsed description is the posting: always asked.
-  if (description || llmText.length >= config.relevanceMinChars) {
+  if (posting.source === 'description' || posting.text.length >= config.relevanceMinChars) {
     const relevance = await classifyJobRelevance(url, modelText);
     if (!relevance?.isRelevant) return drop(fmt.scraperDropIsRelevantFalse, { url }, meta);
   }
@@ -336,8 +370,8 @@ async function classifyListing(
       url,
       reason: remote.reason,
       locations: remote.locations,
-      title: title.slice(0, 120),
-      company,
+      title: meta.title?.slice(0, 120),
+      company: meta.company,
       posted: date || undefined,
     });
     return { status: 'geo', reason: remote.reason, locations: remote.locations, ...meta };

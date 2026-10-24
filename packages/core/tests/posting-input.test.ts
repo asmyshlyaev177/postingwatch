@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { postingModelText } from '#src/posting-input.js';
+import { pickPostingInput, postingModelText } from '#src/posting-input.js';
+import { GENERIC_HANDLER } from '#src/types.js';
 
 describe('postingModelText', () => {
   it("puts the board's fields above the posting, which they often are not in", () => {
@@ -39,5 +40,31 @@ describe('postingModelText', () => {
     ]);
     expect(text.startsWith('JOB BOARD LISTING\nTitle: Dev\n\nAPPLY FORM QUESTIONS')).toBe(true);
     expect(text.indexOf('Are you based in the EU?')).toBeLessThan(text.indexOf('Body.'));
+  });
+});
+
+describe('pickPostingInput', () => {
+  const PARAGRAPH = 'About the Role. '.repeat(20);
+  const PAGE = 'Full Stack Engineer\nFull Time (On Site)\nDoha, Qatar\nBuild things.';
+  const facts = (handler: string, description = PARAGRAPH) => ({
+    url: 'https://careers.example.com/jobs/full-stack-3',
+    site: 'careers.example.com',
+    handler,
+    title: 'Infinite Possibilities. One Team',
+    company: 'admin@gmail.com',
+    description,
+    text: PAGE,
+  });
+
+  it("reads a board handler's parsed description", () => {
+    expect(pickPostingInput(facts('lever')).text).toBe(PARAGRAPH);
+  });
+
+  it('reads the page text of a board page whose description is too short to be one', () => {
+    expect(pickPostingInput(facts('lever', 'About the Role.')).text).toBe(PAGE);
+  });
+
+  it('reads the page text of a generic page, never its JSON-LD description', () => {
+    expect(pickPostingInput(facts(GENERIC_HANDLER)).text).toBe(PAGE);
   });
 });

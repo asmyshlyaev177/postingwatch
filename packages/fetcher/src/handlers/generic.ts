@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { GENERIC_HANDLER } from '@postingwatch/core/types';
 import { isSpecificJobUrl, normalizeJobUrl } from '@postingwatch/core/utils';
 import { parseDetailPageGeneric, extractDescription, extractProseBlock } from './detail-page.js';
 import { parseLocationGeneric } from './location.js';
@@ -49,8 +50,8 @@ function parseDetailPage(html: string): {
   const docTitle = $('title').text().trim() || undefined;
   const ogTitle = $('meta[property="og:title"]').attr('content')?.trim() || undefined;
   const title = h1 ?? docTitle ?? ogTitle;
-  // Without a description simhash falls back to the noisy full pageText, which
-  // drifts past the Hamming threshold and reads a repost as a different job.
+  // For the simhash only (the gates read the page text): without it simhash falls back to
+  // the noisy pageText, which drifts past the threshold on a repost.
   const generic = parseDetailPageGeneric(html);
   let date = generic.date;
   const company = generic.company;
@@ -82,7 +83,7 @@ function parseDetailPage(html: string): {
 }
 
 export const genericHandler: SiteHandler = {
-  name: 'generic',
+  name: GENERIC_HANDLER,
   parseListPageLinks,
   parseDetailPage,
   parseLocation: parseLocationGeneric,

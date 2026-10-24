@@ -10,6 +10,7 @@
  */
 
 import type { Level } from './debug.js';
+import type { JobNames } from './job-names.js';
 import type { PrescreenAnswers, PrescreenField } from './prescreen.js';
 
 // ── Logger wiring ─────────────────────────────────────────────────────────────
@@ -663,6 +664,24 @@ export const scraperPrescreen = entry(
       .map(([field, p]) => `${field}=${p.toFixed(2)}`)
       .join(' ')} cost=$${cost.toFixed(5)}`,
   'debug',
+);
+
+/** Not a drop: the title and company EXTRACT_MODEL read off a page no board handler knows. */
+export const scraperJobNames = entry(
+  'scraperJobNames',
+  ({ url, title, company, cost }: JobNames & { url: string; cost: number }) =>
+    `[scraper]   job names ${url}: title=${title ?? '-'} company=${company ?? '-'} ` +
+    `cost=$${cost.toFixed(5)}`,
+  'debug',
+);
+
+/** The names call failed, so the handler's title and company stand. */
+export const scraperJobNamesFailed = entry(
+  'scraperJobNamesFailed',
+  ({ url, error, isOff }: { url: string; error: string; isOff: boolean }) =>
+    `[scraper]   job names failed for ${url}, the handler's title and company stand` +
+    `${isOff ? ' (EXTRACT_MODEL off until restart)' : ''}: ${error}`,
+  'warn',
 );
 
 /** Read-time only, never logged: GHOST_AS_DROPPED shows a likely ghost as this drop. */
