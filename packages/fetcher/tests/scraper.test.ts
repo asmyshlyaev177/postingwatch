@@ -1159,6 +1159,31 @@ describe('LinkedIn postings another board lists', () => {
   });
 });
 
+describe('an iCIMS job link is read as the document inside its iframe', () => {
+  // The branded page at /jobs/<id>/<slug>/job holds the posting in an iframe; a tab on it
+  // reads only the chrome (188 of 188 pages over 14 days, 2026-10-24).
+  const SHELL = 'https://careers-acme.icims.com/jobs/8996/enablement-manager/job';
+  const DOCUMENT = 'https://careers-acme.icims.com/jobs/8996/job?in_iframe=1';
+
+  it('claims, fetches and submits the ?in_iframe=1 document, once for every spelling of the link', async () => {
+    const hrefs = [SHELL, `${SHELL}?mobile=false&width=753&needsRedirect=false`];
+    extractPageContent.mockResolvedValue({
+      text: 'Frontend jobs',
+      html: `<html><body>${hrefs.map((h) => `<a href="${h}">Job</a>`).join('')}</body></html>`,
+      currentUrl: 'https://example.com/jobs',
+      links: hrefs,
+      wall: null,
+    });
+    servePages({ [DOCUMENT]: { text: BODY, title: 'Enablement Manager' } });
+
+    await scrapeSite(makeSite());
+
+    expect(filterLinks).toHaveBeenCalledWith([DOCUMENT]);
+    expect(fetchedBatches()).toEqual([[DOCUMENT]]);
+    expect(submitted()[0]).toMatchObject({ url: DOCUMENT });
+  });
+});
+
 describe('a Workable agent feed link is read as the posting a person opens', () => {
   // reactjobs.io's shape since 2026-10: Workable's Markdown feed, which serves
   // plain text with or without the .md, never the posting page.

@@ -27,6 +27,17 @@ describe('readPostingLink', () => {
     });
   });
 
+  it('reads an iCIMS job link as the document inside its iframe, keyed without the frame flag', () => {
+    const link = readPostingLink(
+      'https://careers-acme.icims.com/jobs/386793/386793/job?mobile=false&width=753&needsRedirect=false',
+    );
+    expect(link).toMatchObject({
+      kind: 'posting',
+      posting: 'https://careers-acme.icims.com/jobs/386793/job?in_iframe=1',
+      key: 'https://careers-acme.icims.com/jobs/386793/job',
+    });
+  });
+
   it('names the blacklist entry a posting matches', () => {
     config.blacklistedUrls = ['github.com'];
     expect(readPostingLink('https://github.com/acme/jobs/1')).toMatchObject({

@@ -59,7 +59,7 @@ A handler names where its links come from (`listSource`) and how a listed postin
 | `detailSource.kind` | What runs | Who |
 | --- | --- | --- |
 | `browser` (default) | a main-browser tab under the handler's readiness profile, then the parse hooks | most boards |
-| `http` | plain HTTPS, then the same parse hooks | landing.jobs, nodesk, nofluffjobs, arbeitnow |
+| `http` | plain HTTPS, then the same parse hooks | landing.jobs, nodesk, nofluffjobs, arbeitnow, icims |
 | `cached` | `read(url)` returns the posting's facts from what the list call carried; handler health counts every field as answered | ats |
 | `none` | one entry per unseen URL titled by `entryTitle`, no fetch, no classification, no `linkStats` | wttj |
 
@@ -102,7 +102,7 @@ An empty list defers to `workTypeSkipUnknown`.
 | linkedin (guest) | unauthenticated bulk fetches are throttled into empty or challenge bodies |
 | ziprecruiter.ie | Cloudflare answers a plain fetch with its 403 "Just a moment..." challenge, which the browser passes by itself |
 
-Everything else with a server-rendered JSON-LD body declares the `http` detail source and skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow.
+Everything else with a server-rendered JSON-LD body declares the `http` detail source and skips CDP entirely: landing.jobs, nodesk, nofluffjobs, arbeitnow, icims.
 
 ## Per-board quirks
 
@@ -117,6 +117,7 @@ Each is a reason a handler cannot be simplified to the generic one.
 - **devjobs.at**: "Arbeitsmodell" lists every model offered, and remote wins if present. No text fallback.
 - **dice**: prints a glued "Full TimeOn-site" badge in the header even on fully remote listings, which the remote classifier over-trusts into dropping the role, so no work type is read. The badge exists only in the header, never in the JSON-LD, so the generic JSON-LD parser is used whole, address included.
 - **greenhouse**: `my.greenhouse.io/jobs/<company>/<id>` is an SPA route with no description markup, behind the account session, so it is rewritten to `job-boards.greenhouse.io`, which serves the same posting publicly. Those pages ship no JSON-LD, so company comes off `<title>` ("Job Application for \<Title\> at \<Company\>"); `companyFromTitle` only splits on `" | "`, so without parsing it here the (company, title) cross-listing dedup would silently never fire.
+- **icims**: reached through the Google sweep (`READERLESS_VENDOR_SITES`). `<tenant>.icims.com/jobs/<id>/<slug>/job` is a branded shell whose body is an iframe, so the generic reader stored only "Skip Branding ©2026" for 188 postings from 77 tenants in 14 days and every one dropped unread (2026-10-24); `icimsPostingPage` rewrites the link to `/jobs/<id>/job?in_iframe=1` in [../posting-link.ts](../posting-link.ts) before the claim, which is the posting itself with its JSON-LD, and the key drops the slug and the `?mobile=false&width=…` embed parameters the sweep surfaces. No tenant sets `jobLocationType` (0 of 7 remote postings): remote sits in the JSON-LD address (`streetAddress` "Remote - US Or Canada", `addressLocality` "Remote") or in a header field the tenant named itself ("Job Locations: US-Remote", "Position Type: Remote", "Job Location: US-Telework-Telework"), so the handler reads them all as location text. The address prints `UNAVAILABLE` for blank fields; with no city left the location is the header's own form ("US-Telework-Telework"). A closed posting answers 410 with the tenant's listing page, which carries no JobPosting, so it is skipped as `closed`.
 - **indeed**: React Native Web markup, every class hashed, no `#jobDescriptionText`, no location `data-testid`. JSON-LD carries the description word for word, so it is read first and the rendered block only for a page without it. All four searches share `/jobs`; why that matters is in [../CLAUDE.md](../CLAUDE.md). The work type is the "Hybrid work" badge matched on its whole text, else JSON-LD `TELECOMMUTE`, which Indeed sets on fully remote postings only (3 hybrids checked, 2026-10-03).
 - **jaabz**: the work type is the posting's own `.remote-inline` badge in the hero; the nav links "Remote" on every page.
 - **landing.jobs**: no `parseLocation`: a global-remote posting lists ~250 countries under `applicantLocationRequirements`, and the generic extractor would report whichever sorts first ("Aruba").

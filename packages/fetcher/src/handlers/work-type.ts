@@ -28,12 +28,12 @@ export function parseWorkTypesJsonLd(html: string): WorkType[] {
 }
 
 /**
- * For boards with no work-type field, where employers type "Remote" or "Hybrid"
- * into the location. "Anywhere" is remote. A plain place, or both arrangements, says nothing.
+ * For boards with no work-type field, where employers type "Remote" or "Hybrid" into the location.
+ * "Anywhere" and "Telework" (US public sector) are remote; a plain place, or both arrangements, says nothing.
  */
 export function workTypeFromLocationText(location: string | null): WorkType | null {
   if (!location) return null;
-  const isRemote = /\b(?:remote|anywhere)\b/i.test(location);
+  const isRemote = /\b(?:remote|anywhere|telework)\b/i.test(location);
   const isHybrid = /\bhybrid\b/i.test(location);
   if (isRemote === isHybrid) return null;
   return isRemote ? 'remote' : 'hybrid';

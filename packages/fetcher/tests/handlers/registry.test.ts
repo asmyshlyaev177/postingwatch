@@ -63,6 +63,8 @@ describe('required fields against the saved pages', () => {
     ],
     ['forcepull', 'forcepull-detail.html', 'https://forcepull.com/jobs/1'],
     ['greenhouse', 'greenhouse-detail.html', 'https://job-boards.greenhouse.io/acme/jobs/1'],
+    ['icims', 'icims-detail.html', 'https://careers-acme.icims.com/jobs/1/job?in_iframe=1'],
+    ['icims', 'icims-detail-remote.html', 'https://careers-acme.icims.com/jobs/2/job?in_iframe=1'],
     ['indeed', 'indeed-detail.html', 'https://www.indeed.com/viewjob?jk=1'],
     ['jobvite', 'jobvite-detail.html', 'https://jobs.jobvite.com/zinc-falcon/job/q61kPdtG'],
     ['levelsfyi', 'levelsfyi-detail.html', 'https://www.levels.fyi/jobs?jobId=1'],

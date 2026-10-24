@@ -41,6 +41,7 @@ import { smartrecruitersHandler } from './smartrecruiters.js';
 import { recruiteeHandler } from './recruitee.js';
 import { workdayHandler } from './workday.js';
 import { jobviteHandler } from './jobvite.js';
+import { icimsHandler } from './icims.js';
 import { ziprecruiterHandler } from './ziprecruiter.js';
 import { edtechjobsHandler } from './edtechjobs.js';
 import { onlyfrontendjobsHandler } from './onlyfrontendjobs.js';
@@ -115,6 +116,7 @@ const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }>
   { match: (url) => url.includes('recruitee.com'), handler: recruiteeHandler },
   { match: (url) => url.includes('myworkdayjobs.com'), handler: workdayHandler },
   { match: (url) => url.includes('jobvite.com'), handler: jobviteHandler },
+  { match: (url) => /\.icims\.com\//.test(url), handler: icimsHandler },
 ];
 
 /** Always returns a handler — site-specific if registered, generic otherwise. */
