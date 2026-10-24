@@ -16,6 +16,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 | the table, its columns and rows | [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
 | the controls above the list | [ListControls.tsx](./components/ListControls.tsx), [RangeSelect.tsx](./components/RangeSelect.tsx) |
 | a job's page, and the way back to the list | [pages/JobPage.tsx](./pages/JobPage.tsx) |
+| the job page's Tailor Resume in PostingFit link: the posting (url, site, title, company, posted, location, work types, and the description or, when it is empty, the page text; every field cut to PostingFit's limit, `MAX_CHARS`, and no link when both bodies are empty) as deflate-raw base64url JSON in the `#p=` fragment, so it never reaches a server; `POSTINGFIT_URL` is the dev address until app.postingfit.com ships. The spec is postingfit's `plan/handoff.md`; its `handoff-v1.json` and `.url` are copied to [tests/fixtures](../tests/fixtures) and must encode byte for byte; a format change bumps `v` and adds `handoff-v2.*` to both repos. The repos share no code | [lib/handoff.ts](./lib/handoff.ts), [tests/handoff.test.ts](../tests/handoff.test.ts) |
 | a job's company, website and location rows: what Block adds and Unblock removes comes from the API's `blocks` on the job, and a press is one `POST /api/settings/lists` (`useEditSettingsList`) | [pages/JobPage.tsx](./pages/JobPage.tsx), [useSettings.ts](./hooks/useSettings.ts) |
 | the status badge and ghost chip, the same on both pages | [JobStatus.tsx](./components/JobStatus.tsx) |
 | a board's posted value and the date font | [lib/dates.ts](./lib/dates.ts) |
@@ -34,7 +35,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 
 ## Changing things
 
-Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the whole suite (26 files, happy-dom, about 6 s), and one file runs as `pnpm vitest run packages/dashboard/tests/list.test.ts`. Each browser test opens with `// @vitest-environment happy-dom`, because the root config runs in `node`. The many-tabs test, [tests/e2e/dashboard-tabs.test.ts](../../../tests/e2e/dashboard-tabs.test.ts), needs a real browser and runs under `pnpm test:e2e`.
+Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the whole suite (27 files, happy-dom, about 6 s), and one file runs as `pnpm vitest run packages/dashboard/tests/list.test.ts`. Each browser test opens with `// @vitest-environment happy-dom`, because the root config runs in `node`. The many-tabs test, [tests/e2e/dashboard-tabs.test.ts](../../../tests/e2e/dashboard-tabs.test.ts), needs a real browser and runs under `pnpm test:e2e`.
 
 | To | Edit | Then run |
 | --- | --- | --- |
@@ -95,12 +96,12 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 
 ## The list
 
-- The title link's `::after` covers its row (`ROW_LINK`), so a click anywhere opens the job and a middle-click opens a tab, with no click handler. The address, ghost chip, `+N` aliases and seen time sit above the cover (`OVER_ROW_LINK`, `z-[1]`) to keep their own click or tooltip; the sticky header is `z-10`, and a row at 10 would run over it. happy-dom does no hit-testing, so no unit test can click the cover; checked 2026-09-25 in headless Chromium at 1280 and 390 px.
-- The title is text, not a link colour: bold until opened, because the row is the link. It stays the link's content, so a screen reader names the row by the job's title. An unread row's address is `--primary` blue and a read row greys out, so the links still to open stand out.
-- From `lg` (1024px) the table is a CSS grid and each row a subgrid, so cells line up across rows while each track comes from `COLUMNS`: the title takes width first, up to 30rem, the URL gets what is left, down to 6rem. Below `lg` each row is a card, one line per cell, site, title and company first (`CARD_LEAD`).
+- The title link's `::after` covers its row (`ROW_LINK`), so a click anywhere opens the job and a middle-click opens a tab, with no click handler. The ghost chip and seen time sit above the cover (`OVER_ROW_LINK`, `z-[1]`) to keep their own click or tooltip; the sticky header is `z-10`, and a row at 10 would run over it. happy-dom does no hit-testing, so no unit test can click the cover; checked 2026-09-25 in headless Chromium at 1280 and 390 px.
+- The title is text, not a link colour: bold until opened, because the row is the link. It stays the link's content, so a screen reader names the row by the job's title. A read row greys out, so the jobs still to open stand out.
+- From `lg` (1024px) the table is a CSS grid and each row a subgrid, so cells line up across rows while each track comes from `COLUMNS`: the title takes what the fixed and capped tracks leave, down to 16rem. Below `lg` each row is a card, one line per cell, in column order.
 - One breakpoint holds where none did for a `<table>`: a table column never shrinks below its content, so the width the list needed moved with the rows (973-1154px measured 2026-09-23 and 25). A grid track cuts its content at the width it is given.
-- `lg`, not `md`: at 768px the fixed tracks (posted, seen) and the floors (title, URL) leave site, company and status a few pixels each.
-- On a card the URL follows the company (`order`): under the title it took taps meant for the row.
+- `lg`, not `md`: at 768px the fixed tracks (posted, seen) and the floors (title, then a URL column) left site, company and status a few pixels each; not measured again since the URL column went on 2026-10-24.
+- No URL column (removed 2026-10-24): the row opens the job's page, which links the posting and lists its aliases under "Also at".
 - Roles are spelled out on the table, rows and cells: some browsers drop a table's semantics once its display changes.
 - Dates are monospace (`DATE_FONT`) on the value, not the cell: a card's label is the cell's `::before` and takes the cell's font.
 - The highlight window (`FRESH_WINDOWS`, default 15 min) is compared against a `now` a 30 s interval advances; without the tick a row stays highlighted long after it ages out, because nothing else re-renders an idle list.

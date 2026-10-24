@@ -8,6 +8,7 @@ import { setupIntersectionMocking } from 'react-intersection-observer/test-utils
 import React from 'react';
 
 import type { GhostAssessment, Job, JobDetail, JobEvent } from '#src/api.js';
+import { handoffOfLink } from './handoff-decode.js';
 
 // Hoisted: the api mock below reads them, and vi.mock runs before the module body.
 const { JOB, DETAIL } = vi.hoisted(() => {
@@ -119,6 +120,7 @@ const at = (path: string) => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 };
 
 const where = () => screen.getByTestId('where').textContent;
@@ -136,6 +138,10 @@ const jobPage = () => {
   expect(within(page).queryByRole('table')).toBeNull();
   return page;
 };
+/** The bar over the page: it holds the title, the status and the tailoring link while the record scrolls. */
+const bar = () => screen.getByText('Back to list').closest('header')!;
+/** The job's whole page, bar and record, over the inert list. */
+const overlay = () => bar().parentElement!;
 const push = (event: JobEvent) => act(() => subscribers.forEach((fn) => fn(event)));
 
 describe("a job's page", () => {
@@ -165,7 +171,7 @@ describe("a job's page", () => {
     for (const saved of ['Acme', 'linkedin.com', 'Remote, EU', 'on-site or remote', '2 days ago']) {
       expect(within(page).getByText(saved)).toBeTruthy();
     }
-    expect(within(page).getByText('pending')).toBeTruthy();
+    expect(within(bar()).getByText('pending')).toBeTruthy();
     // The list shows the signals only as a tooltip, which a phone cannot open.
     expect(within(page).getByText('reposted: Reposted 2 hours ago')).toBeTruthy();
 
@@ -185,16 +191,19 @@ describe("a job's page", () => {
       [...dl.querySelectorAll('dt')].map((dt) => dt.firstChild?.textContent),
     );
 
-  // The heading is in the body, over the facts a reader checks first; the header bar carries
-  // a copy of it, on one line, for while the description scrolls.
-  it('leads with the title, then company, website and location, then posted and seen, and names the job in the bar too', async () => {
+  it('names the job and its status in the bar, outside the scrolling record, which leads with the posting, then company, website and location, then posted and seen', async () => {
     at('/jobs/7');
     const page = await waitFor(jobPage);
-    const title = await within(page).findByRole('heading', { level: 1, name: 'Frontend Engineer' });
-    expect(within(page).getAllByRole('heading')[0]).toBe(title);
-    const bar = screen.getByRole('link', { name: 'Back to list' }).closest('header')!;
-    expect(within(bar).getByText('Frontend Engineer')).toBeTruthy();
-    expect(within(bar).queryByRole('heading')).toBeNull();
+    const title = await screen.findByRole('heading', { level: 1, name: 'Frontend Engineer' });
+    expect(bar().contains(title)).toBe(true);
+    expect(within(bar()).getByText('pending')).toBeTruthy();
+    // DETAIL's ghost verdict makes it likely ghost.
+    expect(within(bar()).getByText('ghost?')).toBeTruthy();
+    expect(within(page).queryByRole('heading', { level: 1 })).toBeNull();
+    // The posting's own address is not in the bar (Alex, 2026-10-24): it leads the record instead.
+    const posting = within(page).getByRole('link', { name: `${DETAIL.url}` });
+    expect(within(bar()).queryByRole('link', { name: `${DETAIL.url}` })).toBeNull();
+    expect(page.querySelector('a')).toBe(posting);
     // A LinkedIn job's board is its website, so no Found on.
     expect(factLists(page)).toEqual([
       ['Company', 'Website', 'Location'],
@@ -466,7 +475,7 @@ describe("a job's page", () => {
     const page = await waitFor(jobPage);
     await within(page).findByText('Benefits');
     expect(
-      within(page)
+      within(overlay())
         .getAllByRole('heading')
         .map((h) => `${h.tagName} ${h.textContent}`),
     ).toEqual([
@@ -490,12 +499,13 @@ describe("a job's page", () => {
 
   it('follows the stream: a verdict on the open job shows without a reload', async () => {
     at('/jobs/7');
-    expect(await within(await waitFor(jobPage)).findByText('pending')).toBeTruthy();
+    await waitFor(jobPage);
+    expect(await within(bar()).findByText('pending')).toBeTruthy();
     fetchJob.mockResolvedValue({ ...DETAIL, status: 'passed' });
 
     push({ type: 'upsert', job: { ...JOB, status: 'passed' } });
 
-    expect(await within(jobPage()).findByText('sent')).toBeTruthy();
+    expect(await within(bar()).findByText('sent')).toBeTruthy();
   });
 
   it('says so when the job is no longer on record', async () => {
@@ -514,16 +524,32 @@ describe("a job's page", () => {
   });
 });
 
-describe('the address in the list', () => {
-  it('has a column of its own and opens the posting itself, in a new tab', async () => {
-    at('/');
-    const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
-    // Shown without the scheme, which a narrow column cannot spare; the link keeps it.
-    const address = screen.getByRole('link', { name: 'linkedin.com/jobs/view/7/' });
-    expect(address.closest('td')?.dataset.label).toBe('URL');
-    expect(title.closest('td')?.dataset.label).toBe('Title');
-    expect(address.getAttribute('href')).toBe(JOB.url);
-    expect(address.getAttribute('target')).toBe('_blank');
+describe('the hand-off to PostingFit', () => {
+  it("links to PostingFit's new-run page in a new tab, with the job in the fragment", async () => {
+    at('/jobs/7');
+    await waitFor(jobPage);
+    const link = await within(bar()).findByRole('link', { name: 'Tailor Resume in PostingFit' });
+    const href = link.getAttribute('href')!;
+    expect(href.startsWith('http://localhost:3000/new#p=')).toBe(true);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(await handoffOfLink(href)).toMatchObject({
+      url: DETAIL.url,
+      title: DETAIL.title,
+      description: DETAIL.facts.description,
+    });
+  });
+
+  // PostingFit's schema requires a description or the page text, so the link would be dead.
+  it('offers no link when the job has neither a description nor page text', async () => {
+    fetchJob.mockResolvedValue({
+      ...DETAIL,
+      facts: { ...DETAIL.facts, description: '', text: '' },
+    });
+    const client = at('/jobs/7');
+    await within(await waitFor(jobPage)).findByText('Seen');
+    // The link's encoding is a query of its own, so its absence means something only once every query has settled.
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(within(bar()).queryByRole('link', { name: 'Tailor Resume in PostingFit' })).toBeNull();
   });
 });
 

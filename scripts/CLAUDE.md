@@ -39,7 +39,7 @@ A saved page is a slice of a real session: the signed-in account (name, email, h
 It replaces names a page states as data (JSON-LD employer, name and handle fields, LinkedIn member links) and shapes (emails, images, tokens), everywhere they recur. It has no way to tell a name in prose from any other capitalised word, so read the visible text and the alt texts for:
 
 - employers on list cards and sidebars, and in job titles ("Senior Engineer, <brand>");
-- "Meet the hiring team", "Contact the job poster", "… and others in your network", pictured employees, testimonials;
+- "Meet the hiring team", "Contact the job poster", "… and others in your network", pictured employees, testimonials (in a page's plain text, `stripHiringTeam` in [../packages/core/src/linkedin-rules.ts](../packages/core/src/linkedin-rules.ts) cuts LinkedIn's section that holds the first and third before the extension sends a posting);
 - the signed-in account greeted by first name ("Hi, <first name>!"), which no field repeats;
 - nicknames built from a company name ("Acmers") and slugs inside ids, classes and share links;
 - postal codes that name one address, such as an Irish Eircode on a sidebar card;

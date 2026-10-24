@@ -27,12 +27,11 @@ const FRESH_TICK_MS = 30_000;
 
 /**
  * Each column's heading, which its cells repeat as `data-label` for the cards, and its grid
- * track. The title takes width first, up to 30rem; the URL gets what is left, down to 6rem.
+ * track. The title takes whatever the fixed and capped tracks leave, since it names the row.
  */
 const COLUMNS = {
   site: { heading: 'Site', track: 'minmax(0, 8rem)' },
-  title: { heading: 'Title', track: 'minmax(16rem, 30rem)' },
-  url: { heading: 'URL', track: 'minmax(6rem, 1fr)' },
+  title: { heading: 'Title', track: 'minmax(16rem, 1fr)' },
   company: { heading: 'Company', track: 'minmax(0, 10rem)' },
   posted: { heading: 'Posted', track: 'max-content' },
   // Room to wrap: a 70-character drop reason on one line widened a non-wrapping list to 1317px.
@@ -52,12 +51,6 @@ const ROW_LINK =
   'after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring';
 /** Above that cover, for what keeps its own click or tooltip; below the sticky header's z-10. */
 const OVER_ROW_LINK = 'relative z-[1]';
-
-/** An unread row's address is blue; once opened it greys out with the rest of the row, as visited links do. */
-const UNREAD_LINK = 'text-primary';
-
-/** On a card these lead and the address follows: under the title it took taps meant for the row. */
-const CARD_LEAD = 'max-lg:-order-1';
 
 /** On a card a cell is one line, led by its heading. */
 const CARD_LINE =
@@ -193,23 +186,22 @@ function JobRow({
   isNew: boolean;
   onOpen: (id: number) => void;
 }) {
-  const aliases = job.urls.filter((u) => u !== job.url);
   const { search } = useLocation();
   return (
     <tr
       role="row"
       className={cn(
-        'relative hover:bg-muted/40 transition-colors max-lg:flex max-lg:flex-col max-lg:px-4 max-lg:py-2',
+        'relative hover:bg-muted transition-colors max-lg:flex max-lg:flex-col max-lg:px-4 max-lg:py-2',
         GRID_ROW,
         read && 'text-muted-foreground',
         // Weight as well as tint: a row's age should not read by colour alone.
         isNew && 'bg-primary/5',
       )}
     >
-      <Cell column="site" className={cn('text-muted-foreground truncate', CARD_LEAD)}>
+      <Cell column="site" className="text-muted-foreground truncate">
         {job.site}
       </Cell>
-      <Cell column="title" className={CARD_LEAD}>
+      <Cell column="title">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {isLikelyGhost(job) && (
             <GhostChip ghost={job.ghost} className={cn('shrink-0', OVER_ROW_LINK)} />
@@ -232,30 +224,7 @@ function JobRow({
           </Link>
         </div>
       </Cell>
-      <Cell column="url" className="text-muted-foreground">
-        <div className="flex min-w-0 flex-1 items-baseline gap-1">
-          <a
-            href={job.url}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => onOpen(job.id)}
-            className={cn(
-              'hover:underline truncate min-w-0 text-sm',
-              OVER_ROW_LINK,
-              !read && UNREAD_LINK,
-            )}
-            title={job.url}
-          >
-            {shortUrl(job.url)}
-          </a>
-          {aliases.length > 0 && (
-            <span className={cn('shrink-0', OVER_ROW_LINK)} title={aliases.join('\n')}>
-              +{aliases.length}
-            </span>
-          )}
-        </div>
-      </Cell>
-      <Cell column="company" className={cn('truncate', CARD_LEAD)}>
+      <Cell column="company" className="truncate">
         {job.company ?? '—'}
       </Cell>
       {/* The font on the date, not the cell: a card's label is the cell's ::before. */}
@@ -279,9 +248,6 @@ function JobRow({
     </tr>
   );
 }
-
-/** The address without its scheme, so a narrow column spends its width on host and path. */
-const shortUrl = (url: string): string => url.replace(/^https?:\/\/(?:www\.)?/, '');
 
 function Cell({ column, className, ...props }: { column: Column } & React.ComponentProps<'td'>) {
   return (

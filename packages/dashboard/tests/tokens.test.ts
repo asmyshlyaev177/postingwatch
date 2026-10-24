@@ -48,7 +48,7 @@ const token = (name: string): Rgb => {
 const SURFACES: Record<string, Rgb> = {
   'the page': token('background'),
   'the sticky header (bg-muted/80)': over(token('muted'), 0.8, token('background')),
-  'a hovered row (bg-muted/40)': over(token('muted'), 0.4, token('background')),
+  'a hovered row (bg-muted)': token('muted'),
   'a new row (bg-primary/5)': over(token('primary'), 0.05, token('background')),
 };
 const TEXT = ['foreground', 'muted-foreground', 'primary'];

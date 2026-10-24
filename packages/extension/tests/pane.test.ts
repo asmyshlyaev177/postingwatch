@@ -59,6 +59,32 @@ describe('openJobId', () => {
 });
 
 describe('readOpenJob', () => {
+  it("sends the text without the hiring team's names, which LinkedIn lists above the description", () => {
+    const sidebar =
+      '<div><p>People you can reach out to</p><p>Meet the hiring team</p><p>Alice Doe</p><p>• 2nd</p><p>Talent Partner at Acme</p><p>Job poster</p><button>Message</button></div>';
+    const html = pane('42', 'Reposted 2 hours ago', BODY).replace(
+      `<div ${SDUI_ABOUT}>`,
+      `${sidebar}<div ${SDUI_ABOUT}>`,
+    );
+    const facts = readOpenJob(page(html), `${VIEW}42/`);
+    expect(facts?.text).toMatch(/Frontend Engineer[\s\S]*About the job\nWe build dashboards/);
+    expect(facts?.text).not.toMatch(/People you can reach out to|Alice Doe|Job poster/);
+  });
+
+  // No line reads "About the job" to end the sidebar's cut, so a cut over the whole text would take the description.
+  it('keeps the description whole when its heading is not exactly "About the job"', () => {
+    const sidebar =
+      '<div><p>People you can reach out to</p><p>Meet the hiring team</p><p>Alice Doe</p><p>• 2nd</p><button>Message</button></div>';
+    const html = pane('42', 'Reposted 2 hours ago', BODY)
+      .replace(`<div ${SDUI_ABOUT}>`, `${sidebar}<div ${SDUI_ABOUT}>`)
+      .replace('<h2>About the job</h2>', '<h2>About the job at Acme</h2>');
+    const facts = readOpenJob(page(html), `${VIEW}42/`);
+    expect(facts?.text).toMatch(
+      /Frontend Engineer[\s\S]*About the job at Acme\nWe build dashboards/,
+    );
+    expect(facts?.text).not.toMatch(/People you can reach out to|Alice Doe/);
+  });
+
   it('reads a hybrid SDUI posting: title, company, meta line, badge, description', () => {
     const facts = readOpenJob(fixture('linkedin-detail-hybrid.html'), `${VIEW}1646834710/`);
     expect(facts).toMatchObject({
@@ -78,6 +104,8 @@ describe('readOpenJob', () => {
     expect(facts?.skipReason).toBeUndefined();
     // A line per block, as the pane lays it out.
     expect(facts?.text.split('\n')).toContain('Full Time for All Visa: UI React Developer');
+    // The saved page holds the sidebar, with a fake name.
+    expect(facts?.text).not.toMatch(/Grace Petrov|People you can reach out to/);
   });
 
   it('reads a remote SDUI posting selected on a search page', () => {

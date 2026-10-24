@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "url": "https://boards.greenhouse.io/acme/jobs/4012345",
+  "site": "boards.greenhouse.io",
+  "title": "Senior Frontend Engineer",
+  "company": "Acme",
+  "posted": "2026-10-10",
+  "location": "Berlin, Germany",
+  "workTypes": ["remote", "hybrid"],
+  "description": "## About the role\n\nAcme builds invoicing for freelancers. You will own the React front end: the editor, the dashboard and the public invoice pages.\n\n## Requirements\n\n- 5+ years with React and TypeScript\n- Next.js in production\n- Playwright or Cypress\n- Must be based in the EU\n\n## Nice to have\n\n- Tailwind\n- Node.js services"
+}

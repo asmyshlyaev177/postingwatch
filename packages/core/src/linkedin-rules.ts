@@ -58,3 +58,12 @@ export function skipReasonOf(text: string): string | undefined {
   const n = count ? Number(count[1]!.replace(/,/g, '')) : 0;
   return n >= 100 ? `${n} applicants` : undefined;
 }
+
+// The sidebar opens with this line (594 stored texts, 2026-10-24); "Meet the hiring team" alone also occurs in interview prose.
+// It runs to "About the job" or the end, which is safe only because the extension strips the header blocks, never the description.
+const REACH_OUT = /(?:^|\n)People you can reach out to(?=\n)[\s\S]*?(?=\nAbout the job(?:\n|$)|$)/;
+
+/** The page text without LinkedIn's hiring-team section, so no member's name is stored or sent on. */
+export function stripHiringTeam(text: string): string {
+  return text.replace(REACH_OUT, '');
+}

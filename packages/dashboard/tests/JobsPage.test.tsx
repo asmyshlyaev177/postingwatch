@@ -114,7 +114,7 @@ describe('the table on a narrow screen', () => {
     const row = (await screen.findByRole('link', { name: 'Frontend Engineer' })).closest('tr')!;
     const headings = screen.getAllByRole('columnheader').map((th) => th.textContent);
     const labels = [...row.querySelectorAll('td')].map((td) => td.dataset.label);
-    expect(headings).toEqual(['Site', 'Title', 'URL', 'Company', 'Posted', 'Status', 'Seen']);
+    expect(headings).toEqual(['Site', 'Title', 'Company', 'Posted', 'Status', 'Seen']);
     expect(labels).toEqual(headings);
   });
 });
@@ -139,22 +139,36 @@ describe('the posted column', () => {
 describe('a row already opened', () => {
   afterEach(() => localStorage.clear());
 
-  it('greys its address out, while an unread address stays the link colour', async () => {
+  it('greys out, while an unread title stays bold', async () => {
     localStorage.setItem('postingwatch:read', JSON.stringify([1]));
     open();
     const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
-    const row = title.closest('tr')!;
-    const address = within(row).getByRole('link', { name: 'linkedin.com/jobs/view/1/' });
-    expect(row.classList).toContain('text-muted-foreground');
-    expect(address.classList).not.toContain('text-primary');
+    expect(title.closest('tr')!.classList).toContain('text-muted-foreground');
+    expect(title.classList).not.toContain('font-semibold');
     // The row is the link, so a title is not coloured as one, opened or not.
     expect(title.classList).not.toContain('text-primary');
     const unreadTitle = screen.getByRole('link', { name: 'Senior Front End Developer' });
-    const unreadAddress = within(unreadTitle.closest('tr')!).getByRole('link', {
-      name: /^(?!Senior)/,
-    });
-    expect(unreadAddress.classList).toContain('text-primary');
-    expect(unreadTitle.classList).not.toContain('text-primary');
+    expect(unreadTitle.closest('tr')!.classList).not.toContain('text-muted-foreground');
+    expect(unreadTitle.classList).toContain('font-semibold');
+  });
+
+  it('is marked read by opening its title', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('link', { name: 'Frontend Engineer' }));
+    expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toContain(1);
+  });
+});
+
+describe('a row', () => {
+  // The job's page lists the posting and its aliases; the row only opens that page.
+  it("has no link to the posting's own address", async () => {
+    open();
+    const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
+    const hrefs = within(title.closest('tr')!)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).not.toContain(JOBS[1]!.url);
+    expect(hrefs).toHaveLength(1);
   });
 });
 

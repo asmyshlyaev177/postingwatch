@@ -3,6 +3,7 @@ import {
   isPostedDate,
   isRelativeDate,
   skipReasonOf,
+  stripHiringTeam,
   workTypeOfBadge,
 } from '#src/linkedin-rules.js';
 import { CLOSED_SKIP_REASON } from '#src/types.js';
@@ -61,5 +62,54 @@ describe('dates', () => {
     expect(isPostedDate('Reposted 10 hours ago')).toBe(true);
     expect(isPostedDate('4 hours ago')).toBe(true);
     expect(isPostedDate('183 applicants')).toBe(false);
+  });
+});
+
+// Shapes from LinkedIn page texts in the store (2026-10-24), names replaced.
+const BEFORE = 'Show match details\nBETA • Is this information helpful?\n';
+const AFTER = 'About the job\nThe Team + The Role\nBuild the editor.\nApply';
+
+const withSection = (section: string) => `${BEFORE}${section}\n${AFTER}`;
+
+describe('stripHiringTeam', () => {
+  it.each([
+    [
+      'the hiring team alone',
+      'People you can reach out to\nMeet the hiring team\nAlice Doe\n• 3rd\nDirector of Engineering, Site Lead\nMessage',
+    ],
+    [
+      'a job poster with "Show all"',
+      'People you can reach out to\nMeet the hiring team\nAlice Doe\n• 3rd\nSenior Technical Recruiter at Acme\nJob poster\nMessage\nShow all',
+    ],
+    [
+      'a network contact before the hiring team',
+      'People you can reach out to\nBob Roe\n• 1st\nHR specialist\nPeople in your network\nMessage\nMeet the hiring team\nAlice Doe\n• 2nd\nPrincipal IT Recruiter at Acme\nJob poster\nMessage',
+    ],
+    [
+      'a network contact and no hiring team',
+      'People you can reach out to\nBob Roe\n• 1st\nHRD at Acme\nPeople in your network\nMessage',
+    ],
+  ])('cuts the section with %s, keeping both sides byte for byte', (_, section) => {
+    const result = stripHiringTeam(withSection(section));
+    expect(result).toBe(`Show match details\nBETA • Is this information helpful?\n${AFTER}`);
+    expect(result).not.toMatch(/Alice Doe|Bob Roe/);
+  });
+
+  it('cuts a section that ends the text', () => {
+    expect(
+      stripHiringTeam(
+        `${AFTER}\nPeople you can reach out to\nMeet the hiring team\nAlice Doe\n• 3rd\nMessage`,
+      ),
+    ).toBe(AFTER);
+  });
+
+  it('returns a text without the section unchanged', () => {
+    expect(stripHiringTeam(AFTER)).toBe(AFTER);
+  });
+
+  it('keeps the phrase when it is prose about the interview process', () => {
+    const prose =
+      '-   First interview (60 min): Meet the hiring team, learn more about Acme, and discuss your experience.\n03 Technical Interview (45–60 mins) Meet the hiring team to discuss your skills.\nAbout the job';
+    expect(stripHiringTeam(prose)).toBe(prose);
   });
 });

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { shownOptions } from '@postingwatch/core/apply-questions';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
@@ -12,6 +12,7 @@ import { checkGhost } from '../api';
 import { jobKey, useJob } from '../hooks/useJobs';
 import { useEditSettingsList } from '../hooks/useSettings';
 import { DATE_FONT, DATE_TIME, formatPosted } from '../lib/dates';
+import { handoffPayloadOf, postingfitTailorUrl, type HandoffPayload } from '../lib/handoff';
 import { isLikelyGhost } from '../list';
 import { JOBS_PATH, jobPath, oneStepFurther, stepsToList } from '../routes';
 import { describeSignal, GhostChip, StatusBadge } from '../components/JobStatus';
@@ -50,19 +51,20 @@ export function JobPage({ id }: { id: number }) {
   return (
     // Over the list, not instead of it: App.tsx keeps the list mounted underneath.
     <div className="absolute inset-0 z-20 flex flex-col bg-background">
-      <header className="flex shrink-0 items-center gap-4 border-b border-border px-6 py-3">
-        <BackToList />
-        {/* A one-line copy of the heading below: it names the job while the description scrolls. */}
-        <p className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</p>
+      {/* Outside the scrolling main: the title, status and the ways out stay while the description scrolls. */}
+      <header className="shrink-0 border-b border-border px-6 py-3">
+        <div className="mx-auto w-full max-w-3xl space-y-2">
+          <div className="flex items-center gap-4">
+            <BackToList />
+            <h1 className="min-w-0 break-words text-lg font-semibold leading-tight text-foreground">
+              {title}
+            </h1>
+          </div>
+          {job && <JobSummary job={job} />}
+        </div>
       </header>
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-6 py-5">
-          <section className="space-y-2">
-            <h1 className="break-words text-2xl font-semibold leading-tight text-foreground">
-              {title}
-            </h1>
-            {job && <JobSummary job={job} />}
-          </section>
           {isPending && <p className="py-8 text-center text-muted-foreground">Loading…</p>}
           {error && <p className="text-xs text-destructive">{error.message}</p>}
           {job === null && (
@@ -104,16 +106,36 @@ function BackToList() {
   );
 }
 
-/** Under the title: where it stands, and the posting itself. */
+/** Under the title: where it stands, and the tailoring link. */
 function JobSummary({ job }: { job: JobDetail }) {
+  const payload = handoffPayloadOf(job);
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge job={job} />
-        {isLikelyGhost(job) && <GhostChip ghost={job.ghost} />}
-      </div>
-      <ExternalUrl url={job.url} isLead />
-    </>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <StatusBadge job={job} />
+      {isLikelyGhost(job) && <GhostChip ghost={job.ghost} />}
+      {payload && <TailorLink payload={payload} />}
+    </div>
+  );
+}
+
+/** The posting handed to PostingFit in the link's fragment, which never reaches a server. */
+function TailorLink({ payload }: { payload: HandoffPayload }) {
+  // A query because the encoding is async; keyed on the payload, so a job refetched with new facts gets a fresh link.
+  const { data: href } = useQuery({
+    queryKey: ['postingfit-url', payload],
+    queryFn: () => postingfitTailorUrl(payload),
+    // The link is pure in its key; the client refetches on focus 'always', which re-encoded 64 KB on every return from PostingFit.
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  if (!href) return null;
+  return (
+    <Button size="sm" asChild>
+      <a href={href} target="_blank" rel="noreferrer">
+        Tailor Resume in PostingFit
+        <ExternalLink className="ml-1 inline h-3 w-3" aria-hidden />
+      </a>
+    </Button>
   );
 }
 
@@ -126,7 +148,13 @@ function AskModelButton({ job }: { job: JobDetail }) {
   });
   return (
     <div className="space-y-1">
-      <Button type="button" size="sm" onClick={() => ask.mutate()} disabled={ask.isPending}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => ask.mutate()}
+        disabled={ask.isPending}
+      >
         {ask.isPending ? 'Checking…' : 'Check with AI'}
       </Button>
       {ask.isError && <p className="break-words text-destructive">{ask.error.message}</p>}
@@ -139,7 +167,8 @@ function JobDetails({ job }: { job: JobDetail }) {
   const aliases = job.urls.filter((u) => u !== job.url);
   return (
     <>
-      {/* What a reader checks first, read at a glance; the rest of the record follows. */}
+      {/* The posting first, then what a reader checks at a glance; the rest of the record follows. */}
+      <ExternalUrl url={job.url} isLead />
       <BlockableFacts job={job} />
       <dl className="flex flex-wrap gap-x-8 gap-y-2">
         <KeyFact label="Posted">

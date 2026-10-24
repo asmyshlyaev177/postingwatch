@@ -5,6 +5,7 @@ import {
   DESCRIPTION_FALLBACK_SELECTORS,
   isPostedDate,
   skipReasonOf,
+  stripHiringTeam,
   workTypeOfBadge,
 } from '@postingwatch/core/linkedin-rules';
 
@@ -216,6 +217,16 @@ function postingBlocks(pane: Element, description: Element): Element[] {
   return [...[...pane.children].filter((block) => isAbove(block, description)), description];
 }
 
+/**
+ * The posting's lines without the hiring team's names, which the API stores and the hand-off sends on.
+ * Only the header is stripped: the sidebar sits above the description, and a cut must never reach it.
+ */
+function postingTextOf(blocks: Element[], description: Element): string {
+  const headerLines = blocks.filter((block) => block !== description).map(linesOf);
+  const header = stripHiringTeam(headerLines.filter(Boolean).join('\n'));
+  return [header, linesOf(description)].filter(Boolean).join('\n').slice(0, TEXT_CAP);
+}
+
 export function readPosting({ id, description, pane, links }: OpenPosting): JobFacts {
   const blocks = postingBlocks(pane, description);
   const postingText = blocks.map(textOf).join(' ');
@@ -223,7 +234,7 @@ export function readPosting({ id, description, pane, links }: OpenPosting): JobF
   return {
     url: postingUrl(id),
     site: SITE,
-    text: blocks.map(linesOf).filter(Boolean).join('\n').slice(0, TEXT_CAP),
+    text: postingTextOf(blocks, description),
     title: titleOf(pane, links, postingText, tab.title),
     company: companyOf(pane) ?? tab.company,
     description: htmlToMarkdown(description).replace(/^(?:#+ )?About the job\s*/i, ''),
