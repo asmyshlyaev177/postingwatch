@@ -301,6 +301,35 @@ describe('a handler that fetches its own list and detail content', () => {
   });
 });
 
+describe('a feed whose job-site line is its query', () => {
+  const line =
+    'https://jobsearch.api.jobtechdev.se/search?q=Frontend&published-after=4320&sort=pubdate-desc&limit=100';
+  const payload = fs.readFileSync(
+    path.join(import.meta.dirname, 'fixtures/platsbanken-search.json'),
+    'utf8',
+  );
+
+  it('asks the line it was given and submits the postings from that one answer', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url);
+      return url === line ? new Response(payload) : new Response('Not Found', { status: 404 });
+    });
+
+    const result = await scrapeSite(makeSite({ url: line, name: 'jobsearch.api.jobtechdev.se' }));
+
+    expect(asked).toEqual([line]);
+    expect(extractPageContent).not.toHaveBeenCalled();
+    expect(result.submitted).toBe(4);
+    expect(submitted()).toContainEqual(
+      expect.objectContaining({
+        url: 'https://arbetsformedlingen.se/platsbanken/annonser/31579915',
+        workTypes: ['remote'],
+      }),
+    );
+  });
+});
+
 describe('scrapeSite', () => {
   it('submits the facts of every fetched page', async () => {
     const result = await scrapeSite(makeSite());

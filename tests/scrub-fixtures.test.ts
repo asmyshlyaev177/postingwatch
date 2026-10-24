@@ -134,6 +134,18 @@ describe('scrubFixture — companies', () => {
     expect(out).toMatch(/www\.[a-z]+-[a-z]+\.com\/careers/);
   });
 
+  it('reads the employer from JSON-LD whose strings hold raw tabs, as net-empregos serves it', () => {
+    const html = `<script type="application/ld+json">{"@type":"JobPosting","description":"a\tb","hiringOrganization":{"name":"Realcorp"}}</script><li>Realcorp</li>`;
+
+    expect(scrub(html)).not.toContain('Realcorp');
+  });
+
+  it('takes a shouted pool name for a mock, as a names-file swap of a shouted employer writes it', () => {
+    const html = `${JSON_LD('FLINT ZEPHYR')}<li>FLINT ZEPHYR</li>`;
+
+    expect(scrub(html)).toBe(html);
+  });
+
   it('gives a company the same mock in every document', () => {
     const mockIn = (html: string) => /"name":"([^"]+)"/.exec(scrub(html))![1];
 
@@ -290,6 +302,7 @@ describe('scrubFixture — job ids', () => {
   // Digits stay digits and letters keep their case, so every handler still parses the id.
   const shapeOf = (id: string) =>
     id.replace(/[0-9]/g, '9').replace(/[a-z]/g, 'a').replace(/[A-Z]/g, 'A');
+  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   it('gives a posting one new id wherever the page carries it', () => {
     const html =
@@ -326,6 +339,218 @@ describe('scrubFixture — job ids', () => {
     expect(yc).not.toBe('xQzkPwe');
     expect(shapeOf(yc)).toBe(shapeOf('xQzkPwe'));
   });
+
+  it('swaps an APEC offer number in its link and in the "Ref. Apec" line beside it', () => {
+    const html =
+      '<a href="/candidat/recherche-emploi.html/emploi/detail-offre/179576464W?page=0">a</a>' +
+      '<div class="ref-offre">Ref. Apec : 179576464W</div>';
+    const out = scrub(html);
+    const id = /detail-offre\/(\w+)\?/.exec(out)![1];
+
+    expect(out).not.toContain('179576464W');
+    expect(shapeOf(id)).toBe(shapeOf('179576464W'));
+    expect(out).toContain(`Ref. Apec : ${id}<`);
+  });
+
+  it('keeps the word a StepStone board glues to its numeric id, and only the digits change', () => {
+    const html =
+      '<a href="https://www.totaljobs.com/job/frontend-engineer/acme-job108228842">t</a>' +
+      '<a href="/jobs/108228842">a</a>';
+    const out = scrub(html);
+    const id = /acme-job(\d+)"/.exec(out)?.[1];
+
+    expect(out).not.toContain('108228842');
+    expect(id).toMatch(/^[1-9]\d{8}$/);
+    expect(out).toContain(`/jobs/${id}"`);
+    expect(scrub(out)).toBe(out);
+  });
+
+  it('reads a net-empregos /<id>/<slug>/ card link as a posting, quoted or not', () => {
+    const html =
+      '<a href=/16164605/frontend-developer-react/>t</a><a href="/16164605/frontend-developer-react/">v</a>';
+    const out = scrub(html);
+
+    expect(out).not.toContain('16164605');
+    expect(out).toMatch(/href=\/(\d{8})\/frontend-developer-react\/>t<\/a><a href="\/\1\//);
+  });
+
+  it('reads a jobs.cz /rpd/<id>/ card link as a posting, and its id in the card attributes too', () => {
+    const html =
+      '<a data-jobad-id="2001495307" href="https://www.jobs.cz/rpd/2001495307/?searchId=x">t</a>';
+    const out = scrub(html);
+
+    expect(out).not.toContain('2001495307');
+    expect(out).toMatch(/data-jobad-id="(\d{10})" href="https:\/\/www\.jobs\.cz\/rpd\/\1\/\?/);
+  });
+
+  it('reads a startupjobs.cz /nabidka/<id>/<slug> card link as a posting, growing its short id', () => {
+    const out = scrub('<a href="/nabidka/108711/digital-solutions-developer">t</a>');
+
+    expect(out).not.toContain('108711');
+    expect(out).toMatch(/href="\/nabidka\/\d{8}\/digital-solutions-developer"/);
+    expect(scrub(out)).toBe(out);
+  });
+
+  it('reads a HelloWork /emplois/<id>.html card link as a posting, and its id in the card attributes too', () => {
+    const html =
+      '<li data-id-storage-item-id="84766957"><input name="offerId" value="84766957">' +
+      '<a href="/fr-fr/emplois/84766957.html">t</a></li>';
+    const out = scrub(html);
+
+    expect(out).not.toContain('84766957');
+    expect(out).toMatch(
+      /item-id="(\d{8})"><input name="offerId" value="\1"><a href="\/fr-fr\/emplois\/\1\.html"/,
+    );
+    expect(scrub(out)).toBe(out);
+  });
+
+  // [board, posting link, its real id, the shape the board's handler reads]
+  const POSTING_LINKS: Array<[string, string, string, RegExp]> = [
+    [
+      'jobindex',
+      'https://www.jobindex.dk/jobannonce/h1709681/full-stack',
+      'h1709681',
+      /^[a-z]\d{7}$/,
+    ],
+    ['jobindex click-wrapper', '/c?t=h1709681&amp;ctx=w', 'h1709681', /^[a-z]\d{7}$/],
+    [
+      'pracuj',
+      'https://www.pracuj.pl/praca/dev-warszawa,oferta,9892548851?apid=x',
+      '9892548851',
+      /^\d{10}$/,
+    ],
+    [
+      'theprotocol',
+      'https://theprotocol.it/szczegoly/praca/dev-krakow,oferta,01a00000-0234-4966-9858-08df30ef9631',
+      '01a00000-0234-4966-9858-08df30ef9631',
+      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-9[\da-f]{3}-[\da-f]{12}$/,
+    ],
+    [
+      'infojobs',
+      'https://www.infojobs.net/madrid/dev-DevOps/of-i397b07896a4e7e9e6aa7585ef092a1',
+      'i397b07896a4e7e9e6aa7585ef092a1',
+      /^i[0-9a-f]{30}$/,
+    ],
+    [
+      'infojobs employer',
+      'https://www.infojobs.net/acme/em-i85174852452800922031',
+      'i85174852452800922031',
+      /^i\d{20}$/,
+    ],
+    [
+      'tecnoempleo',
+      'https://www.tecnoempleo.com/dev-x/javascript/rf-67811207924da3acf041',
+      '67811207924da3acf041',
+      /^[0-9a-f]{20}$/,
+    ],
+    [
+      'jobillico',
+      'https://www.jobillico.com/en/job-offer/acme/dev/17554321',
+      '17554321',
+      /^\d{8}$/,
+    ],
+    [
+      'francetravail',
+      'https://candidat.francetravail.fr/offres/recherche/detail/8223812',
+      '8223812',
+      /^\d{8}$/,
+    ],
+    ['francetravail partner', '/offres/recherche/detail/215KYSV', '215KYSV', /^\d{3}[A-Z]{4}$/],
+    [
+      'duunitori',
+      'https://duunitori.fi/tyopaikat/tyo/dev-acme-12900582/lisaa_suosikkeihin',
+      '12900582',
+      /^\d{8}$/,
+    ],
+    [
+      'stepstone',
+      'https://www.stepstone.de/stellenangebote--Frontend-DevOps-acme-GmbH--77170511-inline.html',
+      '77170511',
+      /^\d{8}$/,
+    ],
+  ];
+
+  it.each(POSTING_LINKS)(
+    'swaps the id in a %s link and nothing else in it',
+    (_, link, id, shape) => {
+      const out = scrub(`<a href="${link}">t</a><div data-ref="${id}"></div>`);
+      const [before, after] = link.split(id);
+      const swapped = new RegExp(`${escapeRegExp(before)}([^/?"]+)${escapeRegExp(after)}"`).exec(
+        out,
+      )?.[1];
+
+      expect(out).not.toContain(id);
+      expect(swapped).toMatch(shape);
+      expect(out).toContain(`data-ref="${swapped}"`);
+      expect(scrub(out)).toBe(out);
+    },
+  );
+
+  it('reads a posting link a share button carries percent-encoded in its query', () => {
+    const posting = 'https://www.infojobs.net/madrid/dev/of-i397b07896a4e7e9e6aa7585ef092a1';
+    const out = scrub(`<a href="https://share.x.test/?u=${encodeURIComponent(posting)}">share</a>`);
+
+    expect(out).not.toContain('397b07896a4e7e9e6aa7585ef092a1');
+    expect(out).toMatch(/%2Fof-i[0-9a-f]{30}">/);
+  });
+
+  it('swaps the posting and employer numbers in an hr-manager application link', () => {
+    const link =
+      'https://candidate.hr-manager.net/ApplicationInit.aspx?cid=3010&amp;ProjectId=171557&amp;DepartmentId=19140&amp;MediaId=5130';
+    const out = scrub(`<a href="${link}">apply</a>`);
+
+    expect(out).not.toMatch(/cid=3010|171557|19140/);
+    expect(out).toMatch(/cid=\d{8}&amp;ProjectId=\d{8}&amp;DepartmentId=\d{8}&amp;MediaId=5130"/);
+    expect(scrub(out)).toBe(out);
+  });
+
+  it('swaps the offer and employer numbers on a pracuj multi-location card, which links no posting', () => {
+    const html =
+      '<div data-test-offerid="1005136252" data-test-location="multiple">' +
+      '<a href="https://pracodawcy.pracuj.pl/company/20000761?pid=1005136252&amp;multiple=true">Co</a></div>';
+    const out = scrub(html);
+
+    expect(out).not.toMatch(/1005136252|20000761/);
+    expect(out).toMatch(/offerid="(\d{10})".*company\/\d{8}\?pid=\1&amp;multiple=true"/);
+    expect(scrub(out)).toBe(out);
+  });
+
+  it('reads the offer number France Travail’s offer JSON states, which holds no link', () => {
+    const out = scrub('{"numeroOffre": "Offre n° 7875411"}');
+    const linked = scrub('<a href="/offres/recherche/detail/7875411">t</a>');
+
+    expect(out).not.toContain('7875411');
+    expect(out).toContain(`Offre n° ${/detail\/(\d+)/.exec(linked)![1]}"`);
+  });
+
+  // [board, a list card's link, its slug as the detail page also holds it, beside its own link]
+  const SLUG_LINKS: Array<[string, string, string]> = [
+    [
+      'free-work',
+      '/fr/tech-it/job-mission/lead-developer/developer-full-stack-1',
+      'developer-full-stack-1',
+    ],
+    [
+      'justjoin',
+      'https://justjoin.it/job-offer/senior-product-engineer-warszawa-javascript-d46eaa7a',
+      'senior-product-engineer-warszawa-javascript-d46eaa7a',
+    ],
+  ];
+
+  it.each(SLUG_LINKS)(
+    'swaps a %s posting slug, which names the posting, the same way in every document',
+    (_, link, slug) => {
+      const list = scrub(`<a href="${link}">t</a>`);
+      const detail = scrub(`{"@id":"${link}#jobposting","slug":"${slug}","title":"Developer"}`);
+      const mock = /"slug":"([^"]+)"/.exec(detail)![1];
+
+      expect(list).not.toContain(slug);
+      expect(mock).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+      expect(list).toContain(`${link.replace(slug, mock)}"`);
+      expect(scrub(list)).toBe(list);
+      expect(scrub(detail)).toBe(detail);
+    },
+  );
 
   it('gives an id the same new value in every document', () => {
     const idIn = (html: string) => /view\/(\d+)/.exec(scrub(html))![1];

@@ -507,9 +507,18 @@ async function scrapeSiteInner(site: SiteConfig): Promise<FetchResult> {
       }
       await submit(await withApplyForm(facts));
     };
+    // An aggregator's result is read the way its own board reads it (handlers/CLAUDE.md,
+    // perDomainDetailFetch); only a page source is borrowed, `cached` and `none` stay the list's.
+    const runnerFor = (pageHandler: SiteHandler): DetailRunner => {
+      if (!handler.perDomainDetailFetch) return detail;
+      const kind = detailSourceOf(pageHandler).kind;
+      return kind === DETAIL_SOURCE.http || kind === DETAIL_SOURCE.browser
+        ? DETAIL_RUNNERS[kind]
+        : detail;
+    };
     // A board's own cap holds wherever its pages are read, a feed listing them included.
     const fetchDetails = (pageHandler: SiteHandler, urls: string[]): Promise<void> =>
-      detail.run(urls, {
+      runnerFor(pageHandler).run(urls, {
         site,
         handler,
         pageHandler,

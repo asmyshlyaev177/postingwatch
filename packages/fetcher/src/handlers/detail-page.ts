@@ -164,3 +164,8 @@ export function parseDetailPageGeneric(html: string): {
 
   return { date, company, title, description };
 }
+
+/** `closed` for a page with no JobPosting JSON-LD: a 404, 410 or search page a dead id lands on. */
+export function skipWithoutJobPosting(html: string): string | null {
+  return readJobPostingsLd(cheerio.load(html)).length > 0 ? null : 'closed';
+}

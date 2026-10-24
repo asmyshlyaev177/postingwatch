@@ -15,6 +15,8 @@ const isJobPostingType = (type: unknown): boolean =>
 function ldItems(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
   if (isRecord(raw) && Array.isArray(raw['@graph'])) return raw['@graph'];
+  // finn.no nests each block one level down under this key (every posting, 2026-10-24).
+  if (isRecord(raw) && isRecord(raw['script:ld+json'])) return [raw['script:ld+json']];
   return [raw];
 }
 
@@ -24,7 +26,10 @@ export function readJobPostingsLd($: CheerioAPI): Record<string, unknown>[] {
     .toArray()
     .flatMap((el) => {
       try {
-        return ldItems(JSON.parse($(el).html() ?? '')).filter(
+        // Characters below a space (raw tabs, line breaks) are invalid in JSON strings and net-empregos
+        // writes them in 19 of 22 postings (2026-10-24); as spaces they change nothing in a valid block.
+        const body = ($(el).html() ?? '').replace(/[^ -\uffff]+/g, ' ');
+        return ldItems(JSON.parse(body)).filter(
           (item): item is Record<string, unknown> =>
             isRecord(item) && isJobPostingType(item['@type']),
         );
@@ -32,4 +37,13 @@ export function readJobPostingsLd($: CheerioAPI): Record<string, unknown>[] {
         return [];
       }
     });
+}
+
+/** `new URL` that answers null for a malformed href instead of throwing, for link loops. */
+export function parseUrl(href: string, base?: string): URL | null {
+  try {
+    return new URL(href, base);
+  } catch {
+    return null;
+  }
 }

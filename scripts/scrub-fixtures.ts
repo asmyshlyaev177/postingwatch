@@ -136,8 +136,9 @@ const lowerSet = (words: readonly string[]) => new Set(words.map((w) => w.toLowe
 const PERSON_WORDS = lowerSet([...FIRST_NAMES, ...LAST_NAMES]);
 const FIRST_WORDS = lowerSet(FIRST_NAMES);
 const LAST_WORDS = lowerSet(LAST_NAMES);
-const COMPANY_FIRST = new Set(COMPANY_WORDS);
-const COMPANY_SECOND = new Set(COMPANY_NOUNS);
+// Lowercase: a shouted employer's swap writes its mock shouted too ("FLINT ZEPHYR").
+const COMPANY_FIRST = lowerSet(COMPANY_WORDS);
+const COMPANY_SECOND = lowerSet(COMPANY_NOUNS);
 // Also names the handlers read: a company called "Remote" would rewrite every work-type
 // badge, and a board hiring for itself would rewrite the host its handler routes on.
 const PROTECTED_NAMES = new Set([
@@ -159,6 +160,8 @@ const PROTECTED_NAMES = new Set([
   'smartrecruiters',
   'workday',
   'jobvite',
+  // cv-library's JSON-LD names every employer "confidential"; swapped, it rewrote the word in descriptions.
+  'confidential',
 ]);
 
 const FULL_NAME_KEYS = ['full_name', 'fullName', 'userName'];
@@ -232,12 +235,44 @@ const ACCOUNT_ID_FIELD = new RegExp(
 // A link is a posting when a path segment ("/jobs/", "<title>-at-<company>") or its host says so,
 // or a job-id parameter names it.
 const JOB_SEGMENT =
-  /^(?:jobs?|job-detail|viewjob|view|[jop]|remote-jobs|react-jobs|positions?|postings?|vacanc(?:y|ies)|openings?)$/i;
+  /^(?:jobs?|job-detail|viewjob|view|[jop]|remote-jobs|react-jobs|positions?|postings?|jobposting|detail-offre|rpd|nabidka|emplois|vacanc(?:y|ies)|openings?)$/i;
 const JOB_HOST = /^(?:jobs|careers|apply|job-boards|boards)\./i;
 const JOB_ID_PARAM = /[?&](?:amp;)?(?:jk|vjk|jobId|currentJobId|gh_jid)=([A-Za-z0-9-]{4,})/g;
+// Ids only one kind of link carries; anywhere else the same name means something else.
+const SCOPED_LINK_IDS: ReadonlyArray<[(url: URL) => boolean, RegExp]> = [
+  // hr-manager's apply link names the employer (cid) and its department beside the posting.
+  [
+    (url) => /(?:^|\.)hr-manager\.net$/i.test(url.hostname),
+    /[?&](?:amp;)?(?:cid|ProjectId|DepartmentId)=(\d{4,})/g,
+  ],
+  // Jobindex's click wrapper, relative on its own pages, names a related posting by its tid alone.
+  [(url) => url.pathname === '/c', /[?&](?:amp;)?t=([a-z]\d{5,})(?![A-Za-z0-9])/g],
+  // pracuj's employer page, which a multi-location card links instead of a posting.
+  [
+    (url) => url.hostname === 'pracodawcy.pracuj.pl',
+    /\/company\/(\d{4,})|[?&](?:amp;)?pid=(\d{4,})/g,
+  ],
+];
+// Posting paths whose id sits beside title words, captured alone: split into tokens, the slug
+// would lend its own words ("DevOps") to the ids.
+const POSTING_PATH_IDS: readonly RegExp[] = [
+  /^\/jobannonce\/([a-z]\d+)(?:\/|$)/, // jobindex
+  /,oferta,([^/,]+)$/, // pracuj, theprotocol
+  /\/(?:of|em)-(i[0-9a-f]+)(?:\/|$)/, // infojobs posting and employer
+  /\/rf-([0-9a-f]+)$/, // tecnoempleo
+  /^\/(?:en\/job-offer|fr\/offre-d-emploi)\/[^/]+\/[^/]+\/(\d+)$/, // jobillico
+  /^\/offres\/recherche\/detail\/([0-9A-Z]+)\/?$/, // francetravail
+  /^\/tyopaikat\/tyo\/[^/]+-(\d+)(?:\/|$)/, // duunitori
+  /^\/[a-z-]+--[^/]+--(\d+)-inline\.html$/i, // stepstone
+];
+// Posting paths whose slug is the whole id: any other slug does not serve the posting.
+const POSTING_PATH_SLUGS: readonly RegExp[] = [
+  /^\/fr\/tech-it\/job-mission\/[^/]+\/([^/]+)$/, // free-work
+  /^\/job-offer\/([a-z0-9-]+)\/?$/, // justjoin
+];
 const ASSET_PATH = /\.(?:pdf|js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|json|xml|txt|mp4|webm)$/i;
 const JOB_ID_CARRIER = new RegExp(
-  String.raw`data-(?:occludable-)?job-id=["']([A-Za-z0-9-]{4,})|data-jk=["']([A-Za-z0-9]{4,})|(?:job|posting)[\w-]*?[-_:](\d{6,})(?!\d)|${Q}(?:jobId|jobPostingId|job_id)${Q}\s*:\s*(?:${Q})?([A-Za-z0-9-]{4,})`,
+  String.raw`data-(?:occludable-)?job-id=["']([A-Za-z0-9-]{4,})|data-test-offerid=["'](\d{4,})|data-jk=["']([A-Za-z0-9]{4,})|(?:job|posting)[\w-]*?[-_:](\d{6,})(?!\d)|${Q}(?:jobId|jobPostingId|job_id)${Q}\s*:\s*(?:${Q})?([A-Za-z0-9-]{4,})|${Q}numeroOffre${Q}\s*:\s*${Q}Offre n° ([0-9A-Z]+)`,
   'gi',
 );
 const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -276,7 +311,7 @@ const isMockPerson = (name: string) =>
   name.split(/\s+/).every((token) => PERSON_WORDS.has(token.toLowerCase()));
 
 function isMockCompany(core: string): boolean {
-  const [first, second, ...rest] = core.split(' ');
+  const [first, second, ...rest] = core.toLowerCase().split(' ');
   return rest.length === 0 && COMPANY_FIRST.has(first) && COMPANY_SECOND.has(second ?? '');
 }
 
@@ -340,7 +375,8 @@ function findJsonLdCompanies(text: string): string[] {
     /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi,
   )) {
     try {
-      collectHiringOrganizations(JSON.parse(body), names);
+      // The same tolerance as readJobPostingsLd: characters below a space (raw tabs) break JSON.parse.
+      collectHiringOrganizations(JSON.parse(body.replace(/[^ -\uffff]+/g, ' ')), names);
     } catch {
       // A page's malformed JSON-LD is kept as the page served it.
     }
@@ -573,23 +609,49 @@ function decodePath(pathname: string): string {
   }
 }
 
+// net-empregos links a posting as /<id>/<slug>/ with no jobs segment; an app link's
+// /<id>/<token> (onelink.me) is two ids, not an id and a title.
+const isNumberedSlugPath = (segments: string[]): boolean =>
+  segments.length === 2 &&
+  /^\d{6,}$/.test(segments[0]!) &&
+  /[a-z]{3}/i.test(segments[1]!) &&
+  !isJobIdToken(segments[1]!);
+
+const findPathMatches = (pathname: string, rules: readonly RegExp[]): string[] =>
+  rules.flatMap((rule) => rule.exec(pathname)?.[1] ?? []);
+
+// A share button carries the posting's own link, percent-encoded, as a query value. Only the
+// shapes above are read there: the general rules would also take ATS links from LinkedIn fixtures.
+const findSharedPostingIds = (url: URL): string[] =>
+  [...url.searchParams.values()].flatMap((value) => {
+    const shared = /^https?:\/\//.test(value) ? parseLink(value) : null;
+    return shared ? findPathMatches(decodePath(shared.pathname), POSTING_PATH_IDS) : [];
+  });
+
 function findLinkJobIds(link: string, isPosting = false): string[] {
-  const params = [...link.matchAll(JOB_ID_PARAM)].map(([, id]) => id);
   const url = parseLink(link);
+  const scoped = SCOPED_LINK_IDS.flatMap(([isScope, ids]) => (url && isScope(url) ? [ids] : []));
+  const params = [JOB_ID_PARAM, ...scoped].flatMap((ids) =>
+    [...link.matchAll(ids)].flatMap((match) => match.slice(1).filter(Boolean)),
+  );
   if (!url || ASSET_PATH.test(url.pathname)) return params.filter(isJobIdToken);
-  const segments = decodePath(url.pathname).split('/').filter(Boolean);
+  const pathname = decodePath(url.pathname);
+  const pathIds = findPathMatches(pathname, POSTING_PATH_IDS);
+  const segments = pathname.split('/').filter(Boolean);
   const isJobLink =
     isPosting ||
     params.length > 0 ||
     JOB_HOST.test(url.hostname) ||
-    segments.some((segment) => JOB_SEGMENT.test(segment) || /-at-/.test(segment));
-  if (!isJobLink) return params.filter(isJobIdToken);
+    segments.some((segment) => JOB_SEGMENT.test(segment) || /-at-/.test(segment)) ||
+    isNumberedSlugPath(segments);
   // A UUID is lifted out whole first: split on its dashes, its pieces would each read as an id.
-  const tokens = segments.flatMap((segment) => [
-    ...(segment.match(UUID_IN) ?? []),
-    ...segment.replace(UUID_IN, ' ').split(/[^A-Za-z0-9]+/),
-  ]);
-  return [...params, ...tokens].filter(isJobIdToken);
+  const tokens = isJobLink
+    ? segments.flatMap((segment) => [
+        ...(segment.match(UUID_IN) ?? []),
+        ...segment.replace(UUID_IN, ' ').split(/[^A-Za-z0-9]+/),
+      ])
+    : [];
+  return [...params, ...pathIds, ...tokens, ...findSharedPostingIds(url)].filter(isJobIdToken);
 }
 
 // The page's own address, which names its posting whatever the path looks like.
@@ -669,23 +731,46 @@ function signJobId(chars: string[]): string {
 // A UUID is the same id in either case, so both are keyed and checked lowercase.
 const toJobIdKey = (id: string) => (UUID_ID.test(id) ? id.toLowerCase() : id);
 
+// StepStone boards end a slug "<company>-job108228842", InfoJobs a path "of-i<hex>"; the word stays
+// for the handler. Twenty characters keep a short randomised "i" + digits id from reading as one.
+const WORD_PREFIXED_ID = /^(job)(\d{4,})$|^(i)([0-9a-f]{20,})$/i;
+const splitPrefixedId = (id: string): [string, string] | null => {
+  const match = WORD_PREFIXED_ID.exec(id);
+  return match ? [match[1] ?? match[3]!, match[2] ?? match[4]!] : null;
+};
+
 function isRandomizedJobId(id: string): boolean {
+  const prefixed = splitPrefixedId(id);
+  if (prefixed) return isRandomizedJobId(prefixed[1]);
   const key = toJobIdKey(id);
   if (isPlainId(key) && key.length < MIN_PLAIN_ID_LENGTH) return false;
   return signJobId([...key]) === key;
 }
 
-function randomizeJobId(id: string): string {
-  const key = toJobIdKey(id);
-  const template = isPlainId(key) ? key.padEnd(MIN_PLAIN_ID_LENGTH, '0') : key;
+function fillSignedId(template: string, seed: string): string {
   const alphabets = getIdAlphabets(template);
   const payload = getVariablePositions(alphabets).slice(0, -CHECK_LENGTH);
-  const signed = signJobId(fillFromHash([...template], payload, alphabets, `job-id:${key}`));
+  return signJobId(fillFromHash([...template], payload, alphabets, seed));
+}
+
+function randomizeJobId(id: string): string {
+  const prefixed = splitPrefixedId(id);
+  if (prefixed) return prefixed[0] + randomizeJobId(prefixed[1]);
+  const key = toJobIdKey(id);
+  const template = isPlainId(key) ? key.padEnd(MIN_PLAIN_ID_LENGTH, '0') : key;
+  const signed = fillSignedId(template, `job-id:${key}`);
   return id === key ? signed : signed.toUpperCase();
 }
 
 function getJobIdSwaps(id: string): Swap[] {
   const to = randomizeJobId(id);
+  // A list card also writes the id bare ("job-title-<hex>"), where the prefixed swap cannot reach.
+  const bare = splitPrefixedId(id)?.[1];
+  if (bare)
+    return [
+      { from: id, to },
+      { from: bare, to: randomizeJobId(bare) },
+    ];
   if (!UUID_ID.test(id)) return [{ from: id, to }];
   const key = toJobIdKey(to);
   return [
@@ -705,6 +790,32 @@ export function replaceJobIds(text: string, ids: Iterable<string>): string {
   const withLong = replaceBounded(withUuids, long, '[A-Za-z0-9]', '');
   const short = swaps.filter(isShort);
   return replaceInLinks(withLong, (link) => replaceBounded(link, short, '[A-Za-z0-9]', ''));
+}
+
+// A signed number makes the mock read as scrubbed on a second run, as a randomised id does.
+const MOCK_SLUG = /^posting-(\d{8})$/;
+function isMockSlug(slug: string): boolean {
+  const digits = MOCK_SLUG.exec(slug)?.[1];
+  return digits !== undefined && isRandomizedJobId(digits);
+}
+const getMockSlug = (slug: string) => `posting-${fillSignedId('10000000', `job-slug:${slug}`)}`;
+
+function findPostingSlugs(text: string): Set<string> {
+  const slugs: string[] = [];
+  const collect = (link: string) => {
+    const url = parseLink(link);
+    if (url) slugs.push(...findPathMatches(decodePath(url.pathname), POSTING_PATH_SLUGS));
+    return link;
+  };
+  replaceInLinks(text, collect);
+  findOwnLinks(text).forEach(collect);
+  return new Set(slugs.filter((slug) => !isMockSlug(slug)));
+}
+
+// Before the ids: a slug's own trailing id ("…-javascript-d46eaa7a") would otherwise change first.
+function replacePostingSlugs(text: string): string {
+  const swaps = [...findPostingSlugs(text)].map((from) => ({ from, to: getMockSlug(from) }));
+  return replaceBounded(text, swaps, '[A-Za-z0-9_-]', '');
 }
 
 function replaceSessionData(text: string): string {
@@ -742,6 +853,7 @@ export function scrubFixture(text: string, known: KnownName[] = []): ScrubResult
     ['names', (current) => replaceNames(current, names)],
     ['name fields', replaceNameFields],
     ['images', replaceImages],
+    ['posting slugs', replacePostingSlugs],
     ['job ids', (current) => replaceJobIds(current, findJobIds(current))],
     ['session data', replaceSessionData],
   ];
@@ -785,6 +897,9 @@ export function listFixtures(root: string): string[] {
     ...packages.flatMap((name) =>
       inDir(path.join('packages', name, 'tests', 'fixtures'), '.html', true),
     ),
+    // The fetcher's feed fixtures (platsbanken, nvb, getinit, francetravail) hold employer names
+    // too; the dashboard's handoff fixture is synthetic and its ids read as real to the check.
+    ...inDir(path.join('packages', 'fetcher', 'tests', 'fixtures'), '.json', true),
     ...inDir(BENCH_FIXTURES, '.json', false),
   ].sort();
 }

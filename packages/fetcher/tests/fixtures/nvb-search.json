@@ -1,0 +1,559 @@
+{
+ "page": 1,
+ "limit": 100,
+ "pages": 27,
+ "total": 131,
+ "_links": {
+  "self": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=1&limit=5&sort=date"
+  },
+  "first": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=1&limit=5&sort=date"
+  },
+  "last": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=27&limit=5&sort=date"
+  },
+  "next": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=2&limit=5&sort=date"
+  },
+  "sort:date": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=1&limit=5&sort=date"
+  },
+  "sort:distance": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=1&limit=5&sort=distance"
+  },
+  "sort:random": {
+   "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?query=frontend&page=1&limit=5&sort=random"
+  }
+ },
+ "_embedded": {
+  "jobs": [
+   {
+    "id": "3c3d7fd3-8950-4bb6-9ce8-37cb229abbd8",
+    "contact": {
+     "firstName": "",
+     "lastName": "",
+     "street": "",
+     "zipcode": "",
+     "city": "",
+     "emailAddress": "",
+     "phoneNumber": "",
+     "website": ""
+    },
+    "logos": null,
+    "metadata": {
+     "jdco": "Agile Software Tester-2519",
+     "isco": "2519",
+     "tweakers": "true",
+     "isTweakersProduct": "true"
+    },
+    "salary": {
+     "min": 3150,
+     "max": 5150,
+     "type": "unspecified"
+    },
+    "workingPlace": "Werken op afstand",
+    "apply": {
+     "option": "external",
+     "url": ""
+    },
+    "careerLevel": "Ervaren",
+    "categories": [
+     "Automatisering/Internet",
+     "Techniek"
+    ],
+    "company": {
+     "website": null,
+     "slug": "topaz-heron",
+     "name": "Topaz Heron",
+     "type": "direct_employer"
+    },
+    "contractType": "Vast",
+    "contractTypes": [
+     "Vast"
+    ],
+    "corporateIdentityTemplate": null,
+    "description": "<p><b>Test software die wereldwijd wordt ingezet in de medische zorg&nbsp;</b></p>\n<p>Wil jij meer zijn dan alleen degene die vinkjes zet achter&nbsp;een&nbsp;testcases? Zoek je een rol waarin je daadwerkelijk invloed hebt op de kwaliteit van software die wordt gebruikt&nbsp;in&nbsp;ziekenhuizen&nbsp;en&nbsp;onderzoeksinstellingen&nbsp;door&nbsp;medische professionals wereldwijd? Dan is dit jouw kans.&nbsp;</p>\n<p>Bij Topaz Heron werk je als Software Tester aan innovatieve medische software en hardware. Je bent vanaf het begin betrokken bij nieuwe functionaliteiten, denkt mee over teststrategieën, analyseert risico's en zorgt ervoor dat releases betrouwbaar, veilig en van hoge kwaliteit zijn voordat ze bij de klant terechtkomen.&nbsp;&nbsp;</p>\n<p><b>Jouw impact&nbsp;</b></p>\n<p>Als Software Tester ben je een onmisbare schakel binnen het Agile Development Team. Je kijkt verder dan de testresultaten alleen. Je onderzoekt, analyseert en stelt kritische vragen. Werkt iets niet zoals verwacht? Dan wil jij weten waarom.&nbsp;</p>\n<p>Je werkt nauw samen met&nbsp;developers, de teamlead en andere stakeholders om de kwaliteit van onze software continu te verbeteren. Daarbij draag je actief bij aan de ontwikkeling van testprocessen, testautomatisering en acceptatietesten.&nbsp;&nbsp;</p>\n<p><b>Wat ga je&nbsp;doen?&nbsp;</b></p>\n<ul>\n <li>Ontwikkelen en uitvoeren van testscenario's voor verificatie en validatie van software&nbsp;in combinatie met onze eigen hardware.&nbsp;</li>\n <li>Testen van nieuwe functionaliteiten en controleren of bestaande functionaliteiten correct blijven werken.&nbsp;</li>\n <li>Opstellen, onderhouden en uitvoeren van testscripts.&nbsp;</li>\n <li>Analyseren van risico's en impact van gevonden afwijkingen.&nbsp;</li>\n <li>Rapporteren van testresultaten en voortgang binnen sprints en acceptatietrajecten.&nbsp;</li>\n <li>Bijdragen aan teststrategieën binnen het Agile Team.&nbsp;</li>\n <li>Beheren en onderhouden van testomgevingen en testsystemen.&nbsp;</li>\n <li>Werken aan testautomatisering en dagelijkse beoordeling van testresultaten.&nbsp;</li>\n <li>Ondersteunen bij&nbsp;productvalidaties,&nbsp;limited&nbsp;release&nbsp;trajecten en productvraagstukken.&nbsp;</li>\n <li>Signaleren en initiëren van procesverbeteringen.&nbsp;&nbsp;</li>\n</ul>\n<p>&nbsp;</p>\n<p><b>Hoe ziet jouw werkdag eruit?&nbsp;</b></p>\n<p>De dag begint met de stand-up. Samen met je team bespreek je de voortgang, uitdagingen en prioriteiten. Daarna bepaal je waar jouw aandacht het meest nodig is.&nbsp;</p>\n<p>Misschien test je een nieuwe functionaliteit binnen een aankomende release. Misschien onderzoek je een afwijking door logfiles en databases te analyseren. Of werk je samen met&nbsp;developers&nbsp;aan het uitwerken van een story en denk je mee&nbsp;met andere testers&nbsp;over de beste manier van testen.&nbsp;</p>\n<p>Geen dag is hetzelfde. Juist die afwisseling tussen testen, analyseren, verbeteren en samenwerken maakt deze functie uitdagend.&nbsp;&nbsp;</p>\n<p>&nbsp;</p>\n<p><b>Jouw team&nbsp;</b></p>\n<p>Je werkt in een compact Agile Team met&nbsp;developers, testers en een teamlead. Je zit dicht op de techniek, hebt korte lijnen en krijgt volop ruimte om ideeën aan te dragen. Een andere visie of een goed verbeteridee? Dat wordt gewaardeerd.&nbsp;</p>\n<p>Daarnaast werk je binnen een internationale organisatie waarvan de producten wereldwijd worden gebruikt. Toch blijft de sfeer persoonlijk. Op onze locatie in Oss werken verschillende afdelingen samen onder één dak en kennen collega's elkaar goed.&nbsp;&nbsp;</p>\n<p><b>&nbsp;</b></p>\n<p><b>Wat neem&nbsp;jij&nbsp;mee?&nbsp;</b></p>\n<ul>\n <li>HBO&nbsp;werk- en&nbsp;denkniveau.&nbsp;</li>\n <li>Minimaal 3 jaar relevante ervaring als Software Tester.&nbsp;</li>\n <li>Ervaring met werken binnen een Agile Team.&nbsp;</li>\n <li>Sterk analytisch vermogen en een onderzoekende instelling.&nbsp;</li>\n <li>Goede beheersing van de Nederlandse taal.&nbsp;</li>\n <li>Affiniteit met testprocessen</li>\n <li>Affiniteit met testautomatisering zoals Robot Framework</li>\n</ul>\n<p><b>Pre wanneer je daarnaast ervaring hebt met:&nbsp;</b></p>\n<ul>\n <li>ISTQB of Agile Tester.&nbsp;</li>\n <li>HL7, DICOM, IHE of vergelijkbare integratieprotocollen.&nbsp;</li>\n <li>ISO 13485 en ISO 27001.&nbsp;</li>\n <li>Het medische werkveld.</li>\n</ul>\n<p><b>Wat&nbsp;bieden&nbsp;wij?&nbsp;</b></p>\n<ul>\n <li>Salarisschaal 4:  3.150,00 tot  5.150,00 bruto per maand.</li>\n <li>Een fulltime functie van 40 uur per week.</li>\n <li>28 vakantiedagen.</li>\n <li>Een 13e maand.</li>\n <li>Veel werkplezier binnen een informele en gezellige organisatie, inclusief vrijdagmiddagborrels, airhockey, uitjes en andere activiteiten.</li>\n <li>Gedeeltelijk thuiswerken is na je inwerkperiode in overleg mogelijk.</li>\n <li>We starten met een tijdelijk contract. Bevalt het van beide kanten? Dan bieden we je graag een vast dienstverband aan.</li>\n <li>Topaz Heron betaalt 50% van jouw pensioenpremie.</li>\n <li>Per kwartaal trainingen over de nieuwste technologieën en ontwikkelingen.</li>\n</ul>\n<p><b>Klaar om impact te maken?&nbsp;</b></p>\n<p>Wil jij jouw testexpertise inzetten voor innovatieve medische technologie en werken in een team waar kwaliteit, samenwerking en continue verbetering centraal staan? Dan maken we graag kennis met je.&nbsp;Solliciteer via ons Online Sollicitatieformulier op de functie van Software Tester bij Topaz Heron en ontdek hoe jouw werk direct bijdraagt aan software waarop zorgprofessionals wereldwijd vertrouwen.</p>\n<p>Website: https://example.com/careers</p>\n<p>Acquisitie door bureau's is niet nodig, wij zoeken en vinden onze nieuwe collega-s zelf.</p>",
+    "displayOptions": [
+     "logo_in_search_result"
+    ],
+    "educationLevel": "HBO",
+    "educationLevels": [
+     "HBO"
+    ],
+    "endDate": "2026-11-30T23:00:00Z",
+    "expirationDate": "2026-11-30T23:00:00Z",
+    "industries": [
+     "ICT",
+     "Overig"
+    ],
+    "functionTitle": "Software Tester medische hard- en software",
+    "dcoTitles": [
+     {
+      "title": "Agile Software Tester",
+      "similarity": 0.86083376,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "agile-software-tester",
+      "genericTitle": "tester"
+     },
+     {
+      "title": "Software Test Engineer",
+      "similarity": 0.8591888,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "software-test-engineer",
+      "genericTitle": "tester"
+     },
+     {
+      "title": "Softwaretester",
+      "similarity": 0.8486299,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "softwaretester",
+      "genericTitle": "tester"
+     }
+    ],
+    "functionTitleSlug": "software-tester-medische-hard-en-software",
+    "dcoTitle": "Agile Software Tester",
+    "dcoTitleSlug": "agile-software-tester",
+    "jobTitles": [
+     "software test engineer"
+    ],
+    "origin": "ndp",
+    "recruiterId": "",
+    "referenceId": "3c3d7fd3-8950-4bb6-9ce8-37cb229abbd8",
+    "requirements": null,
+    "startDate": "2026-10-01T22:00:00Z",
+    "status": "active",
+    "title": "Software Tester medische hard- en software",
+    "workingHours": {
+     "min": 36,
+     "max": 40
+    },
+    "workLocation": {
+     "street": "Hoogheuvelstraat 114",
+     "zipCode": "5349BA",
+     "municipality": "OSS",
+     "municipalitySlug": "oss",
+     "source": "estimated",
+     "city": "Oss",
+     "citySlug": "oss",
+     "country": {
+      "iso": "NL",
+      "name": "Nederland"
+     },
+     "province": "Noord-Brabant",
+     "provinceSlug": "noord-brabant",
+     "geolocation": {
+      "latitude": "51.756809499999996",
+      "longitude": "5.550344"
+     },
+     "displayName": "Oss"
+    },
+    "numberOfApplies": 3,
+    "isPbp": false,
+    "_links": {
+     "self": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new/3c3d7fd3-8950-4bb6-9ce8-37cb229abbd8"
+     },
+     "detail": {
+      "href": "https://www.nationalevacaturebank.nl/vacature/3c3d7fd3-8950-4bb6-9ce8-37cb229abbd8/software-tester-medische-hard-en-software"
+     },
+     "relatedJobs": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?filters=relatedJobs:3c3d7fd3-8950-4bb6-9ce8-37cb229abbd8"
+     }
+    },
+    "video": null,
+    "customFields": []
+   },
+   {
+    "id": "c595bd6b-6fe4-4869-889c-3965cbe5f31d",
+    "contact": {
+     "firstName": "",
+     "lastName": "",
+     "street": "",
+     "zipcode": "",
+     "city": "",
+     "emailAddress": "",
+     "phoneNumber": "",
+     "website": ""
+    },
+    "logos": null,
+    "metadata": {
+     "jdco": "Applicatie-engineer-2512",
+     "isco": "2512",
+     "tweakers": "true"
+    },
+    "salary": {
+     "min": 5000,
+     "max": 6000,
+     "type": "monthly"
+    },
+    "workingPlace": "Hybride",
+    "apply": {
+     "option": "easy",
+     "url": ""
+    },
+    "careerLevel": "Starter",
+    "categories": [
+     "Techniek"
+    ],
+    "company": {
+     "website": null,
+     "slug": "onyx-kestrel",
+     "name": "Onyx Kestrel",
+     "type": "direct_employer"
+    },
+    "contractType": "Interim",
+    "contractTypes": [
+     "Interim"
+    ],
+    "corporateIdentityTemplate": null,
+    "description": "<p>Bouw mee aan technologie met maatschappelijke impact</p>\n<p>Bij Mission AE ontwikkelen we technologie die de arbeidsmarkt in zorg, kinderopvang en publieke dienstverlening slimmer organiseert. Met onze platformen Aelio.nl en Onyx Kestrel.nl ondersteunen we dagelijks duizenden professionals en organisaties.</p>\n<p>Om onze platformtechnologie verder te versterken, zoeken wij een Lead Software Engineer. In deze rol combineer je strategisch technisch leiderschap met hands-on development. Je neemt eigenaarschap over onze bestaande platformarchitectuur, borgt kennis binnen de organisatie en speelt een sleutelrol in de verdere ontwikkeling van onze technologie.</p>\n<p>Je bent de technische sparringpartner van de CTO en geeft dagelijks technische richting aan het developmentteam. Je speelt een centrale rol in de verdere ontwikkeling van onze softwarearchitectuur, bewaakt technische kwaliteit en zorgt ervoor dat het team effectief en volgens afgesproken standaarden werkt. Daarbij blijf je zelf actief betrokken bij de ontwikkeling en help je het team continu te verbeteren.</p>\n<p>We zoeken nadrukkelijk geen manager, maar een zeer ervaren Lead Software Engineer die softwarearchitectuur begrijpt, technische richting kan geven en AI actief inzet om de kwaliteit en snelheid van softwareontwikkeling te vergroten.</p>\n<p>Wat ga je doen?</p>\n<p>Als Lead Software Engineer ben je verantwoordelijk voor de technische kwaliteit en doorontwikkeling van onze platformen. Je schakelt moeiteloos tussen architectuurvraagstukken, code reviews en het bouwen van nieuwe functionaliteiten.</p>\n<p>Je houdt je onder andere bezig met:</p>\n<ul>\n <li>Het ontwikkelen en optimaliseren van schaalbare backend-services en API’s binnen onze Node.js- en TypeScript-omgeving.</li>\n <li>Het adviseren van de CTO over architectuur-, technologie- en platformvraagstukken en het bewaken en doorontwikkelen van onze softwarearchitectuur en integraties.</li>\n <li>Het vertalen van architectuurprincipes naar praktische richtlijnen, development standards en werkprocessen.</li>\n <li>Het bouwen en verbeteren van frontend-applicaties en gebruikerservaringen voor planners, recruiters en professionals.</li>\n <li>Het beheren en verder professionaliseren van onze AWS-infrastructuur.</li>\n <li>Het bewaken van codekwaliteit door middel van code reviews, best practices en het beoordelen en optimaliseren van zowel handgeschreven als AI-gegenereerde code.</li>\n <li>Het ontwikkelen en professionaliseren van AI-ondersteunde ontwikkelprocessen en het onderzoeken en implementeren van AI-oplossingen voor onder andere codegeneratie, testing, documentatie en kwaliteitsbewaking.</li>\n</ul>\n<p>Je rapporteert rechtstreeks aan de CTO en bent een belangrijke gesprekspartner voor zowel interne als externe stakeholders.</p>\n<p><b>Wat bieden we jou</b></p>\n<p>•&nbsp;&nbsp;Een salaris tussen € 5.000 en € 6.000 bruto per maand op basis van 40 uur, afhankelijk van ervaring.</p>\n<p>•&nbsp;&nbsp;Een dienstverband van 32 tot 40 uur per week.</p>\n<p>•&nbsp;&nbsp;Hybride werken (75% kantoor / 25% thuis).</p>\n<p>•&nbsp;&nbsp;Een MacBook en moderne tooling om optimaal te kunnen presteren.</p>\n<p>•&nbsp;&nbsp;Een flexibele verlofregeling voor een gezonde werk-privébalans.</p>\n<p>•&nbsp;&nbsp;Korting op je sportschoolabonnement via onze bedrijfsregeling.</p>\n<p>•&nbsp;&nbsp;Directe invloed op de technische strategie van een snelgroeiende organisatie.</p>\n<p>•&nbsp;&nbsp;De mogelijkheid om technologie te bouwen die maatschappelijke impact maakt binnen zorg, kinderopvang en publieke dienstverlening.</p>\n<p>Jij voelt je hier thuis als…</p>\n<p>•&nbsp;&nbsp;Je energie krijgt van technisch eigenaarschap en verantwoordelijkheid.</p>\n<p>•&nbsp;&nbsp;Je graag richting geeft aan architectuur en technische besluitvorming.</p>\n<p>•&nbsp;&nbsp;Je hands-on wilt blijven ontwikkelen én tegelijkertijd anderen wilt helpen groeien.</p>\n<p>•&nbsp;&nbsp;Je enthousiast wordt van het bouwen van schaalbare platformen met directe impact op gebruikers.</p>\n<p>•&nbsp;&nbsp;Je graag werkt in een ondernemende omgeving waar technologie een strategische rol speelt.</p>\n<p><b>Jouw talent</b></p>\n<p>Jij bent een ervaren developer die verder kijkt dan de code alleen. Je begrijpt hoe technologie bijdraagt aan organisatiedoelen en weet technische keuzes te vertalen naar schaalbare en toekomstbestendige oplossingen.</p>\n<p>Je combineert strategisch inzicht met een pragmatische aanpak en neemt van nature eigenaarschap over complexe technische vraagstukken.</p>\n<p>Je hebt een sterke interesse in softwarearchitectuur en bent in staat om complexe technische vraagstukken te vertalen naar duurzame oplossingen. Daarnaast zie je de kansen van AI binnen softwareontwikkeling en weet je nieuwe technologieën pragmatisch in te zetten om teams effectiever te laten werken en de kwaliteit van software verder te verhogen.</p>\n<p>Verder heb je:</p>\n<ul>\n <li>Minimaal 7 jaar ervaring als Senior Software Engineer, waarvan meerdere jaren met softwarearchitectuur, platformontwerp en technische besluitvorming, bij voorkeur binnen een SaaS-, platform- of scale-upomgeving.</li>\n <li>Aantoonbare ervaring met het ontwerpen en realiseren van schaalbare softwarearchitecturen, inclusief domeinmodellering, systeemintegratie, API-design, security, performance en schaalbaarheid.</li>\n <li>Ervaring met het vastleggen en uitdragen van architectuurprincipes, technische standaarden en developmentrichtlijnen, met een sterke focus op softwarekwaliteit, security, performance en maintainability.</li>\n <li>Uitgebreide kennis van Node.js, TypeScript, GraphQL, NestJS en React Native.</li>\n <li>Ervaring met cloud-native architecturen en AWS, waaronder Lambda, RDS, S3 en API Gateway, en met CI/CD, automatisering en moderne ontwikkelmethodieken.</li>\n <li>Ervaring met AI-assisted development tooling, zoals GitHub Copilot, Cursor, Claude Code of vergelijkbare oplossingen, inclusief het beoordelen, verbeteren en valideren van AI-gegenereerde code.</li>\n <li>Een duidelijke visie op de rol van AI binnen de softwareontwikkelcyclus en het vermogen om AI effectief in te zetten voor het verhogen van ontwikkelsnelheid, kwaliteit en efficiency.</li>\n <li>Uitstekende beheersing van de Nederlandse taal en het vermogen om technische vraagstukken helder te communiceren met zowel technische als niet-technische stakeholders.</li>\n</ul>\n<p><b>Over Onyx Kestrel</b></p>\n<p>Onyx Kestrel laat de maatschappij stralen!</p>\n<p>Dat doen we door mensen die staan te popelen om aan de slag te gaan, te verbinden aan organisaties in de zorg, kinderopvang, bij de overheid, het onderwijs en woningcorporaties. Sectoren die Nederland mooi maken en waar talent het hardst nodig is. Zo zetten we mensen, organisaties en daarmee de maatschappij ‘aan’.</p>\n<p>&nbsp;</p>\n<p>Ook digitaal maken we het verschil. Met ons eigen tech-platform Aelio bieden we technologiegedreven personeelsoplossingen die onze klanten helpen om sneller, slimmer en met meer continuïteit de juiste mensen in te zetten.</p>\n<p>&nbsp;</p>\n<p>Wil jij het verschil maken met werk dat ertoe doet? Dan is dit jouw moment.</p>\n<p>You’re on met Onyx Kestrel!</p>",
+    "displayOptions": [
+     "logo_in_search_result"
+    ],
+    "educationLevel": "HBO",
+    "educationLevels": [
+     "HBO"
+    ],
+    "endDate": "2026-12-17T23:00:00Z",
+    "expirationDate": "2026-12-17T23:00:00Z",
+    "industries": [
+     "ICT"
+    ],
+    "functionTitle": "Lead Software Engineer",
+    "dcoTitles": [
+     {
+      "title": "Technisch Software Engineer",
+      "similarity": 0.83375436,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "technisch-software-engineer",
+      "genericTitle": "developer"
+     },
+     {
+      "title": "Devops Engineer",
+      "similarity": 0.8289911,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "devops-engineer",
+      "genericTitle": "it specialist"
+     },
+     {
+      "title": "Software Design Engineer",
+      "similarity": 0.8209476,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "software-design-engineer",
+      "genericTitle": "engineer"
+     }
+    ],
+    "functionTitleSlug": "lead-software-engineer",
+    "dcoTitle": "Technisch Software Engineer",
+    "dcoTitleSlug": "technisch-software-engineer",
+    "jobTitles": [
+     "technisch software engineer"
+    ],
+    "origin": "ndp",
+    "recruiterId": "",
+    "referenceId": "c595bd6b-6fe4-4869-889c-3965cbe5f31d",
+    "requirements": null,
+    "startDate": "2026-10-18T22:00:00Z",
+    "status": "active",
+    "title": "Lead Software Engineer",
+    "workingHours": {
+     "min": 32,
+     "max": 40
+    },
+    "workLocation": {
+     "street": "Haagweg",
+     "zipCode": "2281AA",
+     "municipality": "RIJSWIJK",
+     "municipalitySlug": "rijswijk",
+     "source": "default",
+     "city": "Rijswijk Zh",
+     "citySlug": "rijswijk-zh",
+     "country": {
+      "iso": "NL",
+      "name": "Nederland"
+     },
+     "province": "Zuid-Holland",
+     "provinceSlug": "zuid-holland",
+     "geolocation": {
+      "latitude": "52.057686",
+      "longitude": "4.341082"
+     },
+     "displayName": "Rijswijk Zh"
+    },
+    "numberOfApplies": 0,
+    "isPbp": false,
+    "_links": {
+     "self": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new/c595bd6b-6fe4-4869-889c-3965cbe5f31d"
+     },
+     "detail": {
+      "href": "https://www.nationalevacaturebank.nl/vacature/c595bd6b-6fe4-4869-889c-3965cbe5f31d/lead-software-engineer"
+     },
+     "relatedJobs": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?filters=relatedJobs:c595bd6b-6fe4-4869-889c-3965cbe5f31d"
+     }
+    },
+    "video": null,
+    "customFields": []
+   },
+   {
+    "id": "5da333db-f69b-4bb4-bcf0-8178720c314f",
+    "contact": {
+     "firstName": "",
+     "lastName": "",
+     "street": "",
+     "zipcode": "",
+     "city": "",
+     "emailAddress": "",
+     "phoneNumber": "",
+     "website": ""
+    },
+    "logos": null,
+    "metadata": {
+     "jdco": "Business Developer-2431",
+     "isco": "2431"
+    },
+    "salary": null,
+    "workingPlace": "Werken op locatie",
+    "apply": {
+     "option": "internal",
+     "url": ""
+    },
+    "careerLevel": "Ervaren",
+    "categories": [
+     "Commercieel/Verkoop"
+    ],
+    "company": {
+     "website": "https://example.com/",
+     "slug": "ivory-harbor-b-punt-v-punt",
+     "name": "Ivory Harbor B.V.",
+     "type": "direct_employer"
+    },
+    "contractType": "Vast",
+    "contractTypes": [
+     "Vast"
+    ],
+    "corporateIdentityTemplate": null,
+    "description": "<p><b>Ivory Harbor Campus</b></p><p>Startups and scale-ups are an essential part of our ecosystem. More than 100 already call the Campus home, and we want to further strengthen the ecosystem by giving early-stage deeptech companies the best possible place to start, grow and develop into successful scale-ups. We connect them to the facilities, expertise, capital, customers, partners and networks they need along the way.</p><p><b></b></p><p><b>THE ROLE</b></p><p>We are looking for an entrepreneur at heart to lead the next phase of Ivory Harbor’s startup ecosystem: someone who speaks the language of founders, moves at their pace and turns ambition into results.</p><p>As Business Developer – Deeptech &amp; Startups, you are part of the Business Development team of Ivory Harbor B.V., the organization responsible for managing and further developing Ivory Harbor Campus. Your mission is to identify promising deeptech startups and scale-ups, convince them to choose Ivory Harbor Campus and help them grow and scale on Campus. You build a strong pipeline, stay close to founders throughout their growth journey and turn relationships into new residents, growing companies and increased occupancy.</p><p>HTC27 is the central hub and launchpad for early-stage deeptech startups. Around 30 startups are already based there. Your ambition goes beyond filling HTC27: you help startups grow within the wider Campus and actively attract scale-ups that can benefit from Ivory Harbor’s unique combination of talent, technology, facilities, collaboration opportunities and access to capital. You build lasting connections within Brainport and the European deeptech landscape.</p><p><b>WHAT YOU WILL DO</b></p><ul><li>Actively scout and approach promising deeptech startups and scale-ups, build a qualified pipeline and convert opportunities into new Ivory Harbor residents.</li><li>Build strong relationships with founders, understand their business and growth needs, and stay connected as they develop and scale.</li><li>Strengthen HTC27 as an attractive, vibrant launchpad for early-stage deeptech startups and help companies progress within the wider Campus.</li><li>Develop targeted relationships and partnerships with incubators, accelerators and venture capital (VC) funds as important sources of promising startups and scale-ups, and turn these relationships into a structural pipeline for Ivory Harbor.</li><li>Actively position Ivory Harbor towards scale-ups and demonstrate how locating on Campus can support their next growth phase through access to talent, customers, technology, facilities, partnerships and funding.</li><li>Build and activate a relevant network of investors, corporates, knowledge institutions, government and partners such as BOM and Brainport.</li><li>Connect startups and scale-ups to the people and organizations that can accelerate their growth – from customers and investors to expertise in funding, IP, patents, talent, facilities and commercialization.</li><li>Represent Ivory Harbor and its startup and scale-up proposition on Campus and beyond: at relevant events, conferences and within startup, scale-up, investor and deeptech networks.</li><li>Networking is never a goal in itself. You turn conversations and connections into tangible opportunities, new companies on Campus and growth of existing residents.</li></ul><p><b>WHAT SUCCESS LOOKS LIKE</b></p><ul><li>A strong and qualified pipeline and successful attraction of relevant deeptech startups and scale-ups to Ivory Harbor.</li><li>Growth and occupancy of HTC27 and continued growth of startups within the wider Campus.</li><li>A strong network of incubators, accelerators and VC funds that generates a continuous flow of relevant startup and scale-up opportunities.</li><li>Strong retention: startups and scale-ups see Ivory Harbor as the place to stay and grow.</li><li>Connections that lead to tangible results, such as access to customers, funding, expertise, facilities and strategic partners.</li><li>A growing startup and scale-up community that contributes to increased demand for space and long-term occupancy across the Campus.</li></ul><p><b>WHAT YOU BRING</b></p><p>You are an entrepreneur at heart. You speak the language of founders, are genuinely interested in their business and quickly understand what they need to move forward. You are energetic, commercially driven and naturally connect people – but always with a focus on results.</p><ul><li>Relevant experience in business development, startups, venture building, investment or the deeptech/innovation ecosystem.</li><li>A proven ability to find opportunities, build a pipeline and convert relationships into tangible business results.</li><li>Strong affinity with deeptech and entrepreneurship and the ability to build credibility with founders.</li><li>A strong relevant network – or the ability to quickly build one – across investors, venture capital funds, incubators, corporates, government and ecosystem partners.</li><li>Energy, drive, ownership and a hands-on mentality: you make things happen.</li><li>Strong communication and presentation skills and the confidence to represent Ivory Harbor with founders, investors, partners and on stage.</li><li>A collaborative and highly visible way of working. This is a Campus-based role: you are present where founders, companies and opportunities come together and are flexible when the role requires you to be there outside regular office hours.</li><li>Excellent English. Dutch is an advantage.</li></ul><p><b>WHAT WE OFFER</b></p><ul><li>A key role in one of Europe’s leading high-tech innovation ecosystems, with direct impact on the growth of Ivory Harbor’s startup and scale-up community.</li><li>The opportunity to shape and grow HTC27 and the wider deeptech startup and scale-up proposition of Ivory Harbor Campus.</li><li>A competitive gross annual salary, depending on experience and background.</li><li>A performance bonus and bicycle plan.</li><li>A green, inspiring Campus environment with extensive sports, dining and event facilities.</li><li>Room to grow through training, events and access to an exceptional innovation network.</li></ul><p><b></b></p><p><b>ABOUT HIGH TECH CAMPUS EINDHOVEN &amp; IVORY HARBOR</b></p><p>Ivory Harbor Campus (Ivory Harbor) is the “homebase for breakthrough technology and innovation” and one of Europe’s leading high-tech innovation ecosystems. Often called Europe’s smartest square kilometer, the Campus brings together 300+ companies and more than 12,500 professionals across four technology clusters: Semicon &amp; Photonics, Software &amp; AI, Health &amp; MedTech, and CleanTech &amp; Energy.</p><p>Ivory Harbor B.V. is responsible for the management and further development of Ivory Harbor Campus. Its role goes beyond managing the physical Campus: together with companies, partners and the wider Brainport ecosystem, Site Management works to strengthen Ivory Harbor as an attractive environment for innovation, collaboration and business growth. The Business Development team plays an important role in attracting new companies to the Campus and supporting the growth of companies already based here.</p><p><b>INTERESTED?</b></p><p>Do you want to help bring the next generation of deeptech companies to Ivory Harbor Campus and help them grow? We would like to hear from you.</p><p>Please send your CV and motivation to Sasja Maasakkers, HR Manager of Ivory Harbor B.V., via niaj.dupont@example.com.</p><p>Do you have questions about the position? Please send them to niaj.dupont@example.com. This allows us to review your question carefully and respond personally. If you would like us to be able to contact you by phone, please include your telephone number in your email. Where relevant, we may contact you to discuss your question further.</p><p>Acquisition in response to this vacancy is not appreciated.</p><p><b>&nbsp;</b></p>",
+    "displayOptions": [
+     "spotlight",
+     "logo_in_search_result"
+    ],
+    "educationLevel": "HBO",
+    "educationLevels": [
+     "HBO"
+    ],
+    "endDate": "2026-12-12T23:00:00Z",
+    "expirationDate": "2026-12-12T23:00:00Z",
+    "industries": [
+     "Overig",
+     "Zakelijke dienstverlening"
+    ],
+    "functionTitle": "Business Developer – Deeptech & Startups",
+    "dcoTitles": [
+     {
+      "title": "Business Developer",
+      "similarity": 0.78579944,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "business-developer",
+      "genericTitle": "developer"
+     },
+     {
+      "title": "Business Development Manager",
+      "similarity": 0.75697845,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "business-development-manager",
+      "genericTitle": ""
+     },
+     {
+      "title": "Business Development Manager",
+      "similarity": 0.75574625,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "business-development-manager",
+      "genericTitle": ""
+     }
+    ],
+    "functionTitleSlug": "business-developer-deeptech-en-startups",
+    "dcoTitle": "Business Developer",
+    "dcoTitleSlug": "business-developer",
+    "jobTitles": [
+     "Business developer"
+    ],
+    "origin": "ndp",
+    "recruiterId": "",
+    "referenceId": "5da333db-f69b-4bb4-bcf0-8178720c314f",
+    "requirements": null,
+    "startDate": "2026-10-13T22:00:00Z",
+    "status": "active",
+    "title": "Business Developer – Deeptech & Startups",
+    "workingHours": {
+     "min": 40,
+     "max": 40
+    },
+    "workLocation": {
+     "street": "Ivory Harbor Campus",
+     "zipCode": "5656AE",
+     "municipality": "EINDHOVEN",
+     "municipalitySlug": "eindhoven",
+     "source": "estimated",
+     "city": "Eindhoven",
+     "citySlug": "eindhoven",
+     "country": {
+      "iso": "NL",
+      "name": "Nederland"
+     },
+     "province": "Noord-Brabant",
+     "provinceSlug": "noord-brabant",
+     "geolocation": {
+      "latitude": "51.4121137",
+      "longitude": "5.4572063"
+     },
+     "displayName": "Eindhoven"
+    },
+    "numberOfApplies": 4,
+    "isPbp": false,
+    "_links": {
+     "self": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new/5da333db-f69b-4bb4-bcf0-8178720c314f"
+     },
+     "detail": {
+      "href": "https://www.nationalevacaturebank.nl/vacature/5da333db-f69b-4bb4-bcf0-8178720c314f/business-developer-deeptech-en-startups"
+     },
+     "relatedJobs": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?filters=relatedJobs:5da333db-f69b-4bb4-bcf0-8178720c314f"
+     }
+    },
+    "video": null,
+    "customFields": []
+   },
+   {
+    "id": "dc50497a-944f-41de-8edd-f18c9b8dedf8",
+    "contact": {
+     "firstName": "",
+     "lastName": "",
+     "street": "",
+     "zipcode": "",
+     "city": "",
+     "emailAddress": "",
+     "phoneNumber": "",
+     "website": ""
+    },
+    "logos": null,
+    "metadata": {
+     "jdco": "Softwareontwikkelaar-2512",
+     "isco": "2512",
+     "tweakers": "true"
+    },
+    "salary": null,
+    "workingPlace": null,
+    "apply": {
+     "option": "external",
+     "url": ""
+    },
+    "careerLevel": "Ervaren",
+    "categories": [
+     "Automatisering/Internet"
+    ],
+    "company": {
+     "website": null,
+     "slug": "maple-marsh",
+     "name": "Maple Marsh",
+     "type": "direct_employer"
+    },
+    "contractType": "Vast",
+    "contractTypes": [
+     "Vast"
+    ],
+    "corporateIdentityTemplate": null,
+    "description": "<p>Software developer</p>\n<p>Ben jij de software developer die wij zoeken?</p>\n<p>Wij hebben diverse leuke projecten waar jij je creativiteit in kwijt kunt, waaronder een planningsprogramma welke momenteel in ontwikkeling is.</p>\n<p>Jij krijgt bij ons de mogelijkheid om aan zowel front als aan de backend te werken waarbij de focus met name ligt op Laravel (Tall stack) framework en Vue.js.</p>\n<p>Je zult aanmoedigt worden om nieuwe technologie&amp;euml;n en methodologie&amp;euml;n te verkennen en toe te passen in onze projecten.</p>\n<p>Het brede scala aan taken bestaat onder andere uit:</p>\n<p>Backend development</p>\n<p>Je werkt met Laravel-framework en draagt verantwoordelijkheid voor server-side logica.</p>\n<p>Je houdt je bezig met het schrijven van geoptimaliseerde database queries en interactie met databases.</p>\n<p>Je werkt aan het uitbreiden van API's voor gegevensuitwisseling met Vue.js.</p>\n<p>Frontend development</p>\n<p>Je werkt met Vue.js voor het ontwerpen en implementeren van gebruikersinterfaces.</p>\n<p>Je gaat componenten cre&amp;euml;ren met Livewire en Tailwind CSS.</p>\n<p>Het ontwikkelen van responsieve en intu&amp;iuml;tieve frontend-toepassingen.</p>\n<p>Wat verwachten wij van jou</p>\n<p>Jij je passie hebt voor software development.</p>\n<p>Dat je bekend bent met talen zoals JavaScript, PHP en frameworks zoals Laravel en Vue.js is een pluspunt.</p>\n<p>Dat je goede communicatieve vaardigheden hebt om goed met je collega's samen te werken.</p>\n<p>Jij bereid bent om nieuwe technologie&amp;euml;n te leren.</p>\n<p>Je snel kunt schakelen wanneer er veranderingen in de vereisten zijn.</p>\n<p>Dat je met een kritisch oog voor detail code beoordeeld en verbeteringen kunt voorstellen.</p>\n<p>Onze wensen en idee&amp;euml;n om kunt zetten in creatieve oplossingen voor onze projecten.</p>\n<p>Je ook goed zelfstandig kunt werken.</p>\n<p>Wat kunnen wij jou bieden</p>\n<p>Unieke projecten waar jij jouw creatieve idee&amp;euml;n in toe kunt passen.</p>\n<p>De mogelijkheid om door te groeien in je functie.</p>\n<p>Zelfstandig te werken aan projecten.</p>\n<p>Een fijne werkomgeving en een team enthousiaste collega's.</p>\n<p>Nieuwe technologie&amp;euml;n en methodologie&amp;euml;n verkennen en toe passen.</p>\n<p>Diverse uitdagingen aan zowel frontend als backend.</p>\n<p>Nieuwe functionaliteiten cre&amp;euml;ren om de algehele kwaliteit te verbeteren.</p>\n<p>Wat zijn de uitdagende projecten?</p>\n<p>Dat vertellen wij je graag in een kennismakingsgesprek!</p>\n<p>Mail ons je CV en motivatie en wij nodigen je graag uit om onze uitdagingen te bespreken. This email address is being protected from spambots.</p>\nTransportbanden op maat\n<p>Transportbanden produceren wij op elk gewenste afmeting en toepassingsgebied. Dit kan zijn in de voedingsmiddelenindustrie, recyclingindustrie, tuinbouw ed. Het grote voordeel is dan ook dat het transportsysteem perfect aansluit op uw logistiekproces waardoor u waarschijnlijk de productie kunt laten toenemen en u in staat bent succesvoller te ondernemen.</p>\n<p>Daarnaast werken wij met hoogwaardige kwaliteitsmaterialen, hierdoor vergroot de levensduur van uw transportsysteem. De materiaalkeuze wordt afgestemd op het toepassingsgebied, hierin zijn diverse opties bespreekbaar. Alle transportbanden (ook wel conveyor systems genoemd) worden volledig in eigen beheer geproduceerd. Uiteraard wordt de transportband uitvoerig getest in onze werkplaats alvorens deze op uw locatie geleverd wordt.</p>\n<p>Bordesen, trappen &amp;amp; leuningen</p>\n<p>Maatwerk daar zijn wij in gespecialiseerd! Wanneer u opzoek bent naar een trap, leuning of bordes op maat gemaakt dan bent u bij ons aan het goede adres. Maple Marsh ontwerpt en produceert zelf trappen, leuningen en bordessen in elk gewenste afmeting, draairichting, materiaal en kleur. Deze kunnen geplaatst worden in uw kantoorpand, bedrijfshal, woning of industri&amp;euml;le omgeving.</p>\n<p>Elk door ons geleverd product is speciaal voor u ontworpen, wij hebben dan ook geen standaard producten op voorraad.</p>\n<p>Maple Marsh staat voor oplossingsgericht met u meedenken. Dit doen wij dan ook al jaren en dat maakt ons sterk in machinebouw. Uw wensen en eisen gecombineerd met onze expertise en ervaring zorgt voor innovatieve maatwerk machines!</p>\n<p>Voor diverse industrie&amp;euml;n produceren wij volledig nieuwe procesinstallaties, maar ook voeren wij aanpassingen uit op bestaande installaties. Door onze jaren lange ervaring in machinebouw en werktuigbouwkunde zijn wij in staat het volledige proces vanaf de eerste tekeningen volledig in eigen beheer te produceren en te installeren. CKB denkt graag mee in oplossingen welke optimaal en zo effici&amp;euml;nt mogelijk zijn voor uw proces.</p>\n<p>Uw project kan ook volledig voorzien worden van de nodige veiligheidsvoorzieningen. Denkt u hierbij oa. aan aanrijdbeveiligingen, (kooi) trappen, bordessen ed. Dit soort oplossingen worden ook in eigenbeheer ontworpen en geproduceerd zodat deze perfect aansluiten op uw installatie.</p>\n<p>Uiteraard bespreken wij graag met u de mogelijkheden. Bel of mail ons voor het maken van een afspraak.</p>\n<p>Procesbaden &amp;amp; opslagtanks</p>\n<p>Maple Marsh is gespecialiseerd in het ontwerpen &amp;eacute;n in eigen beheer produceren van klantspecifieke opdrachten. Wij adviseren u graag voor een perfect passende oplossing voor uw bedrijf zodat deze aansluit op uw logistiek proces. Door onze engineers worden alle producten ontworpen volgens klantspecifieke wensen en eissen. Vervolgens wordt er een sterkteberekening gedaan om te testen of het voldoet aan de eissen.</p>\n<p>Waar nodig kunnen wij uw RVS bad, inliner of tank voorzien van diverse toebehoren zoals o.a. aansluitingen afvoeren, verwarming/koel spiralen en niveaumeter. Door de nauwe samenwerking met onze zusterfirma CKB Kunststof Installatiebouw kunnen wij u ook voorzien van RVS bad, inliner of opslagtank in combinatie met kunststof oplossingen zoals lekvloeren, lekbak of een kunststof omkleding van uw bad.</p>\nDetachering\n<p>Bij Maple Marsh B.V. beschikken we over een team van veelzijdig opgeleide professionals. Of u nu op zoek bent naar (hydrauliek) monteurs, lassers, tekenaars of allround technici, wij kunnen u van gekwalificeerd personeel voorzien.</p>\n<p>Onze medewerkers zijn niet alleen goed opgeleid, maar hebben ook jarenlange ervaring in hun vakgebied, wat hen in staat stelt om complexe technische uitdagingen succesvol aan te pakken.</p>\nLeerbedrijf\n<p>Maple Marsh is trots op zijn rol als SBB-gecertificeerd leerbedrijf. We bieden jonge talenten de kans om zich verder te ontwikkelen en bij ons het vak in de praktijk te leren. Bekijk de actuele leerbanen op Leerbanenmarkt.nl voor meer informatie.</p>\nContact\n<p>Neem contact op voor een offerte via This email address is being protected from spambots. of bel</p>\n<p>Benieuwd naar berichten over onze nieuwste projecten? Deze kunt u vinden op</p>\n<p>www.facebook.com/www.maplemarsh.nl</p>\nCNC / draai &amp;amp; freeswerk\n<p>Draai &amp;amp; freeswerk</p>\n<p>Met een uitgebreid machinepark en onze jarenlange ervaring in metaalbewerking zijn wij gespecialiseerd in het draaien &amp;amp; frezen van complexe producten.</p>\n<p>U kunt bij ons terecht voor enkel stuks &amp;eacute;n grote aantallen.</p>\n<p>Benieuwd wat wij voor u kunnen betekenen? Neem dan gerust contact met ons op!</p>\n<p>Advies of een offerte nodig?</p>\n<p>Neem contact met ons op, wij helpen u graag verder.</p>\n<p>Maple Marsh</p>\n<p>Ladonkseweg 6</p>\n<p>5281 RN Boxtel Nederland</p>",
+    "displayOptions": [],
+    "educationLevel": "HBO",
+    "educationLevels": [
+     "HBO"
+    ],
+    "endDate": "2026-12-22T23:00:00Z",
+    "expirationDate": "2026-12-22T23:00:00Z",
+    "industries": [
+     "Overig"
+    ],
+    "functionTitle": "Software Developer",
+    "dcoTitles": [
+     {
+      "title": "Softwareontwikkelaar",
+      "similarity": 0.8619891,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "softwareontwikkelaar",
+      "genericTitle": "developer"
+     },
+     {
+      "title": "Backend Developer",
+      "similarity": 0.8554584,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "backend-developer",
+      "genericTitle": "developer"
+     },
+     {
+      "title": "Developer",
+      "similarity": 0.84821105,
+      "source": "external_classification_vacancy_enricher",
+      "slug": "developer",
+      "genericTitle": "softwareontwikkelaar"
+     }
+    ],
+    "functionTitleSlug": "software-developer",
+    "dcoTitle": "Softwareontwikkelaar",
+    "dcoTitleSlug": "softwareontwikkelaar",
+    "jobTitles": [
+     "softwareontwikkelaar"
+    ],
+    "origin": "jobdigger",
+    "recruiterId": "",
+    "referenceId": "dc50497a-944f-41de-8edd-f18c9b8dedf8",
+    "requirements": null,
+    "startDate": "2026-10-23T22:00:00Z",
+    "status": "active",
+    "title": "Software Developer",
+    "workingHours": {
+     "min": 1,
+     "max": 32
+    },
+    "workLocation": {
+     "street": "Pelgrimspad",
+     "zipCode": "5281AA",
+     "municipality": "BOXTEL",
+     "municipalitySlug": "boxtel",
+     "source": "default",
+     "city": "Boxtel",
+     "citySlug": "boxtel",
+     "country": {
+      "iso": "NL",
+      "name": "Nederland"
+     },
+     "province": "Noord-Brabant",
+     "provinceSlug": "noord-brabant",
+     "geolocation": {
+      "latitude": "51.585537",
+      "longitude": "5.320494"
+     },
+     "displayName": "Boxtel"
+    },
+    "numberOfApplies": 0,
+    "isPbp": false,
+    "_links": {
+     "self": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new/dc50497a-944f-41de-8edd-f18c9b8dedf8"
+     },
+     "detail": {
+      "href": "https://www.nationalevacaturebank.nl/vacature/dc50497a-944f-41de-8edd-f18c9b8dedf8/software-developer"
+     },
+     "relatedJobs": {
+      "href": "/api/jobs/v3/sites/nationalevacaturebank.nl/jobs/new?filters=relatedJobs:dc50497a-944f-41de-8edd-f18c9b8dedf8"
+     }
+    },
+    "video": null,
+    "customFields": []
+   }
+  ]
+ }
+}

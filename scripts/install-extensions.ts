@@ -15,6 +15,8 @@ const EXT_DIR = path.join(root, 'data', 'extensions');
 const EXTENSIONS = [
   { id: 'eiadekoaikejlgdbkbdfeijglgfdalml', name: 'WebRTC Leak Prevent' },
   { id: 'facgnnelgcipeopfbjcajpaibhhdjgcp', name: 'Fingerprint Spoofer' },
+  // Urban VPN Proxy (eppiocemhmnlbhjplcgkofciiegomcon) for monster.com is not listed: it would route
+  // every site, LinkedIn's session included, through a residential-proxy vendor (handlers/CLAUDE.md).
 ];
 
 const crxUrl = (id: string) =>

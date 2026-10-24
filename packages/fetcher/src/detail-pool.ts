@@ -45,6 +45,7 @@ export const detailProfileOf = (dh: SiteHandler): DetailProfile => ({
   skipDetailNetworkIdle: dh.skipDetailNetworkIdle,
   clearSessionBeforeFetch: dh.clearSessionBeforeFetch,
   detailFetchRetries: dh.detailFetchRetries,
+  detailHtmlRoot: dh.detailHtmlRoot,
 });
 
 /** What a detail fetch returns for one page, beside its text. */
@@ -136,10 +137,11 @@ function pageMetaExtractor(): { title: string; date: string; resolvedUrl: string
   return { title, date, resolvedUrl: window.location.href };
 }
 
-/** Self-contained — injected into the page context. Returns body HTML with
+/** Self-contained — injected into the page context. Returns body (or `rootSelector`) HTML with
  *  scripts/styles stripped so handlers can run DOM selectors via cheerio. */
-function htmlExtractor(maxChars: number): string {
-  const clone = document.body.cloneNode(true) as Element;
+function htmlExtractor(maxChars: number, rootSelector: string | null): string {
+  const root = (rootSelector && document.querySelector(rootSelector)) || document.body;
+  const clone = root.cloneNode(true) as Element;
   // Lever and Jobvite embed their JobPosting data in <body>, not <head>.
   clone
     .querySelectorAll('script:not([type="application/ld+json"]),style,noscript,svg')
@@ -153,7 +155,9 @@ function htmlExtractor(maxChars: number): string {
   const titleHtml = titleEl ? titleEl.outerHTML : '';
   const ogTitleEl = document.head.querySelector('meta[property="og:title"]');
   const ogTitleHtml = ogTitleEl ? ogTitleEl.outerHTML : '';
-  return (titleHtml + ogTitleHtml + headJsonLd + (clone.innerHTML ?? '')).slice(0, maxChars);
+  // outerHTML off <body>, so a root's own id and attributes stay selectable.
+  const rootHtml = root === document.body ? clone.innerHTML : clone.outerHTML;
+  return (titleHtml + ogTitleHtml + headJsonLd + (rootHtml ?? '')).slice(0, maxChars);
 }
 
 type Navigation = 'none' | 'sent' | 'answered';
@@ -275,7 +279,11 @@ async function logOpenTargets({ host, port }: CdpEndpoint): Promise<void> {
   }
 }
 
-async function readPageMeta(client: CDP.Client, url: string): Promise<DetailMeta> {
+async function readPageMeta(
+  client: CDP.Client,
+  url: string,
+  htmlRoot: string | undefined,
+): Promise<DetailMeta> {
   const meta = emptyMeta();
   try {
     const extracted = await withTimeout(
@@ -297,7 +305,7 @@ async function readPageMeta(client: CDP.Client, url: string): Promise<DetailMeta
     const html = await withTimeout(
       evaluateIsolated<string>(
         client,
-        `(${htmlExtractor.toString()})(${config.maxExtractChars * 4})`,
+        `(${htmlExtractor.toString()})(${config.maxExtractChars * 4}, ${JSON.stringify(htmlRoot ?? null)})`,
       ),
       5_000,
       'extract html',
@@ -317,6 +325,7 @@ async function judgePage(
   client: CDP.Client,
   url: string,
   navigationError: string | undefined,
+  htmlRoot: string | undefined,
 ): Promise<DetailMeta> {
   const signals = await withTimeout(readPageSignals(client), 5_000, 'read page signals').catch(
     () => null,
@@ -328,7 +337,7 @@ async function judgePage(
     return { ...emptyMeta(url), botWall: wall.kind };
   }
   if (retryReason) return { ...emptyMeta(url), retryReason };
-  return readPageMeta(client, url);
+  return readPageMeta(client, url, htmlRoot);
 }
 
 async function attemptRead(
@@ -370,7 +379,12 @@ async function attemptRead(
     }
   }
   if (read.isTabDead) return read;
-  read.meta = await judgePage(tab.client, url, read.navigationError);
+  read.meta = await judgePage(
+    tab.client,
+    url,
+    read.navigationError,
+    options.profile.detailHtmlRoot,
+  );
   return read;
 }
 

@@ -32,6 +32,14 @@ describe('the job site catalog', () => {
   it('gives no address for a keyword a board cannot carry, and leaves that board out of the sites', () => {
     const remoteok = JOB_SITE_CATALOG.find((site) => site.host === 'remoteok.com')!;
     const wellfound = JOB_SITE_CATALOG.find((site) => site.host === 'wellfound.com')!;
+    const totaljobs = JOB_SITE_CATALOG.find((site) => site.host === 'www.totaljobs.com')!;
+    // Only "<keyword>-developer" slugs honour the board's filters; a keyword naming the word keeps one.
+    expect(buildSiteUrl(totaljobs, { keyword: 'Frontend', days: 3 })).toContain(
+      '/jobs/frontend-developer?',
+    );
+    expect(buildSiteUrl(totaljobs, { keyword: 'Frontend Developer', days: 3 })).toContain(
+      '/jobs/frontend-developer?',
+    );
     expect(buildSiteUrl(remoteok, { keyword: '' })).toBeNull();
     expect(buildSiteUrl(remoteok, { keyword: 'Разработчик' })).toBeNull();
     expect(buildSiteUrl(remoteok, { keyword: 'Développeur' })).toBe(
@@ -89,7 +97,7 @@ describe('the job site catalog', () => {
     // 0 is "no limit" in settings, which no board's filter can say.
     expect(buildSiteUrl(workable, { keyword: 'React', days: 0 })).toContain('&day_range=3');
     expect(renderJobSites([workable], ['React'], 2)).toContain('&day_range=2');
-    expect(JOB_SITE_CATALOG.filter((site) => site.url.includes('{{days}}')).length).toBe(9);
+    expect(JOB_SITE_CATALOG.filter((site) => site.url.includes('{{days}}')).length).toBe(27);
   });
 
   it("rounds the window up to the next entry of a board's own date menu, and no further than its last", () => {
@@ -108,6 +116,7 @@ describe('the job site catalog', () => {
       '30',
     ]);
     expect(value('builtin.com', 4)).toBe('7');
+    expect([2, 3, 4, 14, 90].map((d) => value('hh.ru', d))).toEqual(['3', '3', '7', '30', '30']);
     // The smallest entry when the window is narrower than any the board offers.
     expect(value('findwork.dev', 3)).toBe('7');
     // A menu whose URL values are not the counts.

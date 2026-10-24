@@ -1,0 +1,145 @@
+{
+  "metaData": [],
+  "total": 4,
+  "items": {
+    "results": [
+      {
+        "id": 481207,
+        "isActiveJobTargeting": false,
+        "title": "Full Stack Developer – Java & React/Angular (m/w/d)",
+        "url": "/jobsuche/p481207",
+        "homeOffice": true,
+        "careers": [
+          {
+            "id": 5,
+            "name": "Webentwicklung"
+          },
+          {
+            "id": 36,
+            "name": "Anwendungsentwicklung"
+          }
+        ],
+        "locations": [
+          {
+            "id": 0,
+            "name": "bundesweit"
+          },
+          {
+            "id": 2815,
+            "name": "München"
+          }
+        ],
+        "jobSearchDebug": [],
+        "company": {
+          "id": 405,
+          "title": "Aspen Prairie AG",
+          "logoUrl": "https://example.com/image.png",
+          "url": "/unternehmen/onyx-thistle",
+          "topCompany": true
+        }
+      },
+      {
+        "id": 652913,
+        "isActiveJobTargeting": false,
+        "title": "Frontend-Entwickler für innovative IT-Projekte im Bereich der Krankenversicherung (m/w/d)",
+        "url": "/jobsuche/p652913",
+        "homeOffice": true,
+        "careers": [
+          {
+            "id": 3,
+            "name": "Projektmanagement"
+          },
+          {
+            "id": 5,
+            "name": "Webentwicklung"
+          },
+          {
+            "id": 36,
+            "name": "Anwendungsentwicklung"
+          },
+          {
+            "id": 37,
+            "name": "Consulting"
+          }
+        ],
+        "locations": [
+          {
+            "id": 3655,
+            "name": "Koblenz"
+          }
+        ],
+        "jobSearchDebug": [],
+        "company": {
+          "id": 137,
+          "title": "Sage Atlas",
+          "logoUrl": "https://example.com/image.png",
+          "url": "/unternehmen/sage-atlas",
+          "topCompany": true
+        }
+      },
+      {
+        "id": 730846,
+        "isActiveJobTargeting": false,
+        "title": "Senior React Native Developer (m/w/d)",
+        "url": "/jobsuche/p730846",
+        "homeOffice": true,
+        "careers": [
+          {
+            "id": 5,
+            "name": "Webentwicklung"
+          },
+          {
+            "id": 36,
+            "name": "Anwendungsentwicklung"
+          }
+        ],
+        "locations": [
+          {
+            "id": 4447,
+            "name": "Hamburg"
+          }
+        ],
+        "jobSearchDebug": [],
+        "company": {
+          "id": 23,
+          "title": "Russet Comet",
+          "logoUrl": "https://example.com/image.png",
+          "url": "/unternehmen/basalt-badger",
+          "topCompany": true
+        }
+      },
+      {
+        "id": 918364,
+        "isActiveJobTargeting": false,
+        "title": "Softwareentwickler Frontend (m/w/d)",
+        "url": "/jobsuche/p918364",
+        "homeOffice": true,
+        "careers": [
+          {
+            "id": 5,
+            "name": "Webentwicklung"
+          },
+          {
+            "id": 36,
+            "name": "Anwendungsentwicklung"
+          }
+        ],
+        "locations": [
+          {
+            "id": 5931,
+            "name": "Braunschweig"
+          }
+        ],
+        "jobSearchDebug": [],
+        "company": {
+          "id": 5760,
+          "title": "Jade Raven",
+          "logoUrl": "",
+          "url": "/unternehmen/onyx-tundra",
+          "topCompany": false
+        }
+      }
+    ],
+    "aggregations": {}
+  }
+}

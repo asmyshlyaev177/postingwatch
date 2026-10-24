@@ -47,7 +47,7 @@ export const LIST_SOURCE = {
   page: 'page',
   /** Navigate, then drive the page (clicks, scrolling, several boards) for its links. */
   interactive: 'interactive',
-  /** No browser at all: the source publishes its list (the ATS vendor JSON). */
+  /** No browser at all: the source publishes its list (the ATS vendor JSON, the JobTech search API). */
   feed: 'feed',
 } as const;
 
@@ -63,7 +63,11 @@ export type ListSource =
        */
       isStreaming?: boolean;
     }
-  | { kind: typeof LIST_SOURCE.feed; fetchLinks: () => Promise<string[]> };
+  | {
+      kind: typeof LIST_SOURCE.feed;
+      /** `url` is the job-site line, resolved: a source like platsbanken's search API is its query. */
+      fetchLinks: (url: string) => Promise<string[]>;
+    };
 
 export const DETAIL_SOURCE = {
   /** A tab in the main browser, under the handler's readiness profile. */
@@ -243,6 +247,12 @@ export interface SiteHandler {
    * (LinkedIn). Browser detail-fetch path only.
    */
   detailFetchRetries?: number;
+
+  /**
+   * The element the browser keeps as a posting's HTML instead of `<body>`, for a board whose
+   * chrome before the posting outgrows the extract cap. Unmatched falls back to `<body>`.
+   */
+  detailHtmlRoot?: string;
 }
 
 export const PAGE_LIST_SOURCE: ListSource = { kind: LIST_SOURCE.page };
@@ -270,4 +280,5 @@ export type DetailProfile = Pick<
   | 'skipDetailNetworkIdle'
   | 'clearSessionBeforeFetch'
   | 'detailFetchRetries'
+  | 'detailHtmlRoot'
 >;

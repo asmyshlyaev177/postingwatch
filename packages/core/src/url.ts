@@ -1,8 +1,9 @@
 import { isRegexEntry, toEntryRegExp } from './url-regex-entry.js';
 import { escapeRegExp } from './utils.js';
 
-/** Query params that ARE the job id (Indeed's ?jk=, levels.fyi's ?jobId=). */
-const ID_PARAMS = ['jk', 'jobId'];
+/** Query params that ARE the job id (Indeed ?jk=, levels.fyi ?jobId=, hr-manager ?ProjectId=, the
+ *  jobs.cz career sites' ?id=); dropped, every posting on the host shares one key and one is read. */
+const ID_PARAMS = ['jk', 'jobId', 'ProjectId', 'id'];
 
 /**
  * The dedup key for a URL: the query string dropped, except a param that

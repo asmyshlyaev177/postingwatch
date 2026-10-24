@@ -94,6 +94,15 @@ describe('canonicalUrl', () => {
     expect(canonicalUrl('https://www.levels.fyi/jobs?jobId=123456789&utm=x')).toBe(
       'https://www.levels.fyi/jobs?jobId=123456789',
     );
+    // Two postings on one host must not share a key: hr-manager (Jobindex) and jobs.cz career sites.
+    expect(
+      canonicalUrl(
+        'https://candidate.hr-manager.net/ApplicationInit.aspx?cid=3010&ProjectId=171557&x=1',
+      ),
+    ).toBe('https://candidate.hr-manager.net/ApplicationInit.aspx?ProjectId=171557');
+    expect(canonicalUrl('https://acme.jobs.cz/vacancy-detail?r=detail&id=3920417756')).toBe(
+      'https://acme.jobs.cz/vacancy-detail?id=3920417756',
+    );
   });
   it('returns a non-URL unchanged', () => {
     expect(canonicalUrl('not a url')).toBe('not a url');

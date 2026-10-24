@@ -43,8 +43,39 @@ import { workdayHandler } from './workday.js';
 import { jobviteHandler } from './jobvite.js';
 import { icimsHandler } from './icims.js';
 import { ziprecruiterHandler } from './ziprecruiter.js';
+import { nvbHandler, isNvbPage } from './nvb.js';
+import { helloworkHandler, isHelloworkPage } from './hellowork.js';
+import { jobatHandler, isJobatPage } from './jobat.js';
+import { netempregosHandler, isNetempregosPage } from './netempregos.js';
+import { startupjobsHandler, isStartupjobsPage } from './startupjobs.js';
+import { jobindexHandler, isJobindexPage } from './jobindex.js';
+import { theprotocolHandler, isTheprotocolPage } from './theprotocol.js';
+import { apecHandler, isApecPage } from './apec.js';
+import { getinitHandler, isGetinitPage } from './getinit.js';
+import { infojobsHandler, isInfojobsPage } from './infojobs.js';
+import { jobsczHandler, isJobsCzPage } from './jobscz.js';
+import { finnHandler, isFinnJobPage } from './finn.js';
+import { cvlibraryHandler, isCvLibraryPage } from './cvlibrary.js';
+import { pracujHandler, isPracujPage } from './pracuj.js';
+import { karriereHandler, isKarrierePage } from './karriere.js';
+import { duunitoriHandler, isDuunitoriPage } from './duunitori.js';
+import { stepstoneHandler, isStepstonePage } from './stepstone.js';
+import { trademeHandler, isTrademeJobsPage } from './trademe.js';
+import { totaljobsHandler, isTotaljobsPage } from './totaljobs.js';
+import { seekHandler, isSeekPage } from './seek.js';
+import { freeworkHandler, isFreeworkPage } from './freework.js';
+import { tecnoempleoHandler, isTecnoempleoPage } from './tecnoempleo.js';
+import { platsbankenHandler } from './platsbanken.js';
+import { jobbankHandler, isJobbankPage } from './jobbank.js';
+import { francetravailHandler, isFranceTravailPage } from './francetravail.js';
+import { jobschHandler, isJobsChPage } from './jobsch.js';
+import { justjoinHandler, isJustjoinPage } from './justjoin.js';
+import { jobillicoHandler } from './jobillico.js';
+import { reedHandler, isReedPage } from './reed.js';
+import { hhHandler, isHhPage } from './hh.js';
 import { edtechjobsHandler } from './edtechjobs.js';
 import { onlyfrontendjobsHandler } from './onlyfrontendjobs.js';
+import { monsterHandler } from './monster.js';
 import { genericHandler } from './generic.js';
 
 const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }> = [
@@ -103,8 +134,71 @@ const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }>
   { match: (url) => url.includes('nodesk.co'), handler: nodeskHandler },
   // Not ziprecruiter.com: the US site is another app, and its pages stay generic.
   { match: (url) => url.includes('ziprecruiter.ie'), handler: ziprecruiterHandler },
+  // A host test: other sites carry nationalevacaturebank.nl links in their query strings.
+  { match: isNvbPage, handler: nvbHandler },
+  { match: isHelloworkPage, handler: helloworkHandler },
+  // A host test: other sites carry jobat.be links in their query strings.
+  { match: isJobatPage, handler: jobatHandler },
+  // A host test: other sites carry net-empregos.com links in their query strings.
+  { match: isNetempregosPage, handler: netempregosHandler },
+  // A host test: other sites carry startupjobs.cz links in their query strings.
+  { match: isStartupjobsPage, handler: startupjobsHandler },
+  // A host test: other sites carry jobindex.dk links in their query strings, and it-jobbank.dk is another app.
+  { match: isJobindexPage, handler: jobindexHandler },
+  // A host and path test: company, salary and blog pages share the host, and other sites link it.
+  { match: isTheprotocolPage, handler: theprotocolHandler },
+  // A host and path test: the advice pages and the recruiter side share the host, and other sites link it.
+  { match: isApecPage, handler: apecHandler },
+  // A host test: other sites carry get-in-it.de links in their query strings.
+  { match: isGetinitPage, handler: getinitHandler },
+  // Search and postings only: employer pages (`/<co>/em-i…`, `<co>.ofertas-trabajo.infojobs.net`) stay generic.
+  { match: isInfojobsPage, handler: infojobsHandler },
+  // A host test: other sites carry jobs.cz links, and a career site's own listing is not the board.
+  { match: isJobsCzPage, handler: jobsczHandler },
+  // A host and path test: finn.no's homes, cars and Torget share the host with its jobs.
+  { match: isFinnJobPage, handler: finnHandler },
+  // A host test: other sites carry cv-library.co.uk links in their query strings.
+  { match: isCvLibraryPage, handler: cvlibraryHandler },
+  // A host test: www.pracuj.pl also appears inside other sites' URLs, and pracodawcy.pracuj.pl is employer pages.
+  { match: isPracujPage, handler: pracujHandler },
+  // A host test: other sites carry karriere.at links in their query strings.
+  { match: isKarrierePage, handler: karriereHandler },
+  // A host test: other sites carry duunitori.fi links in their query strings.
+  { match: isDuunitoriPage, handler: duunitoriHandler },
+  // A host test over the group's country boards: other sites carry their links in query strings.
+  { match: isStepstonePage, handler: stepstoneHandler },
+  // A host and path test: Trade Me's property, motors and marketplace listings share the host.
+  { match: isTrademeJobsPage, handler: trademeHandler },
+  // totaljobs.com and irishjobs.ie, one StepStone app; a host test, since other sites link to them.
+  { match: isTotaljobsPage, handler: totaljobsHandler },
+  // A host test: SEEK's employer site and help centre are other apps on seek.com subdomains.
+  { match: isSeekPage, handler: seekHandler },
+  // A host test: city listings, the forum and the blog share the host and are not the search.
+  { match: isFreeworkPage, handler: freeworkHandler },
+  // A host test: company pages (`/<co>/re-N`) are not boards, and other sites carry its links.
+  { match: isTecnoempleoPage, handler: tecnoempleoHandler },
+  // The search API only: a posting page is an SPA, and its facts come from the search payload.
+  {
+    match: (url) => url.startsWith('https://jobsearch.api.jobtechdev.se/'),
+    handler: platsbankenHandler,
+  },
+  // A host test: the market reports and the expired page share the host and are not postings.
+  { match: isJobbankPage, handler: jobbankHandler },
+  // A host test: the board's SEO category pages (/offres/emploi/…) are not the search.
+  { match: isFranceTravailPage, handler: francetravailHandler },
+  // A host test: other sites carry jobs.ch links in their URLs, and its company pages are not boards.
+  { match: isJobsChPage, handler: jobschHandler },
+  // A host test: brand pages are not boards, and other sites carry its links in query strings.
+  { match: isJustjoinPage, handler: justjoinHandler },
+  { match: (url) => /^https?:\/\/(www\.)?jobillico\.com\//.test(url), handler: jobillicoHandler },
+  // A host test: other sites carry reed.co.uk links in their query strings.
+  { match: isReedPage, handler: reedHandler },
+  // A host test: hh.ru also appears inside other sites' URLs, and its employer pages are not boards.
+  { match: isHhPage, handler: hhHandler },
   { match: (url) => url.includes('edtechjobs.io'), handler: edtechjobsHandler },
   { match: (url) => url.includes('onlyfrontendjobs.com'), handler: onlyfrontendjobsHandler },
+  // Only the US host was read; monster.co.uk, monster.de and the rest stay generic until checked.
+  { match: (url) => /^https?:\/\/www\.monster\.com\//.test(url), handler: monsterHandler },
   // Google-search launcher (briansjobsearch-style) + the ATS detail domains its
   // results land on. Greenhouse/Workable/LinkedIn are already registered above.
   { match: (url) => url.includes('google.com/search'), handler: googleHandler },

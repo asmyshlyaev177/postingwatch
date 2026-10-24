@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import type { WorkType } from '@postingwatch/core/types';
 import { readJobPostingsLd } from './html-utils.js';
 
 /** JSON-LD, then selectors and meta tags. Null means unknown, which is kept. */
@@ -52,4 +53,22 @@ function extractLocationString(loc: unknown): string | null {
     if (typeof obj.name === 'string') return obj.name;
   }
   return null;
+}
+
+/** The country a remote posting is open to (`applicantLocationRequirements`), else null. */
+export function parseApplicantCountry(html: string): string | null {
+  for (const posting of readJobPostingsLd(cheerio.load(html))) {
+    const area = posting.applicantLocationRequirements as { name?: unknown } | undefined;
+    if (typeof area?.name !== 'string' || !area.name) continue;
+    // Totaljobs writes "gb"; the gazetteer reads an alpha-2 code in upper case only.
+    return /^[a-z]{2}$/.test(area.name) ? area.name.toUpperCase() : area.name;
+  }
+  return null;
+}
+
+// A remote posting's JSON-LD address is the employer's seat; the country it hires in is the place.
+export function parseLocationFor(html: string, workTypes: readonly WorkType[]): string | null {
+  if (workTypes.includes('remote'))
+    return parseApplicantCountry(html) ?? parseLocationGeneric(html);
+  return parseLocationGeneric(html);
 }

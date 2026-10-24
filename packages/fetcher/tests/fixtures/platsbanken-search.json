@@ -1,0 +1,631 @@
+{
+  "total": {
+    "value": 4
+  },
+  "hits": [
+    {
+      "relevance": 1.0,
+      "id": "31638565",
+      "external_id": null,
+      "original_id": null,
+      "label": [],
+      "webpage_url": "https://arbetsformedlingen.se/platsbanken/annonser/31638565",
+      "logo_url": null,
+      "headline": "Frontend Engineer",
+      "application_deadline": "2027-04-21T23:59:59",
+      "number_of_vacancies": 1,
+      "description": {
+        "text": "About us At Slate Bison AB, recruitment starts with you. We are a staffing and recruitment company with deep expertise and a clear focus on IT and Engineering. With our industry knowledge and close dialogue with both candidates and clients, we create precise matches where the right skills meet the right needs.\nWe believe that a truly great match is not just about a job description – it’s about your experience, your potential, and what you genuinely want to develop in. That’s why we always focus on the individual. By understanding your background, motivations, and ambitions, we can connect you with assignments and roles at our clients where you have the right conditions to grow and make an impact.\nOur goal is to build long-term and meaningful collaborations – for both you as a candidate and for our clients. \nJob Description A global retail organisation is looking for a Frontend Engineer to develop digital solutions that support retail operations, store planning and the design of physical customer environments.\nThe organisation delivers a range of digital capabilities, including web platforms, digital design systems, store planning and optimisation tools, digital retail experiences, learning platforms and knowledge management solutions.\nThe team is responsible for developing the tools and ways of working that enable thousands of employees across stores worldwide to plan and design customer-facing environments.\nRole Overview\nThe primary focus of this assignment is to build a user-friendly, production-ready planning entry point while ensuring seamless integration with existing systems and services.\nThe successful candidate will work closely with product, business and UX teams to understand user needs, identify optimal solutions and deliver scalable digital experiences. The role requires a strong understanding of modern web architecture, system integrations and component-driven development.\nThe candidate is expected to build upon the existing architecture rather than replace it, ensuring a clean, maintainable solution that supports the organisation's evolving technical landscape.\nCore Requirements\nThe candidate should:\n\nBe a collaborative team player who takes ownership of delivering high-quality, production-ready frontend solutions and their underlying integrations.\n\n\nHave a strong understanding of modern web technologies, including consuming and developing REST APIs and OpenAPI services.\n\n\nHave experience with component-driven UI development and design systems.\n\n\nUnderstand information flows between systems and how to design clean, maintainable integrations.\n\n\nBe able to adapt to existing architectures and extend them in a structured and scalable way.\n\n\nCollaborate effectively with product, business and UX teams to deliver solutions that meet end-user needs.\n\nFrontend Engineer – Technical Skills\nRequired skills and experience:\n\nTypeScript and React.\n\n\nUX-driven development.\n\n\nDevOps experience.\n\n\nAI-assisted, specification-driven development.\n\n\nState management.\n\n\nWeb accessibility.\n\n\nComponent-driven UI development and design systems.\n\n\nKnowledge of creating 3D user experiences.\n\n\nAdditional advantages:\n\nThree.js or Babylon.js.\n\n\nFull-stack development experience.\n\n\nCI/CD and continuous integration and deployment.\n\nNice-to-Have Experience\nThe following experience is considered an advantage:\n\n3D visualisation technologies such as Three.js, React Three Fiber, Autodesk Platform Services (APS) or similar.\n\n\nHeadless CMS solutions and dynamic page rendering.\n\n\nAI-assisted solutions and integrations.\n\n\nEvent-driven architectures and observability tooling.\n\n\nRetail planning, commercial planning or experience from large-scale retail environments. Application\n\n\nWhen you apply through Slate Bison AB, you’re not just applying for a job – you’re starting a dialogue about your career path. We want to get to know you, your experience, and your ambitions so that we can match you with the right opportunities at our clients.\nDoes this sound interesting? Submit your application or get in touch with us to learn more. We look forward to discovering the next step in your career together with you.",
+        "text_formatted": "<p><strong>About us</strong> At <strong>Slate Bison AB</strong>, recruitment starts with you. We are a staffing and recruitment company with deep expertise and a clear focus on IT and Engineering. With our industry knowledge and close dialogue with both candidates and clients, we create precise matches where the right skills meet the right needs.</p><p>We believe that a truly great match is not just about a job description – it’s about your experience, your potential, and what you genuinely want to develop in. That’s why we always focus on the individual. By understanding your background, motivations, and ambitions, we can connect you with assignments and roles at our clients where you have the right conditions to grow and make an impact.</p><p>Our goal is to build long-term and meaningful collaborations – for both you as a candidate and for our clients. </p><p><strong>Job Description</strong> A global retail organisation is looking for a Frontend Engineer to develop digital solutions that support retail operations, store planning and the design of physical customer environments.</p><p>The organisation delivers a range of digital capabilities, including web platforms, digital design systems, store planning and optimisation tools, digital retail experiences, learning platforms and knowledge management solutions.</p><p>The team is responsible for developing the tools and ways of working that enable thousands of employees across stores worldwide to plan and design customer-facing environments.</p><strong>Role Overview</strong><p>The primary focus of this assignment is to build a user-friendly, production-ready planning entry point while ensuring seamless integration with existing systems and services.</p><p>The successful candidate will work closely with product, business and UX teams to understand user needs, identify optimal solutions and deliver scalable digital experiences. The role requires a strong understanding of modern web architecture, system integrations and component-driven development.</p><p>The candidate is expected to build upon the existing architecture rather than replace it, ensuring a clean, maintainable solution that supports the organisation's evolving technical landscape.</p><strong>Core Requirements</strong><p>The candidate should:</p><ul><li><p>Be a collaborative team player who takes ownership of delivering high-quality, production-ready frontend solutions and their underlying integrations.</p></li><li><p>Have a strong understanding of modern web technologies, including consuming and developing REST APIs and OpenAPI services.</p></li><li><p>Have experience with component-driven UI development and design systems.</p></li><li><p>Understand information flows between systems and how to design clean, maintainable integrations.</p></li><li><p>Be able to adapt to existing architectures and extend them in a structured and scalable way.</p></li><li><p>Collaborate effectively with product, business and UX teams to deliver solutions that meet end-user needs.</p></li></ul><strong>Frontend Engineer – Technical Skills</strong><p><strong>Required skills and experience:</strong></p><ul><li><p>TypeScript and React.</p></li><li><p>UX-driven development.</p></li><li><p>DevOps experience.</p></li><li><p>AI-assisted, specification-driven development.</p></li><li><p>State management.</p></li><li><p>Web accessibility.</p></li><li><p>Component-driven UI development and design systems.</p></li><li><p>Knowledge of creating 3D user experiences.</p></li></ul><p><strong>Additional advantages:</strong></p><ul><li><p>Three.js or Babylon.js.</p></li><li><p>Full-stack development experience.</p></li><li><p>CI/CD and continuous integration and deployment.</p></li></ul><strong>Nice-to-Have Experience</strong><p>The following experience is considered an advantage:</p><ul><li><p>3D visualisation technologies such as Three.js, React Three Fiber, Autodesk Platform Services (APS) or similar.</p></li><li><p>Headless CMS solutions and dynamic page rendering.</p></li><li><p>AI-assisted solutions and integrations.</p></li><li><p>Event-driven architectures and observability tooling.</p></li><li><p>Retail planning, commercial planning or experience from large-scale retail environments. <strong>Application</strong></p></li></ul><p>When you apply through <strong>Slate Bison AB</strong>, you’re not just applying for a job – you’re starting a dialogue about your career path. We want to get to know you, your experience, and your ambitions so that we can match you with the right opportunities at our clients.</p><p>Does this sound interesting? Submit your application or get in touch with us to learn more. We look forward to discovering the next step in your career together with you.</p>",
+        "company_information": null,
+        "needs": null,
+        "requirements": null,
+        "conditions": null
+      },
+      "employment_type": {
+        "concept_id": "PFZr_Syz_cUq",
+        "label": "Vanlig anställning",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "salary_type": {
+        "concept_id": "oG8G_9cW_nRf",
+        "label": "Fast månads- vecko- eller timlön",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "salary_description": null,
+      "duration": {
+        "concept_id": "a7uU_j21_mkL",
+        "label": "Tills vidare",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "working_hours_type": {
+        "concept_id": "6YE1_gAC_R2G",
+        "label": "Heltid",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "scope_of_work": {
+        "min": 100,
+        "max": 100
+      },
+      "access": null,
+      "employer": {
+        "phone_number": null,
+        "email": null,
+        "url": null,
+        "organization_number": "0000000000",
+        "name": "Slate Bison AB",
+        "workplace": "Slate Bison AB"
+      },
+      "application_details": {
+        "information": null,
+        "reference": null,
+        "email": null,
+        "via_af": false,
+        "url": null,
+        "other": null
+      },
+      "experience_required": true,
+      "access_to_own_car": false,
+      "driving_license_required": false,
+      "driving_license": null,
+      "occupation": {
+        "concept_id": "GDHs_eoz_uKx",
+        "label": "Frontend-utvecklare",
+        "legacy_ams_taxonomy_id": "7633"
+      },
+      "occupation_group": {
+        "concept_id": "DJh5_yyF_hEM",
+        "label": "Mjukvaru- och systemutvecklare m.fl.",
+        "legacy_ams_taxonomy_id": "2512"
+      },
+      "occupation_field": {
+        "concept_id": "apaJ_2ja_LuF",
+        "label": "Data/IT",
+        "legacy_ams_taxonomy_id": "3"
+      },
+      "workplace_model": {
+        "concept_id": null,
+        "label": null
+      },
+      "workplace_address": {
+        "municipality": "Malmö",
+        "municipality_code": "1280",
+        "municipality_concept_id": "oYPt_yRA_Smm",
+        "region": "Skåne län",
+        "region_code": "12",
+        "region_concept_id": "CaRE_1nn_cSU",
+        "country": "Sverige",
+        "country_code": "199",
+        "country_concept_id": "i46j_HmG_v64",
+        "street_address": "Exempelgatan 1",
+        "postcode": "11122",
+        "city": "Malmö",
+        "coordinates": [
+          null,
+          null
+        ]
+      },
+      "workplace_addresses": [
+        {
+          "municipality": "Malmö",
+          "municipality_code": "1280",
+          "municipality_concept_id": "oYPt_yRA_Smm",
+          "region": "Skåne län",
+          "region_code": "12",
+          "region_concept_id": "CaRE_1nn_cSU",
+          "country": "Sverige",
+          "country_code": "199",
+          "country_concept_id": "i46j_HmG_v64",
+          "street_address": "Exempelgatan 1",
+          "postcode": "11122",
+          "city": "Malmö",
+          "coordinates": [
+            null,
+            null
+          ]
+        }
+      ],
+      "must_have": {
+        "skills": [],
+        "languages": [],
+        "work_experiences": [],
+        "education": [],
+        "education_level": []
+      },
+      "nice_to_have": {
+        "skills": [],
+        "languages": [],
+        "work_experiences": [],
+        "education": [],
+        "education_level": []
+      },
+      "application_contacts": [],
+      "publication_date": "2026-10-23T14:54:29",
+      "last_publication_date": "2027-04-21T23:59:59",
+      "removed": false,
+      "removed_date": null,
+      "source_type": "VIA_JOBPOSTING",
+      "timestamp": 1792760069789
+    },
+    {
+      "relevance": 0.6235126283242209,
+      "id": "31640190",
+      "external_id": null,
+      "original_id": null,
+      "label": [],
+      "webpage_url": "https://arbetsformedlingen.se/platsbanken/annonser/31640190",
+      "logo_url": null,
+      "headline": "Erfaren backend-/fullstackutvecklare | Assurance | Stockholm",
+      "application_deadline": "2026-11-15T23:59:59",
+      "number_of_vacancies": 1,
+      "description": {
+        "text": "Vill du driva utvecklingen av applikationer som förändrar hur revision görs, med AI som en naturlig del av arbetet? \n \n \nMöjligheten\n \nInom Audit bygger vi egna applikationer som gör revisionen smartare, snabbare och mer datadriven. Nu söker vi en erfaren utvecklare till vårt kontor i Stockholm som vill ta ett tekniskt ledande ansvar. Du blir en del av ett nordiskt utvecklingsteam och driver lösningarna från idé till produktion. Du blir också en nyckelperson att driva vår redan avancerade AI utveckling vidare till nya nivåer. \n \n \nAnsvarsområden\n \nDu tar ett tekniskt ansvar för teamet och är samtidigt aktiv i utvecklingen. Tyngdpunkten ligger på backend, men du kan också arbeta i hela stacken. Du samarbetar dagligen med utvecklare i andra nordiska länder och arbetar nära revisionsexperter för att göra deras behov till användbara verktyg. \n \nDu kommer bland annat att: \nDriva våra produkter framåt tillsammans med teamet och verksamheten \nDriva AI-området framåt, både i produkterna och i utvecklingsarbetet \nDesigna, utveckla och förvalta backend-tjänster och API:er \nVara en aktiv del i arkitekturdiskussioner och utvecklingen av våra tekniska arbetssätt.\nDriva arbetet med vår gemensamma kodbas, kodgranskning och tekniska beslut \nSäkerställa kodkvalitet genom tester och kontinuerliga förbättringar \nCoacha och stötta utvecklarna i teamet \n\n \n \nFärdigheter och egenskaper för framgång\n \nVi lägger stor vikt vid hur du tänker, löser problem och samarbetar. Du tar ansvar för helheten, inspirerar andra och vill se det ni bygger skapa konkret nytta. \n \n \nKvalifikationer \n \n5–10 års relevant arbetslivserfarenhet, gärna tidigare konsulterfarenhet \nErfarenhet av att ta tekniskt ansvar och driva utvecklingsarbete i team \nAkademisk utbildning inom systemvetenskap eller annat relevant område \nErfarenhet av webapplikationer\nGoda kunskaper i mjukvaruutveckling \nErfarenhet av backendutveckling i ett modernt programmeringsspråk \nErfarenhet av arkitekturarbete och tekniska vägval \nErfarenhet av AI och av att använda AI-verktyg i utvecklingsarbetet, samt av att driva användningen av AI framåt \nMycket goda kunskaper i svenska och engelska, i tal och skrift \n\n \n \nMeriterande \n \nErfarenhet av C# och .NET \nErfarenhet av React eller annan modern frontendutveckling \nErfarenhet av Microsoft Azure \nErfarenhet av AI-lösningar\nErfarenhet av produktutveckling eller produktansvar \nIntresse för revision, redovisning eller finans \n\n \n \nSom person är du \n \nNyfiken, lösningsorienterad och drivande \nAnsvarstagande och kvalitetsmedveten \nNågon som gärna delar med dig av din kunskap och får andra att växa \nBekväm med att samarbeta över landsgränser \nÖppen för olika perspektiv och nya arbetssätt \n\n \n \nVad vi erbjuder dig\n \nDu får påverka och driva utvecklingen av lösningar som används i verksamheten, och forma revisionens digitala utveckling och AI-arbete. Du blir del av ett nordiskt team med kunskapsutbyte över hela Norden och får tillgång till Lichen Thistle:s globala nätverk, verktyg och kompetens. På Lichen Thistle får du även möjligheter till utbildning och karriärutveckling i en flexibel och inkluderande miljö.\n \n \nÄr du redo att “Shape your future with confidence”? Ansök idag. \n \nDå är du varmt välkommen att söka tjänsten. Skicka in din ansökan senast den 15 november 2026. Vid frågor om tjänsten kontaktar du Ivan Nordmann på frank.dupont@example.com. Vid frågor om rekryteringsprocessen kontaktar du Carol Nerk på victor.bloggs@example.com. \n \nObservera att en bakgrundskontroll kommer att genomföras som en del av rekryteringsprocessen. \n \nPå Lichen Thistle värdesätter vi mångfald och uppmuntrar ansökningar från individer från olika bakgrunder. Om du har frågor eller behöver stöd eller anpassning av rekryteringsprocessen på grund av en funktionsnedsättning, kontakta peggy.dupont@example.com. Vi finns här för att stötta dig.  \n \nLichen Thistle | Building a better working world \nLichen Thistle is building a better working world by creating new value for clients, people, society and the planet, while building trust in capital markets.\nEnabled by data, AI and advanced technology, Lichen Thistle teams help clients shape the future with confidence and develop answers for the most pressing issues of today and tomorrow.\nLichen Thistle teams work across a full spectrum of services in assurance, consulting, tax, strategy and transactions. Fueled by sector insights, a globally connected, multi-disciplinary network and diverse ecosystem partners, Lichen Thistle teams can provide services in more than 150 countries and territories.",
+        "text_formatted": "<p>Vill du driva utvecklingen av applikationer som förändrar hur revision görs, med AI som en naturlig del av arbetet? </p><p> </p><p> </p><p><strong>Möjligheten</strong></p><p> </p><p>Inom Audit bygger vi egna applikationer som gör revisionen smartare, snabbare och mer datadriven. Nu söker vi en erfaren utvecklare till vårt kontor i Stockholm som vill ta ett tekniskt ledande ansvar. Du blir en del av ett nordiskt utvecklingsteam och driver lösningarna från idé till produktion. Du blir också en nyckelperson att driva vår redan avancerade AI utveckling vidare till nya nivåer. </p><p> </p><p> </p><p><strong>Ansvarsområden</strong></p><p> </p><p>Du tar ett tekniskt ansvar för teamet och är samtidigt aktiv i utvecklingen. Tyngdpunkten ligger på backend, men du kan också arbeta i hela stacken. Du samarbetar dagligen med utvecklare i andra nordiska länder och arbetar nära revisionsexperter för att göra deras behov till användbara verktyg. </p><p> </p><p>Du kommer bland annat att: </p><ul><li>Driva våra produkter framåt tillsammans med teamet och verksamheten </li><li>Driva AI-området framåt, både i produkterna och i utvecklingsarbetet </li><li>Designa, utveckla och förvalta backend-tjänster och API:er </li><li>Vara en aktiv del i arkitekturdiskussioner och utvecklingen av våra tekniska arbetssätt.</li><li>Driva arbetet med vår gemensamma kodbas, kodgranskning och tekniska beslut </li><li>Säkerställa kodkvalitet genom tester och kontinuerliga förbättringar </li><li>Coacha och stötta utvecklarna i teamet </li></ul><p> </p><p> </p><p><strong>Färdigheter och egenskaper för framgång</strong></p><p> </p><p>Vi lägger stor vikt vid hur du tänker, löser problem och samarbetar. Du tar ansvar för helheten, inspirerar andra och vill se det ni bygger skapa konkret nytta. </p><p> </p><p> </p><p><strong>Kvalifikationer</strong> </p><p> </p><ul><li>5–10 års relevant arbetslivserfarenhet, gärna tidigare konsulterfarenhet </li><li>Erfarenhet av att ta tekniskt ansvar och driva utvecklingsarbete i team </li><li>Akademisk utbildning inom systemvetenskap eller annat relevant område </li><li>Erfarenhet av webapplikationer</li><li>Goda kunskaper i mjukvaruutveckling </li><li>Erfarenhet av backendutveckling i ett modernt programmeringsspråk </li><li>Erfarenhet av arkitekturarbete och tekniska vägval </li><li>Erfarenhet av AI och av att använda AI-verktyg i utvecklingsarbetet, samt av att driva användningen av AI framåt </li><li>Mycket goda kunskaper i svenska och engelska, i tal och skrift </li></ul><p> </p><p> </p><p><strong>Meriterande</strong> </p><p> </p><ul><li>Erfarenhet av C# och .NET </li><li>Erfarenhet av React eller annan modern frontendutveckling </li><li>Erfarenhet av Microsoft Azure </li><li>Erfarenhet av AI-lösningar</li><li>Erfarenhet av produktutveckling eller produktansvar </li><li>Intresse för revision, redovisning eller finans </li></ul><p> </p><p> </p><p><strong>Som person är du</strong> </p><p> </p><ul><li>Nyfiken, lösningsorienterad och drivande </li><li>Ansvarstagande och kvalitetsmedveten </li><li>Någon som gärna delar med dig av din kunskap och får andra att växa </li><li>Bekväm med att samarbeta över landsgränser </li><li>Öppen för olika perspektiv och nya arbetssätt </li></ul><p> </p><p> </p><p><strong>Vad vi erbjuder dig</strong></p><p> </p><p>Du får påverka och driva utvecklingen av lösningar som används i verksamheten, och forma revisionens digitala utveckling och AI-arbete. Du blir del av ett nordiskt team med kunskapsutbyte över hela Norden och får tillgång till Lichen Thistle:s globala nätverk, verktyg och kompetens. På Lichen Thistle får du även möjligheter till utbildning och karriärutveckling i en flexibel och inkluderande miljö.</p><p> </p><p> </p><p><strong>Är du redo att “Shape your future with confidence”? Ansök idag.</strong> </p><p> </p><p>Då är du varmt välkommen att söka tjänsten. Skicka in din ansökan senast den <strong>15 november 2026. </strong>Vid frågor om tjänsten kontaktar du <strong>Ivan Nordmann</strong> på <strong>frank.dupont@example.com.</strong> Vid frågor om rekryteringsprocessen kontaktar du <strong>Carol Nerk</strong> på <strong>victor.bloggs@example.com.</strong> </p><p> </p><p>Observera att en bakgrundskontroll kommer att genomföras som en del av rekryteringsprocessen. </p><p> </p><p>På Lichen Thistle värdesätter vi mångfald och uppmuntrar ansökningar från individer från olika bakgrunder. Om du har frågor eller behöver stöd eller anpassning av rekryteringsprocessen på grund av en funktionsnedsättning, kontakta peggy.dupont@example.com. Vi finns här för att stötta dig.  </p><p> </p><p><strong>Lichen Thistle | Building a better working world </strong></p><p>Lichen Thistle is building a better working world by creating new value for clients, people, society and the planet, while building trust in capital markets.</p><p>Enabled by data, AI and advanced technology, Lichen Thistle teams help clients shape the future with confidence and develop answers for the most pressing issues of today and tomorrow.</p><p>Lichen Thistle teams work across a full spectrum of services in assurance, consulting, tax, strategy and transactions. Fueled by sector insights, a globally connected, multi-disciplinary network and diverse ecosystem partners, Lichen Thistle teams can provide services in more than 150 countries and territories.</p>",
+        "company_information": null,
+        "needs": null,
+        "requirements": null,
+        "conditions": null
+      },
+      "employment_type": {
+        "concept_id": "kpPX_CNN_gDU",
+        "label": "Tillsvidareanställning (inkl. eventuell provanställning)",
+        "legacy_ams_taxonomy_id": null
+      },
+      "salary_type": {
+        "concept_id": "oG8G_9cW_nRf",
+        "label": "Fast månads- vecko- eller timlön",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "salary_description": null,
+      "duration": {
+        "concept_id": "a7uU_j21_mkL",
+        "label": "Tills vidare",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "working_hours_type": {
+        "concept_id": "6YE1_gAC_R2G",
+        "label": "Heltid",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "scope_of_work": {
+        "min": 100,
+        "max": 100
+      },
+      "access": null,
+      "employer": {
+        "phone_number": null,
+        "email": null,
+        "url": null,
+        "organization_number": "0000000000",
+        "name": "Topaz Atlas",
+        "workplace": "Garnet Otter AB"
+      },
+      "application_details": {
+        "information": null,
+        "reference": null,
+        "email": null,
+        "via_af": false,
+        "url": null,
+        "other": null
+      },
+      "experience_required": true,
+      "access_to_own_car": false,
+      "driving_license_required": false,
+      "driving_license": null,
+      "occupation": {
+        "concept_id": "fg7B_yov_smw",
+        "label": "Systemutvecklare/Programmerare",
+        "legacy_ams_taxonomy_id": "2419"
+      },
+      "occupation_group": {
+        "concept_id": "DJh5_yyF_hEM",
+        "label": "Mjukvaru- och systemutvecklare m.fl.",
+        "legacy_ams_taxonomy_id": "2512"
+      },
+      "occupation_field": {
+        "concept_id": "apaJ_2ja_LuF",
+        "label": "Data/IT",
+        "legacy_ams_taxonomy_id": "3"
+      },
+      "workplace_model": {
+        "concept_id": "ZxwM_gtz_n61",
+        "label": "Arbete på plats"
+      },
+      "workplace_address": {
+        "municipality": "Stockholm",
+        "municipality_code": "0180",
+        "municipality_concept_id": "AvNB_uwa_6n6",
+        "region": "Stockholms län",
+        "region_code": "01",
+        "region_concept_id": "CifL_Rzy_Mku",
+        "country": "Sverige",
+        "country_code": "199",
+        "country_concept_id": "i46j_HmG_v64",
+        "street_address": "Exempelgatan 1",
+        "postcode": "11122",
+        "city": "Stockholm",
+        "coordinates": [
+          null,
+          null
+        ]
+      },
+      "workplace_addresses": [
+        {
+          "municipality": "Stockholm",
+          "municipality_code": "0180",
+          "municipality_concept_id": "AvNB_uwa_6n6",
+          "region": "Stockholms län",
+          "region_code": "01",
+          "region_concept_id": "CifL_Rzy_Mku",
+          "country": "Sverige",
+          "country_code": "199",
+          "country_concept_id": "i46j_HmG_v64",
+          "street_address": "Exempelgatan 1",
+          "postcode": "11122",
+          "city": "Stockholm",
+          "coordinates": [
+            null,
+            null
+          ]
+        }
+      ],
+      "must_have": {
+        "skills": [],
+        "languages": [],
+        "work_experiences": [],
+        "education": [],
+        "education_level": []
+      },
+      "nice_to_have": {
+        "skills": [],
+        "languages": [],
+        "work_experiences": [
+          {
+            "weight": 5,
+            "concept_id": "fg7B_yov_smw",
+            "label": "Systemutvecklare/Programmerare",
+            "legacy_ams_taxonomy_id": "2419"
+          }
+        ],
+        "education": [],
+        "education_level": []
+      },
+      "application_contacts": [],
+      "publication_date": "2026-10-23T18:55:35",
+      "last_publication_date": "2026-11-15T23:59:59",
+      "removed": false,
+      "removed_date": null,
+      "source_type": "VIA_ANNONSERA",
+      "timestamp": 1792774535666
+    },
+    {
+      "relevance": 1.0,
+      "id": "31579915",
+      "external_id": null,
+      "original_id": null,
+      "label": [],
+      "webpage_url": "https://arbetsformedlingen.se/platsbanken/annonser/31579915",
+      "logo_url": null,
+      "headline": "Software Application Engineer – AI & LLM",
+      "application_deadline": "2026-11-08T23:59:59",
+      "number_of_vacancies": 1,
+      "description": {
+        "text": "Lichen Prairie AB är en strategisk kompetenspartner som kopplar samman ledande europeiska företag med spetskompetens. Vi bygger på en stark grund av global resurs outsourcing – där vi framgångsrikt har levererat skickliga talanger från Afrika till den europeiska marknaden.\nI takt med att behovet av avancerad teknologi ökar skalar vi nu upp vår närvaro i Sverige. Vi expanderar vårt erbudande genom att bygga ett starkt lokalt team inom Machine Learning (ML) och Artificiell Intelligens (AI). Med en unik kombination av global räckvidd och lokal expertis hjälper vi företag att driva sin digitala transformation och utveckla framtidssäkrade AI-lösningar.\nWe are looking for a talented Software Application Engineer specializing in AI & LLMs to join our team. In this role, you will bridge the gap between cutting-edge artificial intelligence and robust production software. You will design, build, and deploy intelligent applications that leverage Large Language Models (LLMs), generative AI tools, and advanced data architectures to solve real-world problems.\nIf you are passionate about building scalable AI workflows, prompt engineering, agentic frameworks, and production-ready AI services, we want to hear from you.\nKey Responsibilities\nDesign & Architecture: Build and maintain scalable, production-grade AI-powered applications, microservices, and API integrations.\nLLM Integration: Implement state-of-the-art Large Language Models using frameworks like LangChain, LlamaIndex, or native APIs (OpenAI, Anthropic, open-source models like Llama/Mistral).\nRAG & Vector Databases: Architect and optimize Retrieval-Augmented Generation (RAG) pipelines and integrate vector databases (e.g., Pinecone, Weaviate, Qdrant, Chroma).\n\n\n\n\nPrompt Engineering & Agentic Systems: Design, test, and optimize prompt strategies, agentic workflows, and tool-calling models for high accuracy and low latency.\nPerformance & Optimization: Monitor, evaluate, and fine-tune model outputs, cost, latency, and reliability using LLM evaluation frameworks (e.g., Ragas, LangSmith).\nCross-Functional Collaboration: Partner with product managers, data science teams, and frontend engineers to translate business requirements into intelligent software features.\nQualifications & Skills\nRequired:\nEducation: Bachelor’s degree in Computer Science, Software Engineering, Data Science, or equivalent practical experience.\nExperience: 3+ years of professional software engineering experience, with at least 1–2 years focused on building applications with LLMs or machine learning systems.\nProgramming Languages: High proficiency in Python and/or TypeScript / JavaScript / Go / C++.\nAI/LLM Ecosystem: Direct experience with LLM APIs, LangChain, LlamaIndex, function calling, and prompt orchestration.\nData & Storage: Hands-on experience with vector databases and relational/NoSQL databases (PostgreSQL, Redis, MongoDB).\nCloud & DevOps: Familiarity with AWS, GCP, or Azure, along with containerization tools (Docker, Kubernetes) and CI/CD pipelines.\nPreferred / Nice-to-Have:\nExperience fine-tuning open-source LLMs (LoRA, QLoRA) or working with model hosting frameworks (vLLM, Ollama, Hugging Face).\nKnowledge of AI safety, guardrails (e.g., NeMo Guardrails), hallucination reduction, and evaluation techniques.\nExperience building agentic architectures (AutoGPT, CrewAI, LangGraph).\nBenefits\nCompetitive salary and performance-based bonuses\nComprehensive health, dental, and vision insurance\nHow to Apply\nClick Apply Now and submit your resume along with a link to your GitHub profile, portfolio, or recent AI projects you’ve built!\nTips for Posting on Indeed:\nSalary Transparency: Indeed highlights postings that disclose compensation upfront.\nSponsorship/Work Authorization: Under the \"Application Questions\" tab on Indeed, add a custom screening question regarding work authorization (e.g., \"Will you now or in the future require sponsorship for employment visa status?\").\nAssessment Tests: Enable Indeed's pre-screening tests for Python or Software Architecture to automatically filter top applicants.",
+        "text_formatted": "<p>Lichen Prairie AB är en strategisk kompetenspartner som kopplar samman ledande europeiska företag med spetskompetens. Vi bygger på en stark grund av global resurs outsourcing – där vi framgångsrikt har levererat skickliga talanger från Afrika till den europeiska marknaden.</p><p>I takt med att behovet av avancerad teknologi ökar skalar vi nu upp vår närvaro i Sverige. Vi expanderar vårt erbudande genom att bygga ett starkt lokalt team inom Machine Learning (ML) och Artificiell Intelligens (AI). Med en unik kombination av global räckvidd och lokal expertis hjälper vi företag att driva sin digitala transformation och utveckla framtidssäkrade AI-lösningar.</p><p>We are looking for a talented Software Application Engineer specializing in AI &amp; LLMs to join our team. In this role, you will bridge the gap between cutting-edge artificial intelligence and robust production software. You will design, build, and deploy intelligent applications that leverage Large Language Models (LLMs), generative AI tools, and advanced data architectures to solve real-world problems.</p><p>If you are passionate about building scalable AI workflows, prompt engineering, agentic frameworks, and production-ready AI services, we want to hear from you.</p><p>Key Responsibilities</p><p>Design &amp; Architecture: Build and maintain scalable, production-grade AI-powered applications, microservices, and API integrations.</p><p>LLM Integration: Implement state-of-the-art Large Language Models using frameworks like LangChain, LlamaIndex, or native APIs (OpenAI, Anthropic, open-source models like Llama/Mistral).</p><p>RAG &amp; Vector Databases: Architect and optimize Retrieval-Augmented Generation (RAG) pipelines and integrate vector databases (e.g., Pinecone, Weaviate, Qdrant, Chroma).</p><p><br></p><p><br></p><p>Prompt Engineering &amp; Agentic Systems: Design, test, and optimize prompt strategies, agentic workflows, and tool-calling models for high accuracy and low latency.</p><p>Performance &amp; Optimization: Monitor, evaluate, and fine-tune model outputs, cost, latency, and reliability using LLM evaluation frameworks (e.g., Ragas, LangSmith).</p><p>Cross-Functional Collaboration: Partner with product managers, data science teams, and frontend engineers to translate business requirements into intelligent software features.</p><p>Qualifications &amp; Skills</p><p>Required:</p><p>Education: Bachelor’s degree in Computer Science, Software Engineering, Data Science, or equivalent practical experience.</p><p>Experience: 3+ years of professional software engineering experience, with at least 1–2 years focused on building applications with LLMs or machine learning systems.</p><p>Programming Languages: High proficiency in Python and/or TypeScript / JavaScript / Go / C++.</p><p>AI/LLM Ecosystem: Direct experience with LLM APIs, LangChain, LlamaIndex, function calling, and prompt orchestration.</p><p>Data &amp; Storage: Hands-on experience with vector databases and relational/NoSQL databases (PostgreSQL, Redis, MongoDB).</p><p>Cloud &amp; DevOps: Familiarity with AWS, GCP, or Azure, along with containerization tools (Docker, Kubernetes) and CI/CD pipelines.</p><p>Preferred / Nice-to-Have:</p><p>Experience fine-tuning open-source LLMs (LoRA, QLoRA) or working with model hosting frameworks (vLLM, Ollama, Hugging Face).</p><p>Knowledge of AI safety, guardrails (e.g., NeMo Guardrails), hallucination reduction, and evaluation techniques.</p><p>Experience building agentic architectures (AutoGPT, CrewAI, LangGraph).</p><p>Benefits</p><p>Competitive salary and performance-based bonuses</p><p>Comprehensive health, dental, and vision insurance</p><p>How to Apply</p><p>Click Apply Now and submit your resume along with a link to your GitHub profile, portfolio, or recent AI projects you’ve built!</p><p>Tips for Posting on Indeed:</p><p>Salary Transparency: Indeed highlights postings that disclose compensation upfront.</p><p>Sponsorship/Work Authorization: Under the \"Application Questions\" tab on Indeed, add a custom screening question regarding work authorization (e.g., \"Will you now or in the future require sponsorship for employment visa status?\").</p><p>Assessment Tests: Enable Indeed's pre-screening tests for Python or Software Architecture to automatically filter top applicants.</p>",
+        "company_information": null,
+        "needs": null,
+        "requirements": null,
+        "conditions": null
+      },
+      "employment_type": {
+        "concept_id": "kpPX_CNN_gDU",
+        "label": "Tillsvidareanställning (inkl. eventuell provanställning)",
+        "legacy_ams_taxonomy_id": null
+      },
+      "salary_type": {
+        "concept_id": "oG8G_9cW_nRf",
+        "label": "Fast månads- vecko- eller timlön",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "salary_description": null,
+      "duration": {
+        "concept_id": "a7uU_j21_mkL",
+        "label": "Tills vidare",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "working_hours_type": {
+        "concept_id": "6YE1_gAC_R2G",
+        "label": "Heltid",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "scope_of_work": {
+        "min": 100,
+        "max": 100
+      },
+      "access": null,
+      "employer": {
+        "phone_number": null,
+        "email": null,
+        "url": null,
+        "organization_number": "0000000000",
+        "name": "LICHEN PRAIRIE AB",
+        "workplace": "Distans"
+      },
+      "application_details": {
+        "information": null,
+        "reference": null,
+        "email": null,
+        "via_af": false,
+        "url": null,
+        "other": null
+      },
+      "experience_required": true,
+      "access_to_own_car": false,
+      "driving_license_required": true,
+      "driving_license": [
+        {
+          "concept_id": "VTK8_WRx_GcM",
+          "label": "B",
+          "legacy_ams_taxonomy_id": "3"
+        }
+      ],
+      "occupation": {
+        "concept_id": "96k5_qy6_PQv",
+        "label": "Servicedesigner/Tjänstedesigner",
+        "legacy_ams_taxonomy_id": "7749"
+      },
+      "occupation_group": {
+        "concept_id": "UxT1_tPF_Kbg",
+        "label": "Övriga IT-specialister",
+        "legacy_ams_taxonomy_id": "2519"
+      },
+      "occupation_field": {
+        "concept_id": "apaJ_2ja_LuF",
+        "label": "Data/IT",
+        "legacy_ams_taxonomy_id": "3"
+      },
+      "workplace_model": {
+        "concept_id": "L4T8_Z9y_DkN",
+        "label": "Distansarbete"
+      },
+      "workplace_address": {
+        "municipality": null,
+        "municipality_code": null,
+        "municipality_concept_id": null,
+        "region": null,
+        "region_code": null,
+        "region_concept_id": null,
+        "country": "Sverige",
+        "country_code": "199",
+        "country_concept_id": "i46j_HmG_v64",
+        "street_address": null,
+        "postcode": null,
+        "city": null,
+        "coordinates": [
+          null,
+          null
+        ]
+      },
+      "workplace_addresses": [
+        {
+          "municipality": null,
+          "municipality_code": null,
+          "municipality_concept_id": null,
+          "region": null,
+          "region_code": null,
+          "region_concept_id": null,
+          "country": "Sverige",
+          "country_code": "199",
+          "country_concept_id": "i46j_HmG_v64",
+          "street_address": null,
+          "postcode": null,
+          "city": null,
+          "coordinates": [
+            null,
+            null
+          ]
+        }
+      ],
+      "must_have": {
+        "skills": [],
+        "languages": [
+          {
+            "weight": 10,
+            "concept_id": "NVxJ_hLg_TYS",
+            "label": "Engelska",
+            "legacy_ams_taxonomy_id": "283"
+          }
+        ],
+        "work_experiences": [
+          {
+            "weight": 10,
+            "concept_id": "96k5_qy6_PQv",
+            "label": "Servicedesigner/Tjänstedesigner",
+            "legacy_ams_taxonomy_id": "7749"
+          }
+        ],
+        "education": [],
+        "education_level": []
+      },
+      "nice_to_have": {
+        "skills": [],
+        "languages": [
+          {
+            "weight": 5,
+            "concept_id": "AJf5_p3a_b64",
+            "label": "Franska",
+            "legacy_ams_taxonomy_id": "295"
+          }
+        ],
+        "work_experiences": [],
+        "education": [
+          {
+            "weight": 5,
+            "concept_id": "FHxz_HhN_3Mk",
+            "label": "Data",
+            "legacy_ams_taxonomy_id": "14"
+          }
+        ],
+        "education_level": [
+          {
+            "weight": 5,
+            "concept_id": "asZm_TEQ_Srk",
+            "label": "Eftergymnasial utbildning två år eller längre",
+            "legacy_ams_taxonomy_id": "6"
+          }
+        ]
+      },
+      "application_contacts": [],
+      "publication_date": "2026-10-09T18:40:50",
+      "last_publication_date": "2026-11-08T23:59:59",
+      "removed": false,
+      "removed_date": null,
+      "source_type": "VIA_ANNONSERA",
+      "timestamp": 1791564050652
+    },
+    {
+      "relevance": 0.742365460720643,
+      "id": "31557591",
+      "external_id": null,
+      "original_id": null,
+      "label": [],
+      "webpage_url": "https://arbetsformedlingen.se/platsbanken/annonser/31557591",
+      "logo_url": null,
+      "headline": "Androidutvecklare med ansvar för kvalitet och test",
+      "application_deadline": "2026-10-27T23:59:59",
+      "number_of_vacancies": 1,
+      "description": {
+        "text": "Vill du ta en ledande roll i att bygga upp testinfrastruktur inom Android till nästa generations kommunikationssystem? \nOm Arbetsplatsen\nAspen Grove står nu inför ett av sina största teknikskiften på många år när det gäller kommunikation, där vi går från Rakel till Rakel generation 2. Detta kommer att ge helt nya möjligheter för mobil kommunikation, datadelning och verksamhetskritiska tjänster för tusentals användare över hela Sverige. Som en del av det här arbetet behöver applikationer i den nya mobila miljön utvecklas. Vi söker nu en Androidutvecklare med intresse för test som vill ta en ledande roll i att ta fram testautomatisering och utveckla mobil appinfrastruktur med fokus på Android. Du kommer att arbeta inom sektionen Mobil systemutveckling på IT-avdelningen, sektionen består idag av tre grupper som har helhetsansvar för att designa, bygga och förvalta mobilappar, samt anknytande backendtjänster och applikationer.\nDu kommer att ha din placering i moderna lokaler centralt på Kungsholmen i Stockholm, och det finns möjlighet att arbeta hemifrån upp till två dagar i veckan. Som statligt anställd på Birch Walrus erbjuds du särskilda förmåner kring pension, föräldralön, friskvård m.m. Läs mer om våra förmåner och villkor här: https://aspen-grove.se/jobb-och-utbildning/jobba-hos-aspen-grove/jobb-it-avdelningen/vara-formaner/\nArbetsbeskrivning\nVi söker en Androidutvecklare som vill ta en ledande roll i att forma framtidens mobila plattformar inom Aspen Grove. Hos oss får du inte enbart utveckla appar, du får vara med och bygga den tekniska grund som framtida mobila lösningar kommer att stå på. Du kommer att påverka arkitektur, teststrategi, automatisering och utvecklingsprocesser i en miljö där kvalitet, säkerhet och robusthet är avgörande.\nDu kommer inte in i ett färdigt testlandskap. Du kommer vara med och definiera hur kvalitetssäkring ska fungera för Birch Walrus Androidplattform. För att förstå användarnas behov arbetar vi nära verksamheten. Du kommer bland annat få möjlighet att följa poliser i deras vardag och omsätta verkliga behov till tekniska lösningar. Det ger en direkt koppling mellan din kod och den samhällsnytta den skapar.Om du drivs av tekniska utmaningar, vill arbeta med moderna Android-lösningar och brinner för att bygga kvalitet från grunden kan detta vara en av de mest spännande Androidrollerna i Sverige just nu.\nDu kommer bland annat att:\nKontinuerligt designa och vidareutveckla automatiserade tester för Android.\nSätta tekniska riktlinjer för kvalitet och testbarhet.\nBidra till arkitekturval som möjliggör robust och effektiv testning.\nTillsammans med andra utvecklare regelbundet säkerhetsställa kvaliteten i utvecklingsprocessen.\nUtveckla CI/CD-flöden som ger snabba och säkra leveranser.\nHjälpa teamet att hitta rätt balans mellan unit-, integration-, UI- och end-to-end-tester.\n\nVill du veta mer om vår grupp och arbetet, läs gärna mer via följande länk där Heidi berättar som sin arbetsvardag: https://aspen-grove.se/jobb-och-utbildning/jobba-hos-aspen-grove/jobb-it-avdelningen/sagt-om-jobbet/alice-systemutvecklare/\nKvalifikationer \nDetta är en möjlighet för dig som har:\nRelevant eftergymnasial utbildning inom IT, exempelvis inom webb/systemutveckling, inbyggda system eller liknande. Alternativt att du har motsvarande förvärvad kompetens som Birch Walrus bedömer likvärdig \nFlerårig aktuell och relevant yrkeserfarenhet av Android-utveckling, företrädesvis från en stor organisation  \nFlerårig aktuell och relevant yrkeserfarenhet av test inom Android\nGoda kunskaper om Android OS\nDu behöver behärska svenska mycket väl i tal och skrift och engelska väl i tal och skrift \n\nAnställningen kräver svenskt medborgarskap. \nMeriterande \nNedanstående kompetenser/teknikområden är i övrigt meriterande, du behöver inte ha kompetens kring allt, då du kommer att få möjlighet att lära dig/få påbyggnad hos oss på plats: \nGod kompetens kring att ta fram lösningsarkitektur\nErfarenhet av att designa hållbara arkitekturer för testautomatisering\nArbetslivserfarenhet av byggautomation samt av att sätta upp CI/CD-flöden för Androidutveckling\nUtveckling med hårda krav på kvalitet, säkerhet och av prestandakritiska IT-system\nErfarenhet av hårdvarunära utveckling knutet till Android-enheter\nErfarenhet av olika Androidspecifika testramverk som: JUnit, UI Automator, Android-emulatorer och/eller fysiska testenheter. \nErfarenhet av testrapportering och synlighet, spårbarhet (observability).\n\nPersonliga egenskaper \nVi ser att du är skicklig på att analysera och lösa komplexa tekniska problem med en ambition att driva effektiv utveckling som löser användarnas problem och stärker deras förmåga. Du bidrar till att skapa en kultur av samarbete och kunskapsdelning, där vi strävar efter att ständigt förbättra våra processer och tekniska lösningar. Nyfikenhet och omvärldsbevakning ser vi som en viktig del för att trivas hos oss.\nPå samma gång vill vi erbjuda dig en plats att utvecklas, både i din tekniska kompetens och som en lagspelare. Vi tror starkt på kunskapsdelning och gemensam iteration för att ständigt ligga i teknisk framkant – samtidigt som vi har det roligt tillsammans.\nVi värdesätter dina personliga egenskaper högt och kommer lägga mycket stor vikt vid dessa för att hitta rätt person för rollen.\n Övrig information\nAnställningsform: Tillsvidare \nArbetsort: Stockholm/Kungsholmen \nArbetstid: Förtroendearbetstid \nTillträde: Enligt överenskommelse \nAnställningsbenämning: Handläggare \nFunktion: Systemutvecklare \nAnsökan sker via arbetsgivarens hemsida. Följ instruktionerna i annonsen för att skicka in din ansökan",
+        "text_formatted": "<p><strong>Vill du ta en ledande roll i att bygga upp testinfrastruktur inom Android till nästa generations kommunikationssystem? </strong></p><p><strong>Om Arbetsplatsen</strong></p><p>Aspen Grove står nu inför ett av sina största teknikskiften på många år när det gäller kommunikation, där vi går från Rakel till Rakel generation 2. Detta kommer att ge helt nya möjligheter för mobil kommunikation, datadelning och verksamhetskritiska tjänster för tusentals användare över hela Sverige. Som en del av det här arbetet behöver applikationer i den nya mobila miljön utvecklas. Vi söker nu en Androidutvecklare med intresse för test som vill ta en ledande roll i att ta fram testautomatisering och utveckla mobil appinfrastruktur med fokus på Android. Du kommer att arbeta inom sektionen Mobil systemutveckling på IT-avdelningen, sektionen består idag av tre grupper som har helhetsansvar för att designa, bygga och förvalta mobilappar, samt anknytande backendtjänster och applikationer.</p><p>Du kommer att ha din placering i moderna lokaler centralt på Kungsholmen i Stockholm, och det finns möjlighet att arbeta hemifrån upp till två dagar i veckan. Som statligt anställd på Birch Walrus erbjuds du särskilda förmåner kring pension, föräldralön, friskvård m.m. Läs mer om våra förmåner och villkor här: https://aspen-grove.se/jobb-och-utbildning/jobba-hos-aspen-grove/jobb-it-avdelningen/vara-formaner/</p><p><strong>Arbetsbeskrivning</strong></p><p>Vi söker en Androidutvecklare som vill ta en ledande roll i att forma framtidens mobila plattformar inom Aspen Grove. Hos oss får du inte enbart utveckla appar, du får vara med och bygga den tekniska grund som framtida mobila lösningar kommer att stå på. Du kommer att påverka arkitektur, teststrategi, automatisering och utvecklingsprocesser i en miljö där kvalitet, säkerhet och robusthet är avgörande.</p><p>Du kommer inte in i ett färdigt testlandskap. Du kommer vara med och definiera hur kvalitetssäkring ska fungera för Birch Walrus Androidplattform. För att förstå användarnas behov arbetar vi nära verksamheten. Du kommer bland annat få möjlighet att följa poliser i deras vardag och omsätta verkliga behov till tekniska lösningar. Det ger en direkt koppling mellan din kod och den samhällsnytta den skapar.Om du drivs av tekniska utmaningar, vill arbeta med moderna Android-lösningar och brinner för att bygga kvalitet från grunden kan detta vara en av de mest spännande Androidrollerna i Sverige just nu.</p><p>Du kommer bland annat att:</p><ul><li>Kontinuerligt designa och vidareutveckla automatiserade tester för Android.</li><li>Sätta tekniska riktlinjer för kvalitet och testbarhet.</li><li>Bidra till arkitekturval som möjliggör robust och effektiv testning.</li><li>Tillsammans med andra utvecklare regelbundet säkerhetsställa kvaliteten i utvecklingsprocessen.</li><li>Utveckla CI/CD-flöden som ger snabba och säkra leveranser.</li><li>Hjälpa teamet att hitta rätt balans mellan unit-, integration-, UI- och end-to-end-tester.</li></ul><p>Vill du veta mer om vår grupp och arbetet, läs gärna mer via följande länk där Heidi berättar som sin arbetsvardag:<strong><em> </em></strong>https://aspen-grove.se/jobb-och-utbildning/jobba-hos-aspen-grove/jobb-it-avdelningen/sagt-om-jobbet/alice-systemutvecklare/</p><p><strong>Kvalifikationer </strong></p><p>Detta är en möjlighet för dig som har:</p><ul><li>Relevant eftergymnasial utbildning inom IT, exempelvis inom webb/systemutveckling, inbyggda system eller liknande. Alternativt att du har motsvarande förvärvad kompetens som Birch Walrus bedömer likvärdig </li><li>Flerårig aktuell och relevant yrkeserfarenhet av Android-utveckling, företrädesvis från en stor organisation  </li><li>Flerårig aktuell och relevant yrkeserfarenhet av test inom Android</li><li>Goda kunskaper om Android OS</li><li>Du behöver behärska svenska mycket väl i tal och skrift och engelska väl i tal och skrift </li></ul><p>Anställningen kräver svenskt medborgarskap. </p><p><strong>Meriterande </strong></p><p>Nedanstående kompetenser/teknikområden är i övrigt meriterande, du behöver inte ha kompetens kring allt, då du kommer att få möjlighet att lära dig/få påbyggnad hos oss på plats: </p><ul><li>God kompetens kring att ta fram lösningsarkitektur</li><li>Erfarenhet av att designa hållbara arkitekturer för testautomatisering</li><li>Arbetslivserfarenhet av byggautomation samt av att sätta upp CI/CD-flöden för Androidutveckling</li><li>Utveckling med hårda krav på kvalitet, säkerhet och av prestandakritiska IT-system</li><li>Erfarenhet av hårdvarunära utveckling knutet till Android-enheter</li><li>Erfarenhet av olika Androidspecifika testramverk som: JUnit, UI Automator, Android-emulatorer och/eller fysiska testenheter. </li><li>Erfarenhet av testrapportering och synlighet, spårbarhet (observability).</li></ul><p><strong>Personliga egenskaper</strong> </p><p>Vi ser att du är skicklig på att analysera och lösa komplexa tekniska problem med en ambition att driva effektiv utveckling som löser användarnas problem och stärker deras förmåga. Du bidrar till att skapa en kultur av samarbete och kunskapsdelning, där vi strävar efter att ständigt förbättra våra processer och tekniska lösningar. Nyfikenhet och omvärldsbevakning ser vi som en viktig del för att trivas hos oss.</p><p>På samma gång vill vi erbjuda dig en plats att utvecklas, både i din tekniska kompetens och som en lagspelare. Vi tror starkt på kunskapsdelning och gemensam iteration för att ständigt ligga i teknisk framkant – samtidigt som vi har det roligt tillsammans.</p><p>Vi värdesätter dina personliga egenskaper högt och kommer lägga mycket stor vikt vid dessa för att hitta rätt person för rollen.</p><p><strong> Övrig information</strong></p><p>Anställningsform: Tillsvidare </p><p>Arbetsort: Stockholm/Kungsholmen </p><p>Arbetstid: Förtroendearbetstid </p><p>Tillträde: Enligt överenskommelse </p><p>Anställningsbenämning: Handläggare </p><p>Funktion: Systemutvecklare </p><p><strong>Ansökan sker via arbetsgivarens hemsida. Följ instruktionerna i annonsen för att skicka in din ansökan</strong></p>",
+        "company_information": null,
+        "needs": null,
+        "requirements": null,
+        "conditions": null
+      },
+      "employment_type": {
+        "concept_id": "kpPX_CNN_gDU",
+        "label": "Tillsvidareanställning (inkl. eventuell provanställning)",
+        "legacy_ams_taxonomy_id": null
+      },
+      "salary_type": {
+        "concept_id": "oG8G_9cW_nRf",
+        "label": "Fast månads- vecko- eller timlön",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "salary_description": null,
+      "duration": {
+        "concept_id": "a7uU_j21_mkL",
+        "label": "Tills vidare",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "working_hours_type": {
+        "concept_id": "6YE1_gAC_R2G",
+        "label": "Heltid",
+        "legacy_ams_taxonomy_id": "1"
+      },
+      "scope_of_work": {
+        "min": 100,
+        "max": 100
+      },
+      "access": null,
+      "employer": {
+        "phone_number": null,
+        "email": null,
+        "url": null,
+        "organization_number": "0000000000",
+        "name": "Birch Walrus",
+        "workplace": "Birch Walrus"
+      },
+      "application_details": {
+        "information": null,
+        "reference": null,
+        "email": null,
+        "via_af": false,
+        "url": null,
+        "other": null
+      },
+      "experience_required": true,
+      "access_to_own_car": false,
+      "driving_license_required": false,
+      "driving_license": null,
+      "occupation": {
+        "concept_id": "fg7B_yov_smw",
+        "label": "Systemutvecklare/Programmerare",
+        "legacy_ams_taxonomy_id": "2419"
+      },
+      "occupation_group": {
+        "concept_id": "DJh5_yyF_hEM",
+        "label": "Mjukvaru- och systemutvecklare m.fl.",
+        "legacy_ams_taxonomy_id": "2512"
+      },
+      "occupation_field": {
+        "concept_id": "apaJ_2ja_LuF",
+        "label": "Data/IT",
+        "legacy_ams_taxonomy_id": "3"
+      },
+      "workplace_model": {
+        "concept_id": "Vbpe_rGe_vCW",
+        "label": "Hybridarbete"
+      },
+      "workplace_address": {
+        "municipality": "Stockholm",
+        "municipality_code": "0180",
+        "municipality_concept_id": "AvNB_uwa_6n6",
+        "region": "Stockholms län",
+        "region_code": "01",
+        "region_concept_id": "CifL_Rzy_Mku",
+        "country": "Sverige",
+        "country_code": "199",
+        "country_concept_id": "i46j_HmG_v64",
+        "street_address": null,
+        "postcode": null,
+        "city": null,
+        "coordinates": [
+          null,
+          null
+        ]
+      },
+      "workplace_addresses": [
+        {
+          "municipality": "Stockholm",
+          "municipality_code": "0180",
+          "municipality_concept_id": "AvNB_uwa_6n6",
+          "region": "Stockholms län",
+          "region_code": "01",
+          "region_concept_id": "CifL_Rzy_Mku",
+          "country": "Sverige",
+          "country_code": "199",
+          "country_concept_id": "i46j_HmG_v64",
+          "street_address": null,
+          "postcode": null,
+          "city": null,
+          "coordinates": [
+            null,
+            null
+          ]
+        }
+      ],
+      "must_have": {
+        "skills": [],
+        "languages": [],
+        "work_experiences": [],
+        "education": [],
+        "education_level": []
+      },
+      "nice_to_have": {
+        "skills": [],
+        "languages": [],
+        "work_experiences": [],
+        "education": [],
+        "education_level": []
+      },
+      "application_contacts": [],
+      "publication_date": "2026-10-06T09:39:45",
+      "last_publication_date": "2026-10-27T23:59:59",
+      "removed": false,
+      "removed_date": null,
+      "source_type": "VIA_ANNONSERA",
+      "timestamp": 1791272385658
+    }
+  ]
+}

@@ -20,7 +20,7 @@ Dev tooling. Each script states its purpose and its command in its header commen
 | check every committed fixture | nothing | `pnpm scrub-fixtures --check`, or `pnpm test` |
 | add a mock name | `FIRST_NAMES`, `LAST_NAMES`, `COMPANY_WORDS` or `COMPANY_NOUNS` in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
 | keep a company name the handlers read | `PROTECTED_NAMES` in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
-| teach the scrubber a new job-id link shape | `JOB_ID_PARAM` and the link rules beside it in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
+| teach the scrubber a new job-id link shape | `JOB_ID_PARAM`, `JOB_SEGMENT`, `POSTING_PATH_IDS` (an id inside the path), `SCOPED_LINK_IDS` (an id parameter on one host's links) or the slug rules in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
 | bench the merged prompt or the location fallback | a case in [llm-bench/fixtures/](llm-bench/fixtures/) | `pnpm --filter @postingwatch/llm-bench eval:merged` or `eval:location` (`eval` watches) |
 | see what each model makes of one listing | nothing | `pnpm --filter @postingwatch/llm-bench probe-listing` |
 | measure the pre-screen | nothing, or a `--questions <file.json>` | `pnpm --filter @postingwatch/llm-bench probe-prescreen` |

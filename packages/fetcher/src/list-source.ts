@@ -151,7 +151,7 @@ async function* streamingBatches(input: ListRunInput, settle: Settle): AsyncGene
 
 async function* feedBatches(input: ListRunInput, settle: Settle): AsyncGenerator<ListBatch> {
   const source = input.handler.listSource as Extract<ListSource, { kind: 'feed' }>;
-  const urls = await source.fetchLinks();
+  const urls = await source.fetchLinks(input.navUrl);
   fmt.scraperLanded.log({ currentUrl: input.navUrl, chars: 0, links: urls.length });
   // Not a broken parser: most feed runs find nothing new. A result without
   // linkStats leaves site health alone, the same as a status-only site.

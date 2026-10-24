@@ -149,6 +149,16 @@ describe('genericHandler.parseDetailPage — date extraction', () => {
     expect(parse(html).date).toBe('2025-03-10');
   });
 
+  it('reads a JobPosting wrapped under a "script:ld+json" key, as finn.no serves it', () => {
+    const html = `
+      <html><body>
+        <script type="application/ld+json">
+          {"script:ld+json":{"@type":"JobPosting","datePosted":"2026-10-16","hiringOrganization":{"name":"Acme AS"}}}
+        </script>
+      </body></html>`;
+    expect(parse(html)).toMatchObject({ date: '2026-10-16', company: 'Acme AS' });
+  });
+
   it('falls back to article:published_time meta tag', () => {
     const html = `
       <html>

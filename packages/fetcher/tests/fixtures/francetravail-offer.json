@@ -1,0 +1,72 @@
+{
+  "numeroOffre": "Offre n° 74213672",
+  "intituleOffre": "Développeur Frontend H/F",
+  "codeRome": "M1855",
+  "appellationRome": "Développeur / Développeuse front-end",
+  "descriptif": "POSTE : Développeur Frontend H/F\nDESCRIPTION : \nPRÉSENTATION DE L'ENTREPRISE\n \nL'entreprise que nous accompagnons est un éditeur de logiciels en mode SaaS.\n \nAfin d'accompagner sa croissance, nous l'aidons à recruter un Ingénieur Logiciel Front-End H/F en CDI. Le poste est accessible en full remote.\n \nDESCRIPTION DU POSTE\n \nVous renforcerez une Feature Team Agile composée d'un Manager, d'un Product Owner et de Développeurs Fullstack.\n \nVos principales missions seront :\n \n- Collaborer avec le Product Owner pour concevoir et prioriser des solutions à forte valeur produit ;\n- Travailler avec les équipes produit, fullstack et le CTO pour garantir une architecture front-end cohérente et maintenable ;\n- Contribuer aux objectifs techniques de l'équipe et aux décisions d'architecture ;\n- Appliquer les bonnes pratiques Agile, CI/CD, qualité et sécurité ;\n- Participer aux mises en production et à l'amélioration continue du processus de livraison ;\n- Contribuer au monitoring, au debugging et à l'amélioration des performances front-end ;\n- Participer activement à la base de code et veiller à sa qualité et sa maintenabilité ;\n- Identifier et traiter la dette technique au bon moment ;\n- Aider à découper et estimer les travaux pour faciliter l'avancement de l'équipe.\n \nEnvironnement technique :\n \n- Front-End : Lit / Web Components, Angular, VueJS, ReactJS\n- Architecture & Intégration : Microservices, API Rest\n- Qualité & bonnes pratiques : Clean Code,TDD, revues de code, pair programming\n- Outillage & CI/CD : Docker, Kubernetes, ArgoCD\n- Méthodologies : Agile/Scrum, DevSecOps\n \n\n \nLES + DU POSTE\n \n- Télétravail : full remote\n- Ambiance bienveillante et saine\n- Environnement technique et fonctionnel riche\n- Programmes de formation et d'évolution de carrière\n \n\nPROFIL : \nTitulaire d'un Bac +5 Informatique, vous disposez d'au moins 2 années d'expérience sur du Développement Front.\n \nVous êtes ouvert(e) à différentes technologies front-end, avec une bonne capacité d'adaptation selon les projets et les équipes.\n \nAppréciant travailler en équipe, enthousiaste et proactif, vous êtes capable de fournir un flux de valeur continu pour un produit en évolution rapide.\n \nL'entreprise évoluant dans un contexte international, vous avez un bon niveau d'anglais.\n",
+  "lieuTravail": {
+    "libelleLieuTravail": "Lyon 3e Arrondissement",
+    "libelleCommuneLieuTravail": "Lyon",
+    "codeDepartementLieuTravail": "69",
+    "syntheseLieuTravail": "69 - Lyon 3e Arrondissement"
+  },
+  "libelleLieuTravail": "Lyon 3e Arrondissement (69)",
+  "deplacement": null,
+  "syntheseContrat": "CDI - Contrat travail",
+  "syntheseHoraire": null,
+  "salaire": "Annuel de 40000.0 Euros à 60000.0 Euros",
+  "listeAvantages": [],
+  "qualification": "Cadre",
+  "publicCible": "Non disponible",
+  "descriptionEntreprise": "\nCedar Canyon est un cabinet de recrutement créé par trois amis, indépendant et basé sur Lyon. Nous sommes spécialisés dans le recrutement de candidats en CDI pour nos clients sur des métiers en tension (informatique & tertiaire).\n \n",
+  "syntheseSecteurActivite": "Activités des agences de placement de main-d'œuvre",
+  "experienceProfil": {
+    "experience": "1 An(s)",
+    "estUneExperienceIndispensable": true
+  },
+  "experience": {
+    "syntheseExperience": null,
+    "codeExperiencePro": "E"
+  },
+  "suivi": {
+    "codeTypeAffichageCoordonneesRecruteur": null,
+    "listeOperationNationale": null,
+    "flagManqueDeCandidats": null
+  },
+  "listeFormation": null,
+  "listeCompetence": null,
+  "listeSavoirEtre": null,
+  "listeLangue": null,
+  "listePermis": null,
+  "conditionTravailPoste": {
+    "libelleConditionTravail": null,
+    "commentaireConditionTravail": null,
+    "listeLibelleTypeHoraire": [
+      "35H/semaine"
+    ],
+    "listeLibelleConditionExerciceHoraire": null,
+    "flagAccesTravailleursHandicapes": null
+  },
+  "etablissement": {
+    "adresseNonDisponible": false,
+    "libelleEnseigne": "Cedar Canyon",
+    "descriptionEtablissement": "",
+    "syntheseSecteurActivite": "",
+    "effectif": null,
+    "urlEntreprise": null,
+    "flagUrlEntrepriseInvalide": false,
+    "flagEntrepriseAdaptee": false
+  },
+  "codeTypeAffichageCoordonneesRecruteur": "V",
+  "listeOperationNationale": [
+    {
+      "codeOperationNationale": "PJE",
+      "libelleOperationNationale": "Plan \"1 jeune, 1 solution\" "
+    }
+  ],
+  "logo": null,
+  "flagOffrePartenaireAOM": true,
+  "dateDerniereModification": "23 octobre 2026",
+  "pageEmployeurUrl": null,
+  "pageEmployeurLibelleBouton": null
+}
