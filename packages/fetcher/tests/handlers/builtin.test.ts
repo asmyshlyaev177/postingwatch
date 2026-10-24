@@ -80,12 +80,10 @@ describe('builtinHandler.parseWorkTypes (the label beside the house icon)', () =
 });
 
 describe('builtinHandler.parseLocation', () => {
-  it('reads the "Hiring Remotely in <city>" block', () => {
-    expect(builtinHandler.parseLocation!(locFixture('builtin-detail-1.html'))).toBe(
-      'Hiring Remotely in Prague, CZE',
-    );
+  it('reads the place out of the "Hiring Remotely in <city>" block', () => {
+    expect(builtinHandler.parseLocation!(locFixture('builtin-detail-1.html'))).toBe('Prague, CZE');
     expect(builtinHandler.parseLocation!(locFixture('builtin-detail-2.html'))).toBe(
-      'Hiring Remotely in New York, NY, USA',
+      'New York, NY, USA',
     );
   });
 

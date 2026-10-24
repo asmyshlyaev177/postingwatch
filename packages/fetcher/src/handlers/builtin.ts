@@ -57,8 +57,10 @@ function parseLocationList(tooltip: string | undefined): string | null {
   return names.length > 0 ? names.join('; ') : null;
 }
 
-// The grandparent block keeps "Hiring Remotely in Prague, CZE" whole; HQ rows
-// use fa-map-location-dot and are out. See CLAUDE.md.
+// The block reads "Hiring Remotely in Prague, CZE"; the place is what follows, the
+// arrangement comes off the house icon. HQ rows use fa-map-location-dot and are out.
+const HIRING_PREFIX = /^Hiring (?:Remotely )?in\s+/i;
+
 function parseLocation(html: string): string | null {
   if (!html) return null;
   const $ = cheerio.load(html);
@@ -71,7 +73,7 @@ function parseLocation(html: string): string | null {
       // Bootstrap renames data-bs-title once it has read it, so a page saved after load has the other.
       const label = grandparent.find('[data-bs-toggle="tooltip"]');
       const tooltip = label.attr('data-bs-title') ?? label.attr('data-bs-original-title');
-      result = parseLocationList(tooltip) ?? txt.slice(0, 200);
+      result = parseLocationList(tooltip) ?? txt.replace(HIRING_PREFIX, '').slice(0, 200);
       return false;
     }
   });
