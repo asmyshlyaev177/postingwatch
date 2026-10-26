@@ -18,6 +18,14 @@ RUN set -eux; \
     apt-get clean -y; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/*
 
+# neko's core pointer is a touchscreen driver, so Brave reported maxTouchPoints 10, pointer coarse and
+# no hover: a touch-only Linux desktop. Without it the dummy mouse becomes the core pointer, and neko
+# still moves it through XTest. The grep fails the build if a base image update renames the device.
+RUN set -eux; \
+    sed -i -e '/^Section "InputDevice"/{N;/dummy_touchscreen/{:a;N;/EndSection/!ba;d}}' \
+        -e '/"dummy_touchscreen" "CorePointer"/d' /etc/neko/xorg.conf; \
+    ! grep -q dummy_touchscreen /etc/neko/xorg.conf
+
 COPY openbox.conf /etc/neko/supervisord/openbox.conf
 COPY openbox.xml /etc/neko/openbox.xml
 # On a volume, so the sidecar's packages resolve once rather than on every container start. Made here,

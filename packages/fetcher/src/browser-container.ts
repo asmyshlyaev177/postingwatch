@@ -52,6 +52,8 @@ export interface BindMount {
 export interface ContainerRunOptions {
   gpu: GpuSpec;
   mounts: BindMount[];
+  /** IANA name; the host's, since the container shares its egress IP. */
+  timeZone: string;
 }
 
 export function getBrowserViewUrl(): string {
@@ -97,11 +99,16 @@ export function getContainerRunArgs(opts: ContainerRunOptions): string[] {
     ...getGpuArgs(opts.gpu),
     ...opts.mounts.flatMap((mount) => ['-v', getMountArg(mount)]),
     '-v', UV_CACHE_VOLUME,
+    // The image defaults to UTC, and a clock that disagrees with the IP's location is a bot signal.
+    '-e', `TZ=${opts.timeZone}`,
     // Only this machine reaches the view, so noauth costs nothing.
     '-e', `NEKO_SERVER_BIND=127.0.0.1:${BROWSER_VIEW_PORT}`,
     '-e', 'NEKO_DESKTOP_SCREEN=1920x1080@30',
     '-e', 'NEKO_MEMBER_PROVIDER=noauth',
     '-e', 'NEKO_SESSION_IMPLICIT_HOSTING=true',
+    // The image's xorg.conf drops neko's touchscreen, which made the page read maxTouchPoints 10 and
+    // no mouse; neko crash-loops on the driver's missing socket unless its input is off too.
+    '-e', 'NEKO_DESKTOP_INPUT_ENABLED=false',
     '-e', 'NEKO_WEBRTC_EPR=52000-52100',
     // No ICE lite: the stream never connected under it, to the tab or to headless Chromium (2026-10-21).
     '-e', 'NEKO_WEBRTC_NAT1TO1=127.0.0.1',
@@ -188,7 +195,11 @@ function getMounts(): BindMount[] {
 }
 
 export function getRunOptions(): ContainerRunOptions {
-  return { gpu: getGpuSpec(), mounts: getMounts() };
+  return {
+    gpu: getGpuSpec(),
+    mounts: getMounts(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
 }
 
 const docker = async (args: string[]): Promise<string> => (await run('docker', args)).stdout;

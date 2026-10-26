@@ -85,13 +85,19 @@ const MOUNTS = [
   { path: '/profiles', isReadOnly: false },
 ];
 
+const TIME_ZONE = 'Asia/Tbilisi';
+
 const valuesAfter = (args: string[], flag: string): string[] =>
   args.flatMap((a, i) => (a === flag ? [args[i + 1] ?? ''] : []));
 
 describe('getContainerRunArgs', () => {
   it('nvidia hands over every GPU and no device node', async () => {
     const { getContainerRunArgs } = await loadModule();
-    const args = getContainerRunArgs({ gpu: { mode: 'nvidia' }, mounts: MOUNTS });
+    const args = getContainerRunArgs({
+      gpu: { mode: 'nvidia' },
+      mounts: MOUNTS,
+      timeZone: TIME_ZONE,
+    });
     expect(valuesAfter(args, '--gpus')).toEqual(['all']);
     expect(valuesAfter(args, '-e')).toContain('NVIDIA_DRIVER_CAPABILITIES=all');
     expect(args).not.toContain('--device');
@@ -103,7 +109,7 @@ describe('getContainerRunArgs', () => {
     async (mode) => {
       const { getContainerRunArgs } = await loadModule();
       const gpu = { mode, renderNode: '/dev/dri/renderD128', renderGid: 987 };
-      const args = getContainerRunArgs({ gpu, mounts: MOUNTS });
+      const args = getContainerRunArgs({ gpu, mounts: MOUNTS, timeZone: TIME_ZONE });
       expect(valuesAfter(args, '--device')).toEqual(['/dev/dri/renderD128']);
       expect(valuesAfter(args, '--group-add')).toEqual(['987']);
       expect(args).not.toContain('--gpus');
@@ -116,7 +122,7 @@ describe('getContainerRunArgs', () => {
       const { getContainerRunArgs, BROWSER_IMAGE, BROWSER_CONTAINER_NAME } = await loadModule();
       const gpu =
         mode === 'nvidia' ? { mode } : { mode, renderNode: '/dev/dri/renderD128', renderGid: 987 };
-      const args = getContainerRunArgs({ gpu, mounts: MOUNTS });
+      const args = getContainerRunArgs({ gpu, mounts: MOUNTS, timeZone: TIME_ZONE });
       expect(valuesAfter(args, '--name')).toEqual([BROWSER_CONTAINER_NAME]);
       expect(valuesAfter(args, '--network')).toEqual(['host']);
       expect(valuesAfter(args, '--security-opt')).toEqual(['seccomp=unconfined']);
@@ -135,6 +141,27 @@ describe('getContainerRunArgs', () => {
   );
 });
 
+describe('what the page can read about the desktop', () => {
+  it('runs on the time zone it is given, the host one by default', async () => {
+    const { getContainerRunArgs, getRunOptions } = await loadModule();
+    const env = valuesAfter(
+      getContainerRunArgs({ gpu: { mode: 'nvidia' }, mounts: MOUNTS, timeZone: TIME_ZONE }),
+      '-e',
+    );
+    expect(env).toContain(`TZ=${TIME_ZONE}`);
+    expect(getRunOptions().timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it("turns off neko's touchscreen driver, whose image config no longer loads it", async () => {
+    const { getContainerRunArgs } = await loadModule();
+    const env = valuesAfter(
+      getContainerRunArgs({ gpu: { mode: 'nvidia' }, mounts: MOUNTS, timeZone: TIME_ZONE }),
+      '-e',
+    );
+    expect(env).toContain('NEKO_DESKTOP_INPUT_ENABLED=false');
+  });
+});
+
 describe('the neko view', () => {
   it('opens the tab logged in, showing only the stream', async () => {
     const { getBrowserViewUrl } = await loadModule();
@@ -146,7 +173,10 @@ describe('the neko view', () => {
 
   it('leaves ICE lite off, which kept the stream from ever connecting', async () => {
     const { getContainerRunArgs } = await loadModule();
-    const env = valuesAfter(getContainerRunArgs({ gpu: { mode: 'nvidia' }, mounts: MOUNTS }), '-e');
+    const env = valuesAfter(
+      getContainerRunArgs({ gpu: { mode: 'nvidia' }, mounts: MOUNTS, timeZone: TIME_ZONE }),
+      '-e',
+    );
     expect(env.some((e) => e.startsWith('NEKO_WEBRTC_ICELITE'))).toBe(false);
   });
 });
