@@ -106,6 +106,44 @@ function watchDocumentStatuses(client: CDP.Client): { statuses: number[]; stop: 
   return { statuses, stop };
 }
 
+// The raw headers arrive in their own event, which can trail the fetch's settling.
+const REDIRECT_HEADERS_WAIT_MS = 1_000;
+
+/**
+ * Requests `url` from the page with redirects held, so the browser's own cookies and TLS
+ * carry it; the page sees an opaque redirect, so the Location is read from CDP's raw headers.
+ */
+async function readRedirectInPage(client: CDP.Client, url: string): Promise<string | null> {
+  const requestIds = new Set<string>();
+  const locations = new Map<string, string>();
+  const stopRequests = client.Network.requestWillBeSent(({ requestId, request }) => {
+    if (request.url === url) requestIds.add(requestId);
+  }) as unknown as () => void;
+  const stopHeaders = client.Network.responseReceivedExtraInfo(({ requestId, headers }) => {
+    const location = headers.location ?? headers.Location;
+    if (location) locations.set(requestId, location);
+  }) as unknown as () => void;
+  const found = () => [...requestIds].map((id) => locations.get(id)).find(Boolean) ?? null;
+  try {
+    await withTimeout(
+      client.Runtime.evaluate({
+        expression: `fetch(${JSON.stringify(url)}, { redirect: 'manual', credentials: 'include' }).then(() => true, () => false)`,
+        awaitPromise: true,
+        returnByValue: true,
+      }),
+      EVALUATE_TIMEOUT_MS,
+      'readRedirect',
+    );
+    for (let waited = 0; !found() && waited < REDIRECT_HEADERS_WAIT_MS; waited += 50) {
+      await sleep(50);
+    }
+    return found();
+  } finally {
+    stopRequests();
+    stopHeaders();
+  }
+}
+
 async function isOnWall(
   client: CDP.Client,
   url: string,
@@ -315,6 +353,7 @@ async function readListPage(
           await alertUserToChallenge(activeClient, message);
         },
         withSoundOn: <T>(wait: () => Promise<T>) => withSoundOn(activeClient, wait),
+        readRedirect: (target: string) => readRedirectInPage(activeClient, target),
         solveChallenge: () =>
           solveChallengeWidget({
             profile: handler?.useSearchBrowser ? 'search' : 'main',

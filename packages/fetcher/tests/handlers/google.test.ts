@@ -134,6 +134,17 @@ describe('buildBoardSearchUrl', () => {
     expect(url(0).get('hl')).toBe('en');
   });
 
+  // Live 2026-10-28: the All tab ignored site:/intitle: and answered after: with "did not match";
+  // the Web tab honoured all three, and without filter=0 folded fresh postings into "omitted entries".
+  it('asks for the Web tab with near-duplicates kept, on every page', () => {
+    for (const start of [0, 10]) {
+      const params = new URL(google.buildBoardSearchUrl('lever.co', 'title', 3, start, now))
+        .searchParams;
+      expect(params.get('udm')).toBe('14');
+      expect(params.get('filter')).toBe('0');
+    }
+  });
+
   it('targets google.com/search so getHandler resolves this handler', () => {
     expect(google.buildBoardSearchUrl('lever.co', 'body', 3, 0, now)).toMatch(
       /^https:\/\/www\.google\.com\/search\?/,
@@ -311,6 +322,8 @@ const freshPage = (p: Serp) => [
 
 interface CtxOptions {
   landed?: string;
+  /** Each /goto wrapper's redirect target, as the search tab's own request reads it. */
+  redirects?: Record<string, string>;
   /** A wall that never lifts on these pages, on top of `blockedOnNav`. */
   isWalledAt?: (page: Serp, profile: number) => boolean;
   /** Google's "did not match any documents" text is on the page. */
@@ -408,9 +421,15 @@ function makeCtx(serp: (page: Serp, profile: number) => string[], opts: CtxOptio
     else load(next.toString());
     return true;
   };
+  // Every wrapper the sweep asked the tab to resolve, in order.
+  const redirectReads: string[] = [];
   const ctx = {
     evaluate,
     humanClick,
+    readRedirect: async (url: string) => {
+      redirectReads.push(url);
+      return opts.redirects?.[url] ?? null;
+    },
     sleep: async () => {},
     waitMs: 0,
     waitFor: async () => true,
@@ -449,6 +468,7 @@ function makeCtx(serp: (page: Serp, profile: number) => string[], opts: CtxOptio
     emitted,
     sound,
     solveCalls: () => solveCalls,
+    redirectReads,
   };
 }
 
@@ -836,37 +856,39 @@ describe('googleHandler.interactiveExtract', () => {
     expect(events.at(-1)).toBe('load');
   });
 
-  it('resolves /goto wrappers to their redirect target', async () => {
+  it('resolves /goto wrappers through the search tab, once per wrapper', async () => {
     // Google's SERP anchors carry an encrypted /goto?url=<blob>; only the 302
     // Location has the real URL, so the sweep is empty without this.
-    const requested: string[] = [];
-    const targets: Record<string, string> = {
-      'https://www.google.com/goto?url=AAA': 'https://acme.com/careers/aaa',
-      'https://www.google.com/goto?url=BBB': 'https://acme.com/careers/bbb',
-      'https://www.google.com/goto?url=CCC': 'https://www.google.com/', // chrome, still dropped
-    };
-    vi.stubGlobal('fetch', async (url: string) => {
-      requested.push(url);
-      return { headers: { get: () => targets[url] ?? null } } as unknown as Response;
-    });
+    const nodeFetch = vi.fn();
+    vi.stubGlobal('fetch', nodeFetch);
     try {
-      const { ctx } = makeCtx((p) =>
-        p.site === 'lever.co'
-          ? [
-              'https://www.google.com/goto?url=AAA',
-              'https://www.google.com/goto?url=AAA', // duplicate wrapper: one request
-              'https://www.google.com/goto?url=BBB',
-              'https://www.google.com/goto?url=CCC',
-              'https://www.google.com/goto?url=DDD', // no Location: dropped
-            ]
-          : [],
+      const { ctx, redirectReads } = makeCtx(
+        (p) =>
+          p.site === 'lever.co'
+            ? [
+                'https://www.google.com/goto?url=AAA',
+                'https://www.google.com/goto?url=AAA', // duplicate wrapper: one request
+                'https://www.google.com/goto?url=BBB',
+                'https://www.google.com/goto?url=CCC',
+                'https://www.google.com/goto?url=DDD', // no Location: dropped
+              ]
+            : [],
+        {
+          redirects: {
+            'https://www.google.com/goto?url=AAA': 'https://acme.com/careers/aaa',
+            'https://www.google.com/goto?url=BBB': 'https://acme.com/careers/bbb',
+            'https://www.google.com/goto?url=CCC': 'https://www.google.com/', // chrome, still dropped
+          },
+        },
       );
 
       const links = await extract(ctx);
 
       expect(links).toEqual(['https://acme.com/careers/aaa', 'https://acme.com/careers/bbb']);
       // Resolved wrappers are cached for the sweep: later pages repeat them for free.
-      expect(requested.filter((u) => u.endsWith('AAA'))).toHaveLength(1);
+      expect(redirectReads.filter((u) => u.endsWith('AAA'))).toHaveLength(1);
+      // A cookieless request from Node beside the browser's own searches marks the IP (2026-10-28).
+      expect(nodeFetch).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }

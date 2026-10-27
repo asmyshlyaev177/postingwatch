@@ -199,16 +199,34 @@ describe('readBrowserContainerStatus', () => {
 });
 
 describe('stopping with the API', () => {
-  it('stops the container whatever the setting, since one may outlive a switch back to off', async () => {
+  it('stops a container it ran, even after a switch back to off', async () => {
+    const { refreshBrowserContainer, stopBrowserContainerOnExit } = await loadModule();
+    const refresh = refreshBrowserContainer();
+    await finishBuild();
+    await refresh;
     fakeConfig.browserContainer = 'off';
+    await stopBrowserContainerOnExit();
+    expect(stopBrowserContainer).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops one the setting has on, though no refresh ran', async () => {
     const { stopBrowserContainerOnExit } = await loadModule();
     await stopBrowserContainerOnExit();
     expect(stopBrowserContainer).toHaveBeenCalledTimes(1);
+  });
+
+  // The e2e suite's scratch APIs run with it off, beside the user's API and its container.
+  it('leaves the container alone when it was never on in this process', async () => {
+    fakeConfig.browserContainer = 'off';
+    const { stopBrowserContainerOnExit } = await loadModule();
+    await stopBrowserContainerOnExit();
+    expect(stopBrowserContainer).not.toHaveBeenCalled();
   });
 
   it('lets the API exit even when the stop fails', async () => {
     stopBrowserContainer.mockRejectedValueOnce(new Error('daemon gone'));
     const { stopBrowserContainerOnExit } = await loadModule();
     await expect(stopBrowserContainerOnExit()).resolves.toBeUndefined();
+    expect(stopBrowserContainer).toHaveBeenCalledTimes(1);
   });
 });

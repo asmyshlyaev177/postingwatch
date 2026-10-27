@@ -24,6 +24,8 @@ const getIdleStatus = (mode: BrowserContainerMode): BrowserContainerStatus => ({
 
 let status = getIdleStatus('off');
 let inFlight: Promise<void> | null = null;
+// Whether this process ever had the container on: only then is the container its to stop.
+let hasHadContainerOn = false;
 
 const describeError = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -72,6 +74,7 @@ async function runOnce(mode: BrowserContainerMode): Promise<void> {
     status = getIdleStatus('off');
     return;
   }
+  hasHadContainerOn = true;
   try {
     await checkThenBuild(mode);
   } catch (err) {
@@ -111,8 +114,12 @@ export function readBrowserContainerStatus(): BrowserContainerStatus {
   return getBrowserContainerStatus();
 }
 
-/** For the API's shutdown: the container's browsers and GPU have no use once it is gone. */
+/**
+ * For the API's shutdown: the container's browsers and GPU have no use once it is gone. An API
+ * that never had it on leaves it be: the e2e suite's scratch APIs stopped the user's (2026-10-28).
+ */
 export async function stopBrowserContainerOnExit(): Promise<void> {
+  if (!hasHadContainerOn && config.browserContainer === 'off') return;
   try {
     const { stopBrowserContainer } = await import('@postingwatch/fetcher/browser-container');
     await stopBrowserContainer();

@@ -63,12 +63,15 @@ export const googleStats = {
   walls: 0,
   sessions: 0,
   serps: [] as Array<{ q: string; start: number }>,
+  /** The user-agent of every /goto request, which shows whether the browser or Node made it. */
+  gotoAgents: [] as string[],
 };
 
 export function resetGoogleScenario(): void {
   googleStats.walls = 0;
   googleStats.sessions = 0;
   googleStats.serps = [];
+  googleStats.gotoAgents = [];
 }
 
 /** GOOGLE_SEARCH_URL for a fixture server at `base`. */
@@ -79,8 +82,9 @@ export const googleSearchUrl = (base: string, mode: GoogleMode): string =>
 export const googleSiteUrl = (base: string, q = 'postingwatch'): string =>
   `${base}/google.com/search?q=${encodeURIComponent(q)}`;
 
+// Google's own wrapper: the target is readable only from the /goto redirect.
 const resultItem = (href: string, title: string) =>
-  `<div class="g"><a href="${href}"><h3>${title}</h3></a></div>`;
+  `<div class="g"><a href="/goto?url=${encodeURIComponent(href)}"><h3>${title}</h3></a></div>`;
 
 /** lever's page `index` (0-based): its postings, and on the first the apply form and the list page. */
 function leverResults(req: Request, index: number): string {
@@ -173,6 +177,11 @@ export function registerGoogle(app: Express): void {
     }
     googleStats.serps.push({ q: String(req.query.q ?? ''), start: Number(req.query.start ?? 0) });
     res.type('html').end(serp(req, mode === 'soft' && isBadProfile(session)));
+  });
+
+  app.get('/goto', (req, res) => {
+    googleStats.gotoAgents.push(req.headers['user-agent'] ?? '');
+    res.redirect(302, String(req.query.url ?? '/'));
   });
 
   app.get('/google/:mode/sorry/index', (req, res) => {

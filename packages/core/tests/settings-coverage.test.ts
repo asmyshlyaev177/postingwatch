@@ -10,7 +10,7 @@ const { SETTINGS, SETTING_KEYS, readSettingsFromEnv } = await import('#src/setti
 const { settings } = await import('#src/settings-schema.js');
 
 // Set by a test or the e2e harness to point a sender or the sweep at a stand-in, never by an install.
-const TEST_ONLY = new Set(['TELEGRAM_API_BASE', 'GOOGLE_SEARCH_URL']);
+const TEST_ONLY = new Set(['TELEGRAM_API_BASE', 'GOOGLE_SEARCH_URL', 'SEARCH_PACE_SCALE']);
 
 describe('the settings registry', () => {
   it('is the only place config reads a setting from the environment', () => {

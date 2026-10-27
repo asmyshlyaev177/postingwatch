@@ -25,6 +25,8 @@ export interface ExtractContext {
   alertChallenge: (message: string) => Promise<void>;
   /** Sound on in the tab's browser while `wait` runs: wrap a challenge's solve and wait in it. */
   withSoundOn: <T>(wait: () => Promise<T>) => Promise<T>;
+  /** The Location of the redirect `url` answers when the page requests it, with its cookies; null if none. */
+  readRedirect: (url: string) => Promise<string | null>;
   /**
    * Click the captcha widget through SeleniumBase, BOT_BYPASS_MODE=auto only.
    * True means it clicked, not that the wall lifted — check that yourself.

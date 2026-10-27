@@ -26,6 +26,9 @@ describe('the search browser meeting a /sorry wall on its first page', () => {
     });
 
     expect(googleStats.walls).toBe(1);
+    // Every result was unwrapped by the search tab: a Node request beside it marks the IP (2026-10-28).
+    expect(googleStats.gotoAgents.length).toBeGreaterThan(0);
+    expect(googleStats.gotoAgents.filter((agent) => !agent.includes('Chrome/'))).toEqual([]);
     expect(outcome.events).toContain('schedulerDone');
     expect(outcome.events).not.toContain('scraperSiteBotBlocked');
     expect(outcome.jobs.map((j) => j.title)).toEqual(

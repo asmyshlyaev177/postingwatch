@@ -541,6 +541,7 @@ function makeCtx(
     }),
     alertChallenge: vi.fn().mockResolvedValue(undefined),
     withSoundOn: <T>(wait: () => Promise<T>) => wait(),
+    readRedirect: async () => null,
   };
   return { ctx, calls };
 }
@@ -596,6 +597,7 @@ describe('linkedinSearchHandler.interactiveExtract pagination', () => {
       }),
       alertChallenge: vi.fn().mockResolvedValue(undefined),
       withSoundOn: <T>(wait: () => Promise<T>) => wait(),
+      readRedirect: async () => null,
     };
 
     const urls = await interactiveExtractOf(linkedinSearchHandler)!(ctx);
@@ -651,6 +653,7 @@ describe('linkedinPublicSearchHandler.interactiveExtract scrolling', () => {
       humanClick: vi.fn(),
       alertChallenge: vi.fn(),
       withSoundOn: <T>(wait: () => Promise<T>) => wait(),
+      readRedirect: async () => null,
     };
     return { ctx, passes, slept };
   }

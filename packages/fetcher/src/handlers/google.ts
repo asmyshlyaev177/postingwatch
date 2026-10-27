@@ -154,7 +154,14 @@ export function buildBoardSearchUrl(
   start = 0,
   now = Date.now(),
 ): string {
-  const params = new URLSearchParams({ q: queryFor(site, pass, days, now).q, hl: 'en' });
+  // From 2026-10-27 the default All tab ignored site:/intitle: and answered after: with "did not
+  // match"; the Web tab (udm=14) honours them, and filter=0 stops it folding fresh postings away.
+  const params = new URLSearchParams({
+    q: queryFor(site, pass, days, now).q,
+    hl: 'en',
+    udm: '14',
+    filter: '0',
+  });
   if (start > 0) params.set('start', String(start));
   return `${config.googleSearchUrl}?${params.toString()}`;
 }
@@ -249,31 +256,29 @@ export function extractResultLinks(html: string): string[] {
 
 /**
  * Since 2026-09 organic results are wrapped in `/goto?url=<blob>`, readable only
- * from the 302's Location — so the resolve happens in Node. See CLAUDE.md.
+ * from the 302's Location, which the search tab requests itself. See CLAUDE.md.
  */
 const GOTO_CONCURRENCY = 4;
-const GOTO_TIMEOUT_MS = 10_000;
 const gotoTargets = new Map<string, string>();
 
+// GOOGLE_SEARCH_URL's own origin counts too, so the e2e search page can wrap its results the same way.
 function isGotoLink(href: string): boolean {
   try {
     const u = new URL(href, 'https://www.google.com');
-    return GOOGLE_HOST_RE.test(u.hostname) && u.pathname === '/goto';
+    const isSearchHost =
+      GOOGLE_HOST_RE.test(u.hostname) || u.origin === new URL(config.googleSearchUrl).origin;
+    return isSearchHost && u.pathname === '/goto';
   } catch {
     return false;
   }
 }
 
-async function resolveGoto(href: string): Promise<string | null> {
+async function resolveGoto(ctx: ExtractContext, href: string): Promise<string | null> {
   const cached = gotoTargets.get(href);
   if (cached !== undefined) return cached;
   let target: string | null = null;
   try {
-    const res = await fetch(href, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(GOTO_TIMEOUT_MS),
-    });
-    target = res.headers.get('location');
+    target = await ctx.readRedirect(href);
   } catch (err) {
     log(`[google]   goto resolve failed: ${err instanceof Error ? err.message : err}`, 'warn');
   }
@@ -282,7 +287,7 @@ async function resolveGoto(href: string): Promise<string | null> {
 }
 
 /** Replaces each `/goto` wrapper with its redirect target; other hrefs pass through. */
-async function unwrapGotoLinks(hrefs: string[]): Promise<string[]> {
+async function unwrapGotoLinks(ctx: ExtractContext, hrefs: string[]): Promise<string[]> {
   const out: string[] = [];
   const wrapped: string[] = [];
   for (const href of hrefs) {
@@ -291,7 +296,9 @@ async function unwrapGotoLinks(hrefs: string[]): Promise<string[]> {
   }
   const unique = [...new Set(wrapped)];
   for (let i = 0; i < unique.length; i += GOTO_CONCURRENCY) {
-    const batch = await Promise.all(unique.slice(i, i + GOTO_CONCURRENCY).map(resolveGoto));
+    const batch = await Promise.all(
+      unique.slice(i, i + GOTO_CONCURRENCY).map((href) => resolveGoto(ctx, href)),
+    );
     out.push(...batch.filter((u): u is string => u !== null));
   }
   if (unique.length > 0 && out.length === hrefs.length - wrapped.length) {
@@ -300,10 +307,11 @@ async function unwrapGotoLinks(hrefs: string[]): Promise<string[]> {
   return out;
 }
 
-// SERP result anchors live inside these containers; falls back to all anchors.
+// Each result's title link only: its other anchors (Read more, sitelinks) are each one more /goto
+// request to Google, 24-44 a page against 10 titles (live SERP, 2026-10-28).
 const SERP_ANCHOR_JS = `(() => {
   const scope = document.querySelector('#search') || document.querySelector('#rso') || document.body;
-  return Array.from(scope ? scope.querySelectorAll('a[href]') : []).map((a) => a.href);
+  return Array.from(scope ? scope.querySelectorAll('a[href]:has(h3)') : []).map((a) => a.href);
 })()`;
 
 const BLOCKED_JS = `(/\\/sorry\\//.test(location.href) || /unusual traffic|our systems have detected|not a robot/i.test(document.body ? document.body.innerText : ''))`;
@@ -378,6 +386,7 @@ async function settleAfterNav(ctx: ExtractContext, reassertUrl: string): Promise
 /** The clean, distinct result links on the loaded SERP. */
 async function readResultLinks(ctx: ExtractContext): Promise<string[]> {
   const hrefs = await unwrapGotoLinks(
+    ctx,
     ((await ctx.evaluate(SERP_ANCHOR_JS)) as string[] | null) ?? [],
   );
   const cleaned = hrefs.map(cleanResultLink).filter((u): u is string => u !== null);

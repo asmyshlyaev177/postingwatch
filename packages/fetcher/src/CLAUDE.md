@@ -95,11 +95,11 @@ SeleniumBase picks the port, so a live browser's address exists only in the memo
 - No host window placement applies: the container has one 1920x1080 screen and openbox maximizes every `postingwatch-*` window.
 - The GPU is reached through ANGLE on Vulkan (`--use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist --disable-vulkan-surface`, then `--use-gl=angle`). WebGL then named the real GPU. AMD and Intel go through their render node, with Mesa's RADV and ANV in the image.
 - The container runs on the host's time zone (`TZ`), because it shares the host's egress IP. The image's UTC beside a Georgian IP is the clock-versus-IP mismatch DataDome and Fingerprint document scoring (2026-10-26).
-- neko's touchscreen is cut from the image's `xorg.conf`: as the core pointer it made pages read `maxTouchPoints` 10, pointer coarse and no hover, a touch-only Linux desktop. `NEKO_DESKTOP_INPUT_ENABLED=false` goes with it or neko crash-loops on the driver's socket, and touch from a phone viewing the tab stops working. Fingerprint diffs and sources: developer/jobbot-container-captcha-research/.
+- neko's touchscreen is cut from the image's `xorg.conf`: as the core pointer it made pages read `maxTouchPoints` 10, pointer coarse and no hover, a touch-only Linux desktop. `NEKO_DESKTOP_INPUT_ENABLED=false` goes with it or neko crash-loops on the driver's socket, and touch from a phone viewing the tab stops working.
 - neko runs full ICE: under `NEKO_WEBRTC_ICELITE` the stream stayed at "checking" and never connected.
 - Host networking shares the X server's abstract socket, so a second container needs its own `DISPLAY`; the container cannot open the desktop's `:0`.
 - The API checks the machine and builds the image on a settings save that turns the container on or changes its GPU, and at API start when it is on (`browser-container-deps.ts`), so the first fetch does not wait minutes on a silent build. `docker build --progress=plain` streams its lines through `spawn`; `execFile`'s 1 MB buffer cut a cold build off.
-- The API stops the container when it exits (`docker stop --time 10`, which lets supervisord close Brave so the profile is written), whatever the setting. A killed API leaves it running and the next start reuses it.
+- The API stops the container when it exits (`docker stop --time 10`, which lets supervisord close Brave so the profile is written), when this API ever had it on or the setting has it on now. The e2e suite's scratch APIs run with it off and stopped the user's container on every exit until 2026-10-28. A killed API leaves it running and the next start reuses it.
 
 ## Stealth is subtraction
 
