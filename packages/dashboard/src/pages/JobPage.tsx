@@ -10,6 +10,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import type { GhostAssessment, JobDetail, SettingsListEdit } from '../api';
 import { checkGhost } from '../api';
 import { jobKey, useJob } from '../hooks/useJobs';
+import { useMarkRead } from '../hooks/useReadIds';
 import { useEditSettingsList } from '../hooks/useSettings';
 import { DATE_FONT, DATE_TIME, formatPosted } from '../lib/dates';
 import { handoffPayloadOf, postingfitTailorUrl, type HandoffPayload } from '../lib/handoff';
@@ -47,6 +48,7 @@ const VERDICT_LABEL: Record<GhostAssessment['verdict'], string> = {
 /** One job: the row the list shows, then the text it was submitted with. */
 export function JobPage({ id }: { id: number }) {
   const { data: job, error, isPending } = useJob(id);
+  useMarkRead(id);
   const title = job ? (job.title ?? job.url) : `Job ${id}`;
   return (
     // Over the list, not instead of it: App.tsx keeps the list mounted underneath.

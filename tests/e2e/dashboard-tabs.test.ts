@@ -100,4 +100,39 @@ describe('the dashboard in many tabs', () => {
     ).catch(() => null);
     expect(status).toBe(200);
   });
+
+  // A middle-click fires no click in the list: the browser opens the link's address in a
+  // background tab, as `open` does. Several at once, as a reader opens rows down the list.
+  it('greys out every row whose job opened in another tab', async () => {
+    const list = await open(`${dashboard.url}/?filter=%27all%27`);
+    const ns = [1, 2, 3, 4].map((k) => JOB_TABS + k);
+    const ids: number[] = [];
+    for (const n of ns) ids.push(await submitPosting(n));
+    const titles = ns.map(titleOf);
+    const links = `${JSON.stringify(titles)}.map((title) => [...document.querySelectorAll('a')].find((a) => a.textContent === title))`;
+    const weights = `${links}.map((a) => a && getComputedStyle(a).fontWeight)`;
+    const unread = await waitFor(
+      () => list.evaluate<Array<string | null>>(weights),
+      (ws) => ws.every((w) => w !== null),
+      15_000,
+    );
+    const hrefs = await list.evaluate<string[]>(`${links}.map((a) => a.href)`);
+
+    await Promise.all(hrefs.map(open));
+
+    // A row gone from the list (null) is not a read one.
+    const isLighter = (ws: Array<string | null>) =>
+      ws.map((w, i) => w !== null && Number(w) < Number(unread[i]));
+    // As long as the first test gives its tabs to load.
+    const read = await waitFor(
+      () => list.evaluate<Array<string | null>>(weights),
+      (ws) => isLighter(ws).every(Boolean),
+      45_000,
+    ).catch(() => list.evaluate<Array<string | null>>(weights));
+    // The stored marks tell a lost mark from a list that never heard the write.
+    const stored = await list.evaluate<string | null>(`localStorage.getItem('postingwatch:read')`);
+    expect(isLighter(read), JSON.stringify({ ids, unread, read, stored })).toEqual(
+      titles.map(() => true),
+    );
+  });
 });

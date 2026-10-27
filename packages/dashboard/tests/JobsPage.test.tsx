@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
 import React from 'react';
@@ -152,10 +152,20 @@ describe('a row already opened', () => {
     expect(unreadTitle.classList).toContain('font-semibold');
   });
 
-  it('is marked read by opening its title', async () => {
+  it('greys out when another tab opens it', async () => {
     open();
-    fireEvent.click(await screen.findByRole('link', { name: 'Frontend Engineer' }));
-    expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toContain(1);
+    const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
+    expect(title.classList).toContain('font-semibold');
+
+    // As the browser tells every other tab of a write to the shared storage. Asserted at once:
+    // a waitFor also passed on the list's next render, with no listener at all.
+    act(() => {
+      localStorage.setItem('postingwatch:read', JSON.stringify([1]));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'postingwatch:read' }));
+    });
+
+    expect(title.classList).not.toContain('font-semibold');
+    expect(title.closest('tr')!.classList).toContain('text-muted-foreground');
   });
 });
 

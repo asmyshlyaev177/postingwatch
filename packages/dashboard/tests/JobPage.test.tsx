@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { htmlToMarkdown } from '@postingwatch/core/html-markdown';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -424,6 +424,77 @@ describe("a job's page", () => {
     expect(screen.getByRole('table')).toBe(table);
     expect(table.closest('[inert]')).toBeNull();
     expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toEqual([7]);
+  });
+
+  // A middle-click, Ctrl+click or pasted address loads the page without the list's click.
+  it('opened directly, reads as opened in the list', async () => {
+    at(`/jobs/7${ALL}`);
+    await screen.findByRole('heading', { name: 'Frontend Engineer' });
+    fireEvent.click(screen.getByRole('link', { name: 'Back to list' }));
+
+    const title = await within(landmark()).findByRole('link', { name: 'Frontend Engineer' });
+    expect(title.classList).not.toContain('font-semibold');
+  });
+
+  // Two tabs loading at once each write back the list they read, losing one of the two ids.
+  it('stays read while open, when another tab writes a list without it', async () => {
+    at('/jobs/7');
+    await screen.findByRole('heading', { name: 'Frontend Engineer' });
+
+    localStorage.setItem('postingwatch:read', JSON.stringify([3]));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'postingwatch:read' }));
+
+    expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toEqual([3, 7]);
+  });
+
+  // A re-add that dropped marks too would evict another open page's, whose re-add evicts this one.
+  it("adds itself back only where it fits, never dropping another tab's marks", async () => {
+    at('/jobs/7');
+    await screen.findByRole('heading', { name: 'Frontend Engineer' });
+    const otherTab = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110];
+    const quota = JSON.stringify(otherTab).length;
+    const setItem = localStorage.setItem.bind(localStorage);
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (value.length > quota) throw new DOMException('full', 'QuotaExceededError');
+      setItem(key, value);
+    });
+    onTestFinished(() => spy.mockRestore());
+
+    setItem('postingwatch:read', JSON.stringify(otherTab));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'postingwatch:read' }));
+
+    expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toEqual(otherTab);
+  });
+
+  // The page covers the list rather than replacing it, so the list hears this tab's own write.
+  it('reads as opened in the list under it while it is open', async () => {
+    at(`/${ALL}`);
+    const title = await screen.findByRole('link', { name: 'Frontend Engineer' });
+    fireEvent.click(title);
+    await screen.findByRole('heading', { name: 'Frontend Engineer' });
+
+    expect(title.classList).not.toContain('font-semibold');
+  });
+
+  it('drops the oldest 40% of the read marks when storage is full, and keeps its own', async () => {
+    const stored = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110];
+    localStorage.setItem('postingwatch:read', JSON.stringify(stored));
+    // A quota that holds those ten marks and not one more.
+    const quota = JSON.stringify(stored).length;
+    const setItem = localStorage.setItem.bind(localStorage);
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (value.length > quota) throw new DOMException('full', 'QuotaExceededError');
+      setItem(key, value);
+    });
+    onTestFinished(() => spy.mockRestore());
+
+    at('/jobs/7');
+    await screen.findByRole('heading', { name: 'Frontend Engineer' });
+
+    // Eleven marks with job 7's: the oldest five (40%, rounded up) go.
+    expect(JSON.parse(localStorage.getItem('postingwatch:read') ?? '[]')).toEqual([
+      106, 107, 108, 109, 110, 7,
+    ]);
   });
 
   it('opened directly, links to the list under the same view', async () => {

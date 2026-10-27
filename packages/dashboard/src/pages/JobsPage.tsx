@@ -63,7 +63,7 @@ export function JobsPage() {
   const [q, setQ] = useState(search.trim());
   const days = daysOf(range, q);
   const [now, setNow] = useState(() => Date.now());
-  const { isRead, markRead } = useReadIds();
+  const readIds = useReadIds();
 
   const { items, sentinelRef, hasNextPage, isLoading, error } = useJobList({ filter, q, days });
   const counts = useJobCounts(q, days);
@@ -157,9 +157,8 @@ export function JobsPage() {
                     <JobRow
                       key={job.id}
                       job={job}
-                      read={isRead(job.id)}
+                      read={readIds.has(job.id)}
                       isNew={isFresh(job, fresh, now)}
-                      onOpen={markRead}
                     />
                   ))
                 )}
@@ -175,17 +174,7 @@ export function JobsPage() {
   );
 }
 
-function JobRow({
-  job,
-  read,
-  isNew,
-  onOpen,
-}: {
-  job: Job;
-  read: boolean;
-  isNew: boolean;
-  onOpen: (id: number) => void;
-}) {
+function JobRow({ job, read, isNew }: { job: Job; read: boolean; isNew: boolean }) {
   const { search } = useLocation();
   return (
     <tr
@@ -211,7 +200,6 @@ function JobRow({
           <Link
             to={{ pathname: jobPath(job.id), search }}
             state={FROM_LIST}
-            onClick={() => onOpen(job.id)}
             className={cn(
               'truncate min-w-0',
               ROW_LINK,

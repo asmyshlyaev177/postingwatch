@@ -38,7 +38,9 @@ async function readTabSound(): Promise<TabSound[]> {
   }
 }
 
-const SETTLE_MS = 3000;
+// 3 s held until dashboard-tabs opened four tabs at once beside it (2026-10-27). The reading
+// returns once every tab is muted, so a passing run never waits this long.
+const SETTLE_MS = 10_000;
 
 /** The tabs' sound once no tab is unmuted, or the last reading after SETTLE_MS. */
 async function readTabSoundOnceSettled(): Promise<TabSound[]> {
