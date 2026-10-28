@@ -105,12 +105,29 @@ describe('getContainerRunArgs', () => {
   });
 
   it.each(['amd', 'intel'] as const)(
+    '%s points the browser at the render node it mounts',
+    async (mode) => {
+      fakeConfig.browserContainer = mode;
+      const { getContainerBrowserArgs } = await loadModule();
+      expect(getContainerBrowserArgs()).toContain('--render-node-override=/dev/dri/renderD128');
+    },
+  );
+
+  it('nvidia names no render node, since it mounts none', async () => {
+    const { getContainerBrowserArgs } = await loadModule();
+    expect(getContainerBrowserArgs().some((arg) => arg.startsWith('--render-node-override'))).toBe(
+      false,
+    );
+  });
+
+  it.each(['amd', 'intel'] as const)(
     '%s hands over the render node and its group, no --gpus',
     async (mode) => {
       const { getContainerRunArgs } = await loadModule();
-      const gpu = { mode, renderNode: '/dev/dri/renderD128', renderGid: 987 };
+      const gpu = { mode, renderNode: '/dev/dri/renderD129', renderGid: 987 };
       const args = getContainerRunArgs({ gpu, mounts: MOUNTS, timeZone: TIME_ZONE });
-      expect(valuesAfter(args, '--device')).toEqual(['/dev/dri/renderD128']);
+      // Whatever the host numbers it, the browser inside is told renderD128.
+      expect(valuesAfter(args, '--device')).toEqual(['/dev/dri/renderD129:/dev/dri/renderD128']);
       expect(valuesAfter(args, '--group-add')).toEqual(['987']);
       expect(args).not.toContain('--gpus');
     },

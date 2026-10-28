@@ -55,7 +55,7 @@ vi.mock('#src/browser-binary.js', () => ({
   getNoBrowserMessage: () => 'no browser',
 }));
 
-const CONTAINER_GPU_ARGS = ['--use-angle=vulkan', '--enable-features=Vulkan'];
+const CONTAINER_GPU_ARGS = ['--use-angle=gl-egl', '--ignore-gpu-blocklist'];
 const container = vi.hoisted(() => ({ isOn: false }));
 vi.mock('#src/browser-container.js', () => ({
   CONTAINER_BRAVE_BINARY: '/usr/bin/brave-browser-in-container',

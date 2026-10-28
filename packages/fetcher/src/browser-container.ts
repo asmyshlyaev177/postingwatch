@@ -64,20 +64,26 @@ export function isContainerMode(): boolean {
   return config.browserContainer !== 'off';
 }
 
-/** Gave WebGL "ANGLE (..., Vulkan ...)" on both an RTX 4050 and a Radeon 680M; --use-gl=angle comes last from the launcher. */
+// One path inside whatever the host numbers its node, so the browser's override is a constant.
+const CONTAINER_RENDER_NODE = '/dev/dri/renderD128';
+
+/** ANGLE on GL under the image's VirtualGL gives desktop Chrome's WebGL set and, with the render node named, VA-API decode (CLAUDE.md). */
 export function getContainerBrowserArgs(): string[] {
-  return [
-    '--use-angle=vulkan',
-    '--enable-features=Vulkan',
-    '--ignore-gpu-blocklist',
-    '--disable-vulkan-surface',
-  ];
+  const args = ['--use-angle=gl-egl', '--ignore-gpu-blocklist'];
+  // nvidia mode mounts no render node.
+  if (config.browserContainer === 'nvidia') return args;
+  return [...args, `--render-node-override=${CONTAINER_RENDER_NODE}`];
 }
 
 function getGpuArgs(gpu: GpuSpec): string[] {
   if (gpu.mode === 'nvidia') return ['--gpus', 'all', '-e', 'NVIDIA_DRIVER_CAPABILITIES=all'];
   // The container user neko must open the render node, so it joins the node's host group.
-  return ['--device', gpu.renderNode, '--group-add', String(gpu.renderGid)];
+  return [
+    '--device',
+    `${gpu.renderNode}:${CONTAINER_RENDER_NODE}`,
+    '--group-add',
+    String(gpu.renderGid),
+  ];
 }
 
 // Same path inside as outside: the Node side sends host paths to the sidecar unchanged.
@@ -103,7 +109,8 @@ export function getContainerRunArgs(opts: ContainerRunOptions): string[] {
     '-e', `TZ=${opts.timeZone}`,
     // Only this machine reaches the view, so noauth costs nothing.
     '-e', `NEKO_SERVER_BIND=127.0.0.1:${BROWSER_VIEW_PORT}`,
-    '-e', 'NEKO_DESKTOP_SCREEN=1920x1080@30',
+    // requestAnimationFrame follows the X mode on the GL backend: @30 read 30 fps, a desktop reads 60.
+    '-e', 'NEKO_DESKTOP_SCREEN=1920x1080@60',
     '-e', 'NEKO_MEMBER_PROVIDER=noauth',
     '-e', 'NEKO_SESSION_IMPLICIT_HOSTING=true',
     // The image's xorg.conf drops neko's touchscreen, which made the page read maxTouchPoints 10 and

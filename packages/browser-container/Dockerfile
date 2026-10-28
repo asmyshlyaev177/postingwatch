@@ -1,13 +1,20 @@
 # PostingWatch's browsers in a container: neko shows the X screen in a browser tab and the sidecar
-# launches Brave on it. Brave renders through ANGLE on Vulkan, on NVIDIA's driver (CUDA base image)
-# or Mesa's RADV on an AMD render node; the base image's VirtualGL is not needed for either.
+# launches Brave on it. Brave renders through ANGLE's GL backend, which on the dummy X server is
+# llvmpipe until the base image's VirtualGL sends EGL to the GPU (wrapper below).
 FROM ghcr.io/m1k1o/neko/nvidia-base:latest
 
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends curl gpg openbox \
         # A desktop's usual faces: a bare image has few, and a short font list is a fingerprint.
-        fonts-liberation fonts-dejavu fonts-noto-core fonts-noto-cjk fonts-freefont-ttf; \
+        fonts-liberation fonts-dejavu fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-freefont-ttf; \
+    # neko's base adds the Indic, CJK and X bitmap faces of a Puppeteer image (~580 in fc-list), an
+    # unusual set for an en-US desktop; only fonts go, xfonts-encodings/xfonts-utils stay for Xorg.
+    apt-get purge -y --autoremove 'fonts-arphic-*' 'fonts-beng*' 'fonts-deva*' fonts-gargi fonts-gubbi \
+        'fonts-gujr*' 'fonts-guru*' fonts-indic 'fonts-ipafont-*' fonts-kalapi fonts-knda 'fonts-lohit-*' \
+        fonts-mlym fonts-nakula fonts-navilu 'fonts-orya*' fonts-pagul fonts-sahadeva 'fonts-samyak-*' \
+        fonts-sil-annapurna 'fonts-smc*' fonts-takao-mincho fonts-taml 'fonts-telu*' fonts-teluguvijayam \
+        fonts-unfonts-core 'fonts-wqy-*' fonts-yrsa-rasa xfonts-intl-chinese xfonts-wqy; \
     curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
         https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg; \
     echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg arch=amd64] https://brave-browser-apt-release.s3.brave.com/ stable main" \
@@ -32,3 +39,12 @@ COPY openbox.xml /etc/neko/openbox.xml
 # owned by neko, because a new volume copies the ownership of the folder it mounts over.
 ENV UV_CACHE_DIR=/home/neko/.cache/uv
 RUN install -d -o neko -g neko /home/neko/.cache/uv
+
+# Without VirtualGL the GL backend lands on llvmpipe: the dummy X server has no DRI3. -d egl is the first
+# EGL device, the one render node in amd/intel mode and the GPU in nvidia mode.
+RUN set -eux; \
+    printf '#!/bin/sh\nexec /usr/bin/vglrun -d egl /opt/brave.com/brave/brave-browser "$@"\n' \
+        > /usr/local/bin/brave-browser-vgl; \
+    chmod 755 /usr/local/bin/brave-browser-vgl; \
+    update-alternatives --install /usr/bin/brave-browser brave-browser /usr/local/bin/brave-browser-vgl 900; \
+    test "$(readlink -f /usr/bin/brave-browser)" = /usr/local/bin/brave-browser-vgl
