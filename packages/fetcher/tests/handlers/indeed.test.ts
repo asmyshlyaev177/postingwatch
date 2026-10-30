@@ -105,6 +105,48 @@ describe('indeedHandler.parseDetailPage, current layout', () => {
   });
 });
 
+// Saved 2026-10-30: the viewjob page Indeed switched to that day, with no JSON-LD.
+// The header row is the company, the location and an optional work-setting chip.
+describe('indeedHandler, the header-only layout of 2026-10-30', () => {
+  const pages = {
+    hybrid: fixture('indeed-detail-hybrid.html'),
+    remote: fixture('indeed-detail-remote.html'),
+    onsite: fixture('indeed-detail-onsite.html'),
+  };
+
+  it('carries no JSON-LD', () => {
+    for (const page of Object.values(pages)) expect(page).not.toContain('application/ld+json');
+  });
+
+  it('reads the title without the tab suffix, and the company with or without its link', () => {
+    expect(indeedHandler.parseDetailPage!(pages.hybrid)).toMatchObject({
+      title: 'Senior Frontend React Engineer',
+      company: 'Cobalt Grove',
+    });
+    expect(indeedHandler.parseDetailPage!(pages.remote)).toMatchObject({
+      title: 'Front End Engineer',
+      company: 'Umber Harbor',
+    });
+    expect(indeedHandler.parseDetailPage!(pages.onsite).company).toBe('Jade Pebble');
+  });
+
+  it('keeps the description', () => {
+    const description = indeedHandler.parseDetailPage!(pages.hybrid).description!;
+    expect(markdownToText(description)).toMatch(/building the future of legal services/);
+  });
+
+  it('reads the location with the country of the Indeed site', () => {
+    expect(indeedHandler.parseLocation!(pages.hybrid)).toBe('Austin, TX, United States');
+    expect(indeedHandler.parseLocation!(pages.remote)).toBe('Remote, United States');
+  });
+
+  it('reads the work type off the chip after the location, not off a "Remote" location', () => {
+    expect(indeedHandler.parseWorkTypes!(pages.hybrid)).toEqual(['hybrid']);
+    expect(indeedHandler.parseWorkTypes!(pages.remote)).toEqual(['remote']);
+    expect(indeedHandler.parseWorkTypes!(pages.onsite)).toEqual([]);
+  });
+});
+
 describe('indeedHandler.parseLocation', () => {
   const p = (html: string) => indeedHandler.parseLocation!(html);
 
