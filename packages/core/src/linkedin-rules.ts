@@ -23,6 +23,11 @@ export const isPostedDate = (text: string): boolean =>
  */
 export const ABOUT_THE_JOB_SELECTOR =
   '[componentkey*="aboutthejob" i], [id*="aboutthejob" i], [data-sdui-component*="aboutthejob" i]';
+/**
+ * The logged-in description's text, since its block lost every key (seen 2026-10-30). The company's
+ * posts below reuse the box, so it ranks after the keyed block and only the first one is read.
+ */
+export const DESCRIPTION_TEXT_BOX_SELECTOR = '[data-testid="expandable-text-box"]';
 export const DESCRIPTION_FALLBACK_SELECTORS = [
   '#job-details',
   '[class*="jobs-description" i]',

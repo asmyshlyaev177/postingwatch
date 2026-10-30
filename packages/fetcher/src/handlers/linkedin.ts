@@ -7,6 +7,7 @@ import { parseLocationGeneric } from './location.js';
 import {
   ABOUT_THE_JOB_SELECTOR,
   DESCRIPTION_FALLBACK_SELECTORS,
+  DESCRIPTION_TEXT_BOX_SELECTOR,
   isPostedDate,
   isRelativeDate,
   skipReasonOf,
@@ -174,6 +175,7 @@ function shouldSkipDetail(html: string): string | null {
 // The shared list, plus the two containers only a hydrated page has. Scoping rule in CLAUDE.md.
 const DESCRIPTION_SELECTORS = [
   ABOUT_THE_JOB_SELECTOR,
+  DESCRIPTION_TEXT_BOX_SELECTOR,
   '#workspace',
   '[data-testid="lazy-column"]',
   ...DESCRIPTION_FALLBACK_SELECTORS,

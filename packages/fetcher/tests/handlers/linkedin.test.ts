@@ -182,6 +182,24 @@ describe('linkedinSearchHandler.parseDetailPage description', () => {
     );
   });
 
+  it('reads only the description when its block carries no key, by its text box', () => {
+    const html = `
+      <html><body>
+        <div id="workspace">
+          <p>Senior Engineer · Remote · 2 days ago</p>
+          <div><div><h2>About the job</h2></div>
+            <p><span data-testid="expandable-text-box">We are seeking an experienced developer to lead our platform engineering efforts.</span></p></div>
+          <div><h2>About the company</h2>
+            <p><span data-testid="expandable-text-box">Our new Vilnius office opened this week, and we are hiring there too.</span></p></div>
+        </div>
+      </body></html>
+    `;
+    const { description } = p(html);
+    expect(description).toContain('platform engineering');
+    expect(description).not.toContain('Senior Engineer');
+    expect(description).not.toContain('Vilnius office');
+  });
+
   it('falls back to #workspace when SDUI selector absent', () => {
     const html = `
       <html><body>

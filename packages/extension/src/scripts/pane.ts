@@ -3,6 +3,7 @@ import { htmlToMarkdown } from '@postingwatch/core/html-markdown';
 import {
   ABOUT_THE_JOB_SELECTOR,
   DESCRIPTION_FALLBACK_SELECTORS,
+  DESCRIPTION_TEXT_BOX_SELECTOR,
   isPostedDate,
   skipReasonOf,
   stripHiringTeam,
@@ -16,7 +17,11 @@ const SITE = 'www.linkedin.com';
 const TEXT_CAP = 60_000;
 const APPLICANTS = /applicants?|clicked apply/i;
 
-const DESCRIPTION_SELECTORS = [ABOUT_THE_JOB_SELECTOR, ...DESCRIPTION_FALLBACK_SELECTORS];
+const DESCRIPTION_SELECTORS = [
+  ABOUT_THE_JOB_SELECTOR,
+  DESCRIPTION_TEXT_BOX_SELECTOR,
+  ...DESCRIPTION_FALLBACK_SELECTORS,
+];
 
 /** Text nodes joined by spaces: adjacent inline elements do not run together as in textContent. */
 function textOf(el: Element): string {

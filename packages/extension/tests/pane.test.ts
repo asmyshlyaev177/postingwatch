@@ -5,7 +5,7 @@ import path from 'node:path';
 import { CLOSED_SKIP_REASON } from '@postingwatch/api/contract';
 import type { JobFacts } from '@postingwatch/api/contract';
 import { missingFields, openJobId, readOpenJob } from '#src/scripts/pane.js';
-import { BODY, keyedJobPageBody, keyedPane, keyedPaneBody } from './keyed-pane.js';
+import { BODY, keyedJobPageBody, keyedPane, keyedPaneBody, textBoxPane } from './keyed-pane.js';
 
 /** Real SDUI posting pages saved from the logged-in browser, shared with the fetcher's tests. */
 const FIXTURES = path.join(import.meta.dirname, '../../fetcher/tests/fixtures');
@@ -216,6 +216,19 @@ describe('readOpenJob', () => {
     const facts = readOpenJob(doc, `${SEARCH}?currentJobId=4000000042`);
     expect(facts?.description).toMatch(/^We build dashboards/);
     expect(facts?.location).toBeUndefined();
+  });
+
+  it('reads a posting whose description block carries no key, only its text box', () => {
+    const facts = readOpenJob(page(textBoxPane('4000000042')), `${SEARCH}?currentJobId=4000000042`);
+    expect(facts).toMatchObject({
+      title: 'Founding Engineer',
+      company: 'Acme',
+      location: 'Warsaw, Mazowieckie, Poland',
+      posted: '4 hours ago',
+      workTypes: ['hybrid'],
+    });
+    expect(facts?.description).toMatch(/^We build dashboards in React and TypeScript\./);
+    expect(facts?.text).not.toContain('Vilnius office');
   });
 
   it('waits while the keyed pane still shows the previous posting', () => {
