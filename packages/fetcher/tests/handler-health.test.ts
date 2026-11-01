@@ -18,14 +18,16 @@ vi.mock('@postingwatch/core/config', () => ({
 }));
 
 const fmt = await import('@postingwatch/core/log-formats');
-const { driftedHandlers, loadHandlerHealth } =
+const { PARSED_FIELDS, driftedHandlers, loadHandlerHealth } =
   await import('@postingwatch/core/health/handler-health');
 const { pageParseOf, recordParses } = await import('#src/handler-health.js');
 const { genericHandler } = await import('#src/handlers/generic.js');
 
 type PageParse = Parameters<typeof recordParses>[0][number];
 
-const KNOWN = new Set(['lever', 'ashby']);
+/** Registered handlers that answer for every field. */
+const watching = (...names: string[]) => new Map(names.map((name) => [name, PARSED_FIELDS]));
+const KNOWN = watching('lever', 'ashby');
 const RUN_1 = new Date('2026-10-03T08:00:00.000Z');
 const RUN_2 = new Date('2026-10-03T10:00:00.000Z');
 const RUN_3 = new Date('2026-10-03T12:00:00.000Z');
@@ -169,7 +171,7 @@ describe('recordParses', () => {
   });
 
   it('drops the records of a handler the registry no longer holds, as page or listing', () => {
-    const before = new Set([...KNOWN, 'google', 'workable']);
+    const before = watching('lever', 'ashby', 'google', 'workable');
     recordParses(
       [
         { ...page('company', true), handler: 'ashby' },
@@ -182,9 +184,22 @@ describe('recordParses', () => {
     );
     expect(Object.keys(loadHandlerHealth())).toHaveLength(4);
 
-    recordParses(hits(1), new Set(['lever', 'google']), RUN_2);
+    recordParses(hits(1), watching('lever', 'google'), RUN_2);
 
     expect(Object.keys(loadHandlerHealth()).sort()).toEqual(['lever', 'lever via google']);
+  });
+
+  it('drops the record of a field the handler stopped watching, so its flag goes too', () => {
+    recordParses(hits(30, 'posted', false), KNOWN, RUN_1);
+    recordParses(misses(15, 'posted', false), KNOWN, RUN_2);
+    recordParses(misses(15, 'posted', false), KNOWN, RUN_3);
+    expect(driftedHandlers(loadHandlerHealth())).toHaveLength(1);
+
+    const withoutPosted = PARSED_FIELDS.filter((f) => f !== 'posted');
+    recordParses(hits(1), new Map([['lever', withoutPosted]]), RUN_4);
+
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
+    expect(loadHandlerHealth().lever).not.toHaveProperty('posted');
   });
 });
 
@@ -213,6 +228,14 @@ describe('pageParseOf', () => {
       found: ['company', 'posted', 'description'],
       missed: ['location'],
       required: ['company', 'description'],
+    });
+  });
+
+  it('leaves out the fields the board never shows', () => {
+    const dateless: SiteHandler = { ...board, absentFields: ['posted'] };
+    expect(pageParseOf(dateless, facts({ posted: undefined }))).toMatchObject({
+      found: ['company', 'description'],
+      missed: ['location'],
     });
   });
 

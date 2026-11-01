@@ -2,7 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { markdownToText } from '@postingwatch/core/markdown';
+import { pageParseOf } from '#src/handler-health.js';
 import { indeedHandler } from '#src/handlers/indeed.js';
+import { factsFromPage } from '#src/scraper.js';
 
 const parse = (html: string) => indeedHandler.parseListPageLinks!(html);
 
@@ -144,6 +146,15 @@ describe('indeedHandler, the header-only layout of 2026-10-30', () => {
     expect(indeedHandler.parseWorkTypes!(pages.hybrid)).toEqual(['hybrid']);
     expect(indeedHandler.parseWorkTypes!(pages.remote)).toEqual(['remote']);
     expect(indeedHandler.parseWorkTypes!(pages.onsite)).toEqual([]);
+  });
+
+  // The page prints no date at all, so a missing one says nothing about its markup.
+  it('leaves site health no field to miss on a hybrid posting', () => {
+    const url = 'https://www.indeed.com/viewjob?jk=00000000000000aa';
+    const site = { key: 'indeed', name: 'www.indeed.com', url, enabled: true };
+    const meta = { title: '', date: '', resolvedUrl: url, html: pages.hybrid };
+    const facts = factsFromPage(site, url, 'Frontend engineer. '.repeat(60), meta, indeedHandler);
+    expect(pageParseOf(indeedHandler, facts)?.missed).toEqual([]);
   });
 });
 

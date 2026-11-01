@@ -55,6 +55,10 @@ const FOUND_IN: Record<ParsedField, (facts: JobFacts) => boolean> = {
 
 const hasField = (facts: JobFacts, field: ParsedField): boolean => FOUND_IN[field](facts);
 
+/** The fields a handler's pages are judged on: those its hooks answer for and its board shows. */
+export const watchedFields = (h: SiteHandler): ParsedField[] =>
+  PARSED_FIELDS.filter((field) => ANSWERS_FOR[field](h) && !h.absentFields?.includes(field));
+
 /** Null for a page no one board's markup explains: a wall, a shell, the generic handler's. */
 export function pageParseOf(
   handler: SiteHandler,
@@ -70,7 +74,7 @@ export function pageParseOf(
     descriptionChars: facts.description?.length ?? 0,
   });
   if (!isLoaded(kind)) return null;
-  const fields = PARSED_FIELDS.filter((field) => ANSWERS_FOR[field](handler));
+  const fields = watchedFields(handler);
   if (fields.length === 0) return null;
   return {
     handler: handler.name,
@@ -159,21 +163,32 @@ function logChange(
   }
 }
 
+/** The records `watched` still vouches for: registered handlers, and only the fields each watches. */
+function pruneRecords(
+  state: HandlerHealthState,
+  watched: ReadonlyMap<string, readonly ParsedField[]>,
+): HandlerHealthState {
+  return Object.fromEntries(
+    Object.entries(state)
+      .filter(([key]) => handlersOfKey(key).every((handler) => watched.has(handler)))
+      .map(([key, fields]) => {
+        const kept = watched.get(handlersOfKey(key)[0]) ?? [];
+        return [key, Object.fromEntries(kept.flatMap((f) => (fields[f] ? [[f, fields[f]]] : [])))];
+      }),
+  );
+}
+
 /**
  * Fold one run's page parses into each handler's miss streaks, keeping only the
- * handlers in `known`, and log each field that drifted or recovered.
+ * handlers and fields in `watched`, and log each field that drifted or recovered.
  */
 export function recordParses(
   parses: PageParse[],
-  known: ReadonlySet<string>,
+  watched: ReadonlyMap<string, readonly ParsedField[]>,
   now = new Date(),
 ): HandlerHealthState {
   const at = now.toISOString();
-  const state: HandlerHealthState = Object.fromEntries(
-    Object.entries(loadHandlerHealth()).filter(([key]) =>
-      handlersOfKey(key).every((handler) => known.has(handler)),
-    ),
-  );
+  const state = pruneRecords(loadHandlerHealth(), watched);
   for (const [handler, fields] of tallyRun(parses)) {
     const health = { ...state[handler] };
     for (const [field, run] of fields) {

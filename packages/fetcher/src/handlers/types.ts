@@ -111,6 +111,9 @@ export interface SiteHandler {
    */
   requiredFields?: readonly ParsedField[];
 
+  /** Fields the board's posting pages never show, so site health does not watch them. */
+  absentFields?: readonly ParsedField[];
+
   /**
    * Rewrite the raw `site.url` from the job sites before navigation, for handlers
    * that build their target at run time (Google injects `after:<today −

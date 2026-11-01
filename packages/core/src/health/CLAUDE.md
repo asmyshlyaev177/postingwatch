@@ -24,6 +24,7 @@ The per-site verdict the dashboard's Site health dialog shows: is each board's l
 | change the drift rule | `MIN_MISSED_PAGES`, `MIN_MISSED_RUNS`, `CHANCE`, `MIN_HISTORY_PAGES` in [handler-health.ts](./handler-health.ts) | `pnpm vitest run packages/core/tests/health/handler-health.test.ts` |
 | watch another field for drift | `PARSED_FIELDS` in [handler-health.ts](./handler-health.ts), then `ANSWERS_FOR` and `hasField` in the fetcher's [handler-health.ts](../../../fetcher/src/handler-health.ts) | `pnpm test` |
 | make a field required for one handler | `requiredFields` on that handler in `packages/fetcher/src/handlers/<board>.ts` | `pnpm test` |
+| stop watching a field one board never shows | `absentFields` on that handler; the next run drops its stored record and any flag with it | `pnpm test` |
 | change what `/api/health` reports | `readHealth` in [api-health.ts](./api-health.ts) and the `health` schema in the API's [contract.ts](../../../api/src/contract.ts) | `pnpm vitest run packages/core/tests/health packages/api`, `pnpm typecheck` |
 | read the report in the terminal | `pnpm handler-quality [--days N] [--site <name>]`: N defaults to `MAX_AGE_DAYS`, the dashboard's window, 0 is all time; `--site` lists the loaded pages behind a row | |
 
