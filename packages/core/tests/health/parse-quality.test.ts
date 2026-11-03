@@ -74,7 +74,9 @@ describe('jobSignals', () => {
   it('reads how the page loaded: status-only, unloaded, unparsed or parsed', () => {
     expect(signalsOf('Frontend Developer', ROLE, { skipClassification: 1 }).kind).toBe('status');
     expect(signalsOf('Frontend Developer', ROLE, { botBlocked: 1 }).kind).toBe('unloaded');
-    expect(signalsOf('Frontend Developer', ROLE, { textChars: 799 }).kind).toBe('unloaded');
+    expect(signalsOf('Frontend Developer', 'short', { textChars: 799 }).kind).toBe('unloaded');
+    // A short posting, or one whose description came from JSON-LD over a sparse page, loaded.
+    expect(signalsOf('Frontend Developer', ROLE, { textChars: 217 }).kind).toBe('parsed');
     expect(signalsOf('Frontend Developer', 'short').kind).toBe('unparsed');
     expect(signalsOf('Frontend Developer', ROLE).kind).toBe('parsed');
     // Nothing loaded, so nothing to judge, whatever the description holds.

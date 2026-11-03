@@ -19,9 +19,11 @@ interface PageShape {
 
 export function pageKindOf(page: PageShape): PageKind {
   if (page.statusOnly) return 'status';
+  if (page.botBlocked) return 'unloaded';
+  // A parsed description is the posting, as the classifier treats it, however sparse the page.
+  if (page.descriptionChars >= MIN_PARSED_DESCRIPTION_CHARS) return 'parsed';
   // Under the classifier's own unhydrated-page floor nothing loaded to parse.
-  if (page.botBlocked || page.textChars < config.relevanceMinChars) return 'unloaded';
-  return page.descriptionChars < MIN_PARSED_DESCRIPTION_CHARS ? 'unparsed' : 'parsed';
+  return page.textChars < config.relevanceMinChars ? 'unloaded' : 'unparsed';
 }
 
 export const isLoaded = (kind: PageKind): boolean => kind === 'unparsed' || kind === 'parsed';

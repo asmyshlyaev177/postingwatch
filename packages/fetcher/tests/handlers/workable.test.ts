@@ -245,6 +245,14 @@ describe('workablePostingPage', () => {
       `https://jobs.workable.com/jobs/${UUID.toUpperCase()}.MD`,
       `https://jobs.workable.com/view/${UUID.toUpperCase()}`,
     ],
+    [
+      'https://apply.workable.com/seeq/jobs/view/057E2012B1.md?ref=reactjobs.io',
+      'https://apply.workable.com/seeq/j/057E2012B1/',
+    ],
+    [
+      'https://apply.workable.com/seeq/jobs/view/057E2012B1',
+      'https://apply.workable.com/seeq/j/057E2012B1/',
+    ],
   ])('reads the feed %s as the posting %s', (feed, posting) => {
     expect(workablePostingPage(feed)).toBe(posting);
   });
@@ -255,6 +263,8 @@ describe('workablePostingPage', () => {
     'https://apply.workable.com/acme/j/ABC123DEF/',
     `https://example.com/jobs/${UUID}.md`,
     `https://jobs.workable.com/jobs/${UUID}/apply`,
+    'https://apply.workable.com/seeq/jobs/view/057E2012B1/apply',
+    'https://apply.workable.com/seeq/',
     'not a url',
   ])('leaves %s as listed', (url) => {
     expect(workablePostingPage(url)).toBe(url);

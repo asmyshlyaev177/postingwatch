@@ -253,7 +253,13 @@ describe('pageParseOf', () => {
 
   it('skips walls, shells and the generic handler, whose misses no one markup explains', () => {
     expect(pageParseOf(board, facts({ botWall: 'challenge' }))).toBeNull();
-    expect(pageParseOf(board, facts({ text: 'Sign in to continue' }))).toBeNull();
+    expect(
+      pageParseOf(board, facts({ text: 'Sign in to continue', description: undefined })),
+    ).toBeNull();
     expect(pageParseOf(genericHandler, facts())).toBeNull();
+  });
+
+  it('reads a short posting with a parsed description as loaded, so its fields count', () => {
+    expect(pageParseOf(board, facts({ text: DESCRIPTION }))?.found).toContain('description');
   });
 });

@@ -13,8 +13,11 @@ import { singleWorkType } from './work-type.js';
 // the .md (checked 2026-10-08); /view/<uuid> redirects to the page a person reads.
 const AGENT_FEED_PATH =
   /^\/jobs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.md)?$/i;
+// The careers host's feed is /<account>/jobs/view/<code>, same rule (checked
+// 2026-11-03); its posting page is /<account>/j/<code>/.
+const CAREERS_FEED_PATH = /^\/([^/]+)\/jobs\/view\/([A-Za-z0-9]+)(?:\.md)?$/i;
 
-/** The posting page a jobs.workable.com feed URL stands for, or `url` itself. */
+/** The posting page a Workable feed URL stands for, or `url` itself. */
 export function workablePostingPage(url: string): string {
   let u: URL;
   try {
@@ -22,8 +25,15 @@ export function workablePostingPage(url: string): string {
   } catch {
     return url;
   }
-  const id = u.hostname === 'jobs.workable.com' ? AGENT_FEED_PATH.exec(u.pathname)?.[1] : undefined;
-  return id ? `${u.origin}/view/${id}` : url;
+  if (u.hostname === 'jobs.workable.com') {
+    const id = AGENT_FEED_PATH.exec(u.pathname)?.[1];
+    return id ? `${u.origin}/view/${id}` : url;
+  }
+  if (u.hostname === 'apply.workable.com') {
+    const [, account, code] = CAREERS_FEED_PATH.exec(u.pathname) ?? [];
+    return account && code ? `${u.origin}/${account}/j/${code}/` : url;
+  }
+  return url;
 }
 
 /**

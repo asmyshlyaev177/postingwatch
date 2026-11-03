@@ -1214,17 +1214,29 @@ describe('an iCIMS job link is read as the document inside its iframe', () => {
 });
 
 describe('a Workable agent feed link is read as the posting a person opens', () => {
-  // reactjobs.io's shape since 2026-10: Workable's Markdown feed, which serves
+  // reactjobs.io's shapes since 2026-10: Workable's Markdown feeds, which serve
   // plain text with or without the .md, never the posting page.
   const UUID = '0d8522ee-b932-4a85-9b2d-6b8ddc88c423';
-  const POSTING = `https://jobs.workable.com/view/${UUID}`;
+  const BOARD_POSTING = `https://jobs.workable.com/view/${UUID}`;
+  const CAREERS_POSTING = 'https://apply.workable.com/seeq/j/057E2012B1/';
 
-  it('claims, fetches and submits /view/<uuid> and lists it once beside its other spellings', async () => {
-    const hrefs = [
-      `https://jobs.workable.com/jobs/${UUID}.md?ref=reactjobs.io`,
-      `https://jobs.workable.com/jobs/${UUID}`,
-      POSTING,
-    ];
+  it.each([
+    [
+      BOARD_POSTING,
+      [
+        `https://jobs.workable.com/jobs/${UUID}.md?ref=reactjobs.io`,
+        `https://jobs.workable.com/jobs/${UUID}`,
+      ],
+    ],
+    [
+      CAREERS_POSTING,
+      [
+        'https://apply.workable.com/seeq/jobs/view/057E2012B1.md?ref=reactjobs.io',
+        'https://apply.workable.com/seeq/jobs/view/057E2012B1',
+      ],
+    ],
+  ])('claims, fetches and submits %s once beside its feed spellings', async (POSTING, feeds) => {
+    const hrefs = [...feeds, POSTING];
     extractPageContent.mockResolvedValue({
       text: 'React jobs',
       html: `<html><body>${hrefs.map((h) => `<a href="${h}">Job</a>`).join('')}</body></html>`,
