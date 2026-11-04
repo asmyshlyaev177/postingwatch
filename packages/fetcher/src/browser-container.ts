@@ -86,6 +86,44 @@ function getGpuArgs(gpu: GpuSpec): string[] {
   ];
 }
 
+// The view is for seeing that a run works and solving a captcha. neko's default, VP8 at 25 fps, cost 0.77
+// cores to encode and 0.38 to watch while 9 tabs loaded pages (2026-11-04).
+const CAPTURE_FPS = 10;
+const CAPTURE_SOURCE = `ximagesrc display-name={display} show-pointer=false use-damage=false ! video/x-raw,framerate=${CAPTURE_FPS}/1`;
+const CAPTURE_QUEUE = 'queue max-size-buffers=1 max-size-time=0 max-size-bytes=0 leaky=downstream';
+// A keyframe every 3 s, so a viewer who joins mid-run waits at most that long for a picture.
+const KEYFRAME_FRAMES = CAPTURE_FPS * 3;
+const H264_SINK =
+  'h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,profile=constrained-baseline ! appsink name=appsink';
+
+/** What each GPU encodes the screen with: its own H.264 encoder where the image has a driver for one. */
+const CAPTURE: Record<GpuSpec['mode'], { codec: 'h264' | 'vp8'; stages: string }> = {
+  // VA-API converts and encodes on the render node: neko took 0.05 cores where software VP8 at 25 fps took 0.77.
+  amd: {
+    codec: 'h264',
+    stages: `vapostproc ! video/x-raw(memory:VAMemory),format=NV12 ! ${CAPTURE_QUEUE} ! vah264enc name=encoder rate-control=cbr bitrate=2000 key-int-max=${KEYFRAME_FRAMES} target-usage=7 ! ${H264_SINK}`,
+  },
+  nvidia: {
+    codec: 'h264',
+    stages: `videoconvert ! video/x-raw,format=NV12 ! ${CAPTURE_QUEUE} ! nvautogpuh264enc name=encoder preset=p1 tune=ultra-low-latency rate-control=cbr bitrate=2000 gop-size=${KEYFRAME_FRAMES} ! ${H264_SINK}`,
+  },
+  // The image has no Intel VA driver (intel-media-va-driver), so Intel stays on software VP8 at the low rate.
+  intel: {
+    codec: 'vp8',
+    stages: `videoconvert ! ${CAPTURE_QUEUE} ! vp8enc name=encoder target-bitrate=1996800 cpu-used=4 end-usage=cbr threads=4 deadline=1 undershoot=95 buffer-size=12288 buffer-initial-size=6144 buffer-optimal-size=9216 keyframe-max-dist=${KEYFRAME_FRAMES} min-quantizer=4 max-quantizer=20 ! appsink name=appsink`,
+  },
+};
+
+function getCaptureEnv(mode: GpuSpec['mode']): string[] {
+  const { codec, stages } = CAPTURE[mode];
+  return [
+    '-e',
+    `NEKO_CAPTURE_VIDEO_CODEC=${codec}`,
+    '-e',
+    `NEKO_CAPTURE_VIDEO_PIPELINE=${CAPTURE_SOURCE} ! ${stages}`,
+  ];
+}
+
 // Same path inside as outside: the Node side sends host paths to the sidecar unchanged.
 const getMountArg = (mount: BindMount): string =>
   `${mount.path}:${mount.path}${mount.isReadOnly ? ':ro' : ''}`;
@@ -110,7 +148,9 @@ export function getContainerRunArgs(opts: ContainerRunOptions): string[] {
     // Only this machine reaches the view, so noauth costs nothing.
     '-e', `NEKO_SERVER_BIND=127.0.0.1:${BROWSER_VIEW_PORT}`,
     // requestAnimationFrame follows the X mode on the GL backend: @30 read 30 fps, a desktop reads 60.
-    '-e', 'NEKO_DESKTOP_SCREEN=1920x1080@60',
+    // 1440x900 is a mode the image adds to neko's xorg.conf (Dockerfile).
+    '-e', 'NEKO_DESKTOP_SCREEN=1440x900@60',
+    ...getCaptureEnv(opts.gpu.mode),
     '-e', 'NEKO_MEMBER_PROVIDER=noauth',
     '-e', 'NEKO_SESSION_IMPLICIT_HOSTING=true',
     // The image's xorg.conf drops neko's touchscreen, which made the page read maxTouchPoints 10 and

@@ -11,6 +11,23 @@ import { sleep } from './pool.js';
 
 const CDP_LIST_TIMEOUT_MS = 10_000;
 
+// Brave sends every connection the same 1.6 MB protocol description, so one fetch serves the process and a
+// failed one is retried by the next connection. The cost it saved is in CLAUDE.md, "One connection".
+let protocol: Promise<CDP.Protocol> | null = null;
+
+/** chrome-remote-interface's connect, with the protocol description fetched once per process. */
+export function connectCdp(options: {
+  host: string;
+  port: number;
+  target?: string;
+}): Promise<CDP.Client> {
+  protocol ??= CDP.Protocol({ host: options.host, port: options.port }).catch((err: unknown) => {
+    protocol = null;
+    throw err;
+  });
+  return protocol.then((descriptor) => CDP({ ...options, protocol: descriptor }));
+}
+
 /**
  * Every /json/list read. Node's HTTP client carries no default timeout, so a
  * browser that accepts the socket and answers nothing hangs whoever asked.
@@ -115,7 +132,11 @@ export async function newBackgroundTab(
     // load, and taking the fallback for one of those raises the user's window.
     targetId = await pRetry(
       async () => {
-        const browser = await withTimeout(CDP({ host, port }), 10_000, 'CDP browser-level connect');
+        const browser = await withTimeout(
+          connectCdp({ host, port }),
+          10_000,
+          'CDP browser-level connect',
+        );
         try {
           const result = await withTimeout(
             (
@@ -149,7 +170,11 @@ export async function newBackgroundTab(
     const deadline = Date.now() + 3_000;
     while (Date.now() < deadline) {
       try {
-        const probe = await withTimeout(CDP({ host, port, target: targetId }), 1_000, 'tab probe');
+        const probe = await withTimeout(
+          connectCdp({ host, port, target: targetId }),
+          1_000,
+          'tab probe',
+        );
         await probe.close().catch(() => {});
         return { id: targetId };
       } catch {
@@ -201,7 +226,7 @@ export function openTab(host: string, port: number, options: OpenTabOptions): Pr
         'CDP.New',
       );
       const client = await bounded(
-        CDP({ host, port, target: target.id }),
+        connectCdp({ host, port, target: target.id }),
         stepTimeoutMs,
         'CDP connect',
       );

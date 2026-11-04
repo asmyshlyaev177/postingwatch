@@ -9,6 +9,7 @@ import { log } from '@postingwatch/core/debug';
 import { repoRoot } from '@postingwatch/core/paths';
 import { withTimeout } from '@postingwatch/core/utils';
 import { sleep } from '../pool.js';
+import { connectCdp } from '../tab.js';
 
 // From the repo, not beside this module: the bundle in dist/ runs this code too.
 export const AUDIO_EXTENSION_DIR = path.join(repoRoot, 'packages', 'fetcher', 'audio-extension');
@@ -29,10 +30,10 @@ interface Endpoint {
 
 /** The control page rather than the worker: the worker sleeps after ~30 s idle and its target goes. */
 async function evaluateOnControlPage(endpoint: Endpoint, expression: string): Promise<void> {
-  const browser = await CDP(endpoint);
+  const browser = await connectCdp(endpoint);
   const { targetId } = await browser.Target.createTarget({ url: CONTROL_URL, background: true });
   try {
-    const page = await CDP({ ...endpoint, target: targetId });
+    const page = await connectCdp({ ...endpoint, target: targetId });
     try {
       await waitForControlScript(page);
       const { exceptionDetails } = await page.Runtime.evaluate({ expression, awaitPromise: true });

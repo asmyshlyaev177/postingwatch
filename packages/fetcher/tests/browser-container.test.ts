@@ -177,6 +177,23 @@ describe('what the page can read about the desktop', () => {
     );
     expect(env).toContain('NEKO_DESKTOP_INPUT_ENABLED=false');
   });
+
+  it('paints a 1440x900 screen at 60 Hz, a mode the image adds to xorg.conf', async () => {
+    const { getContainerRunArgs } = await loadModule();
+    const env = valuesAfter(
+      getContainerRunArgs({ gpu: { mode: 'nvidia' }, mounts: MOUNTS, timeZone: TIME_ZONE }),
+      '-e',
+    );
+    const screen = env.find((e) => e.startsWith('NEKO_DESKTOP_SCREEN='))?.split('=')[1];
+    expect(screen).toBe('1440x900@60');
+    // neko switches only to a mode xorg.conf lists, and the stock file lists no 1440x900.
+    const [size, rate] = (screen ?? '').split('@');
+    const dockerfile = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../../browser-container/Dockerfile'),
+      'utf8',
+    );
+    expect(dockerfile).toContain(`Modes "${size}_${rate}.00"`);
+  });
 });
 
 describe('the neko view', () => {
@@ -195,6 +212,26 @@ describe('the neko view', () => {
       '-e',
     );
     expect(env.some((e) => e.startsWith('NEKO_WEBRTC_ICELITE'))).toBe(false);
+  });
+
+  it.each([
+    ['amd', 'h264', 'vah264enc'],
+    ['nvidia', 'h264', 'nvautogpuh264enc'],
+    ['intel', 'vp8', 'vp8enc'],
+  ] as const)('%s encodes the screen as %s with %s, at 10 fps', async (mode, codec, encoder) => {
+    const { getContainerRunArgs } = await loadModule();
+    const gpu =
+      mode === 'nvidia' ? { mode } : { mode, renderNode: '/dev/dri/renderD128', renderGid: 987 };
+    const env = valuesAfter(
+      getContainerRunArgs({ gpu, mounts: MOUNTS, timeZone: TIME_ZONE }),
+      '-e',
+    );
+    expect(env).toContain(`NEKO_CAPTURE_VIDEO_CODEC=${codec}`);
+    const pipeline = env.find((e) => e.startsWith('NEKO_CAPTURE_VIDEO_PIPELINE=')) ?? '';
+    expect(pipeline).toContain(`${encoder} name=encoder`);
+    expect(pipeline).toContain('framerate=10/1');
+    // neko takes the encoded frames from the sink named appsink.
+    expect(pipeline).toMatch(/appsink name=appsink$/);
   });
 });
 
@@ -534,5 +571,22 @@ describe('raiseContainerWindow', () => {
     replies = { exec: { error: new Error('boom') } };
     await expect(raiseContainerWindow(9222)).resolves.toBeUndefined();
     expect(logged.some((l) => l.includes('boom'))).toBe(true);
+  });
+});
+
+describe('the image', () => {
+  // Only reporting policies: others in Brave's policy map change headers, navigator values or farbling.
+  it("turns Brave's usage reports off through a machine policy, and nothing else", () => {
+    const context = path.resolve(import.meta.dirname, '../../browser-container');
+    const dockerfile = fs.readFileSync(path.join(context, 'Dockerfile'), 'utf8');
+    expect(dockerfile).toContain('COPY brave-policies.json /etc/brave/policies/managed/');
+    const policies: unknown = JSON.parse(
+      fs.readFileSync(path.join(context, 'brave-policies.json'), 'utf8'),
+    );
+    expect(policies).toEqual({
+      BraveP3AEnabled: false,
+      BraveStatsPingEnabled: false,
+      MetricsReportingEnabled: false,
+    });
   });
 });

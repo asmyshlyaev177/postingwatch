@@ -345,7 +345,7 @@ describe('the database file', () => {
       { url: A, text: 'React', location: 'Dublin', workTypes: ['hybrid'] },
       { url: B, text: 'React' },
     ]);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(9);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(10);
   });
 
   // Version 9 added list_pages; a version-8 store is the one in use on 2026-10-23.
@@ -361,7 +361,25 @@ describe('the database file', () => {
     recordListPages([B], 1);
     expect(listPageReadAt(B)).toBe(1);
     expect(knownUrls()).toEqual([A]);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(9);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(10);
+  });
+
+  // Version 10 added the counts index; a version-9 store is the one in use on 2026-11-04.
+  it('gives a version-9 file the counts index and leaves its rows as they were', () => {
+    const file = path.join(dir, 'postingwatch.db');
+    openDb(file);
+    queued(A);
+    getDb().exec('DROP INDEX jobs_counts');
+    getDb().pragma('user_version = 9');
+    closeDb();
+
+    openDb(file);
+    const indexes = getDb()
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'jobs'")
+      .all() as Array<{ name: string }>;
+    expect(indexes.map((i) => i.name)).toContain('jobs_counts');
+    expect(knownUrls()).toEqual([A]);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(10);
   });
 
   it('refuses a file older than version 7 rather than reading it as the current one', () => {

@@ -33,12 +33,24 @@ RUN set -eux; \
         -e '/"dummy_touchscreen" "CorePointer"/d' /etc/neko/xorg.conf; \
     ! grep -q dummy_touchscreen /etc/neko/xorg.conf
 
+# The screen is 1440x900, a common laptop size with 38% fewer pixels for neko to capture than 1920x1080.
+# neko's xorg.conf has no such mode; this is cvt's, at 60 Hz because requestAnimationFrame follows the mode.
+RUN set -eux; \
+    sed -i -e '/Modeline "1920x1080_60.00"/i\  Modeline "1440x900_60.00" 106.50 1440 1520 1672 1904 900 903 909 934 -HSync +Vsync' \
+        -e 's/Modes "1920x1080_60.00"/Modes "1440x900_60.00" "1920x1080_60.00"/' /etc/neko/xorg.conf; \
+    grep -q 'Modes "1440x900_60.00"' /etc/neko/xorg.conf
+
+# Brave's usage reports stay off: P3A, the daily usage ping and crash reports. None changes what a page sees,
+# and with P3A off its notice bar no longer takes 56 px from every new window's page.
+COPY brave-policies.json /etc/brave/policies/managed/postingwatch.json
 COPY openbox.conf /etc/neko/supervisord/openbox.conf
 COPY openbox.xml /etc/neko/openbox.xml
 # On a volume, so the sidecar's packages resolve once rather than on every container start. Made here,
-# owned by neko, because a new volume copies the ownership of the folder it mounts over.
+# owned by neko, because a new volume copies the ownership of the folder it mounts over. .cache itself is
+# named too: made as root, Mesa could not create its shader cache there, and each Brave launch cost 3.1
+# CPU-seconds instead of 2.5 (2026-11-04).
 ENV UV_CACHE_DIR=/home/neko/.cache/uv
-RUN install -d -o neko -g neko /home/neko/.cache/uv
+RUN install -d -o neko -g neko /home/neko/.cache /home/neko/.cache/uv
 
 # Without VirtualGL the GL backend lands on llvmpipe: the dummy X server has no DRI3. -d egl is the first
 # EGL device, the one render node in amd/intel mode and the GPU in nvidia mode.

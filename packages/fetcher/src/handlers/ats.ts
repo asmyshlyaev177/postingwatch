@@ -58,11 +58,18 @@ function matchesTitle(
   return findKeywords(title, [...keywords]).length > 0 || matchesSearchTitle(title, titles, match);
 }
 
-type PollResult = { outcome: PollOutcome; jobs: AtsJob[]; etag?: string };
+/** Kept for the detail phase: a URL, a title the run searches for, and a date inside the window. */
+function isWanted(job: AtsJob, now: number): boolean {
+  return !!job.url && matchesTitle(job.title) && withinAgeWindow(job, now);
+}
 
-async function pollBoard(board: AtsBoard): Promise<PollResult> {
+// `jobs` holds only the wanted postings and `parsed` counts them all: keeping every body until the last of
+// 2,600 boards answered put 82,000 postings and 700 MB in the fetcher's heap to keep 213 (2026-11-04).
+type PollResult = { outcome: PollOutcome; jobs: AtsJob[]; parsed: number; etag?: string };
+
+async function pollBoard(board: AtsBoard, now: number): Promise<PollResult> {
   const provider = providerByName(board.provider);
-  if (!provider) return { outcome: 'missing', jobs: [] };
+  if (!provider) return { outcome: 'missing', jobs: [], parsed: 0 };
   try {
     const isXml = provider.format === 'xml';
     const res = await fetch(provider.listUrl(board.token), {
@@ -73,12 +80,15 @@ async function pollBoard(board: AtsBoard): Promise<PollResult> {
       signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
     });
     // Nothing has changed since the last poll, and the body is empty.
-    if (res.status === 304) return { outcome: 'unchanged', jobs: [] };
-    if (res.status === 404 || res.status === 410) return { outcome: 'missing', jobs: [] };
-    if (!res.ok) return { outcome: 'error', jobs: [] };
+    if (res.status === 304) return { outcome: 'unchanged', jobs: [], parsed: 0 };
+    if (res.status === 404 || res.status === 410)
+      return { outcome: 'missing', jobs: [], parsed: 0 };
+    if (!res.ok) return { outcome: 'error', jobs: [], parsed: 0 };
+    const jobs = provider.parse(isXml ? await res.text() : await res.json(), board.token);
     return {
       outcome: 'ok',
-      jobs: provider.parse(isXml ? await res.text() : await res.json(), board.token),
+      jobs: jobs.filter((job) => isWanted(job, now)),
+      parsed: jobs.length,
       etag: res.headers.get('etag') ?? undefined,
     };
   } catch (err) {
@@ -86,12 +96,12 @@ async function pollBoard(board: AtsBoard): Promise<PollResult> {
       `[ats]   ${board.provider}/${board.token} failed: ${err instanceof Error ? err.message : err}`,
       'warn',
     );
-    return { outcome: 'error', jobs: [] };
+    return { outcome: 'error', jobs: [], parsed: 0 };
   }
 }
 
 /** Polls each vendor in its own pool, so one vendor's cap can't slow the rest. */
-async function pollAll(boards: AtsBoard[]): Promise<Map<string, PollResult>> {
+async function pollAll(boards: AtsBoard[], now: number): Promise<Map<string, PollResult>> {
   const byProvider = new Map<string, AtsBoard[]>();
   for (const b of boards) {
     const group = byProvider.get(b.provider) ?? [];
@@ -102,7 +112,7 @@ async function pollAll(boards: AtsBoard[]): Promise<Map<string, PollResult>> {
   await Promise.all(
     [...byProvider].map(async ([name, group]) => {
       const limits = providerByName(name)?.limits ?? { concurrency: config.ats.concurrency };
-      const results = await runPool(group, limits, pollBoard);
+      const results = await runPool(group, limits, (board) => pollBoard(board, now));
       group.forEach((board, i) => out.set(boardKey(board), results[i]));
     }),
   );
@@ -140,7 +150,7 @@ function tallyProviders(
     if (result.outcome === 'unchanged') s.unchanged++;
     if (result.outcome === 'missing') s.missing++;
     if (result.outcome === 'error') s.failed++;
-    s.postings += result.jobs.length;
+    s.postings += result.parsed;
     stats.set(board.provider, s);
   }
   return stats;
@@ -210,8 +220,7 @@ async function fetchListLinks(): Promise<string[]> {
   for (const job of global.jobs) {
     // Screened on title like the board path: the vendor's search matches the
     // body too, which turns "React" in a backend posting into a false hit.
-    if (!job.url || !matchesTitle(job.title) || !withinAgeWindow(job, now)) continue;
-    jobsByUrl.set(job.url, job);
+    if (isWanted(job, now)) jobsByUrl.set(job.url, job);
   }
 
   const due = selectDueBoards(
@@ -224,15 +233,12 @@ async function fetchListLinks(): Promise<string[]> {
     return [...jobsByUrl.keys()];
   }
 
-  const results = await pollAll(due);
+  const results = await pollAll(due, now);
 
   let scanned = global.jobs.length;
   for (const result of results.values()) {
-    scanned += result.jobs.length;
-    for (const job of result.jobs) {
-      if (!job.url || !matchesTitle(job.title) || !withinAgeWindow(job, now)) continue;
-      jobsByUrl.set(job.url, job);
-    }
+    scanned += result.parsed;
+    for (const job of result.jobs) jobsByUrl.set(job.url, job);
   }
 
   await api.recordPolls(

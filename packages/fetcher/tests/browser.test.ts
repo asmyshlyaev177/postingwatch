@@ -12,6 +12,8 @@ vi.mock('chrome-remote-interface', () => {
   CDP.New = (...args: unknown[]) => cdpNew(...args);
   CDP.List = (...args: unknown[]) => cdpList(...args);
   CDP.Close = (...args: unknown[]) => cdpClose(...args);
+  // connectCdp fetches the protocol description once; these fake clients ignore it.
+  CDP.Protocol = () => Promise.resolve({ domains: [] });
   return { default: CDP };
 });
 

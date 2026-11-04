@@ -10,22 +10,26 @@ const calls: string[] = [];
 let isExtensionLoaded = true;
 
 vi.mock('chrome-remote-interface', () => ({
-  default: vi.fn(async (opts: { port: number; target?: string }) => ({
-    Target: {
-      createTarget: vi.fn().mockResolvedValue({ targetId: 'CONTROL' }),
-      closeTarget: vi.fn().mockResolvedValue(undefined),
-    },
-    Runtime: {
-      evaluate: vi.fn(async ({ expression }: { expression: string }) => {
-        if (expression.startsWith('typeof setMuted')) {
-          return { result: { value: isExtensionLoaded ? 'ready' : 'complete' } };
-        }
-        calls.push(`${opts.port} ${expression}`);
-        return { result: { value: undefined } };
-      }),
-    },
-    close: vi.fn().mockResolvedValue(undefined),
-  })),
+  // connectCdp fetches the protocol description once; these fake clients ignore it.
+  default: Object.assign(
+    vi.fn(async (opts: { port: number; target?: string }) => ({
+      Target: {
+        createTarget: vi.fn().mockResolvedValue({ targetId: 'CONTROL' }),
+        closeTarget: vi.fn().mockResolvedValue(undefined),
+      },
+      Runtime: {
+        evaluate: vi.fn(async ({ expression }: { expression: string }) => {
+          if (expression.startsWith('typeof setMuted')) {
+            return { result: { value: isExtensionLoaded ? 'ready' : 'complete' } };
+          }
+          calls.push(`${opts.port} ${expression}`);
+          return { result: { value: undefined } };
+        }),
+      },
+      close: vi.fn().mockResolvedValue(undefined),
+    })),
+    { Protocol: async () => ({ domains: [] }) },
+  ),
 }));
 vi.mock('#src/sidecar.js', () => ({ solveCaptcha: vi.fn().mockResolvedValue(false) }));
 vi.mock('#src/anti-bot/bot-bypass.js', () => ({

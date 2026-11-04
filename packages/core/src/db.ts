@@ -3,7 +3,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { config } from './config.js';
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 // Only the one store in use is carried forward: anything older than v7 is refused at open.
 const OLDEST_VERSION = 7;
 
@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   rechecked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, id);
+-- created_at and ghost sit after the facts blob, so a filter on them read every row's overflow pages:
+-- a count over a week's window took 140 ms, and 0.7 ms answered from jobs_counts (2026-11-04).
+CREATE INDEX IF NOT EXISTS jobs_counts ON jobs(status, ghost, created_at);
 CREATE TABLE IF NOT EXISTS urls (
   url TEXT PRIMARY KEY,
   simhash TEXT,
@@ -117,7 +120,7 @@ export function closeDb(): void {
   _db = null;
 }
 
-/** An empty file is new; v7 and v8 are carried forward, v7 with its work types listed. */
+/** An empty file is new; v7 to v9 are carried forward, v7 with its work types listed. */
 function migrate(db: Database.Database): void {
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version >= SCHEMA_VERSION) return;

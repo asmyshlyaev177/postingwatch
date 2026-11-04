@@ -69,6 +69,8 @@ vi.mock('chrome-remote-interface', () => {
             close: async () => {},
           },
     );
+  // connectCdp fetches the protocol description once; these fake clients ignore it.
+  CDP.Protocol = () => Promise.resolve({ domains: [] });
   CDP.New = vi.fn().mockResolvedValue({ id: 'fallback' });
   CDP.List = vi.fn().mockResolvedValue([]);
   CDP.Close = vi.fn(({ id }: { id: string }) => {

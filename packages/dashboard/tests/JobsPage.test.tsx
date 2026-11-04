@@ -6,7 +6,13 @@ import { MemoryRouter } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
 import React from 'react';
 
-import { fetchCounts, fetchJobs, type Job } from '#src/api.js';
+import { fetchCounts, fetchHandlerHealth, fetchJobs, fetchSiteHealth, type Job } from '#src/api.js';
+
+// The job events and the run log, held so a test can push either.
+const streams = vi.hoisted(() => ({
+  job: null as ((event: unknown) => void) | null,
+  run: null as ((state: unknown) => void) | null,
+}));
 
 const JOBS = vi.hoisted(() => {
   const base = {
@@ -58,8 +64,14 @@ vi.mock('#src/api.js', () => ({
   fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
   fetchHandlerHealth: vi.fn().mockResolvedValue([]),
-  subscribe: () => () => {},
-  subscribeRun: () => () => {},
+  subscribe: (onEvent: (event: unknown) => void) => {
+    streams.job = onEvent;
+    return () => {};
+  },
+  subscribeRun: (_cursor: unknown, onState: (state: unknown) => void) => {
+    streams.run = onState;
+    return () => {};
+  },
   startFetchRun: vi.fn(),
   stopFetchRun: vi.fn(),
   getFetchSchedule: vi.fn().mockResolvedValue({
@@ -244,5 +256,32 @@ describe('a likely ghost in the list', () => {
   it('has a tab of its own, labelled with the count', async () => {
     open();
     expect(await screen.findByRole('button', { name: 'ghost (1)' })).toBeTruthy();
+  });
+});
+
+describe('site health', () => {
+  it('is read again when a fetch run ends, not at every job event', async () => {
+    open();
+    await waitFor(() => expect(fetchSiteHealth).toHaveBeenCalled());
+    await waitFor(() => expect(fetchHandlerHealth).toHaveBeenCalled());
+    const healthReads = () => [
+      vi.mocked(fetchSiteHealth).mock.calls.length,
+      vi.mocked(fetchHandlerHealth).mock.calls.length,
+    ];
+    const countReads = () => vi.mocked(fetchCounts).mock.calls.length;
+    const run = { runId: 1, outcome: 'running', startedAt: 1, endedAt: null, exitCode: null };
+    act(() => streams.run?.({ ...run, from: 0, lines: [] }));
+    const [sites, handlers] = healthReads();
+    const counts = countReads();
+
+    act(() => streams.job?.({ type: 'upsert', job: JOBS[1] }));
+    // The counts follow the event after its debounce, so by the time they are read again it has run.
+    await waitFor(() => expect(countReads()).toBeGreaterThan(counts));
+    expect(healthReads()).toEqual([sites, handlers]);
+
+    act(() =>
+      streams.run?.({ ...run, outcome: 'finished', endedAt: 2, exitCode: 0, from: 0, lines: [] }),
+    );
+    await waitFor(() => expect(healthReads()).toEqual([sites + 1, handlers + 1]));
   });
 });

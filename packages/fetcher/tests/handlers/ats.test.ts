@@ -9,10 +9,20 @@ import {
 import { applyPollResult, boardKey, selectDueBoards, type PollOutcome } from '#src/ats/registry.js';
 import type { AtsBoard } from '@postingwatch/api/contract';
 import { atsHandler, __testing } from '#src/handlers/ats.js';
-import { DETAIL_SOURCE, type DetailSource } from '#src/handlers/types.js';
+import { DETAIL_SOURCE, LIST_SOURCE, type DetailSource } from '#src/handlers/types.js';
 import { runPool } from '#src/pool.js';
 import { config } from '@postingwatch/core/config';
+import * as fmt from '@postingwatch/core/log-formats';
 import type { WorkType } from '@postingwatch/core/types';
+import * as api from '#src/client.js';
+
+// The board sweep talks to the API for its registry; these tests stand in for it.
+vi.mock('#src/client.js', () => ({
+  knownUrls: vi.fn(async () => []),
+  registerBoards: vi.fn(async () => ({})),
+  listBoards: vi.fn(async () => []),
+  recordPolls: vi.fn(async () => {}),
+}));
 
 const parse = (provider: string, payload: unknown, token: string) =>
   providerByName(provider)!.parse(payload, token);
@@ -758,13 +768,8 @@ describe('sweep health', () => {
     Array.from({ length: n }, (_, i) => board(provider, `c${i}`));
   // Keyed through boardKey, not a hand-built string: the separator is the
   // registry's business and a test that duplicates it silently stops matching.
-  const outcomes = (due: ReturnType<typeof boards>, outcome: PollOutcome, jobs = 0) =>
-    new Map(
-      due.map((b) => [
-        boardKey(b),
-        { outcome, jobs: Array.from({ length: jobs }, () => ({}) as never) },
-      ]),
-    );
+  const outcomes = (due: ReturnType<typeof boards>, outcome: PollOutcome, parsed = 0) =>
+    new Map(due.map((b) => [boardKey(b), { outcome, jobs: [], parsed }]));
   const answered = (due: ReturnType<typeof boards>, jobs: number) => outcomes(due, 'ok', jobs);
 
   it('calls a vendor broken when enough boards answer with nothing to parse', () => {
@@ -797,7 +802,7 @@ describe('sweep health', () => {
     ).toThrow(/every one of 3/);
     // One survivor is a bad run, not a broken reader.
     const mixed = new Map(allFailed);
-    mixed.set(boardKey(due[0]), { outcome: 'ok', jobs: [{} as never] });
+    mixed.set(boardKey(due[0]), { outcome: 'ok', jobs: [], parsed: 1 });
     expect(() =>
       __testing.reportSweepHealth(due, __testing.tallyProviders(due, mixed)),
     ).not.toThrow();
@@ -841,5 +846,69 @@ describe('board registry', () => {
   it('reads every live board when the limit is 0', () => {
     const boards = [board('a', 300), board('b', 100), board('dead', 0, 5)];
     expect(selectDueBoards(boards, 0, 5).map((b) => b.token)).toEqual(['b', 'a']);
+  });
+});
+
+describe('the board sweep', () => {
+  const saved = { keywords: config.keywords, titles: config.googleSearchKeywords };
+  afterEach(() => {
+    config.keywords = saved.keywords;
+    config.googleSearchKeywords = saved.titles;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const posting = (company: string, id: number, title: string) => ({
+    hostedUrl: `https://jobs.lever.co/${company}/${id}`,
+    text: title,
+    createdAt: Date.now() - 3_600_000,
+    categories: { location: 'Remote' },
+    description: '<p>body</p>',
+  });
+  // Lever answers each board with its whole list; every other request (the global searches) gets nothing.
+  const serveBoards = (titles: string[]) =>
+    vi.stubGlobal('fetch', async (url: string) => {
+      const company = /api\.lever\.co\/v0\/postings\/([^?]+)/.exec(url)?.[1];
+      const body = company ? titles.map((title, i) => posting(company, i, title)) : { jobs: [] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+  const sweep = async (boardCount: number) => {
+    const boards = Array.from({ length: boardCount }, (_, i) => ({
+      provider: 'lever',
+      token: `co${i}`,
+      lastPolledAt: 0,
+      misses: 0,
+      etag: null,
+    }));
+    vi.mocked(api.listBoards).mockResolvedValue(boards);
+    const logged = vi.spyOn(fmt.atsSweep, 'log');
+    const broken = vi.spyOn(fmt.atsProviderBroken, 'log');
+    const source = atsHandler.listSource;
+    if (source?.kind !== LIST_SOURCE.feed) throw new Error('the ATS handler lists from a feed');
+    const links = await source.fetchLinks('https://ats.local/boards');
+    return { links, swept: logged.mock.calls[0]?.[0], broken };
+  };
+
+  it('keeps the wanted postings and still counts every one a board answered with', async () => {
+    config.keywords = ['frontend'];
+    config.googleSearchKeywords = [];
+    serveBoards(['Account Executive', 'Frontend Engineer', 'Office Manager']);
+    const { links, swept } = await sweep(2);
+    expect(links.sort()).toEqual(['https://jobs.lever.co/co0/1', 'https://jobs.lever.co/co1/1']);
+    expect(swept).toMatchObject({ postings: 6, matching: 2 });
+  });
+
+  // Boards full of postings for other roles are a healthy vendor, not a payload that changed shape.
+  it('does not call a vendor broken when its boards answer with postings none of which match', async () => {
+    config.keywords = ['frontend'];
+    config.googleSearchKeywords = [];
+    serveBoards(['Account Executive', 'Office Manager']);
+    const { links, swept, broken } = await sweep(__testing.BROKEN_PROVIDER_MIN_BOARDS);
+    expect(links).toEqual([]);
+    expect(swept).toMatchObject({
+      postings: 2 * __testing.BROKEN_PROVIDER_MIN_BOARDS,
+      matching: 0,
+    });
+    expect(broken).not.toHaveBeenCalled();
   });
 });

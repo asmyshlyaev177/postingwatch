@@ -146,10 +146,9 @@ export function useJobStream(q: string): void {
       // An event carries the row, not the facts beside it, so an open job's page fetches itself again.
       void client.invalidateQueries({ queryKey: jobKey(eventJobId(event)) });
       clearTimeout(timer);
+      // Site and handler health wait for the run's end instead (useFetchRun).
       timer = setTimeout(() => {
         void client.invalidateQueries({ queryKey: ['counts'] });
-        void client.invalidateQueries({ queryKey: ['site-health'] });
-        void client.invalidateQueries({ queryKey: ['handler-health'] });
       }, COUNTS_DEBOUNCE_MS);
     };
     // Health is read on every opening: the model may have gone down while nothing listened,
