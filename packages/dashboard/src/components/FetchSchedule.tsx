@@ -27,7 +27,7 @@ function describeSchedule(schedule: Schedule | undefined): string {
   return `Next run ${at}`;
 }
 
-/** How often the API starts runs of its own, and the switch that arms it, left of Log. */
+/** How often the API starts runs of its own, and the switch that arms it, right of Run. */
 export function FetchSchedule({ outcome }: { outcome: FetchRunState['outcome'] }) {
   const { schedule, save } = useFetchSchedule(outcome);
   // Null shows the stored interval; a refused save keeps what was set, to correct it.

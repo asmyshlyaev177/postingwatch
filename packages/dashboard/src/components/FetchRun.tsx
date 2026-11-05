@@ -41,11 +41,11 @@ export function FetchRun() {
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {/* Log before Run, and Run and the status at one width each: the group sits at the
-          header's right edge, so nothing that comes, goes or changes moves Run. */}
-      <FetchSchedule outcome={state.outcome} />
+      {/* Log before Run, and Run, the schedule and the status at one width each: the group
+          sits at the header's right edge, so nothing that comes, goes or changes moves Run. */}
       {lines.length > 0 && <LogButton onOpen={() => setOpen(true)} />}
       <RunButton running={running} onStart={start} onStop={stop} />
+      <FetchSchedule outcome={state.outcome} />
       <RunStatus
         outcome={state.outcome}
         startedAt={state.startedAt}

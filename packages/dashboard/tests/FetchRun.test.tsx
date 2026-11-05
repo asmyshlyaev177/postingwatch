@@ -23,7 +23,7 @@ vi.mock('#src/api.js', () => ({
   },
   startFetchRun: api.start,
   stopFetchRun: api.stop,
-  // The schedule beside Log has its own test (FetchSchedule.test.tsx).
+  // The schedule beside Run has its own test (FetchSchedule.test.tsx).
   getFetchSchedule: () => Promise.resolve({ everyMinutes: 60, enabled: false, nextRunAt: null }),
   putFetchSchedule: vi.fn(),
 }));
@@ -159,13 +159,13 @@ describe('the run control', () => {
   });
 
   // Log appears with the first line; to the left of Run, it moves nothing Run sits by.
-  it('puts the schedule, then Log, before Run', async () => {
+  it('puts Log before Run and the schedule after it', async () => {
     render(<FetchRun />);
     await stream(frame({ outcome: 'finished', exitCode: 0, lines: ['[run] finished (exit 0)'] }));
     const names = screen
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim());
-    expect(names).toEqual(['Start schedule', 'Log', 'Run']);
+    expect(names).toEqual(['Log', 'Run', 'Start schedule']);
   });
 
   it('offers Run while idle and Stop while a run is in flight', async () => {
