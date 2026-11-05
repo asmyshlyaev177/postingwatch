@@ -177,10 +177,10 @@ describe('a Check New run', () => {
       { status: ['passed'], q: '', days: 7, limit: 200, before: undefined },
       { status: ['passed'], q: '', days: 7, limit: 200, before: 4 },
     ]);
-    await waitFor(() => expect(status()).toBe('Checked 4: 4 opened'));
+    await waitFor(() => expect(status()).toBe('Checked 4'));
   });
 
-  it('marks a row read once its tab opened, and counts each outcome in words', async () => {
+  it('marks a row read once its tab opened, and names only the failures in the summary', async () => {
     vi.useFakeTimers();
     pages([job(6), job(5), job(4), job(3), job(2), job(1)]);
     show();
@@ -210,9 +210,7 @@ describe('a Check New run', () => {
     }
     await settle();
 
-    expect(status()).toBe(
-      'Checked 6: 1 kept open, 1 closed, 1 not read, 1 opened, 1 skipped, 1 failed: no tab',
-    );
+    expect(status()).toBe('Checked 6: 1 failed: no tab');
     expect(readIds().sort((a, b) => a - b)).toEqual([3, 4, 5, 6]);
   });
 
@@ -248,7 +246,7 @@ describe('a Check New run', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     await answer(0, OPENED);
 
-    await waitFor(() => expect(status()).toBe('Stopped after 1 of 3: 1 opened'));
+    await waitFor(() => expect(status()).toBe('Stopped after 1 of 3'));
     expect(checks()).toHaveLength(1);
     expect(readIds()).toEqual([3]);
     expect(checkNew()).toBeTruthy();
@@ -271,7 +269,7 @@ describe('a Check New run', () => {
     expect(readIds()).toEqual([]);
 
     await fromBridge(result);
-    await waitFor(() => expect(status()).toBe('Checked 1: 1 opened'));
+    await waitFor(() => expect(status()).toBe('Checked 1'));
   });
 });
 
@@ -347,7 +345,7 @@ describe('a Check New run, clicked twice', () => {
     await answer(0, OPENED);
     await waitFor(() => expect(checks()).toHaveLength(2));
     await answer(1, OPENED);
-    await waitFor(() => expect(status()).toBe('Checked 2: 2 opened'));
+    await waitFor(() => expect(status()).toBe('Checked 2'));
   });
 });
 
@@ -405,7 +403,7 @@ describe('a Check New run and the read marks', () => {
     expect(checks().map((c) => c.jobId)).toEqual([3, 1]);
     await answer(1, OPENED);
 
-    await waitFor(() => expect(status()).toBe('Checked 3: 2 opened, 1 skipped'));
+    await waitFor(() => expect(status()).toBe('Checked 3'));
   });
 });
 
@@ -428,9 +426,7 @@ describe('a Check New run that keeps failing', () => {
     ]);
 
     await waitFor(() =>
-      expect(status()).toBe(
-        'Stopped after 6 of 7: 1 opened, 5 failed: Extension context invalidated',
-      ),
+      expect(status()).toBe('Stopped after 6 of 7: 5 failed: Extension context invalidated'),
     );
     expect(checks()).toHaveLength(6);
   });

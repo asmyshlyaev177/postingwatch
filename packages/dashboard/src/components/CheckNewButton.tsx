@@ -1,19 +1,9 @@
 import { daysOf, useDashboardState } from '../hooks/useDashboardState';
-import { doneOf, useCheckNew, type CheckRun, type Outcome } from '../hooks/useCheckNew';
+import { doneOf, useCheckNew, type CheckRun } from '../hooks/useCheckNew';
 import { useExtensionState, type ExtensionState } from '../lib/extension-bridge';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { DisabledButton } from './DisabledButton';
-
-// "not read", never "unread": the list's read marks own that word. The order is the summary's.
-const OUTCOME_WORDS: Record<Outcome, string> = {
-  kept: 'kept open',
-  closed: 'closed',
-  unread: 'not read',
-  opened: 'opened',
-  skipped: 'skipped',
-  failed: 'failed',
-};
 
 const CHECK_NEW_PURPOSE =
   "Open and check new postings: LinkedIn tabs that don't match your work types close by themselves.";
@@ -26,18 +16,17 @@ const reasonOf = (state: Exclude<ExtensionState, 'ready'>): string =>
     refused: `${CHECK_NEW_PURPOSE} The extension's API URL is set to another address; set it to ${location.origin} in the extension's popup.`,
   })[state];
 
-/** "Checked 12: 5 kept open, 4 closed, 3 failed: <error>", counts adding up to the rows handled. */
+/** "Checked 12", or "Checked 12: 3 failed: <error>"; failures are the only count the header has room for. */
 function summaryOf(run: Extract<CheckRun, { phase: 'finished' }>): string {
   if (run.total === 0) return 'Nothing new';
   const head = run.isStopped
     ? `Stopped after ${doneOf(run)} of ${run.total}`
     : `Checked ${doneOf(run)}`;
-  const parts = (Object.keys(OUTCOME_WORDS) as Outcome[])
-    .filter((outcome) => run.counts[outcome] > 0)
-    .map((outcome) => `${run.counts[outcome]} ${OUTCOME_WORDS[outcome]}`);
-  // Failed is the last part, so the error reads as its reason.
-  const error = run.counts.failed > 0 && run.lastError ? `: ${run.lastError}` : '';
-  return parts.length > 0 ? `${head}: ${parts.join(', ')}${error}` : head;
+  const { failed } = run.counts;
+  if (failed === 0) return head;
+  return run.lastError
+    ? `${head}: ${failed} failed: ${run.lastError}`
+    : `${head}: ${failed} failed`;
 }
 
 function statusOf(run: CheckRun): string {

@@ -171,7 +171,7 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 - Rows are marked read as their tab opens, never up front: a stopped or failed run leaves the rest bold. A `failed` or `skipped` check opened no tab and stays unread.
 - The pause of a random 2-3 s follows an outcome in core's `LINKEDIN_OUTCOMES`, never a row's `site`: the extension decides what a LinkedIn check is. The tabs load on the reader's own signed-in account, and a burst of loads is what LinkedIn's automation checks look for; the fetcher's second look paces the same way.
 - 3 failures in a row (`MAX_FAILURES_IN_A_ROW`) end the run: the extension or the API is gone, and every further row would fail the same way. The summary names the last failure's error.
-- The summary counts every row handled ("Checked 12: 5 kept open, 4 closed, 1 not read, 1 opened, 1 skipped"), "Stopped after 3 of 40: …" when ended early, "Nothing new" when nothing was unread. It says "not read" because the list's read marks own the word "unread".
+- The summary counts the rows handled and names only the failures ("Checked 12", "Checked 12: 2 failed: <error>"), "Stopped after 3 of 40" when ended early, "Nothing new" when nothing was unread. The per-outcome counts were cut on 2026-11-05 to keep the header to one line.
 - A check with no answer fails after 60 s, twice the 30 s the extension may spend reading a LinkedIn page.
 - The run never refetches the list: a dropped row's status reaches it through the event stream.
 
