@@ -768,6 +768,15 @@ describe('checking a row the dashboard sends', () => {
     expect(browser.created).toEqual([{ id: 100, url, active: false }]);
   });
 
+  it('reaches the API when the popup saved its URL with a trailing slash', async () => {
+    // `//api/...` falls to the dashboard's catch-all and answers HTML, which no JSON read survives.
+    browser.local.apiUrl = `${DEFAULT_API_URL}/`;
+    const url = 'https://boards.greenhouse.io/acme/jobs/123';
+    api.hold(7, url);
+    expect(await check(7)).toEqual({ outcome: 'opened' });
+    expect(api.requests).toContain('GET /api/jobs/7');
+  });
+
   it('fails, opening nothing, for a job not on record, an API out of reach or a URL that is not http', async () => {
     api.hold(8, new TypeError('fetch failed'));
     api.hold(9, 'javascript:alert(1)');

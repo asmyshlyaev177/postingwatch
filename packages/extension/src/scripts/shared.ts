@@ -90,7 +90,9 @@ export function tallySend(
 
 export async function getApiUrl(): Promise<string> {
   const { apiUrl } = await chrome.storage.local.get('apiUrl');
-  return typeof apiUrl === 'string' && apiUrl ? apiUrl : DEFAULT_API_URL;
+  // Callers append `/api/...`; a saved trailing slash made `//api/...`, which the dashboard's catch-all answers with HTML.
+  const saved = typeof apiUrl === 'string' ? apiUrl.trim().replace(/\/+$/, '') : '';
+  return saved || DEFAULT_API_URL;
 }
 
 /** The classifier's settings a job card is covered by. */
