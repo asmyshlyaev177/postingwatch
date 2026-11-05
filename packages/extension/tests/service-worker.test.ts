@@ -2,12 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import type {
+  JobDetail,
   JobFacts,
   PlacesRequest,
   PlaceVerdicts,
   SubmitResult,
 } from '@postingwatch/api/contract';
+import type { CheckOutcome } from '@postingwatch/core/extension-bridge';
+import { DEFAULT_API_URL } from '#src/scripts/shared.js';
 import type {
+  CheckMessage,
   JobMessage,
   JobReply,
   PlacesMessage,
@@ -18,10 +22,13 @@ import type {
 
 // The real service worker, run against a fake Chrome, a fake IndexedDB and a fake PostingWatch API.
 
-type Message = JobMessage | PlacesMessage | SentKeysMessage;
-type Reply = JobReply | PlacesReply | SentKeysReply;
-type Listener = (message: Message, sender: unknown, reply: (reply: Reply) => void) => boolean;
+type Message = JobMessage | PlacesMessage | SentKeysMessage | CheckMessage;
+type Reply = JobReply | PlacesReply | SentKeysReply | CheckOutcome | boolean;
+/** The part of Chrome's MessageSender the worker reads. */
+type Sender = { origin?: string; url?: string; tab?: { id: number } };
+type Listener = (message: Message, sender: Sender, reply: (reply: Reply) => void) => boolean;
 type AlarmListener = (alarm: { name: string }) => void;
+type Tab = { id: number; url: string; active: boolean };
 
 function posting(id: string): JobFacts {
   return {
@@ -41,7 +48,12 @@ const KEEP_SENT_MS = 30 * 24 * 60 * 60 * 1000;
 const KEEP_KEYS_MS = 3 * 24 * 60 * 60 * 1000;
 const POLL_ALARM = 'poll';
 const QUEUED: SubmitResult = { status: 'queued', id: 1, ghost: { verdict: 'clear', signals: [] } };
-const KNOWN: SubmitResult = { status: 'known', id: 1, ghost: { verdict: 'clear', signals: [] } };
+const KNOWN: SubmitResult = {
+  status: 'known',
+  id: 1,
+  ghost: { verdict: 'clear', signals: [] },
+  jobStatus: 'passed',
+};
 
 /** One chrome.storage area, handing out copies as Chrome does. */
 function fakeStorageArea() {
@@ -64,6 +76,12 @@ function fakeChrome() {
   let badge = '';
   let onMessage: Listener | undefined;
   let onAlarm: AlarmListener | undefined;
+  let onTabRemoved: ((tabId: number) => void) | undefined;
+  const created: Tab[] = [];
+  const removed: number[] = [];
+  let nextTabId = 100;
+  const ask = <T extends Reply>(message: Message, sender: Sender = {}) =>
+    new Promise<T>((reply) => onMessage!(message, sender, reply as (reply: Reply) => void));
   const chrome = {
     runtime: {
       onMessage: {
@@ -76,6 +94,27 @@ function fakeChrome() {
     action: {
       setBadgeText: async ({ text }: { text: string }) => {
         badge = text;
+      },
+    },
+    tabs: {
+      create: async ({ url, active }: { url: string; active: boolean }) => {
+        const tab = { id: nextTabId++, url, active };
+        created.push(tab);
+        return tab;
+      },
+      // Chrome rejects a tab id it no longer has.
+      get: async (tabId: number) => {
+        const tab = created.find((t) => t.id === tabId && !removed.includes(t.id));
+        if (!tab) throw new Error(`No tab with id: ${tabId}.`);
+        return { ...tab };
+      },
+      remove: async (tabId: number) => {
+        removed.push(tabId);
+      },
+      onRemoved: {
+        addListener: (listener: (tabId: number) => void) => {
+          onTabRemoved = listener;
+        },
       },
     },
     alarms: {
@@ -92,11 +131,25 @@ function fakeChrome() {
     session: session.items,
     local: local.items,
     badge: () => badge,
+    /** The tabs the worker opened, and the ids of those it closed. */
+    created,
+    removed,
     /** What the content script does with the posting open on the page. */
-    send: (facts: JobFacts, cardKey?: string) =>
-      new Promise<JobReply>((reply) =>
-        onMessage!({ type: 'job', facts, cardKey }, {}, reply as (reply: Reply) => void),
+    send: (facts: JobFacts, cardKey?: string) => ask<JobReply>({ type: 'job', facts, cardKey }),
+    /** The same, from the content script in one tab. */
+    sendFrom: (tabId: number, facts: JobFacts) =>
+      ask<JobReply>(
+        { type: 'job', facts },
+        { origin: 'https://www.linkedin.com', tab: { id: tabId } },
       ),
+    /** A message from the bridge script, or from a LinkedIn page, as this sender. */
+    ask,
+    /** The user closing a tab. */
+    closeTab: (tabId: number) => onTabRemoved!(tabId),
+    /** The user switching to a tab. */
+    activate: (tabId: number) => {
+      for (const tab of created) tab.active = tab.id === tabId;
+    },
     /** What the content script asks of the places its cards show. */
     judge: (request: PlacesRequest) =>
       new Promise<PlacesReply>((reply) =>
@@ -118,6 +171,8 @@ function fakeApi() {
   const posted: string[] = [];
   const judged: unknown[] = [];
   const held: { resolve: (res: Response) => void; reject: (err: Error) => void }[] = [];
+  // The rows GET /api/jobs/:id answers with; an Error is an API that cannot be reached.
+  const jobs = new Map<number, Partial<JobDetail> | Error>();
   const next = () => {
     const request = held.shift();
     if (!request) throw new Error('no send is waiting for an answer');
@@ -125,6 +180,9 @@ function fakeApi() {
   };
   return {
     requests,
+    /** A job on record, by id and stored URL: a passed row with that one address, unless told otherwise. */
+    hold: (id: number, url: string | Error, row: Partial<JobDetail> = {}) =>
+      jobs.set(id, url instanceof Error ? url : { id, status: 'passed', url, urls: [url], ...row }),
     /** The URL of each posting POSTed, in order. */
     posted,
     fetch: (input: string, init?: RequestInit): Promise<Response> => {
@@ -138,6 +196,13 @@ function fakeApi() {
       if (method === 'POST' && pathname === '/api/places') {
         judged.push(JSON.parse(String(init?.body)));
         return new Promise((resolve, reject) => held.push({ resolve, reject }));
+      }
+      const jobId = /^\/api\/jobs\/(\d+)$/.exec(pathname)?.[1];
+      if (method === 'GET' && jobId) {
+        const row = jobs.get(Number(jobId));
+        if (row instanceof Error) return Promise.reject(row);
+        if (row === undefined) return Promise.resolve(Response.json({}, { status: 404 }));
+        return Promise.resolve(Response.json(row));
       }
       return Promise.resolve(Response.json({}));
     },
@@ -517,5 +582,236 @@ describe('the card keys of postings sent', () => {
     expect(await sendAnswered(P1, QUEUED, K1)).toMatchObject({ ok: true, status: 'queued' });
     expect(sentUrls()).toEqual([P1.url]);
     expect(await sentKeys(K1)).toEqual({ ok: false });
+  });
+});
+
+// The dashboard's Check New, through the bridge script on its page.
+describe('checking a row the dashboard sends', () => {
+  // Pinned here, not imported, like SETTLE_MS.
+  const CHECK_WAIT_MS = 25_000;
+  const DASHBOARD: Sender = {
+    origin: new URL(DEFAULT_API_URL).origin,
+    url: `${DEFAULT_API_URL}/jobs?tab=sent`,
+    tab: { id: 1 },
+  };
+  const JOB_ID = 42;
+  // The fetcher keeps the country subdomain's slug link; the content script reads only the id form.
+  const STORED = 'https://uk.linkedin.com/jobs/view/react-dev-at-acme-4487248728';
+  const OPENED = 'https://www.linkedin.com/jobs/view/4487248728/';
+  const READ = posting('4487248728');
+  const answerKnown = (jobStatus: 'dropped' | 'passed', id = JOB_ID): SubmitResult => ({
+    status: 'known',
+    id,
+    ghost: null,
+    jobStatus,
+  });
+
+  const check = (jobId = JOB_ID, sender = DASHBOARD) =>
+    browser.ask<CheckOutcome>({ type: 'check-job', jobId }, sender);
+  const isCheckTab = (tabId: number) =>
+    browser.ask<boolean>(
+      { type: 'is-check-tab' },
+      { origin: 'https://www.linkedin.com', tab: { id: tabId } },
+    );
+
+  /** The check opened its tab; the content script there reads the posting and the API answers. */
+  async function readInCheckTab(result: SubmitResult): Promise<number> {
+    const [tab] = browser.created;
+    const reply = browser.sendFrom(tab!.id, READ);
+    await settle();
+    api.answer(result);
+    await settle();
+    expect(await reply).toMatchObject({ ok: true, status: result.status });
+    return tab!.id;
+  }
+
+  beforeEach(() => {
+    api.hold(JOB_ID, STORED);
+  });
+
+  it('opens the LinkedIn posting by its id link in a tab behind, and closes it once the API drops it', async () => {
+    const outcome = check();
+    await settle();
+    expect(browser.created).toEqual([{ id: 100, url: OPENED, active: false }]);
+
+    const tabId = await readInCheckTab(answerKnown('dropped'));
+    expect(await outcome).toEqual({ outcome: 'closed' });
+    expect(browser.removed).toEqual([tabId]);
+    expect(api.posted).toEqual([READ.url]);
+  });
+
+  it('keeps the tab of a posting that still passes', async () => {
+    const outcome = check();
+    await settle();
+    await readInCheckTab(answerKnown('passed'));
+    expect(await outcome).toEqual({ outcome: 'kept' });
+    expect(browser.removed).toEqual([]);
+  });
+
+  it('keeps the tab of a posting the API did not have', async () => {
+    const outcome = check();
+    await settle();
+    await readInCheckTab(QUEUED);
+    expect(await outcome).toEqual({ outcome: 'kept' });
+    expect(browser.removed).toEqual([]);
+  });
+
+  // The read merged into another job, so the drop says nothing about the row the dashboard sent.
+  it('keeps the tab when the API answers about another job', async () => {
+    const outcome = check();
+    await settle();
+    await readInCheckTab(answerKnown('dropped', JOB_ID + 1));
+    expect(await outcome).toEqual({ outcome: 'kept' });
+    expect(browser.removed).toEqual([]);
+  });
+
+  it('skips a row that no longer passes at its turn, opening nothing', async () => {
+    api.hold(JOB_ID, STORED, { status: 'dropped' });
+    expect(await check()).toEqual({ outcome: 'skipped' });
+    expect(browser.created).toEqual([]);
+  });
+
+  it('opens the LinkedIn address among the job’s addresses when its url is another board’s', async () => {
+    const board = 'https://boards.greenhouse.io/acme/jobs/123';
+    api.hold(JOB_ID, board, { urls: [board, STORED] });
+    const outcome = check();
+    await settle();
+    expect(browser.created).toEqual([{ id: 100, url: OPENED, active: false }]);
+
+    await readInCheckTab(answerKnown('dropped'));
+    expect(await outcome).toEqual({ outcome: 'closed' });
+  });
+
+  it('keeps the tab the user switched to, though the API dropped its posting', async () => {
+    const outcome = check();
+    await settle();
+    browser.activate(browser.created[0]!.id);
+    await readInCheckTab(answerKnown('dropped'));
+    expect(await outcome).toEqual({ outcome: 'kept' });
+    expect(browser.removed).toEqual([]);
+  });
+
+  it('answers kept when Chrome cannot close the tab', async () => {
+    browser.chrome.tabs.remove = () => Promise.reject(new Error('Tabs cannot be edited right now'));
+    const outcome = check();
+    await settle();
+    await readInCheckTab(answerKnown('dropped'));
+    expect(await outcome).toEqual({ outcome: 'kept' });
+  });
+
+  it('answers closed when the wait runs out while Chrome is closing the tab', async () => {
+    let release = () => {};
+    browser.chrome.tabs.remove = (tabId: number) =>
+      new Promise<void>((resolve) => {
+        release = () => {
+          browser.removed.push(tabId);
+          resolve();
+        };
+      });
+    const outcome = check();
+    await settle();
+    const tabId = await readInCheckTab(answerKnown('dropped'));
+    await vi.advanceTimersByTimeAsync(2 * CHECK_WAIT_MS);
+    release();
+    expect(await outcome).toEqual({ outcome: 'closed' });
+    expect(browser.removed).toEqual([tabId]);
+  });
+
+  it('leaves the tab open, unread, when no posting comes from it in time', async () => {
+    let result: CheckOutcome | undefined;
+    void check().then((outcome) => (result = outcome));
+    await settle();
+    await vi.advanceTimersByTimeAsync(CHECK_WAIT_MS - 1);
+    expect(result).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual({ outcome: 'unread' });
+    expect(browser.removed).toEqual([]);
+  });
+
+  it('answers unread when the user closes the tab first', async () => {
+    const outcome = check();
+    await settle();
+    browser.closeTab(browser.created[0]!.id);
+    expect(await outcome).toEqual({ outcome: 'unread' });
+    expect(browser.removed).toEqual([]);
+  });
+
+  it('goes on waiting when that tab sends another posting', async () => {
+    let result: CheckOutcome | undefined;
+    void check().then((outcome) => (result = outcome));
+    await settle();
+    const other = browser.sendFrom(browser.created[0]!.id, P1);
+    await settle();
+    api.answer(answerKnown('dropped'));
+    await settle();
+    await other;
+    expect(result).toBeUndefined();
+
+    await readInCheckTab(answerKnown('dropped'));
+    expect(result).toEqual({ outcome: 'closed' });
+  });
+
+  it('sends a posting read earlier this session to the API again, and goes by the new answer', async () => {
+    await sendAnswered(READ, answerKnown('passed'));
+    const outcome = check();
+    await settle();
+    await readInCheckTab(answerKnown('dropped'));
+    expect(api.posted).toEqual([READ.url, READ.url]);
+    expect(await outcome).toEqual({ outcome: 'closed' });
+  });
+
+  it('only opens a posting on another board, in a tab behind', async () => {
+    const url = 'https://boards.greenhouse.io/acme/jobs/123';
+    api.hold(7, url);
+    expect(await check(7)).toEqual({ outcome: 'opened' });
+    expect(browser.created).toEqual([{ id: 100, url, active: false }]);
+  });
+
+  it('fails, opening nothing, for a job not on record, an API out of reach or a URL that is not http', async () => {
+    api.hold(8, new TypeError('fetch failed'));
+    api.hold(9, 'javascript:alert(1)');
+    for (const jobId of [404, 8, 9]) {
+      expect(await check(jobId)).toMatchObject({ outcome: 'failed' });
+    }
+    expect(browser.created).toEqual([]);
+  });
+
+  it('tells which tab is a pending check’s, and no other', async () => {
+    void check();
+    await settle();
+    const tabId = browser.created[0]!.id;
+    expect(await isCheckTab(tabId)).toBe(true);
+    expect(await isCheckTab(tabId + 1)).toBe(false);
+
+    await readInCheckTab(answerKnown('passed'));
+    expect(await isCheckTab(tabId)).toBe(false);
+  });
+
+  it('answers only the page served from the API’s own origin', async () => {
+    const otherPage: Sender = {
+      origin: 'http://localhost:5173',
+      url: 'http://localhost:5173/',
+      tab: { id: 3 },
+    };
+    expect(await browser.ask<boolean>({ type: 'dashboard-hello' }, DASHBOARD)).toBe(true);
+    expect(await browser.ask<boolean>({ type: 'dashboard-hello' }, { url: DASHBOARD.url })).toBe(
+      true,
+    );
+    expect(await browser.ask<boolean>({ type: 'dashboard-hello' }, otherPage)).toBe(false);
+    expect(await check(JOB_ID, otherPage)).toMatchObject({ outcome: 'failed' });
+
+    // The popup's API URL moves the dashboard with it.
+    browser.local.apiUrl = 'http://localhost:5173';
+    expect(await browser.ask<boolean>({ type: 'dashboard-hello' }, DASHBOARD)).toBe(false);
+    expect(await check(JOB_ID, DASHBOARD)).toMatchObject({ outcome: 'failed' });
+    expect(browser.created).toEqual([]);
+    expect(api.requests.filter((r) => r.startsWith('GET /api/jobs/'))).toEqual([]);
+  });
+
+  it('refuses a job id that is not a positive integer', async () => {
+    expect(await check(-1)).toMatchObject({ outcome: 'failed' });
+    expect(await check(1.5)).toMatchObject({ outcome: 'failed' });
+    expect(browser.created).toEqual([]);
   });
 });

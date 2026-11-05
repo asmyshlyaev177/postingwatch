@@ -43,10 +43,6 @@ export function countOf(counts: JobCounts, filter: Filter): number {
   return statuses.reduce((sum, status) => sum + byStatus[status], 0);
 }
 
-/** A row is new while it is younger than the highlight window. */
-export const isFresh = (job: Job, minutes: number, now: number): boolean =>
-  now - job.createdAt < minutes * 60_000;
-
 /** The oldest row loaded. Every page after it is fetched relative to this id,
  *  never to a row count, so a row arriving at the head shifts nothing. */
 const oldestLoadedId = (pages: JobsPage[]): number | undefined => pages.at(-1)?.items.at(-1)?.id;

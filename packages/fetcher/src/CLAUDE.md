@@ -103,6 +103,7 @@ SeleniumBase picks the port, so a live browser's address exists only in the memo
 - `/home/neko/.cache` must belong to `neko`: owned by root, it left Mesa without a shader cache, and each Brave launch cost 3.1 CPU-seconds instead of 2.5.
 - Host networking shares the X server's abstract socket, so a second container needs its own `DISPLAY`; the container cannot open the desktop's `:0`.
 - The API checks the machine and builds the image on a settings save that turns the container on or changes its GPU, and at API start when it is on (`browser-container-deps.ts`), so the first fetch does not wait minutes on a silent build. `docker build --progress=plain` streams its lines through `spawn`; `execFile`'s 1 MB buffer cut a cold build off.
+- `ensureBrowserContainer` runs the whole start on its first call in a process; after that a call costs one neko `/health` probe and starts the container again only when neko does not answer. The long-lived API's start route needs that, since the user, a fetch run's exit or docker can stop the container under it; concurrent callers share one start.
 - The API stops the container when it exits (`docker stop --time 10`, which lets supervisord close Brave so the profile is written), when this API ever had it on or the setting has it on now. The e2e suite's scratch APIs run with it off and stopped the user's container on every exit until 2026-10-28. A killed API leaves it running and the next start reuses it.
 
 ## Stealth is subtraction

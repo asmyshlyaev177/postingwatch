@@ -36,7 +36,7 @@ const PLACES = ['United Kingdom', 'Ramat Gan', 'Prague'];
 
 type StorageListener = (changes: Record<string, unknown>, area: string) => void;
 
-function fakeChrome(coverSettings: CoverSettings) {
+function fakeChrome(coverSettings: CoverSettings, isCheckTab: boolean) {
   const local: Record<string, unknown> = { coverSettings };
   const listeners: StorageListener[] = [];
   const asked: PlacesMessage[] = [];
@@ -53,6 +53,7 @@ function fakeChrome(coverSettings: CoverSettings) {
           cardKeys.push((message as JobMessage).cardKey);
           return Promise.resolve<JobReply>({ ok: true, status: 'queued', ghost: null });
         }
+        if (message.type === 'is-check-tab') return Promise.resolve(isCheckTab);
         if (message.type === 'sent-keys') {
           askedKeys.push((message as SentKeysMessage).keys);
           return new Promise<SentKeysReply>((reply) => keysWaiting.push(reply));
@@ -106,8 +107,8 @@ const settle = () => vi.advanceTimersByTimeAsync(SETTLE_MS);
 /** LinkedIn redraws part of the list. */
 const redraw = () => document.body.append(document.createElement('div'));
 
-async function openPage(settings = SETTINGS): Promise<void> {
-  browser = fakeChrome(settings);
+async function openPage(settings = SETTINGS, isCheckTab = false): Promise<void> {
+  browser = fakeChrome(settings, isCheckTab);
   vi.stubGlobal('chrome', browser.chrome);
   vi.resetModules();
   await import('#src/scripts/content.js');
@@ -123,6 +124,7 @@ beforeEach(() => {
 
 afterEach(() => {
   history.replaceState(null, '', '/');
+  Reflect.deleteProperty(document, 'visibilityState');
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -294,6 +296,49 @@ describe('the notice about the posting the URL names', () => {
     await openPage();
     await vi.advanceTimersByTimeAsync(SETTLE_MS + UNREAD_GRACE_MS + SETTLE_MS);
     expect(notice()).toBeNull();
+  });
+});
+
+// The dashboard's Check New opens each LinkedIn posting in a tab behind the one looked at.
+describe('a posting open in a tab behind', () => {
+  const ID = '4487248728';
+
+  async function openBehind(isCheckTab: boolean): Promise<void> {
+    history.replaceState(null, '', `/jobs/view/${ID}/`);
+    document.body.innerHTML = keyedPaneBody(ID);
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    await openPage(SETTINGS, isCheckTab);
+  }
+
+  it('is sent from a tab the worker opened to check it', async () => {
+    await openBehind(true);
+    await settle();
+    await settle();
+    expect(browser.sent.map((facts) => facts.url)).toEqual([
+      `https://www.linkedin.com/jobs/view/${ID}/`,
+    ]);
+  });
+
+  // A kept tab the user goes on browsing in is an ordinary tab again.
+  it('is the only posting a check tab sends while hidden', async () => {
+    await openBehind(true);
+    await settle();
+    await settle();
+    const other = '4000000099';
+    history.replaceState(null, '', `/jobs/search-results/?currentJobId=${other}`);
+    document.body.innerHTML = keyedPaneBody(other);
+    await settle();
+    await settle();
+    expect(browser.sent.map((facts) => facts.url)).toEqual([
+      `https://www.linkedin.com/jobs/view/${ID}/`,
+    ]);
+  });
+
+  it('is not sent from any other tab', async () => {
+    await openBehind(false);
+    await settle();
+    await settle();
+    expect(browser.sent).toEqual([]);
   });
 });
 

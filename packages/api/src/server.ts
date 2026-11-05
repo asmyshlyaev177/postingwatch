@@ -59,6 +59,7 @@ import type { BrowserContainerStatus, MonitorList, OpenedBrowser } from './contr
 import {
   getBrowserContainerStatus,
   readBrowserContainerStatus,
+  startBrowserContainer,
   startBrowserContainerRefresh,
 } from './container-build.js';
 import { readFetchRun, startFetchRun, stopFetchRun } from './fetch-run.js';
@@ -177,6 +178,8 @@ export function createApp(hooks: ServerHooks = {}): App {
     const result: SubmitResult = submitJob(facts);
     hooks.onSubmitted?.();
     if (result.status === 'queued') hooks.onQueued?.(result.id);
+    // A later reader's work types may have filled or dropped the job: its row may read differently.
+    else if (result.id !== null) hooks.onRechecked?.(result.id);
     res.status(202).json(result);
   });
 
@@ -333,18 +336,39 @@ export function createApp(hooks: ServerHooks = {}): App {
     res.json(body);
   });
 
+  const CONTAINER_OFF_ERROR = 'The browser container is off; pick a GPU in Settings first.';
+
   // JSON only, like the run control: a first build downloads ~5 GB.
   app.post('/api/browser-container/build', (req, res) => {
     if (!requireJson(req, res)) return;
     if (config.browserContainer === 'off') {
-      res
-        .status(400)
-        .json({ error: 'The browser container is off; pick a GPU in Settings first.' });
+      res.status(400).json({ error: CONTAINER_OFF_ERROR });
       return;
     }
     startBrowserContainerRefresh();
     const body: BrowserContainerStatus = getBrowserContainerStatus();
     res.status(202).json(body);
+  });
+
+  // Answers once neko does, so the tab the dashboard opens next finds the view, not a refused port.
+  app.post('/api/browser-container/start', async (req, res) => {
+    if (!requireJson(req, res)) return;
+    if (config.browserContainer === 'off') {
+      res.status(400).json({ error: CONTAINER_OFF_ERROR });
+      return;
+    }
+    // As the status route reads it: a mode set by hand in settings.jsonc has no check run yet.
+    const { state } = readBrowserContainerStatus();
+    if (state !== 'ready') {
+      res.status(409).json({ error: `The browser image is not ready yet (${state}).` });
+      return;
+    }
+    try {
+      await startBrowserContainer();
+      res.status(204).end();
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // ── The ATS board registry: the fetcher's, kept here so it outlives the URL record

@@ -345,7 +345,7 @@ describe('the database file', () => {
       { url: A, text: 'React', location: 'Dublin', workTypes: ['hybrid'] },
       { url: B, text: 'React' },
     ]);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(10);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(12);
   });
 
   // Version 9 added list_pages; a version-8 store is the one in use on 2026-10-23.
@@ -361,7 +361,7 @@ describe('the database file', () => {
     recordListPages([B], 1);
     expect(listPageReadAt(B)).toBe(1);
     expect(knownUrls()).toEqual([A]);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(10);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(12);
   });
 
   // Version 10 added the counts index; a version-9 store is the one in use on 2026-11-04.
@@ -379,7 +379,210 @@ describe('the database file', () => {
       .all() as Array<{ name: string }>;
     expect(indexes.map((i) => i.name)).toContain('jobs_counts');
     expect(knownUrls()).toEqual([A]);
-    expect(getDb().pragma('user_version', { simple: true })).toBe(10);
+    expect(getDb().pragma('user_version', { simple: true })).toBe(12);
+  });
+
+  // Version 11 keys a LinkedIn posting by its id; the store held both spellings of one on 2026-11-05.
+  describe('a version-10 file holding LinkedIn keys', () => {
+    const GUEST = 'https://uk.linkedin.com/jobs/view/react-developer-at-acme-4487248728';
+    const ID_ONLY = 'https://www.linkedin.com/jobs/view/4487248728/';
+    const OTHER_GUEST =
+      'https://fr.linkedin.com/jobs/view/d%C3%A9veloppeur-at-viasant%C3%A9-4400000001';
+    const BR_GUEST = 'https://br.linkedin.com/jobs/view/dev-4487248728';
+    const INDEED = 'https://www.indeed.com/viewjob?jk=a1b2c3';
+
+    const v10Store = (file: string): number[] => {
+      openDb(file);
+      const db = getDb();
+      const job = db.prepare(
+        "INSERT INTO jobs (status, site, url, facts, created_at) VALUES ('passed', 'x', ?, '{}', 1)",
+      );
+      const ids = [GUEST, ID_ONLY, OTHER_GUEST].map((u) => Number(job.run(u).lastInsertRowid));
+      // Stored as the old rule keyed them, under raw keys the new rule maps elsewhere.
+      const url = db.prepare(
+        'INSERT INTO urls (url, simhash, last_seen_at, job_id) VALUES (?, ?, ?, ?)',
+      );
+      url.run(GUEST, HASH, 5, ids[0]);
+      url.run(ID_ONLY, null, 3, ids[1]);
+      url.run(OTHER_GUEST, null, 7, ids[2]);
+      url.run(A, null, 1, ids[0]);
+      db.pragma('user_version = 10');
+      closeDb();
+      return ids;
+    };
+
+    const urlRows = () =>
+      getDb().prepare('SELECT url, job_id, last_seen_at FROM urls ORDER BY url').all();
+    const jobIds = () => getDb().prepare('SELECT id FROM jobs ORDER BY id').all();
+    const jobsWithoutAddress = () =>
+      getDb()
+        .prepare('SELECT id FROM jobs WHERE NOT EXISTS (SELECT 1 FROM urls WHERE job_id = jobs.id)')
+        .all();
+    const editFile = (file: string, sql: string, ...params: unknown[]): void => {
+      const db = new Database(file);
+      db.prepare(sql).run(...params);
+      db.close();
+    };
+    const backupsIn = (): string[] =>
+      fs.existsSync(path.join(dir, 'backups')) ? fs.readdirSync(path.join(dir, 'backups')) : [];
+
+    it('rewrites each key, and of two jobs on one key keeps the one at the key, merging the other in', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      openDb(file);
+      expect(urlRows()).toEqual([
+        { url: A, job_id: ids[1], last_seen_at: 1 },
+        { url: 'https://www.linkedin.com/jobs/view/4400000001/', job_id: ids[2], last_seen_at: 7 },
+        { url: ID_ONLY, job_id: ids[1], last_seen_at: 5 },
+      ]);
+      expect(findUrl(GUEST)?.jobId).toBe(ids[1]);
+      expect(jobIds()).toEqual([{ id: ids[1] }, { id: ids[2] }]);
+      expect(getDb().pragma('user_version', { simple: true })).toBe(12);
+    });
+
+    it('keeps the lowest job id when no row sits at the canonical key', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      editFile(file, 'UPDATE urls SET url = ? WHERE url = ?', BR_GUEST, ID_ONLY);
+      openDb(file);
+      expect(findUrl(ID_ONLY)?.jobId).toBe(ids[0]);
+      expect(
+        getDb().prepare('SELECT COUNT(*) AS n FROM urls WHERE url LIKE ?').get('%4487248728%'),
+      ).toEqual({ n: 1 });
+      expect(jobIds()).toEqual([{ id: ids[0] }, { id: ids[2] }]);
+    });
+
+    it('gives the key to the job when the row already there has none, so a prune keeps the job', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      editFile(file, 'DELETE FROM urls WHERE url = ?', A);
+      // Detached first: better-sqlite3 enforces foreign keys, so the job's delete would cascade.
+      editFile(file, 'UPDATE urls SET job_id = NULL WHERE url = ?', ID_ONLY);
+      editFile(file, 'DELETE FROM jobs WHERE id = ?', ids[1]);
+      openDb(file);
+      expect(findUrl(GUEST)?.jobId).toBe(ids[0]);
+      // The fixture's addresses were seen at 1-7 ms, so a prune at 10 ms ages none of them out.
+      pruneUrls(10);
+      expect(jobIds()).toEqual([{ id: ids[0] }, { id: ids[2] }]);
+    });
+
+    it('merges a duplicate job into the kept one, its other addresses included', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      editFile(file, 'DELETE FROM urls WHERE url = ?', A);
+      editFile(
+        file,
+        'INSERT INTO urls (url, last_seen_at, job_id) VALUES (?, 2, ?)',
+        INDEED,
+        ids[0],
+      );
+      openDb(file);
+      expect(jobIds()).toEqual([{ id: ids[1] }, { id: ids[2] }]);
+      expect(findUrl(INDEED)?.jobId).toBe(ids[1]);
+      expect(findUrl(ID_ONLY)?.jobId).toBe(ids[1]);
+      expect(jobsWithoutAddress()).toEqual([]);
+    });
+
+    it('merges a v11 copy whose own address keys to another job, its other addresses included', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      // As v11 first shipped left it: the key moved to job 2, and job 1 kept only its other address.
+      editFile(file, 'DELETE FROM urls WHERE url IN (?, ?)', GUEST, ID_ONLY);
+      editFile(
+        file,
+        'INSERT INTO urls (url, last_seen_at, job_id) VALUES (?, 3, ?)',
+        ID_ONLY,
+        ids[1],
+      );
+      editFile(file, 'PRAGMA user_version = 11');
+      openDb(file);
+      expect(jobIds()).toEqual([{ id: ids[1] }, { id: ids[2] }]);
+      expect(findUrl(A)?.jobId).toBe(ids[1]);
+      expect(findUrl(GUEST)?.jobId).toBe(ids[1]);
+    });
+
+    it('follows a merged job to the job that took it when a later key names it', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      // Job 1 also holds a second posting's address, read after its first key merged it into job 2.
+      const DE_GUEST = 'https://de.linkedin.com/jobs/view/react-4400000001';
+      editFile(
+        file,
+        'INSERT INTO urls (url, last_seen_at, job_id) VALUES (?, 2, ?)',
+        DE_GUEST,
+        ids[0],
+      );
+      openDb(file);
+      expect(jobIds()).toEqual([{ id: ids[1] }]);
+      expect(findUrl(OTHER_GUEST)?.jobId).toBe(ids[1]);
+      expect(jobsWithoutAddress()).toEqual([]);
+    });
+
+    it("keeps the group's fingerprint and latest sighting on the kept row", () => {
+      const file = path.join(dir, 'postingwatch.db');
+      v10Store(file);
+      openDb(file);
+      // The losing guest row held the only simhash and the later sighting (5 against 3).
+      expect(
+        getDb().prepare('SELECT simhash, last_seen_at FROM urls WHERE url = ?').get(ID_ONLY),
+      ).toEqual({ simhash: HASH, last_seen_at: 5 });
+    });
+
+    it('drops a second address of the same job that maps to the same key', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      const ids = v10Store(file);
+      editFile(
+        file,
+        'INSERT INTO urls (url, last_seen_at, job_id) VALUES (?, 2, ?)',
+        'https://ie.linkedin.com/jobs/view/react-dev-4400000001',
+        ids[2],
+      );
+      openDb(file);
+      expect(
+        getDb().prepare('SELECT url, job_id FROM urls WHERE url LIKE ?').all('%4400000001%'),
+      ).toEqual([{ url: 'https://www.linkedin.com/jobs/view/4400000001/', job_id: ids[2] }]);
+    });
+
+    it('changes nothing when it runs a second time', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      v10Store(file);
+      editFile(file, 'INSERT INTO list_pages (url, read_at) VALUES (?, 9)', GUEST);
+      openDb(file);
+      const read = () => ({
+        urls: getDb().prepare('SELECT * FROM urls ORDER BY url').all(),
+        jobs: getDb().prepare('SELECT * FROM jobs ORDER BY id').all(),
+        pages: getDb().prepare('SELECT * FROM list_pages ORDER BY url').all(),
+      });
+      const once = read();
+      getDb().pragma('user_version = 10');
+      closeDb();
+      openDb(file);
+      expect(read()).toEqual(once);
+    });
+
+    it('rewrites a list page key too, keeping the latest read', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      v10Store(file);
+      editFile(file, 'INSERT INTO list_pages (url, read_at) VALUES (?, 9)', GUEST);
+      editFile(file, 'INSERT INTO list_pages (url, read_at) VALUES (?, 4)', ID_ONLY);
+      openDb(file);
+      expect(getDb().prepare('SELECT url, read_at FROM list_pages').all()).toEqual([
+        { url: ID_ONLY, read_at: 9 },
+      ]);
+    });
+
+    it('copies the store to backups/ before migrating it, and a new store gets no copy', () => {
+      const file = path.join(dir, 'postingwatch.db');
+      v10Store(file);
+      expect(backupsIn()).toEqual([]);
+      openDb(file);
+      const copies = backupsIn();
+      expect(copies).toEqual([expect.stringMatching(/^postingwatch-before-v12-\d{8}-\d{6}\.db$/)]);
+      const copy = new Database(path.join(dir, 'backups', copies[0]), { readonly: true });
+      expect(copy.pragma('user_version', { simple: true })).toBe(10);
+      expect(copy.prepare('SELECT COUNT(*) AS n FROM urls').get()).toEqual({ n: 4 });
+      copy.close();
+    });
   });
 
   it('refuses a file older than version 7 rather than reading it as the current one', () => {

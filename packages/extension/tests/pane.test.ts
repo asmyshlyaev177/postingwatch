@@ -205,6 +205,21 @@ describe('readOpenJob', () => {
     expect(facts?.workTypes).toEqual(['on-site']);
   });
 
+  // A signed-out page never shows the arrangement, so the on-site default would drop every posting
+  // a Check New read under an expired session. Markers as seen on a guest /jobs/view/ page, 2026-11-05.
+  it.each([
+    '<a class="nav__button-secondary" data-tracking-control-name="public_jobs_nav-header-signin" href="https://www.linkedin.com/login">Sign in</a>',
+    '<section class="top-card-layout"></section>',
+  ])('states no work type on a signed-out page: %s', (marker) => {
+    const html = pane('42', 'Reposted 2 hours ago', BODY)
+      .replace('<ul><li>Remote</li><li>Full-time</li></ul>', '')
+      .replace('<body>', `<body>${marker}`);
+    const facts = readOpenJob(page(html), `${VIEW}42/`);
+    expect(facts).toMatchObject({ title: 'Frontend Engineer', company: 'Acme' });
+    expect(facts?.description).toMatch(/^We build dashboards/);
+    expect(JSON.parse(JSON.stringify(facts))).not.toHaveProperty('workTypes');
+  });
+
   // Above a search's pane sit the list's cards, each with a meta line of its own.
   it('never reads a header field off a list card on a search page', () => {
     const card = (n: number) =>

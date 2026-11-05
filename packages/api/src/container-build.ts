@@ -114,6 +114,14 @@ export function readBrowserContainerStatus(): BrowserContainerStatus {
   return getBrowserContainerStatus();
 }
 
+/** Runs the container, if it is not up, and settles once neko answers; the dashboard's Browser link waits on it. */
+export async function startBrowserContainer(): Promise<void> {
+  // Marked before the start, so a shutdown mid-start still stops what it ran.
+  hasHadContainerOn = true;
+  const { ensureBrowserContainer } = await import('@postingwatch/fetcher/browser-container');
+  await ensureBrowserContainer();
+}
+
 /**
  * For the API's shutdown: the container's browsers and GPU have no use once it is gone. An API
  * that never had it on leaves it be: the e2e suite's scratch APIs stopped the user's (2026-10-28).

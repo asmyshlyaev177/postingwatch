@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import React from 'react';
 import { BrowserRouter } from 'react-router';
 
-import { DAYS_OF_RANGE, freshWindowOf, useDashboardState } from '#src/hooks/useDashboardState.js';
+import { DAYS_OF_RANGE, useDashboardState } from '#src/hooks/useDashboardState.js';
 
 /** Writes the state; stands in for ListControls. */
 function Controls() {
@@ -19,7 +19,7 @@ function Controls() {
 /** Reads it; stands in for App, which turns it into the query. */
 function Readout() {
   const { state } = useDashboardState();
-  return React.createElement('output', null, `${state.filter}|${state.search}|${state.fresh}`);
+  return React.createElement('output', null, `${state.filter}|${state.search}`);
 }
 
 beforeEach(() => window.history.replaceState(null, '', '/'));
@@ -41,17 +41,11 @@ describe('the dashboard state', () => {
         ),
       ),
     );
-    expect(screen.getByRole('status').textContent).toBe('sent||15');
+    expect(screen.getByRole('status').textContent).toBe('sent|');
 
     act(() => screen.getByRole('button').click());
 
-    expect(screen.getByRole('status').textContent).toBe('sent|react|15');
-  });
-
-  it('falls back to the default window when the URL names one that does not exist', () => {
-    expect(
-      freshWindowOf({ filter: 'all', search: '', range: 'recent', fresh: 9999 as never }),
-    ).toBe(15);
+    expect(screen.getByRole('status').textContent).toBe('sent|react');
   });
 
   it('leaves `recent` to the API and asks for everything on `all`', () => {

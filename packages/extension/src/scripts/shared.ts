@@ -1,6 +1,7 @@
 import type {
   GhostAssessment,
   JobFacts,
+  JobStatus,
   PlacesRequest,
   PlaceVerdicts,
   Settings,
@@ -33,7 +34,20 @@ export interface JobReply {
   status?: SubmitResult['status'];
   /** What the page marks the posting with. */
   ghost?: GhostAssessment | null;
+  /** The job the API matched these facts to: a check closes its tab only for the job it asked about. */
+  id?: number | null;
+  /** A known job's status after the API read these facts: `dropped` closes a check's tab. */
+  jobStatus?: JobStatus | null;
 }
+
+/**
+ * The dashboard's Check New, by message to the worker: the bridge asks whether its page is the
+ * dashboard and relays each row's id; a content script asks whether its tab is a check's.
+ */
+export type CheckMessage =
+  | { type: 'dashboard-hello' }
+  | { type: 'check-job'; jobId: number }
+  | { type: 'is-check-tab' };
 
 /** Content script → service worker: how the API's city list reads the places the cards show. */
 export interface PlacesMessage extends PlacesRequest {

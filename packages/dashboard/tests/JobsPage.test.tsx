@@ -98,11 +98,11 @@ import { JobsPage } from '#src/pages/JobsPage.js';
 setupIntersectionMocking(vi.fn);
 afterEach(cleanup);
 
-const open = () => {
+const open = (url = '/') => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <JobsPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -145,6 +145,25 @@ describe('the posted column', () => {
     expect(within(posted).getByText('2026-09-21 00:00:00').classList).toContain('font-mono');
     // Not the cell's: a card shows the column's heading in the cell's own font.
     expect(posted.classList).not.toContain('font-mono');
+  });
+});
+
+describe('the seen column', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Nothing else re-renders an idle list, so the page's own tick has to move "ago" along.
+  it('moves from a few seconds ago to a minute ago with no other re-render', async () => {
+    vi.useFakeTimers({ now: JOBS[0].createdAt });
+    open();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const seen = () =>
+      [...document.querySelectorAll('[data-label="Seen"]')].map((cell) => cell.textContent);
+    expect(seen()).toEqual(['a few seconds ago', 'a few seconds ago']);
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(seen()).toEqual(['a minute ago', 'a minute ago']);
   });
 });
 
@@ -202,21 +221,14 @@ describe('the list', () => {
   });
 });
 
-describe('the new-entry window', () => {
-  it('offers minutes up to an hour, and keeps the hour once chosen', async () => {
-    open();
-    const window = await screen.findByRole('combobox', { name: 'Highlight entries newer than' });
-    const options = [...(window as HTMLSelectElement).options].map((o) => o.textContent);
-    expect(options).toEqual([
-      'New < 5 min',
-      'New < 10 min',
-      'New < 15 min',
-      'New < 30 min',
-      'New < 1 hour',
-    ]);
-
-    fireEvent.change(window, { target: { value: '60' } });
-    await waitFor(() => expect((window as HTMLSelectElement).value).toBe('60'));
+describe('a bookmark with a parameter the list no longer reads', () => {
+  // `?fresh=` set the highlight window, since removed; people still have it bookmarked.
+  it('opens the list on the default tab, range and search', async () => {
+    open('/?fresh=15');
+    expect(await screen.findByRole('link', { name: 'Frontend Engineer' })).toBeTruthy();
+    expect(fetchJobs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: ['passed'], q: '', days: undefined }),
+    );
   });
 });
 

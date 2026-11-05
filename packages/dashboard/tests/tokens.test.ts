@@ -49,7 +49,6 @@ const SURFACES: Record<string, Rgb> = {
   'the page': token('background'),
   'the sticky header (bg-muted/80)': over(token('muted'), 0.8, token('background')),
   'a hovered row (bg-muted)': token('muted'),
-  'a new row (bg-primary/5)': over(token('primary'), 0.05, token('background')),
 };
 const TEXT = ['foreground', 'muted-foreground', 'primary'];
 // Text set on a solid fill: the tabs, the red site-health button, the status badges.
@@ -60,7 +59,7 @@ const FILLS = [
 ];
 
 // AA asks 4.5:1 below 18px, and the list's text is 10-12px. Lighthouse measured the
-// shadcn defaults at 4.42 on the header, 4.43 on a new row and 3.59 on the red badge.
+// shadcn defaults at 4.42 on the header and 3.59 on the red badge.
 const AA = 4.5;
 
 describe('text on the list clears WCAG AA', () => {

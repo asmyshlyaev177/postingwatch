@@ -48,7 +48,7 @@ import {
   matchesStopWord,
 } from './utils.js';
 import { workTypeMismatch } from './work-type.js';
-import { JOB_STATUS, type ClassifyOutcome, type JobFacts } from './types.js';
+import { JOB_STATUS, type ClassifyOutcome, type JobFacts, type SettledOutcome } from './types.js';
 
 /** The row being classified; only its identity matters here. */
 export interface JobRef {
@@ -84,7 +84,7 @@ function drop<T extends Record<string, unknown>>(
   entry: fmt.DropEntry<DropArgs<T>>,
   args: DropArgs<T>,
   meta: Meta = {},
-): ClassifyOutcome {
+): SettledOutcome {
   entry.log(args);
   return { status: 'dropped', reason: entry.reason(args), ...meta };
 }
@@ -132,10 +132,24 @@ function screenPage(url: string, facts: JobFacts): ClassifyOutcome | null {
   if (found.length < min) {
     return drop(fmt.scraperDropNoKeywords, { url, title: title.slice(0, 60), found, min });
   }
-  if (workTypeMismatch(facts.workTypes ?? [], facts.workTypeSkipUnknown ?? false)) {
-    return drop(fmt.scraperDropWorkTypeMismatch, { url });
-  }
-  return null;
+  return screenWorkType(url, facts);
+}
+
+function screenWorkType(url: string, facts: JobFacts): SettledOutcome | null {
+  if (!workTypeMismatch(facts.workTypes ?? [], facts.workTypeSkipUnknown ?? false)) return null;
+  return drop(fmt.scraperDropWorkTypeMismatch, { url });
+}
+
+function screenAllowedPlace(url: string, facts: JobFacts): SettledOutcome | null {
+  const { location } = facts;
+  if (location === undefined || !locationNotAllowed(location, facts.workTypes ?? [])) return null;
+  return drop(fmt.scraperDropNotAllowedLocation, { url, location });
+}
+
+/** The free checks that read work types, for a settled job a later reader stated them for: no model call. */
+export function screenStatedWorkTypes(facts: JobFacts): SettledOutcome | null {
+  const url = facts.resolvedUrl || facts.url;
+  return screenWorkType(url, facts) ?? screenAllowedPlace(url, facts);
 }
 
 /** The place gates. An excluded place drops any posting, remote ones whatever their text says. */
@@ -146,10 +160,7 @@ async function screenPlace(url: string, facts: JobFacts): Promise<ClassifyOutcom
   if (await isPlaceExcluded(url, location)) {
     return drop(fmt.scraperDropExcludedLocation, { url, location });
   }
-  if (locationNotAllowed(location, facts.workTypes ?? [])) {
-    return drop(fmt.scraperDropNotAllowedLocation, { url, location });
-  }
-  return null;
+  return screenAllowedPlace(url, facts);
 }
 
 /**

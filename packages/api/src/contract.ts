@@ -200,6 +200,8 @@ export const submitResult = z.discriminatedUnion('status', [
     status: z.literal('known'),
     id: z.number().int().nullable(),
     ghost: ghostAssessment.nullable(),
+    /** The job's status after the look: a later reader's work types can drop a settled job. */
+    jobStatus: jobStatus.nullable(),
   }),
 ]);
 

@@ -5,6 +5,8 @@ export const JOBS_PATH = '/';
 export const SETTINGS_PATH = '/settings';
 export const JOB_PATH = '/jobs/:id';
 export const SETUP_PATH = '/setup';
+/** Starts the container, then replaces itself with its view; the header's Browser link opens it. */
+export const BROWSER_START_PATH = '/browser';
 
 /** The wizard's steps: the model and its key, then the search. */
 export const SETUP_STEPS = ['model', 'search'] as const;

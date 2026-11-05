@@ -11,6 +11,7 @@ import {
   toGhostColumns,
 } from './ghost.js';
 import type { GhostAssessment, GhostVerdict } from './ghost.js';
+import { fillWorkTypes } from './later-work-types.js';
 import * as fmt from './log-formats.js';
 import { addUrl, findUrl, isListPageFresh, touchUrl } from './urls.js';
 import { canonicalUrl } from './url.js';
@@ -86,7 +87,13 @@ export function releaseLinkClaims(): void {
 /** The ghost verdict needs no model, so the answer carries it and a source can show it. */
 export type SubmitResult =
   | { status: 'queued'; id: number; ghost: GhostAssessment }
-  | { status: 'known'; id: number | null; ghost: GhostAssessment | null };
+  | {
+      status: 'known';
+      id: number | null;
+      ghost: GhostAssessment | null;
+      /** The job's status after the later reader's facts were looked at; null with no job. */
+      jobStatus: JobStatus | null;
+    };
 
 function insertJob(facts: JobFacts, ghost: GhostAssessment, now: number): number {
   const res = getDb()
@@ -114,20 +121,24 @@ const ghostOfKnown = (jobId: number, facts: JobFacts, now: number): GhostAssessm
   facts.skipReason === CLOSED_SKIP_REASON ? recordRecheck(jobId, true, now) : ghostOf(jobId);
 
 /**
- * Queue a posting's facts. A URL on record, or one whose landing page is, is
- * never classified twice: the caller learns which job holds it instead.
+ * Queue a posting's facts. A URL on record, or one whose landing page is, is never queued twice:
+ * the caller learns which job holds it, and its work types fill a job that stated none.
  */
 export function submitJob(facts: JobFacts, now = Date.now()): SubmitResult {
   return getDb().transaction((): SubmitResult => {
     reserved(now).delete(canonicalUrl(facts.url));
-    const known = findUrl(facts.url) ?? (facts.resolvedUrl ? findUrl(facts.resolvedUrl) : null);
+    const own = findUrl(facts.url);
+    const known = own ?? (facts.resolvedUrl ? findUrl(facts.resolvedUrl) : null);
     if (known) {
       // A closed posting redirects to its board, which is on record: its own URL goes on record
       // too, or every fetch offers it again.
       addUrl(facts.url, known.jobId, now);
       if (facts.resolvedUrl) addUrl(facts.resolvedUrl, known.jobId, now);
-      const ghost = known.jobId === null ? null : ghostOfKnown(known.jobId, facts, now);
-      return { status: 'known', id: known.jobId, ghost };
+      if (known.jobId === null) return { status: 'known', id: null, ghost: null, jobStatus: null };
+      // A landing page alone can be a closed posting's board, held by a job of another posting.
+      const jobStatus = fillWorkTypes(known.jobId, own ? facts.workTypes : undefined, now);
+      const ghost = ghostOfKnown(known.jobId, facts, now);
+      return { status: 'known', id: known.jobId, ghost, jobStatus };
     }
     const ghost = assessGhost({
       site: facts.site,

@@ -14,6 +14,7 @@ import {
   tallySend,
 } from './shared';
 import type {
+  CheckMessage,
   JobMessage,
   JobReply,
   PlacesMessage,
@@ -23,6 +24,8 @@ import type {
   SentPostings,
   Stats,
 } from './shared';
+import type { CheckOutcome } from '@postingwatch/core/extension-bridge';
+import { answerCheckMessage, settleCheck } from './check-job';
 import { findSentKeys, rememberSentKey } from './sent-keys';
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -189,7 +192,8 @@ async function handleJob({ facts, cardKey }: Posting): Promise<JobReply> {
     record({ ...tallySend(stats, result), lastError: null });
     // The API is back, so what it missed goes now.
     void resendUnsent();
-    return { ok: true, status: result.status, ghost: result.ghost };
+    const jobStatus = result.status === 'known' ? result.jobStatus : null;
+    return { ok: true, id: result.id, status: result.status, ghost: result.ghost, jobStatus };
   } catch (err) {
     // Still counted: it goes with the next posting the API takes, or on the next poll.
     record({ lastError: err instanceof Error ? err.message : String(err) });
@@ -236,13 +240,26 @@ const restored = restore();
 
 chrome.runtime.onMessage.addListener(
   (
-    message: JobMessage | PlacesMessage | SentKeysMessage,
-    _sender,
-    reply: (reply: JobReply | PlacesReply | SentKeysReply) => void,
+    message: JobMessage | PlacesMessage | SentKeysMessage | CheckMessage,
+    sender,
+    reply: (reply: JobReply | PlacesReply | SentKeysReply | CheckOutcome | boolean) => void,
   ) => {
     if (message?.type === 'job') {
       const { facts, cardKey } = message;
-      void restored.then(() => sendJob({ facts, cardKey })).then(reply);
+      void restored
+        .then(() => sendJob({ facts, cardKey }))
+        .then((answer) => {
+          reply(answer);
+          void settleCheck(sender.tab?.id, facts.url, answer);
+        });
+      return true;
+    }
+    if (
+      message?.type === 'dashboard-hello' ||
+      message?.type === 'check-job' ||
+      message?.type === 'is-check-tab'
+    ) {
+      void answerCheckMessage(message, sender).then(reply);
       return true;
     }
     if (message?.type === 'sent-keys') {

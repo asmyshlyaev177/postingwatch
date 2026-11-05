@@ -415,14 +415,17 @@ async function startBrowserContainer(): Promise<void> {
 }
 
 let pending: Promise<void> | null = null;
+let hasStarted = false;
 
-/** Shared by parallel callers; a failure clears it so the next call retries. */
-export function ensureBrowserContainer(): Promise<void> {
-  pending ??= startBrowserContainer().catch((err: unknown) => {
+/** Parallel callers share one start; after one succeeded, a call probes neko and starts again only if it is down. */
+export async function ensureBrowserContainer(): Promise<void> {
+  // The first start always runs whole: a container left by another process may predate the image.
+  if (!pending && hasStarted && (await isHealthy())) return;
+  pending ??= startBrowserContainer().finally(() => {
     pending = null;
-    throw err;
   });
-  return pending;
+  await pending;
+  hasStarted = true;
 }
 
 /** No owner pid: the container cannot see host pids, and the sidecar would exit at once. Stdin EOF ends it instead. */

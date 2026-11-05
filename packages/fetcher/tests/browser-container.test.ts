@@ -397,6 +397,44 @@ describe('ensureBrowserContainer', () => {
     expect(subcommands().filter((s) => s === 'run')).toHaveLength(1);
   });
 
+  // The API outlives the container: the user, a fetch run's end or docker itself can stop it.
+  describe('a later call in the same process', () => {
+    const NO_CONTAINER = {
+      'image inspect': { stdout: 'x' },
+      inspect: { error: new Error('No such container') },
+    };
+
+    it('runs no docker at all while neko still answers', async () => {
+      const { mod } = await getCurrentLabels();
+      replies = NO_CONTAINER;
+      await mod.ensureBrowserContainer();
+      calls.length = 0;
+      await mod.ensureBrowserContainer();
+      expect(calls).toEqual([]);
+    });
+
+    it('starts the container again once neko stopped answering, once for concurrent callers', async () => {
+      const { mod } = await getCurrentLabels();
+      replies = NO_CONTAINER;
+      await mod.ensureBrowserContainer();
+      calls.length = 0;
+      let isNekoUp = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          if (!isNekoUp) throw new Error('connect ECONNREFUSED 127.0.0.1:1357');
+          return new Response('ok', { status: 200 });
+        }),
+      );
+      respond = (args) => {
+        if (args[0] === 'run') isNekoUp = true;
+        return undefined;
+      };
+      await Promise.all([mod.ensureBrowserContainer(), mod.ensureBrowserContainer()]);
+      expect(subcommands().filter((s) => s === 'run')).toHaveLength(1);
+    });
+  });
+
   it('names BROWSER_CONTAINER=off when docker is unreachable, and retries next call', async () => {
     const { mod } = await getCurrentLabels();
     replies = { version: { error: new Error('Cannot connect to the Docker daemon') } };

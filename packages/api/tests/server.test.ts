@@ -115,6 +115,7 @@ vi.mock('#src/container-build.js', () => ({
   startBrowserContainerRefresh: vi.fn(),
   getBrowserContainerStatus: vi.fn(() => containerStatus),
   readBrowserContainerStatus: vi.fn(() => containerStatus),
+  startBrowserContainer: vi.fn(async () => {}),
 }));
 
 import { config, settingsFile } from '@postingwatch/core/config';
@@ -133,11 +134,17 @@ import { startWorker } from '@postingwatch/core/queue';
 import type { Worker } from '@postingwatch/core/queue';
 import { ENV_KEYS, SECRET_DESTINATIONS, SECRET_KEYS } from '@postingwatch/core/settings';
 import type { SettingKey, SettingsView } from '@postingwatch/core/settings';
-import { readBrowserContainerStatus, startBrowserContainerRefresh } from '#src/container-build.js';
+import {
+  getBrowserContainerStatus,
+  readBrowserContainerStatus,
+  startBrowserContainer,
+  startBrowserContainerRefresh,
+} from '#src/container-build.js';
 import { stopFetchSchedule } from '#src/fetch-schedule.js';
 import { createApp } from '#src/server.js';
 import type { App } from '#src/server.js';
 import type {
+  BrowserContainerStatus,
   FetchSchedule,
   Health,
   Job,
@@ -250,14 +257,19 @@ describe('a fetch, end to end', () => {
       next: null,
     });
 
-    // Submitting it again names the job it already is.
+    // Submitting it again names the job it already is, and its row may read differently now.
     onQueued.mockClear();
     onSubmitted.mockClear();
-    expect((await call('POST', '/api/jobs', facts(J1))).json).toEqual({
+    onRechecked.mockClear();
+    const again = await call('POST', '/api/jobs', facts(J1));
+    expect(again.status).toBe(202);
+    expect(again.json).toEqual({
       status: 'known',
       id: submit.json.id,
       ghost: UNREAD,
+      jobStatus: 'passed',
     });
+    expect(onRechecked).toHaveBeenCalledWith(submit.json.id);
     // Nothing to queue, but the source is still working: the digest's quiet
     // window waits on this, or it fires mid-session.
     expect(onQueued).not.toHaveBeenCalled();
@@ -427,6 +439,7 @@ describe('likely ghosts', () => {
       status: 'known',
       id: ghostId,
       ghost,
+      jobStatus: 'passed',
     });
   });
 
@@ -968,6 +981,82 @@ describe('the browser container', () => {
     vi.mocked(startBrowserContainerRefresh).mockClear();
     await setMode('off');
     expect(startBrowserContainerRefresh).not.toHaveBeenCalled();
+  });
+
+  describe('POST start, which the dashboard calls before it opens the view', () => {
+    const start = (body: unknown = {}) => call('POST', '/api/browser-container/start', body);
+    const setState = (state: BrowserContainerStatus['state']) =>
+      vi.mocked(readBrowserContainerStatus).mockReturnValue({ ...containerStatus, state });
+
+    beforeEach(async () => {
+      await setMode('nvidia');
+      setState('ready');
+      vi.mocked(startBrowserContainer).mockClear().mockResolvedValue(undefined);
+    });
+    afterAll(() => {
+      vi.mocked(getBrowserContainerStatus).mockReturnValue(containerStatus);
+      vi.mocked(readBrowserContainerStatus).mockReturnValue(containerStatus);
+    });
+
+    it('is a 400 while the setting is off, and starts nothing', async () => {
+      await setMode('off');
+      const { status, json } = await start();
+      expect(status).toBe(400);
+      expect(json.error).toMatch(/off/);
+      expect(startBrowserContainer).not.toHaveBeenCalled();
+    });
+
+    it('is a 409 naming the state until the image is ready, and starts nothing', async () => {
+      for (const state of ['checking', 'building', 'missing', 'failed'] as const) {
+        setState(state);
+        const { status, json } = await start();
+        expect(status).toBe(409);
+        expect(json.error).toContain(state);
+      }
+      expect(startBrowserContainer).not.toHaveBeenCalled();
+    });
+
+    it('reads the status as GET does, so a mode set by hand in the file gets its check started', async () => {
+      // No check has run for a hand-set mode, so the stored status still reads off.
+      vi.mocked(getBrowserContainerStatus).mockReturnValue({ ...containerStatus, state: 'off' });
+      setState('checking');
+      vi.mocked(readBrowserContainerStatus).mockClear();
+      const { status, json } = await start();
+      expect(status).toBe(409);
+      expect(json.error).toContain('checking');
+      expect(readBrowserContainerStatus).toHaveBeenCalledTimes(1);
+      expect(startBrowserContainer).not.toHaveBeenCalled();
+    });
+
+    it('answers 204 only once the container is up', async () => {
+      let finishStart = (): void => {};
+      vi.mocked(startBrowserContainer).mockImplementationOnce(
+        () => new Promise<void>((resolve) => (finishStart = resolve)),
+      );
+      let answered = false;
+      const response = start().finally(() => {
+        answered = true;
+      });
+      await vi.waitFor(() => expect(startBrowserContainer).toHaveBeenCalledTimes(1));
+      expect(answered).toBe(false);
+      finishStart();
+      const { status, json } = await response;
+      expect(status).toBe(204);
+      expect(json).toBeNull();
+    });
+
+    it('is a 500 carrying the reason when the start fails', async () => {
+      vi.mocked(startBrowserContainer).mockRejectedValueOnce(new Error('neko did not answer'));
+      const { status, json } = await start();
+      expect(status).toBe(500);
+      expect(json).toEqual({ error: 'neko did not answer' });
+    });
+
+    it('wants a JSON body, as build does: it starts a process', async () => {
+      const { status } = await call('POST', '/api/browser-container/start');
+      expect(status).toBe(415);
+      expect(startBrowserContainer).not.toHaveBeenCalled();
+    });
   });
 });
 

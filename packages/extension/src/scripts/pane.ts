@@ -181,11 +181,16 @@ function metaOf(pane: Element, description: Element): { location?: string; poste
 
 export { workTypeOfBadge };
 
-// LinkedIn leaves the arrangement off many on-site postings, so a posting shown without one is on-site.
+// A signed-in page leaves the arrangement off many on-site postings, so one shown without it is on-site.
 export const UNLABELLED_WORK_TYPE: WorkType = 'on-site';
 
+// A signed-out page never shows the arrangement, so it states none (guest markup seen 2026-11-05).
+const isGuestPage = (doc: Document): boolean =>
+  doc.querySelector('[data-tracking-control-name^="public_jobs"], .top-card-layout') !== null;
+
 /** LinkedIn's badge names one arrangement, in the header: the description may list "Remote" too. */
-function workTypesOf(pane: Element, description: Element): WorkType[] {
+function workTypesOf(pane: Element, description: Element): WorkType[] | undefined {
+  if (isGuestPage(pane.ownerDocument)) return undefined;
   for (const el of pane.querySelectorAll('span, li')) {
     if (!isAbove(el, description)) break;
     if (el.children.length > 0) continue;
@@ -236,6 +241,7 @@ export function readPosting({ id, description, pane, links }: OpenPosting): JobF
   const blocks = postingBlocks(pane, description);
   const postingText = blocks.map(textOf).join(' ');
   const tab = fromTabTitle(pane.ownerDocument);
+  const workTypes = workTypesOf(pane, description);
   return {
     url: postingUrl(id),
     site: SITE,
@@ -244,7 +250,8 @@ export function readPosting({ id, description, pane, links }: OpenPosting): JobF
     company: companyOf(pane) ?? tab.company,
     description: htmlToMarkdown(description).replace(/^(?:#+ )?About the job\s*/i, ''),
     ...metaOf(pane, description),
-    workTypes: workTypesOf(pane, description),
+    // Left out, not empty: the API refuses an empty list.
+    ...(workTypes && { workTypes }),
     skipReason: skipReasonOf(postingText),
   };
 }

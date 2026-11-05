@@ -10,8 +10,14 @@ describe('tallySend', () => {
     let stats = { ...EMPTY_STATS };
     stats = { ...stats, ...tallySend(stats, { status: 'queued', id: 1, ghost: GHOST }) };
     stats = { ...stats, ...tallySend(stats, { status: 'queued', id: 2, ghost: CLEAR }) };
-    stats = { ...stats, ...tallySend(stats, { status: 'known', id: 1, ghost: GHOST }) };
-    stats = { ...stats, ...tallySend(stats, { status: 'known', id: null, ghost: null }) };
+    stats = {
+      ...stats,
+      ...tallySend(stats, { status: 'known', id: 1, ghost: GHOST, jobStatus: 'passed' }),
+    };
+    stats = {
+      ...stats,
+      ...tallySend(stats, { status: 'known', id: null, ghost: null, jobStatus: null }),
+    };
     expect(stats).toMatchObject({ sent: 4, queued: 2, known: 2, ghost: 2 });
   });
 });

@@ -1,8 +1,9 @@
-import { BROWSER_VIEW_URL } from '@postingwatch/core/browser-view';
 import type { BrowserContainerStatus } from '../api';
 import { useBrowserContainer } from '../hooks/useBrowserContainer';
 import { useSettings } from '../hooks/useSettings';
+import { BROWSER_START_PATH } from '../routes';
 import { Button } from './ui/button';
+import { DisabledButton } from './DisabledButton';
 
 const OFF_REASON =
   'The browsers run on this desktop. Choose a container in Settings, Main, Browser to see them here.';
@@ -20,8 +21,9 @@ const STATE_REASONS: Record<Exclude<BrowserContainerStatus['state'], 'ready'>, s
 function OpenLink() {
   return (
     <Button size="sm" variant="ghost" className="text-muted-foreground" asChild>
+      {/* The start page, not the view: the container runs only once a fetch or login browser starts it. */}
       <a
-        href={BROWSER_VIEW_URL}
+        href={BROWSER_START_PATH}
         target="_blank"
         rel="noopener noreferrer"
         title="The container's browsers, in a new tab"
@@ -32,30 +34,13 @@ function OpenLink() {
   );
 }
 
-function DisabledButton({ reason }: { reason: string | undefined }) {
-  // The title sits on the wrapper: a disabled button takes no pointer events, so its own never shows.
-  return (
-    <span title={reason} className="inline-flex">
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled
-        aria-description={reason}
-        className="text-muted-foreground"
-      >
-        Browser
-      </Button>
-    </span>
-  );
-}
-
 /** The container's browsers in a new tab, where a captcha is solved, once their image is built. */
 export function BrowserViewLink() {
   const mode = useSettings().data?.browserContainer;
   const state = useBrowserContainer().data?.state;
   // Off needs no status: the saved mode alone says the browsers are on this desktop.
-  if (mode === 'off') return <DisabledButton reason={OFF_REASON} />;
-  if (!mode || !state) return <DisabledButton reason={undefined} />;
+  if (mode === 'off') return <DisabledButton reason={OFF_REASON}>Browser</DisabledButton>;
+  if (!mode || !state) return <DisabledButton reason={undefined}>Browser</DisabledButton>;
   if (state === 'ready') return <OpenLink />;
-  return <DisabledButton reason={STATE_REASONS[state]} />;
+  return <DisabledButton reason={STATE_REASONS[state]}>Browser</DisabledButton>;
 }

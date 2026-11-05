@@ -44,9 +44,11 @@ const buildBrowserImage = vi.fn(async (onLine: (line: string) => void) => {
   return 'built' as const;
 });
 const stopBrowserContainer = vi.fn(async () => {});
+const ensureBrowserContainer = vi.fn(async () => {});
 vi.mock('@postingwatch/fetcher/browser-container', () => ({
   buildBrowserImage: (onLine: (line: string) => void) => buildBrowserImage(onLine),
   stopBrowserContainer: () => stopBrowserContainer(),
+  ensureBrowserContainer: () => ensureBrowserContainer(),
 }));
 
 const loadModule = () => import('#src/container-build.js');
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.resetModules();
   checkContainerDeps.mockClear();
   stopBrowserContainer.mockClear();
+  ensureBrowserContainer.mockReset().mockResolvedValue(undefined);
   checkContainerDeps.mockImplementation(async () => OK_CHECKS);
   buildBrowserImage.mockClear();
   getAgentPrompt.mockClear();
@@ -198,7 +201,29 @@ describe('readBrowserContainerStatus', () => {
   });
 });
 
+describe('startBrowserContainer', () => {
+  it('starts the container through the fetcher and settles once it is up', async () => {
+    const { startBrowserContainer } = await loadModule();
+    await expect(startBrowserContainer()).resolves.toBeUndefined();
+    expect(ensureBrowserContainer).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects with the reason the start failed', async () => {
+    ensureBrowserContainer.mockRejectedValueOnce(new Error('neko did not answer /health'));
+    const { startBrowserContainer } = await loadModule();
+    await expect(startBrowserContainer()).rejects.toThrow('neko did not answer /health');
+  });
+});
+
 describe('stopping with the API', () => {
+  it('stops a container it started, even after a switch back to off', async () => {
+    const { startBrowserContainer, stopBrowserContainerOnExit } = await loadModule();
+    await startBrowserContainer();
+    fakeConfig.browserContainer = 'off';
+    await stopBrowserContainerOnExit();
+    expect(stopBrowserContainer).toHaveBeenCalledTimes(1);
+  });
+
   it('stops a container it ran, even after a switch back to off', async () => {
     const { refreshBrowserContainer, stopBrowserContainerOnExit } = await loadModule();
     const refresh = refreshBrowserContainer();

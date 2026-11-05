@@ -8,6 +8,7 @@ import type { OpenPosting, ShownField } from './pane';
 import { showSent } from './sent';
 import { getCoverSettings, getSentPostings, NO_COVER_SETTINGS } from './shared';
 import type {
+  CheckMessage,
   CoverSettings,
   JobMessage,
   JobReply,
@@ -41,6 +42,9 @@ const sentKeys = new Map<string, boolean>();
 const askedKeys = new Set<string>();
 // Counts the sends seen from any tab: an answer read before one may lack its key.
 let sendsSeen = 0;
+// The posting a tab the dashboard's Check New opened behind is for. The visible-tab rule spares the
+// tab only until the worker has that posting or the tab moves on, so later browsing in it is ordinary.
+let checkJobId: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sending = false;
 let again = false;
@@ -64,13 +68,18 @@ function readWarning(open: OpenPosting | null): string | null {
   return Date.now() - unread.since >= UNREAD_GRACE_MS ? UNREADABLE_TEXT : null;
 }
 
+function isCheckRead(): boolean {
+  const id = openJobId(location.href);
+  return id !== null && id === checkJobId && !verdicts.has(id);
+}
+
 async function sendOpenJob(): Promise<void> {
   if (sending) {
     again = true;
     return;
   }
   // A posting is sent from the tab being looked at, not from one open behind it.
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible' && !isCheckRead()) return;
   const open = findOpenPosting(document, location.href);
   // Read until the worker confirms it, which also tells the notice what the read lacked.
   const facts = open && !verdicts.has(open.id) ? readPosting(open) : null;
@@ -208,6 +217,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
     void loadSentPostings();
   }
 });
+async function askIsCheckTab(): Promise<void> {
+  const loadedId = openJobId(location.href);
+  try {
+    const message: CheckMessage = { type: 'is-check-tab' };
+    if ((await chrome.runtime.sendMessage(message)) !== true) return;
+    checkJobId = loadedId;
+    schedule();
+  } catch {
+    // The extension was reloaded under this page: an ordinary tab, then.
+  }
+}
+
 void loadCoverSettings();
 void loadSentPostings();
+void askIsCheckTab();
 schedule();

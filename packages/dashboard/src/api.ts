@@ -93,6 +93,8 @@ interface JobsParams {
   /** The window in days; left out, the API applies MAX_AGE_DAYS, and 0 means no window. */
   days?: number;
   before?: number;
+  /** Rows per page; left out, the API's default of 50 (max 200). */
+  limit?: number;
 }
 
 function windowParams({ q, days }: Pick<JobsParams, 'q' | 'days'>): URLSearchParams {
@@ -102,11 +104,19 @@ function windowParams({ q, days }: Pick<JobsParams, 'q' | 'days'>): URLSearchPar
   return params;
 }
 
-export function fetchJobs({ status, ghost, q, days, before }: JobsParams): Promise<JobsPage> {
+export function fetchJobs({
+  status,
+  ghost,
+  q,
+  days,
+  before,
+  limit,
+}: JobsParams): Promise<JobsPage> {
   const params = windowParams({ q, days });
   for (const s of status) params.append('status', s);
   if (ghost) params.set('ghost', '1');
   if (before !== undefined) params.set('before', String(before));
+  if (limit !== undefined) params.set('limit', String(limit));
   return getJson(`/api/jobs?${params}`);
 }
 
@@ -213,6 +223,17 @@ export const fetchBrowserContainer = (): Promise<BrowserContainerStatus> =>
 /** Checks the machine again, then builds the image if nothing is missing; a 400 while off. */
 export const rebuildBrowserContainer = (): Promise<BrowserContainerStatus> =>
   sendJson('POST', '/api/browser-container/build');
+/** Runs the container and settles once its view answers; a 409 until the image is built. */
+export const startBrowserContainer = async (): Promise<void> => {
+  const res = await fetch('/api/browser-container/start', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
+  if (res.ok) return;
+  // A 204 carries no JSON, so sendJson cannot read it; a failure carries `{error}` like any write.
+  const answer = (await res.json().catch(() => ({}))) as { error?: string };
+  throw new Error(answer.error ?? `HTTP ${res.status}`);
+};
 
 // Sockets, not EventSource: two streams a tab used up the six connections a browser keeps per
 // origin for all its tabs (dashboard CLAUDE.md). A relative URL opens on the page's origin.

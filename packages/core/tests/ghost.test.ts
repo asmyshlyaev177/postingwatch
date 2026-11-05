@@ -121,6 +121,7 @@ describe('a closure', () => {
       status: 'known',
       id: job.id,
       ghost: { verdict: 'ghost', signals: [{ id: 'closed', detail: 'within 4 hours of posting' }] },
+      jobStatus: 'pending',
     });
     expect(lookedAt(job.id)).toBe(AT + 3 * HOUR);
   });

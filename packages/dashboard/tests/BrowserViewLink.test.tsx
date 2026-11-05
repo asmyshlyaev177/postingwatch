@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BROWSER_VIEW_URL } from '@postingwatch/core/browser-view';
 
 const settings = vi.hoisted(() => ({ browserContainer: 'off' as string, state: 'off' as string }));
 vi.mock('#src/api.js', () => ({
@@ -20,6 +19,7 @@ vi.mock('#src/api.js', () => ({
 }));
 
 import { BrowserViewLink } from '#src/components/BrowserViewLink.js';
+import { BROWSER_START_PATH } from '#src/routes.js';
 
 afterEach(cleanup);
 
@@ -35,10 +35,11 @@ const show = (browserContainer: string, state = browserContainer === 'off' ? 'of
 };
 
 describe('the browser view link', () => {
-  it('opens the container view in a new tab once the container image is ready', async () => {
+  // The start page runs the container first: it starts only with a fetch run or a login browser.
+  it('opens the start page in a new tab once the container image is ready', async () => {
     show('nvidia', 'ready');
     const link = await screen.findByRole('link', { name: 'Browser' });
-    expect(link.getAttribute('href')).toBe(BROWSER_VIEW_URL);
+    expect(link.getAttribute('href')).toBe(BROWSER_START_PATH);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
   });
@@ -46,13 +47,23 @@ describe('the browser view link', () => {
   it('is disabled while the browsers run on this desktop, and says where to change that', async () => {
     show('off');
     const button = await screen.findByRole('button', { name: 'Browser' });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     // On the wrapper: a disabled button takes no pointer events, so its own title would never show.
     // Disabled while the settings load too, with the reason only once they say off.
     await waitFor(() => expect(button.parentElement?.getAttribute('title')).toMatch(/Settings/));
     const reason = button.parentElement?.getAttribute('title') ?? '';
     expect(screen.queryByRole('link', { name: 'Browser' })).toBeNull();
     expect(button.getAttribute('aria-description')).toBe(reason);
+  });
+
+  // aria-disabled, not disabled: a disabled button takes no focus, so a keyboard never hears why.
+  it('can be focused while disabled, so a keyboard user hears the reason', async () => {
+    show('off');
+    const button = await screen.findByRole('button', { name: 'Browser' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await waitFor(() => expect(button.getAttribute('aria-description')).toMatch(/Settings/));
   });
 
   it.each([
@@ -63,7 +74,7 @@ describe('the browser view link', () => {
   ])('is disabled while the container is %s, and says why', async (state, reason) => {
     show('intel', state);
     const button = await screen.findByRole('button', { name: 'Browser' });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     await waitFor(() => expect(button.parentElement?.getAttribute('title')).toBe(reason));
     expect(button.getAttribute('aria-description')).toBe(reason);
     expect(screen.queryByRole('link', { name: 'Browser' })).toBeNull();
@@ -72,7 +83,7 @@ describe('the browser view link', () => {
   it('is disabled with no reason while the status is still loading', async () => {
     show('amd', 'ready');
     const button = screen.getByRole('button', { name: 'Browser' });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.parentElement?.getAttribute('title')).toBeNull();
     await screen.findByRole('link', { name: 'Browser' });
   });

@@ -1,6 +1,6 @@
 # Dashboard
 
-A Vite + React 19 single-page app, Tailwind v3, shadcn-style primitives in `components/ui`. It reads everything through the API ([api.ts](./api.ts)) and is served as a bundle by the API: `pnpm dashboard` builds it into `dist/`, and `pnpm --filter @postingwatch/dashboard dev` runs Vite with HMR on 5173 beside a running `pnpm api`, proxying `/api` to the address `settings.jsonc` names. Four pages under React Router: the job list, a job's page over it, the settings form and the setup wizard. The list's view state (tab, search, range, highlight window) lives in the query string.
+A Vite + React 19 single-page app, Tailwind v3, shadcn-style primitives in `components/ui`. It reads everything through the API ([api.ts](./api.ts)) and is served as a bundle by the API: `pnpm dashboard` builds it into `dist/`, and `pnpm --filter @postingwatch/dashboard dev` runs Vite with HMR on 5173 beside a running `pnpm api`, proxying `/api` to the address `settings.jsonc` names. Four pages under React Router: the job list, a job's page over it, the settings form and the setup wizard. The list's view state (tab, search, range) lives in the query string.
 
 Every type the dashboard reads off the wire comes from `@postingwatch/api/contract`, imported as types only and re-exported from [api.ts](./api.ts); `@postingwatch/api` is a devDependency for that reason, so no API code reaches the bundle. The whole app's `localStorage` is prefixed `postingwatch:` (read rows, the closed model alert, site-health marks, the declined wizard, the dismissed banner).
 
@@ -30,12 +30,14 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 | the broken-handler banner, dismissal included | [DegradedBanner.tsx](./components/DegradedBanner.tsx) |
 | the alert when the model is down | [ModelDownDialog.tsx](./components/ModelDownDialog.tsx) |
 | the site-health button and dialog, and its read marks | [SiteHealth.tsx](./components/SiteHealth.tsx), [useSiteHealthRead.ts](./hooks/useSiteHealthRead.ts) |
-| the browser container's machine check and the header's Browser link | [BrowserContainerStatus.tsx](./components/BrowserContainerStatus.tsx), [useBrowserContainer.ts](./hooks/useBrowserContainer.ts), [BrowserViewLink.tsx](./components/BrowserViewLink.tsx) |
+| the browser container's machine check and the header's Browser link, which opens a start page that runs the container before it becomes neko's view | [BrowserContainerStatus.tsx](./components/BrowserContainerStatus.tsx), [useBrowserContainer.ts](./hooks/useBrowserContainer.ts), [BrowserViewLink.tsx](./components/BrowserViewLink.tsx), [BrowserStartPage.tsx](./pages/BrowserStartPage.tsx) |
+| the header's Check New: each unread Sent row opened in a background tab by the extension, which closes a LinkedIn tab the API drops on its work type | [CheckNewButton.tsx](./components/CheckNewButton.tsx), the run in [useCheckNew.ts](./hooks/useCheckNew.ts), the postMessage protocol (core's `extension-bridge.ts`, shared with the extension) in [lib/extension-bridge.ts](./lib/extension-bridge.ts) |
+| a header control's disabled state with its reason | [DisabledButton.tsx](./components/DisabledButton.tsx) |
 | every modal: one native `<dialog>` | [ui/modal.tsx](./components/ui/modal.tsx) |
 
 ## Changing things
 
-Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the whole suite (27 files, happy-dom, about 6 s), and one file runs as `pnpm vitest run packages/dashboard/tests/list.test.ts`. Each browser test opens with `// @vitest-environment happy-dom`, because the root config runs in `node`. The many-tabs test, [tests/e2e/dashboard-tabs.test.ts](../../../tests/e2e/dashboard-tabs.test.ts), needs a real browser and runs under `pnpm test:e2e`.
+Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the whole suite (29 files, happy-dom, about 6 s), and one file runs as `pnpm vitest run packages/dashboard/tests/list.test.ts`. Each browser test opens with `// @vitest-environment happy-dom`, because the root config runs in `node`. The many-tabs test, [tests/e2e/dashboard-tabs.test.ts](../../../tests/e2e/dashboard-tabs.test.ts), needs a real browser and runs under `pnpm test:e2e`.
 
 | To | Edit | Then run |
 | --- | --- | --- |
@@ -47,11 +49,11 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 | change a status badge's label or colour | `statusLabel`, `statusVariant` and `WARNING_REASONS` in [JobStatus.tsx](./components/JobStatus.tsx); a new variant goes in [ui/badge.tsx](./components/ui/badge.tsx) and its fill pair in `FILLS` of [tokens.test.ts](../tests/tokens.test.ts) | `pnpm vitest run packages/dashboard/tests/tokens.test.ts packages/dashboard/tests/JobsPage.test.tsx` |
 | add a list tab | the `Filter` union in [useDashboardState.ts](./hooks/useDashboardState.ts) and its statuses in `FILTER_SPEC` in [list.ts](./list.ts); the buttons render from `FILTERS`, the count from `/api/jobs/counts` | `pnpm vitest run packages/dashboard/tests/list.test.ts` |
 | add a range | `Range` and `DAYS_OF_RANGE` in [useDashboardState.ts](./hooks/useDashboardState.ts), an `<option>` in [RangeSelect.tsx](./components/RangeSelect.tsx) | `pnpm vitest run packages/dashboard/tests/useDashboardState.test.tsx` |
-| change the highlight windows | `FRESH_WINDOWS` and `DEFAULT_FRESH` in [useDashboardState.ts](./hooks/useDashboardState.ts) | same |
 | handle a new live event | the `JobEvent` union in the contract, then `onEvent` in `useJobStream` ([useJobs.ts](./hooks/useJobs.ts)); a row event goes through `applyEvent` in [list.ts](./list.ts), anything else invalidates a query key | `pnpm vitest run packages/dashboard/tests/useJobs.test.tsx packages/dashboard/tests/list.test.ts` |
-| change the page size | the dashboard sends no `limit`; `jobsQuery.limit` in `packages/api/src/contract.ts` defaults to 50 (max 200). To ask for another, add `limit` to `fetchJobs` in [api.ts](./api.ts) | `pnpm vitest run packages/dashboard/tests/useJobs.test.tsx` |
+| change the page size | the list sends no `limit`, so `jobsQuery.limit` in `packages/api/src/contract.ts` gives 50 (max 200); pass `limit` to `fetchJobs` in [api.ts](./api.ts) for another, as Check New does with 200 | `pnpm vitest run packages/dashboard/tests/useJobs.test.tsx` |
 | change a colour | the `--token: h s% l%` lines in [index.css](./index.css); a new text colour goes in `TEXT`, a new surface in `SURFACES` of [tokens.test.ts](../tests/tokens.test.ts) | `pnpm vitest run packages/dashboard/tests/tokens.test.ts` |
 | add an API call | a `fetch*` or `send*` function in [api.ts](./api.ts) typed from `@postingwatch/api/contract`, a hook with a query key beside it; add the key to `STREAMED_KEYS` in [useJobs.ts](./hooks/useJobs.ts) if a reopened socket should refresh it | `pnpm typecheck` |
+| change Check New's pacing, its timeout, its thresholds or its rows | `LINKEDIN_PAUSE_MS`, `CONFIRM_ABOVE`, `MAX_FAILURES_IN_A_ROW` and the rows (`fetchUnreadSent`: status `passed`, the list's range, no search) in [useCheckNew.ts](./hooks/useCheckNew.ts); `CHECK_TIMEOUT_MS` in [lib/extension-bridge.ts](./lib/extension-bridge.ts); the messages themselves in core's `extension-bridge.ts`, which the extension bundles too | `pnpm vitest run packages/dashboard/tests/CheckNewButton.test.tsx` |
 | add a modal | render [ui/modal.tsx](./components/ui/modal.tsx) while open; in [App.tsx](./App.tsx), not inside the list, if it must open over a job's page | `pnpm vitest run packages/dashboard/tests/App.test.tsx` |
 
 ## Routing
@@ -106,13 +108,12 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 - No URL column (removed 2026-10-24): the row opens the job's page, which links the posting and lists its aliases under "Also at".
 - Roles are spelled out on the table, rows and cells: some browsers drop a table's semantics once its display changes.
 - Dates are monospace (`DATE_FONT`) on the value, not the cell: a card's label is the cell's `::before` and takes the cell's font.
-- The highlight window (`FRESH_WINDOWS`, default 15 min) is compared against a `now` a 30 s interval advances; without the tick a row stays highlighted long after it ages out, because nothing else re-renders an idle list.
 - The Ghost tab is not a status. `FILTER_SPEC` gives each tab statuses plus an optional `ghost` flag; `matchesFilter` checks the verdict too, so `applyEvent` drops a row from Ghost the moment its verdict clears. `countOf('all')` sums the six statuses only, because `ghost` counts those jobs a second time. The chip's tooltip lists each signal with what tripped it.
 - The default tab is `sent`: it opens on what passed; the other tabs are for checking the classifier.
 
 ## Contrast
 
-- The list's text is 10-12px, where AA asks 4.5:1. [tokens.test.ts](../tests/tokens.test.ts) reads the `:root` tokens out of [index.css](./index.css) and measures every text colour on the page, the header tint (`bg-muted/80`), the hover tint (`/40`) and the new-row tint (`bg-primary/5`), plus each foreground on its fill. shadcn's defaults failed: `--muted-foreground` measured 4.42 on the header and 4.43 on a new row, white on `--destructive` 3.59 (Lighthouse, 2026-09-25); the file uses slate-600 and red-700 instead.
+- The list's text is 10-12px, where AA asks 4.5:1. [tokens.test.ts](../tests/tokens.test.ts) reads the `:root` tokens out of [index.css](./index.css) and measures every text colour on the page, the header tint (`bg-muted/80`) and the hover tint (`/40`), plus each foreground on its fill. shadcn's defaults failed: `--muted-foreground` measured 4.42 on the header, white on `--destructive` 3.59 (Lighthouse, 2026-09-25); the file uses slate-600 and red-700 instead.
 - Lighthouse 13.4, 2026-09-25, production build: accessibility 100 on the list and a job page, desktop and mobile. A job page's CLS of 0.22 on a phone is the list underneath shifting when its tab counts arrive. SEO reads 82 for a missing meta description and robots.txt, which a dashboard with no public address has no use for.
 
 ## Paging
@@ -157,6 +158,22 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 - Native `<details>` per site, nothing interactive inside a `<summary>`; the sample links are in the body.
 - The report is one query per window (`['site-health', days]`), 30 s stale, refetched on focus and when a fetch run ends (`useFetchRun`), never on a job event. Each read walks every posting in the window (0.4 s over a week, 1.7 s over a month), and refetching after every event burst spent 34 of the API's 85 CPU-seconds in a run (2026-11-04). Handler drift follows the same rule.
 - Mark read quiets the button until something is new or worse. It stores each flagged problem's whole percent (core's `shares`, as the badge shows it) in this browser's `localStorage`, per window: a breakage flagged over three days can dilute under the threshold over a month, and one shared set would forget its mark on a look at the month. Worse is the share rising past that percent, never a count, because the window slides with how often the fetcher runs. Listing problems and handler drift have no share and stay read while they last. A mark goes once a report stops flagging its problem, so a problem that clears and comes back warns at any share.
+
+## Check New
+
+- The page talks to the extension's bridge content script by `window.postMessage` on its own origin, and accepts only messages from this window, this origin and `source: EXTENSION_SOURCE`.
+- The button is disabled with no reason while the first pings are out (10 pings, 500 ms apart, about 5 s), then says the extension is missing. A `refused` message means the extension is installed with its API URL on another origin, and the reason names `location.origin` to set in its popup. A later `ready` still enables it.
+- Hidden below `sm`: a phone browser cannot run the extension, and the header has no room.
+- `DisabledButton` uses `aria-disabled`, not `disabled`: a disabled button takes no focus, so a keyboard user would never hear the reason in `aria-description`.
+- More than 20 rows (`CONFIRM_ABOVE`) ask "Open N tabs?" before the first check, as the `confirming` phase of the run; Cancel goes back to idle and marks nothing read.
+- While running, the progress is a label where Check New was and Stop sits beside it, so the second click of a double-click lands on the label, never on Stop.
+- Each row re-reads the stored read marks at its turn (`isJobRead`) and is skipped without asking the extension when it was read meanwhile, in this tab or another.
+- Rows are marked read as their tab opens, never up front: a stopped or failed run leaves the rest bold. A `failed` or `skipped` check opened no tab and stays unread.
+- The pause of a random 2-3 s follows an outcome in core's `LINKEDIN_OUTCOMES`, never a row's `site`: the extension decides what a LinkedIn check is. The tabs load on the reader's own signed-in account, and a burst of loads is what LinkedIn's automation checks look for; the fetcher's second look paces the same way.
+- 3 failures in a row (`MAX_FAILURES_IN_A_ROW`) end the run: the extension or the API is gone, and every further row would fail the same way. The summary names the last failure's error.
+- The summary counts every row handled ("Checked 12: 5 kept open, 4 closed, 1 not read, 1 opened, 1 skipped"), "Stopped after 3 of 40: …" when ended early, "Nothing new" when nothing was unread. It says "not read" because the list's read marks own the word "unread".
+- A check with no answer fails after 60 s, twice the 30 s the extension may spend reading a LinkedIn page.
+- The run never refetches the list: a dropped row's status reaches it through the event stream.
 
 ## Refetch on focus
 

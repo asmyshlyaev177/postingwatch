@@ -116,11 +116,17 @@ describe('submitJob', () => {
 
   it('answers known, naming the job, for a URL or landing page on record', () => {
     const id = queued(A, { resolvedUrl: FINAL });
-    expect(submitJob(facts(`${A}?utm=x`))).toEqual({ status: 'known', id, ghost: UNREAD });
+    expect(submitJob(facts(`${A}?utm=x`))).toEqual({
+      status: 'known',
+      id,
+      ghost: UNREAD,
+      jobStatus: 'pending',
+    });
     expect(submitJob(facts(B, { resolvedUrl: FINAL }))).toEqual({
       status: 'known',
       id,
       ghost: UNREAD,
+      jobStatus: 'pending',
     });
     expect(queueCounts()).toEqual({ pending: 1, processing: 0 });
   });
@@ -146,7 +152,12 @@ describe('submitJob', () => {
 
   it('answers known with no job for a URL from before the jobs table', () => {
     getDb().prepare('INSERT INTO urls (url, last_seen_at) VALUES (?, 1)').run(A);
-    expect(submitJob(facts(A))).toEqual({ status: 'known', id: null, ghost: null });
+    expect(submitJob(facts(A))).toEqual({
+      status: 'known',
+      id: null,
+      ghost: null,
+      jobStatus: null,
+    });
   });
 
   // The extension marks the posting from this answer, before any classification.
@@ -155,7 +166,137 @@ describe('submitJob', () => {
     const ghost = { verdict: 'ghost', signals: [{ id: 'stale', detail: expect.any(String) }] };
     expect(first).toEqual({ status: 'queued', id: expect.any(Number), ghost });
     expect(getJob(first.id!)?.ghost).toEqual(ghost);
-    expect(submitJob(facts(`${A}?ref=feed`))).toEqual({ status: 'known', id: first.id, ghost });
+    expect(submitJob(facts(`${A}?ref=feed`))).toEqual({
+      status: 'known',
+      id: first.id,
+      ghost,
+      jobStatus: 'pending',
+    });
+  });
+});
+
+// LinkedIn's guest page, which the fetcher reads, shows no workplace type; the signed-in page the
+// extension reads does, and a posting reaches the store from both (job 429 and 897, 2026-11-05).
+describe('a later reader stating the work types of a job on record', () => {
+  const GUEST = 'https://uk.linkedin.com/jobs/view/react-developer-at-acme-4487248728';
+  const SIGNED_IN = 'https://www.linkedin.com/jobs/view/4487248728/';
+  const original = { workTypes: config.workTypes, allowedLocations: config.allowedLocations };
+
+  beforeEach(() => {
+    config.workTypes = ['remote'];
+    config.allowedLocations = [];
+  });
+
+  afterEach(() => Object.assign(config, original));
+
+  const storedFacts = (id: number): JobFacts => JSON.parse(row(id)!.facts) as JobFacts;
+  const settledAs = (status: 'passed' | 'geo', extra: Partial<JobFacts> = {}): number => {
+    const id = queued(GUEST, { site: 'www.linkedin.com', ...extra });
+    claimNextJob();
+    completeJob(
+      id,
+      status === 'geo' ? { status, reason: 'US only', locations: ['US'] } : { status },
+    );
+    return id;
+  };
+  const resubmit = (workTypes: JobFacts['workTypes'], extra: Partial<JobFacts> = {}) =>
+    submitJob(facts(SIGNED_IN, { site: 'www.linkedin.com', workTypes, ...extra }));
+
+  it('drops a passed job whose stated work type the settings reject, and keeps the facts', () => {
+    const id = settledAs('passed');
+    expect(resubmit(['on-site'])).toEqual({
+      status: 'known',
+      id,
+      ghost: UNREAD,
+      jobStatus: 'dropped',
+    });
+    expect(row(id)).toMatchObject({ status: 'dropped', reason: 'workTypeMismatch' });
+    expect(storedFacts(id).workTypes).toEqual(['on-site']);
+    expect(storedFacts(id).url).toBe(GUEST);
+  });
+
+  it('keeps a passed job whose stated work type the settings take, and fills its facts', () => {
+    const id = settledAs('passed');
+    expect(resubmit(['remote'])).toMatchObject({ status: 'known', id, jobStatus: 'passed' });
+    expect(row(id)).toMatchObject({ status: 'passed', reason: null });
+    expect(storedFacts(id).workTypes).toEqual(['remote']);
+  });
+
+  it('only fills the facts of a pending job, which the classifier reads when it gets to it', () => {
+    const id = queued(GUEST);
+    expect(resubmit(['on-site'])).toMatchObject({ status: 'known', id, jobStatus: 'pending' });
+    expect(row(id)).toMatchObject({ status: 'pending', reason: null });
+    expect(storedFacts(id).workTypes).toEqual(['on-site']);
+  });
+
+  it('fills the facts of a dropped job and keeps its verdict', () => {
+    const id = queued(GUEST);
+    claimNextJob();
+    completeJob(id, { status: 'dropped', reason: 'no-keywords' });
+    expect(resubmit(['on-site'])).toMatchObject({ jobStatus: 'dropped' });
+    expect(row(id)).toMatchObject({ status: 'dropped', reason: 'no-keywords' });
+    expect(storedFacts(id).workTypes).toEqual(['on-site']);
+  });
+
+  it('leaves a job that already states its work types as the first reader read them', () => {
+    const id = settledAs('passed', { workTypes: ['hybrid'] });
+    const before = row(id);
+    expect(resubmit(['on-site'])).toMatchObject({ id, jobStatus: 'passed' });
+    expect(row(id)).toEqual(before);
+  });
+
+  it('changes nothing for a later reader stating no work type', () => {
+    const id = settledAs('passed');
+    const before = row(id);
+    expect(resubmit([])).toMatchObject({ id, jobStatus: 'passed' });
+    expect(resubmit(undefined)).toMatchObject({ id, jobStatus: 'passed' });
+    expect(row(id)).toEqual(before);
+  });
+
+  it('drops an in-person job outside the allowed places once its work type is known', () => {
+    config.workTypes = ['remote', 'hybrid'];
+    config.allowedLocations = ['tbilisi'];
+    const id = settledAs('passed', { location: 'London Area, United Kingdom' });
+    expect(resubmit(['hybrid'])).toMatchObject({ id, jobStatus: 'dropped' });
+    expect(row(id)).toMatchObject({ status: 'dropped', reason: 'not-allowed-location' });
+    expect(storedFacts(id).workTypes).toEqual(['hybrid']);
+  });
+
+  it('leaves a job being classified alone: the worker settles it from the facts it claimed', () => {
+    const id = queued(GUEST);
+    claimNextJob();
+    expect(resubmit(['on-site'])).toMatchObject({ id, jobStatus: 'processing' });
+    expect(storedFacts(id).workTypes).toBeUndefined();
+  });
+
+  it('fills nothing on a match through the landing page alone, which can be a board another job holds', () => {
+    const BOARD = 'https://www.linkedin.com/company/acme/jobs/';
+    const id = queued(BOARD, { site: 'www.linkedin.com' });
+    claimNextJob();
+    completeJob(id, { status: 'passed' });
+    expect(resubmit(['on-site'], { resolvedUrl: BOARD })).toMatchObject({
+      id,
+      jobStatus: 'passed',
+    });
+    expect(row(id)).toMatchObject({ status: 'passed', reason: null });
+    expect(storedFacts(id).workTypes).toBeUndefined();
+  });
+
+  it('never screens a status-only entry, which the classifier passes unread', () => {
+    const id = settledAs('passed', { skipClassification: true });
+    expect(resubmit(['on-site'])).toMatchObject({ id, jobStatus: 'passed' });
+    expect(row(id)).toMatchObject({ status: 'passed', reason: null });
+  });
+
+  it('judges a geo job as it judges a passed one', () => {
+    const kept = settledAs('geo');
+    expect(resubmit(['remote'])).toMatchObject({ id: kept, jobStatus: 'geo' });
+    expect(row(kept)).toMatchObject({ status: 'geo', reason: 'US only' });
+    closeDb();
+    openDb(':memory:');
+    const dropped = settledAs('geo');
+    expect(resubmit(['on-site'])).toMatchObject({ id: dropped, jobStatus: 'dropped' });
+    expect(row(dropped)).toMatchObject({ status: 'dropped', reason: 'workTypeMismatch' });
   });
 });
 

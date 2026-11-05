@@ -4,14 +4,15 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import { AlertCircle, Settings as SettingsIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import type { Job } from '../api';
-import { daysOf, freshWindowOf, useDashboardState } from '../hooks/useDashboardState';
+import { daysOf, useDashboardState } from '../hooks/useDashboardState';
 import { useHealth, useJobCounts, useJobList, useJobStream } from '../hooks/useJobs';
 import { useReadIds } from '../hooks/useReadIds';
 import { DATE_FONT, formatPosted } from '../lib/dates';
-import { isFresh, isLikelyGhost } from '../list';
+import { isLikelyGhost } from '../list';
 import { FROM_LIST, jobPath, SETTINGS_PATH } from '../routes';
 import { DegradedBanner } from '../components/DegradedBanner';
 import { BrowserViewLink } from '../components/BrowserViewLink';
+import { CheckNewButton } from '../components/CheckNewButton';
 import { FetchRun } from '../components/FetchRun';
 import { GhostChip, StatusBadge } from '../components/JobStatus';
 import { ListControls } from '../components/ListControls';
@@ -22,8 +23,8 @@ dayjs.extend(relativeTime);
 
 /** Typing settles before the API is asked. */
 const DEBOUNCE_MS = 300;
-/** Freshness is a moving window: unticked, a row stays highlighted long after it ages out. */
-const FRESH_TICK_MS = 30_000;
+/** Re-renders the list so "3 minutes ago" stays current: nothing else re-renders an idle list. */
+const SEEN_TICK_MS = 60_000;
 
 /**
  * Each column's heading, which its cells repeat as `data-label` for the cards, and its grid
@@ -59,10 +60,9 @@ const CARD_LINE =
 export function JobsPage() {
   const { state } = useDashboardState();
   const { filter, search, range } = state;
-  const fresh = freshWindowOf(state);
   const [q, setQ] = useState(search.trim());
   const days = daysOf(range, q);
-  const [now, setNow] = useState(() => Date.now());
+  const [, setTick] = useState(0);
   const readIds = useReadIds();
 
   const { items, sentinelRef, hasNextPage, isLoading, error } = useJobList({ filter, q, days });
@@ -76,7 +76,7 @@ export function JobsPage() {
   }, [search]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), FRESH_TICK_MS);
+    const timer = setInterval(() => setTick((tick) => tick + 1), SEEN_TICK_MS);
     return () => clearInterval(timer);
   }, []);
 
@@ -92,6 +92,7 @@ export function JobsPage() {
         {/* min-w-0 here and on FetchRun lets the run status truncate; otherwise its full
             text sets the group's minimum width and pushes the buttons off a phone screen. */}
         <div className="ml-auto flex min-w-0 items-center gap-3">
+          <CheckNewButton />
           <BrowserViewLink />
           <FetchRun />
           <SiteHealth maxAgeDays={health?.maxAgeDays ?? null} />
@@ -153,14 +154,7 @@ export function JobsPage() {
                     </td>
                   </tr>
                 ) : (
-                  items.map((job) => (
-                    <JobRow
-                      key={job.id}
-                      job={job}
-                      read={readIds.has(job.id)}
-                      isNew={isFresh(job, fresh, now)}
-                    />
-                  ))
+                  items.map((job) => <JobRow key={job.id} job={job} read={readIds.has(job.id)} />)
                 )}
               </tbody>
             </table>
@@ -174,7 +168,7 @@ export function JobsPage() {
   );
 }
 
-function JobRow({ job, read, isNew }: { job: Job; read: boolean; isNew: boolean }) {
+function JobRow({ job, read }: { job: Job; read: boolean }) {
   const { search } = useLocation();
   return (
     <tr
@@ -183,8 +177,6 @@ function JobRow({ job, read, isNew }: { job: Job; read: boolean; isNew: boolean 
         'relative hover:bg-muted transition-colors max-lg:flex max-lg:flex-col max-lg:px-4 max-lg:py-2',
         GRID_ROW,
         read && 'text-muted-foreground',
-        // Weight as well as tint: a row's age should not read by colour alone.
-        isNew && 'bg-primary/5',
       )}
     >
       <Cell column="site" className="text-muted-foreground truncate">
@@ -222,13 +214,7 @@ function JobRow({ job, read, isNew }: { job: Job; read: boolean; isNew: boolean 
       <Cell column="status">
         <StatusBadge job={job} />
       </Cell>
-      <Cell
-        column="seen"
-        className={cn(
-          'whitespace-nowrap',
-          isNew ? 'font-medium text-foreground' : 'text-muted-foreground',
-        )}
-      >
+      <Cell column="seen" className="whitespace-nowrap text-muted-foreground">
         <span className={OVER_ROW_LINK} title={dayjs(job.createdAt).format('YYYY-MM-DD HH:mm:ss')}>
           {dayjs(job.createdAt).fromNow()}
         </span>

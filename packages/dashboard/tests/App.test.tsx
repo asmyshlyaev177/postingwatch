@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
 import React from 'react';
@@ -74,6 +74,8 @@ vi.mock('#src/api.js', () => ({
     nextRunAt: null,
   }),
   putFetchSchedule: vi.fn(),
+  // Never settles: the start page would otherwise leave for the container's view.
+  startBrowserContainer: vi.fn(() => new Promise<void>(() => {})),
 }));
 
 import * as api from '#src/api.js';
@@ -158,5 +160,23 @@ describe('the routes', () => {
     const dialog = await screen.findByRole('dialog', { name: 'The AI model is not answering' });
     expect(document.querySelector('[inert]')).not.toBeNull();
     expect(dialog.closest('[inert]')).toBeNull();
+  });
+
+  // That tab only waits for the container and then leaves.
+  it('shows no model-down alert on the browser start page', async () => {
+    vi.mocked(api.fetchHealth).mockResolvedValueOnce({
+      ok: true,
+      degraded: [],
+      threshold: 2,
+      maxAgeDays: 7,
+      modelOutage: { since: Date.now(), jobs: 2, lastError: null },
+      needsSetup: false,
+    });
+    vi.mocked(api.fetchHealth).mockClear();
+    at('/browser');
+    await screen.findByText('Starting the browser…');
+    await waitFor(() => expect(api.fetchHealth).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

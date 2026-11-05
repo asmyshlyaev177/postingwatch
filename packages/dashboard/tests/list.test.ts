@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import type { Job, JobCounts } from '#src/api.js';
-import { applyEvent, countOf, isFresh, matchesFilter, type JobPages } from '#src/list.js';
+import { applyEvent, countOf, matchesFilter, type JobPages } from '#src/list.js';
 
 const job = (id: number, over: Partial<Job> = {}): Job => ({
   id,
@@ -148,18 +148,5 @@ describe('a tab count', () => {
     expect(countOf(counts, 'all')).toBe(21);
     expect(countOf(counts, 'dropped')).toBe(10);
     expect(countOf(counts, 'ghost')).toBe(7);
-  });
-});
-
-describe('the highlight window', () => {
-  const now = 10 * 60_000;
-
-  it('covers a row younger than the window', () => {
-    expect(isFresh(job(1, { createdAt: now - 4 * 60_000 }), 5, now)).toBe(true);
-  });
-
-  it('stops exactly at the window, so a 5-minute row is not new at 5 minutes', () => {
-    expect(isFresh(job(1, { createdAt: now - 5 * 60_000 }), 5, now)).toBe(false);
-    expect(isFresh(job(1, { createdAt: now - 5 * 60_000 }), 10, now)).toBe(true);
   });
 });

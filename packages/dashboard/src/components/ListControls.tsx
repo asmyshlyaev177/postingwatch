@@ -1,17 +1,10 @@
 import { Search } from 'lucide-react';
 import type { JobCounts } from '../api';
-import {
-  FRESH_WINDOWS,
-  freshWindowOf,
-  isFreshWindow,
-  useDashboardState,
-} from '../hooks/useDashboardState';
+import { useDashboardState } from '../hooks/useDashboardState';
 import { countOf, FILTERS } from '../list';
-import { RangeSelect, SELECT_CLASS } from './RangeSelect';
+import { RangeSelect } from './RangeSelect';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-
-const freshLabelOf = (minutes: number) => (minutes === 60 ? '1 hour' : `${minutes} min`);
 
 interface ListControlsProps {
   /** Absent until the tab labels load; the buttons read as bare names until then. */
@@ -19,8 +12,8 @@ interface ListControlsProps {
   maxAgeDays: number | null;
 }
 
-/** What the list shows: the status tabs, how far back it goes, what counts as
- *  new, and the search. Every one of them is a URL parameter. */
+/** What the list shows: the status tabs, how far back it goes, and the search.
+ *  Every one of them is a URL parameter. */
 export function ListControls({ counts, maxAgeDays }: ListControlsProps) {
   // Not passed down: state-in-url keys its store on the default-state object, so
   // every component calling this hook reads and writes the same one.
@@ -51,22 +44,6 @@ export function ListControls({ counts, maxAgeDays }: ListControlsProps) {
         disabled={isSearching}
         className="ml-auto"
       />
-      <select
-        value={freshWindowOf(state)}
-        onChange={(e) => {
-          const minutes = Number(e.target.value);
-          if (isFreshWindow(minutes)) updateUrl({ fresh: minutes });
-        }}
-        aria-label="Highlight entries newer than"
-        title="Entries newer than this are highlighted"
-        className={SELECT_CLASS}
-      >
-        {FRESH_WINDOWS.map((minutes) => (
-          <option key={minutes} value={minutes}>
-            New &lt; {freshLabelOf(minutes)}
-          </option>
-        ))}
-      </select>
       <div className="relative">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input

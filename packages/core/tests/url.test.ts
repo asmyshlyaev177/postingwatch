@@ -107,6 +107,47 @@ describe('canonicalUrl', () => {
   it('returns a non-URL unchanged', () => {
     expect(canonicalUrl('not a url')).toBe('not a url');
   });
+
+  describe('a LinkedIn posting', () => {
+    const KEY = 'https://www.linkedin.com/jobs/view/4487248728/';
+
+    it('keys a country subdomain slug link by its id, as the extension sends it', () => {
+      expect(
+        canonicalUrl('https://uk.linkedin.com/jobs/view/react-developer-at-acme-4487248728'),
+      ).toBe(KEY);
+      expect(canonicalUrl('https://br.linkedin.com/jobs/view/dev-4487248728/')).toBe(KEY);
+      expect(canonicalUrl('https://linkedin.com/jobs/view/dev-4487248728')).toBe(KEY);
+    });
+
+    it('keys a percent-encoded slug by its id', () => {
+      expect(
+        canonicalUrl(
+          'https://fr.linkedin.com/jobs/view/d%C3%A9veloppeur-full-stack-web-mobile-h-f-at-viasant%C3%A9-mutuelle-4487248728',
+        ),
+      ).toBe(KEY);
+    });
+
+    it('keys the id-only link the same with or without a trailing slash or a query', () => {
+      expect(canonicalUrl(KEY)).toBe(KEY);
+      expect(canonicalUrl('https://www.linkedin.com/jobs/view/4487248728')).toBe(KEY);
+      expect(canonicalUrl('https://www.linkedin.com/jobs/view/4487248728/?refId=x&trk=y')).toBe(
+        KEY,
+      );
+      expect(canonicalUrl('https://uk.linkedin.com/jobs/view/dev-4487248728?position=1')).toBe(KEY);
+    });
+
+    it('leaves other LinkedIn paths and other hosts to the general rule', () => {
+      expect(canonicalUrl('https://www.linkedin.com/jobs/search?keywords=react&f_WT=2')).toBe(
+        'https://www.linkedin.com/jobs/search',
+      );
+      expect(canonicalUrl('https://example.com/jobs/view/dev-4487248728?x=1')).toBe(
+        'https://example.com/jobs/view/dev-4487248728',
+      );
+      expect(canonicalUrl('https://notlinkedin.com/jobs/view/4487248728')).toBe(
+        'https://notlinkedin.com/jobs/view/4487248728',
+      );
+    });
+  });
 });
 
 describe('siteKey', () => {

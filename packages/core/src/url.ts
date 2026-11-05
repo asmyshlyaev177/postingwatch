@@ -5,6 +5,16 @@ import { escapeRegExp } from './utils.js';
  *  jobs.cz career sites' ?id=); dropped, every posting on the host shares one key and one is read. */
 const ID_PARAMS = ['jk', 'jobId', 'ProjectId', 'id'];
 
+// `/jobs/view/<id>` or `/jobs/view/<slug>-<id>`: the id is the trailing run of digits.
+const LINKEDIN_VIEW_PATH = /^\/jobs\/view\/(?:[^/]*-)?(\d+)\/?$/;
+
+/** One posting reaches the store under every country subdomain's slug link and the extension's id-only link. */
+function linkedInPostingKey(u: URL): string | null {
+  if (u.hostname !== 'linkedin.com' && !u.hostname.endsWith('.linkedin.com')) return null;
+  const id = LINKEDIN_VIEW_PATH.exec(u.pathname)?.[1];
+  return id ? `https://www.linkedin.com/jobs/view/${id}/` : null;
+}
+
 /**
  * The dedup key for a URL: the query string dropped, except a param that
  * carries the job id — without it every Indeed posting is one `/viewjob`.
@@ -12,6 +22,8 @@ const ID_PARAMS = ['jk', 'jobId', 'ProjectId', 'id'];
 export function canonicalUrl(url: string): string {
   try {
     const u = new URL(url);
+    const linkedIn = linkedInPostingKey(u);
+    if (linkedIn) return linkedIn;
     const kept: string[][] = ID_PARAMS.flatMap((p) => {
       const v = u.searchParams.get(p);
       return v ? [[p, v]] : [];

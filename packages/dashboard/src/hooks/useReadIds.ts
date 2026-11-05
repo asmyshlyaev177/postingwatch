@@ -56,6 +56,12 @@ function markRead(id: number, write: WriteMarks): void {
   window.dispatchEvent(new StorageEvent('storage', { key: READ_KEY }));
 }
 
+/** Whether the stored marks hold the job now, written by this tab or another. */
+export const isJobRead = (id: number): boolean => idsOf(getStored()).has(id);
+
+/** Marks a job read once, as its page would; every tab hears the write. */
+export const markJobRead = (id: number): void => markRead(id, writeDroppingOldest);
+
 /**
  * Marks a job read for as long as its page is open, however it was opened: a middle-click or a
  * pasted address fires no click in the list.
