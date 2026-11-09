@@ -3,6 +3,7 @@ import {
   jobIdKey,
   canonicalUrl,
   fileLinkExtension,
+  linkedInPostingOf,
   matchesBlacklistedUrl,
   siteKey,
 } from '#src/url.js';
@@ -78,6 +79,35 @@ describe('jobIdKey', () => {
     expect(keyA).not.toBe(keyB);
     expect(keyA).toMatch(/sitea\.com/i);
     expect(keyB).toMatch(/siteb\.com/i);
+  });
+});
+
+describe('linkedInPostingOf', () => {
+  const GREENHOUSE = 'https://boards.greenhouse.io/acme/jobs/1';
+
+  it('takes the first LinkedIn posting among the urls over the url, as its id-only link', () => {
+    const job = {
+      urls: [
+        GREENHOUSE,
+        'https://de.linkedin.com/jobs/view/react-dev-at-acme-123',
+        'https://www.linkedin.com/jobs/view/456/',
+      ],
+      url: 'https://www.linkedin.com/jobs/view/789/',
+    };
+    expect(linkedInPostingOf(job)).toBe('https://www.linkedin.com/jobs/view/123/');
+  });
+
+  it('falls back to the url when no address in urls is a LinkedIn posting', () => {
+    const job = { urls: [GREENHOUSE], url: 'https://www.linkedin.com/jobs/view/7?trk=feed' };
+    expect(linkedInPostingOf(job)).toBe('https://www.linkedin.com/jobs/view/7/');
+  });
+
+  it('is null for another board, a LinkedIn page that is no posting, and a string that is no URL', () => {
+    const job = {
+      urls: [GREENHOUSE, 'https://www.linkedin.com/company/acme/', 'not a url'],
+      url: 'https://evil.test/jobs/view/1',
+    };
+    expect(linkedInPostingOf(job)).toBeNull();
   });
 });
 

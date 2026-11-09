@@ -15,6 +15,20 @@ function linkedInPostingKey(u: URL): string | null {
   return id ? `https://www.linkedin.com/jobs/view/${id}/` : null;
 }
 
+/** A job's LinkedIn posting as the id-only link; `urls` first, because a merged job's `url` can be another board's. */
+export function linkedInPostingOf({
+  urls,
+  url,
+}: {
+  urls: readonly string[];
+  url: string;
+}): string | null {
+  const postings = [...urls, url].map((address) =>
+    URL.canParse(address) ? linkedInPostingKey(new URL(address)) : null,
+  );
+  return postings.find((posting) => posting !== null) ?? null;
+}
+
 /**
  * The dedup key for a URL: the query string dropped, except a param that
  * carries the job id — without it every Indeed posting is one `/viewjob`.

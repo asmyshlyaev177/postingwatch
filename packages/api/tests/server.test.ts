@@ -595,10 +595,60 @@ describe('validation', () => {
   });
 });
 
+describe('an API whose store is still starting', () => {
+  let startingApp: App;
+  let startingServer: Server;
+  let startingBase: string;
+
+  beforeAll(async () => {
+    startingApp = createApp({}, { isStarting: true });
+    await new Promise<void>((resolve) => {
+      startingServer = startingApp.createServer().listen(0, '127.0.0.1', () => resolve());
+    });
+    const { port } = startingServer.address() as { port: number };
+    startingBase = `http://127.0.0.1:${port}`;
+  });
+
+  afterAll(() => new Promise<void>((resolve) => startingServer.close(() => resolve())));
+
+  const ask = (method: string, path: string) =>
+    fetch(`${startingBase}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body:
+        method === 'POST' ? JSON.stringify(facts('https://example.com/jobs/starting')) : undefined,
+    });
+
+  it('says it is starting, refuses every other API route, and still serves the dashboard', async () => {
+    const health = await ask('GET', '/api/health');
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ ok: true, starting: true });
+    for (const [method, path] of [
+      ['GET', '/api/jobs'],
+      ['POST', '/api/jobs'],
+      ['GET', '/api/settings'],
+    ]) {
+      expect((await ask(method, path)).status, `${method} ${path}`).toBe(503);
+    }
+    // The bundle, or the note that it is not built: either way the page, not the refusal.
+    expect(await (await ask('GET', '/')).text()).toMatch(/<!doctype html>|Dashboard not built/i);
+  });
+
+  it('answers as usual once it has finished starting', async () => {
+    startingApp.finishStarting();
+    expect(await (await ask('GET', '/api/health')).json()).toMatchObject({
+      ok: true,
+      starting: false,
+    });
+    expect((await ask('GET', '/api/jobs')).status).toBe(200);
+  });
+});
+
 describe('health', () => {
   it('answers ok with the degraded sites', async () => {
     expect((await call('GET', '/api/health')).json).toEqual({
       ok: true,
+      starting: false,
       degraded: [],
       threshold: expect.any(Number),
       maxAgeDays: expect.any(Number),

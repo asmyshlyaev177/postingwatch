@@ -8,7 +8,14 @@ import { repoRoot } from './paths.js';
 import { killProcessTree, TREE_SPAWN_OPTIONS } from './process-tree.js';
 
 /** What `scripts/postingwatch.ts`, and the bundle built from it, run. */
-export const POSTINGWATCH_COMMANDS = ['start', 'api', 'fetcher', 'browser', 'shortcut'] as const;
+export const POSTINGWATCH_COMMANDS = [
+  'start',
+  'api',
+  'fetcher',
+  'browser',
+  'shortcut',
+  'upkeep',
+] as const;
 export type PostingWatchCommand = (typeof POSTINGWATCH_COMMANDS)[number];
 
 export const CLI_SOURCE = path.join(repoRoot, 'scripts', 'postingwatch.ts');

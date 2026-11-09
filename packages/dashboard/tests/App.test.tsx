@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { setupIntersectionMocking } from 'react-intersection-observer/test-utils';
 import React from 'react';
@@ -9,7 +9,9 @@ import React from 'react';
 vi.mock('#src/api.js', () => ({
   fetchJobs: vi.fn().mockResolvedValue({ items: [], next: null }),
   fetchCounts: vi.fn().mockResolvedValue({}),
-  fetchHealth: vi.fn().mockResolvedValue({ ok: true, degraded: [], threshold: 2, maxAgeDays: 7 }),
+  fetchHealth: vi
+    .fn()
+    .mockResolvedValue({ ok: true, starting: false, degraded: [], threshold: 2, maxAgeDays: 7 }),
   fetchJob: vi.fn().mockResolvedValue(null),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
   fetchHandlerHealth: vi.fn().mockResolvedValue([]),
@@ -61,6 +63,7 @@ vi.mock('#src/api.js', () => ({
     secretsSet: { openrouterApiKey: false, telegramBotToken: false, smtpPass: false },
   }),
   fetchOptions: vi.fn().mockResolvedValue({ languages: [], locations: [], companies: [] }),
+  fetchMonitors: vi.fn(),
   saveSettings: vi.fn(),
   testModel: vi.fn(),
   fetchSearchDraft: vi.fn(),
@@ -86,14 +89,18 @@ afterEach(cleanup);
 
 const at = (path: string) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { client, ...view };
 };
+
+const STARTING = { ok: true, starting: true } as const;
+const status = () => screen.getByRole('status', { hidden: true }).textContent;
 
 describe('the routes', () => {
   it('shows the job list at the root, with a link to the settings page', async () => {
@@ -115,9 +122,67 @@ describe('the routes', () => {
     await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy());
   });
 
+  it('shows a spinner on every page while the API starts, asks for nothing else, then shows the page', async () => {
+    vi.mocked(api.fetchHealth).mockResolvedValueOnce(STARTING);
+    vi.mocked(api.fetchJobs).mockClear();
+    at('/');
+    await waitFor(() => expect(status()).toBe('Starting PostingWatch…'));
+    expect(api.fetchJobs).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+
+    // The next health check, a second on, finds the store ready.
+    await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy(), { timeout: 3000 });
+    expect(status()).toBe('');
+  });
+
+  it('keeps the page and an unsaved edit under the spinner through a restart, then refetches', async () => {
+    const { client } = at('/settings?tab=filtering');
+    const field = () => screen.getByLabelText<HTMLInputElement>(/Keywords a posting must hold/);
+    fireEvent.change(await screen.findByLabelText(/Keywords a posting must hold/), {
+      target: { value: '2' },
+    });
+    vi.mocked(api.fetchSettings).mockClear();
+
+    // The event socket reopening after the restart refetches health.
+    vi.mocked(api.fetchHealth).mockResolvedValueOnce(STARTING);
+    await act(() => client.invalidateQueries({ queryKey: ['health'] }));
+    await waitFor(() => expect(status()).toBe('Starting PostingWatch…'));
+    expect(field().closest('[inert]')).not.toBeNull();
+
+    await waitFor(() => expect(status()).toBe(''), { timeout: 3000 });
+    expect(field().value).toBe('2');
+    expect(field().closest('[inert]')).toBeNull();
+    expect(api.fetchSettings).toHaveBeenCalled();
+  });
+
+  // A tab on screen beside the terminal that restarted the API does not hold the focus.
+  it('asks again while the window lacks the focus', async () => {
+    vi.mocked(api.fetchHealth).mockResolvedValueOnce(STARTING);
+    at('/');
+    await waitFor(() => expect(status()).toBe('Starting PostingWatch…'));
+    focusManager.setFocused(false);
+    try {
+      await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy(), { timeout: 3000 });
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  });
+
+  // The API died while starting: the pages show their own errors rather than a spinner forever.
+  it('shows the page once a health check fails after a starting answer', async () => {
+    vi.mocked(api.fetchHealth)
+      .mockResolvedValueOnce(STARTING)
+      .mockRejectedValueOnce(new Error('connection refused'));
+    at('/');
+    await waitFor(() => expect(status()).toBe('Starting PostingWatch…'));
+    await waitFor(() => expect(screen.getByText('No entries')).toBeTruthy(), { timeout: 3000 });
+    expect(status()).toBe('');
+  });
+
   it('opens the setup wizard while the API has no model key, unless this browser declined it', async () => {
     const needingSetup = {
       ok: true as const,
+      starting: false as const,
       degraded: [],
       threshold: 2,
       maxAgeDays: 7,
@@ -150,6 +215,7 @@ describe('the routes', () => {
   it('shows the model-down alert over a job page, outside the inert list', async () => {
     vi.mocked(api.fetchHealth).mockResolvedValueOnce({
       ok: true,
+      starting: false,
       degraded: [],
       threshold: 2,
       maxAgeDays: 7,
@@ -166,6 +232,7 @@ describe('the routes', () => {
   it('shows no model-down alert on the browser start page', async () => {
     vi.mocked(api.fetchHealth).mockResolvedValueOnce({
       ok: true,
+      starting: false,
       degraded: [],
       threshold: 2,
       maxAgeDays: 7,

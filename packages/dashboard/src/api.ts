@@ -6,7 +6,7 @@ import type {
   FetchScheduleUpdate,
   GhostAssessment,
   HandlerDrift,
-  Health,
+  HealthAnswer,
   JobCounts,
   JobDetail,
   JobEvent,
@@ -34,6 +34,7 @@ export type {
   FetchScheduleUpdate,
   GhostAssessment,
   Health,
+  HealthAnswer,
   Job,
   JobCounts,
   JobDetail,
@@ -133,7 +134,7 @@ export function fetchCounts(params: Pick<JobsParams, 'q' | 'days'>): Promise<Job
   return getJson(`/api/jobs/counts?${windowParams(params)}`);
 }
 
-export function fetchHealth(): Promise<Health> {
+export function fetchHealth(): Promise<HealthAnswer> {
   return getJson('/api/health');
 }
 

@@ -40,6 +40,12 @@ const job = (id: number, site = OTHER_BOARD): Job => ({
   ghost: null,
 });
 
+/** A row the extension opens as a LinkedIn check: a LinkedIn posting among its addresses, whatever its site. */
+const linkedInJob = (id: number, site = LINKEDIN): Job => {
+  const row = job(id, site);
+  return { ...row, urls: [...row.urls, `https://www.linkedin.com/jobs/view/${id}/`] };
+};
+
 /** What the page posted to the bridge, with the origin it addressed. */
 let posted: { message: PageMessage; targetOrigin: string }[] = [];
 
@@ -78,6 +84,12 @@ const answer = (index: number, result: CheckOutcome) =>
     requestId: checks()[index].requestId,
     result,
   });
+
+const answerFor = (jobId: number, result: CheckOutcome) =>
+  answer(
+    checks().findIndex((check) => check.jobId === jobId),
+    result,
+  );
 
 const pages = (...pageItems: Job[][]) => {
   pageItems.forEach((items, i) => {
@@ -308,6 +320,93 @@ describe('a Check New run in time', () => {
       expect(checks().map((c) => c.jobId)).toEqual([4, 3, 2, 1]);
     },
   );
+
+  it("checks other boards' rows while a LinkedIn check and its pause run, and LinkedIn's one at a time", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    // Row 3 is another board's by its site and url, and a LinkedIn check by the address merged into it.
+    pages([linkedInJob(5), job(4), linkedInJob(3, OTHER_BOARD), job(2), job(1)]);
+    show();
+    await sayReady();
+    fireEvent.click(checkNew());
+    await flush();
+    const checkedIds = () =>
+      checks()
+        .map((c) => c.jobId)
+        .sort((a, b) => b - a);
+    expect(checkedIds()).toEqual([5, 4]);
+
+    await answerFor(4, OPENED);
+    await flush();
+    expect(checkedIds()).toEqual([5, 4, 2]);
+    await answerFor(2, OPENED);
+    await flush();
+    expect(checkedIds()).toEqual([5, 4, 2, 1]);
+    await answerFor(1, OPENED);
+
+    await answerFor(5, { outcome: 'kept' });
+    await wait(1_999);
+    expect(checkedIds()).toEqual([5, 4, 2, 1]);
+    await wait(1);
+    expect(checkedIds()).toEqual([5, 4, 3, 2, 1]);
+    await answerFor(3, { outcome: 'closed' });
+    await flush();
+    expect(status()).toBe('Checked 5');
+  });
+
+  it('ends at once on 3 failures in a row across both lanes, cutting a LinkedIn pause short', async () => {
+    vi.useFakeTimers();
+    pages([linkedInJob(5), linkedInJob(4), job(3), job(2), job(1)]);
+    show();
+    await sayReady();
+    fireEvent.click(checkNew());
+    await flush();
+
+    await answerFor(5, { outcome: 'kept' });
+    for (const id of [3, 2, 1]) {
+      await answerFor(id, { outcome: 'failed', error: `no tab for ${id}` });
+      await flush();
+    }
+    expect(status()).toBe('Stopped after 4 of 5: 3 failed: no tab for 1');
+    expect(checks().map((c) => c.jobId)).not.toContain(4);
+  });
+
+  // A gone extension fails both lanes, so the count runs across them in the order results arrive.
+  const failFor = (id: number) => answerFor(id, { outcome: 'failed', error: `no tab for ${id}` });
+
+  it('counts failures in a row across both lanes', async () => {
+    vi.useFakeTimers();
+    pages([linkedInJob(5), linkedInJob(4), job(3), job(2), job(1)]);
+    show();
+    await sayReady();
+    fireEvent.click(checkNew());
+    await flush();
+    for (const id of [5, 3, 2]) {
+      await failFor(id);
+      await flush();
+    }
+    expect(checks().map((c) => c.jobId)).not.toContain(1);
+    await answerFor(4, OPENED);
+    await flush();
+    expect(status()).toBe('Stopped after 4 of 5: 3 failed: no tab for 2');
+  });
+
+  it('resets the count on a success in either lane', async () => {
+    vi.useFakeTimers();
+    pages([linkedInJob(5), job(4), job(3), job(2), job(1)]);
+    show();
+    await sayReady();
+    fireEvent.click(checkNew());
+    await flush();
+    for (const id of [4, 3]) {
+      await failFor(id);
+      await flush();
+    }
+    await answerFor(5, { outcome: 'kept' });
+    await failFor(2);
+    await flush();
+    expect(checks().map((c) => c.jobId)).toContain(1);
+  });
 
   it('fails a check the extension never answers after 60 s, and leaves the row unread', async () => {
     vi.useFakeTimers();

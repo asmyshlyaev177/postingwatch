@@ -54,13 +54,14 @@ function SmallButton(props: { onClick: () => void; children: string; title?: str
 }
 
 /** Opens each unread Sent row in a background tab through the extension, closing what LinkedIn drops. */
-export function CheckNewButton() {
+export function CheckNewButton({ className }: { className?: string }) {
   const { range } = useDashboardState().state;
   const extension = useExtensionState();
   const { run, start, confirm, cancel, stop } = useCheckNew(daysOf(range, ''));
 
-  // Hidden on phones: a phone browser cannot run the extension, and the header has no room.
-  const wrapper = 'flex min-w-0 items-center gap-2 max-sm:hidden';
+  // Hidden on phones: a phone browser cannot run the extension. min-h-7 is the small Button's h-7:
+  // while listing, only the status text is left, and the tabs under the row would jump up 12px.
+  const wrapper = cn('flex min-h-7 min-w-0 items-center gap-2 max-sm:hidden', className);
   if (extension !== 'ready')
     return (
       <div className={wrapper}>

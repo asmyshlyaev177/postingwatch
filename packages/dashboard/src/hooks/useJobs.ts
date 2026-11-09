@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useInfiniteQuery,
   useQuery,
@@ -92,9 +92,61 @@ export function useJobCounts(q: string, days?: number) {
   return useQuery({ queryKey: countsKey(q, days), queryFn: () => fetchCounts({ q, days }) }).data;
 }
 
-/** Health is advisory too — a failure must never break the dashboard. */
+// The API is on localhost, so asking every second while it starts costs nothing.
+const STARTING_POLL_MS = 1_000;
+const HEALTH_QUERY = {
+  queryKey: ['health'],
+  queryFn: () => fetchHealth(),
+  staleTime: Infinity,
+  // A retry waits a second, and longer while the window lacks the focus, with the page still blank.
+  retry: false,
+} as const;
+
+/** Health is advisory too — a failure must never break the dashboard. Undefined while the API starts. */
 export function useHealth() {
-  return useQuery({ queryKey: ['health'], queryFn: fetchHealth, staleTime: Infinity }).data;
+  return useQuery({ ...HEALTH_QUERY, select: (h) => (h.starting ? undefined : h) }).data;
+}
+
+type ApiReadiness = 'unknown' | 'starting' | 'ready';
+
+/** Unknown until the API's first answer, starting until its store is ready (asking again meanwhile),
+ *  and ready once health fails, since it is advisory and each page shows its own errors. */
+function useApiReadiness(): ApiReadiness {
+  const {
+    data: isStarting,
+    isPending,
+    isError,
+  } = useQuery({
+    ...HEALTH_QUERY,
+    select: (h) => h.starting,
+    refetchInterval: (query) =>
+      query.state.data?.starting && query.state.status === 'success' ? STARTING_POLL_MS : false,
+    // The tab often sits on screen beside the terminal that restarted the API, which is not focus.
+    refetchIntervalInBackground: true,
+  });
+  if (isError) return 'ready';
+  if (isStarting) return 'starting';
+  return isPending ? 'unknown' : 'ready';
+}
+
+/** Whether the API is starting, and whether the pages may mount: from its first ready answer, then kept
+ *  mounted under the cover through a restart; every query is refetched once it is ready again. */
+export function useStartingGate(): { isStarting: boolean; canMountPages: boolean } {
+  const readiness = useApiReadiness();
+  const queryClient = useQueryClient();
+  const [hasBeenReady, setHasBeenReady] = useState(false);
+  const wasStarting = useRef(false);
+  useEffect(() => {
+    if (readiness === 'starting') wasStarting.current = true;
+    if (readiness !== 'ready') return;
+    setHasBeenReady(true);
+    if (wasStarting.current) void queryClient.invalidateQueries();
+    wasStarting.current = false;
+  }, [readiness, queryClient]);
+  return {
+    isStarting: readiness === 'starting',
+    canMountPages: hasBeenReady || readiness === 'ready',
+  };
 }
 
 /** Every site's report under a window; the stream refreshes it as postings settle. */

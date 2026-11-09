@@ -37,21 +37,30 @@ function startBundle(args: string[], env: Record<string, string> = {}) {
 }
 
 describe('the bundle', () => {
-  it('serves the API', async () => {
+  // The vacuum and the due backup run in a `postingwatch upkeep` child, so the bundle must carry that
+  // command too; this store has no archive yet, so a backup is due.
+  it('says it is starting while a child vacuums and backs up the store, then serves the API', async () => {
     const port = await freePort();
     const { child, lines } = startBundle(['api'], {
       DASHBOARD_PORT: String(port),
       API_HOST: '127.0.0.1',
     });
+    const health = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+    const indexOf = (text: string) => lines.findIndex((line) => line.includes(text));
+    const waitForLine = (text: string) =>
+      expect
+        .poll(() => indexOf(text), { timeout: 30_000, message: lines.join('\n') })
+        .toBeGreaterThan(-1);
     try {
-      await expect
-        .poll(() => lines.some((line) => line.includes('[api] listening on')), {
-          timeout: 30_000,
-          message: lines.join('\n'),
-        })
-        .toBe(true);
-      const res = await fetch(`http://127.0.0.1:${port}/api/health`);
-      expect(res.status).toBe(200);
+      await waitForLine('[api] starting on');
+      // The child is still loading the bundle: a node start is far longer than this request.
+      expect(await health()).toEqual({ ok: true, starting: true });
+      await waitForLine('[api] listening on');
+      expect(indexOf('[db] vacuumed')).toBeGreaterThan(indexOf('[api] starting on'));
+      expect(indexOf('[db] vacuumed')).toBeLessThan(indexOf('[api] listening on'));
+      expect(indexOf('[backup]')).toBeGreaterThan(indexOf('[db] vacuumed'));
+      expect(indexOf('[backup]')).toBeLessThan(indexOf('[api] listening on'));
+      expect(await health()).toMatchObject({ ok: true, starting: false });
     } finally {
       await child.kill();
     }
@@ -72,7 +81,9 @@ describe('the bundle', () => {
     const { child, lines } = startBundle(['nope']);
     const { code } = await child.closed;
     expect(code).toBe(2);
-    expect(lines.join('\n')).toContain('usage: postingwatch <start|api|fetcher|browser|shortcut>');
+    expect(lines.join('\n')).toContain(
+      'usage: postingwatch <start|api|fetcher|browser|shortcut|upkeep>',
+    );
   });
 });
 

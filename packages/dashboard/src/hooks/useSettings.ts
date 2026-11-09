@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchOptions, fetchSettings, patchSettingsList, saveSettings } from '../api';
-import type { Health, SettingsListEdit, SettingsUpdate } from '../api';
+import type { HealthAnswer, SettingsListEdit, SettingsUpdate } from '../api';
 import { BROWSER_CONTAINER_KEY } from './useBrowserContainer';
 
 const SETTINGS_KEY = ['settings'] as const;
@@ -30,7 +30,9 @@ export function useSaveSettings() {
       queryClient.setQueryData(SETTINGS_KEY, saved);
       // The setup redirect reads health, and a refetch may still be out: a stored key is the proof.
       if (update.openrouterApiKey) {
-        queryClient.setQueryData<Health>(['health'], (h) => h && { ...h, needsSetup: false });
+        queryClient.setQueryData<HealthAnswer>(['health'], (h) =>
+          h && !h.starting ? { ...h, needsSetup: false } : h,
+        );
       }
       // MAX_AGE_DAYS is the list's default window, so the list and its tab
       // labels are stale the moment it changes.

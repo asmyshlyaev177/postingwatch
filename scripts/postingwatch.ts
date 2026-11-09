@@ -9,6 +9,8 @@ const COMMANDS: Record<PostingWatchCommand, () => Promise<unknown>> = {
   fetcher: () => import('@postingwatch/fetcher/index'),
   browser: () => import('./start-browser.js'),
   shortcut: async () => (await import('./desktop-shortcut.js')).main(),
+  // The API runs it as a child at start, so its server stays free while the store is rewritten.
+  upkeep: async () => (await import('@postingwatch/api/startup')).upkeepStore(),
 };
 
 const isCommand = (value: string | undefined): value is PostingWatchCommand =>

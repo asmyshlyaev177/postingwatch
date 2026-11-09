@@ -88,6 +88,7 @@ import type {
   SettingsOptions,
   SettingsView,
   SiteReport,
+  StartingHealth,
   SubmitResult,
 } from './contract.js';
 
@@ -137,9 +138,14 @@ export type App = express.Express &
   LiveUpdates & {
     /** Starts a run as the Run button does; the schedule's tick calls it too. */
     startFetchRun: () => RunResult;
+    /** The store is ready: every route answers from now on. */
+    finishStarting: () => void;
   };
 
-export function createApp(hooks: ServerHooks = {}): App {
+const STARTING_HEALTH: StartingHealth = { ok: true, starting: true };
+
+export function createApp(hooks: ServerHooks = {}, options: { isStarting?: boolean } = {}): App {
+  let isStarting = options.isStarting ?? false;
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '5mb' }));
@@ -158,8 +164,16 @@ export function createApp(hooks: ServerHooks = {}): App {
     next();
   });
 
+  // Until the store is ready only the health check and the dashboard answer: every other route
+  // reads the store, which the vacuum child holds while the API starts.
+  app.use('/api', (req, res, next) => {
+    if (!isStarting) return next();
+    if (req.path === '/health') return void res.json(STARTING_HEALTH);
+    res.status(503).json({ error: 'PostingWatch is starting; try again in a moment' });
+  });
+
   app.get('/api/health', (_req, res) => {
-    const body: Health = readHealth();
+    const body: Health = { ...readHealth(), starting: false };
     res.json(body);
   });
 
@@ -554,5 +568,10 @@ export function createApp(hooks: ServerHooks = {}): App {
   });
 
   // `/api/events` and `/api/fetch/log` are sockets: they reach the server as upgrades, not here.
-  return Object.assign(app, createLiveUpdates(app), { startFetchRun: startReportedRun });
+  return Object.assign(app, createLiveUpdates(app), {
+    startFetchRun: startReportedRun,
+    finishStarting: () => {
+      isStarting = false;
+    },
+  });
 }

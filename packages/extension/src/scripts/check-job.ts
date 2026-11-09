@@ -1,6 +1,6 @@
 import type { JobDetail } from '@postingwatch/api/contract';
 import type { CheckOutcome } from '@postingwatch/core/extension-bridge';
-import { canonicalUrl } from '@postingwatch/core/url';
+import { canonicalUrl, linkedInPostingOf } from '@postingwatch/core/url';
 import { getApiUrl } from './shared';
 import type { CheckMessage, JobReply } from './shared';
 
@@ -8,8 +8,6 @@ const REQUEST_TIMEOUT_MS = 10_000;
 // Chrome stops an idle MV3 worker at 30 s, losing the check, so it ends first; the posting is then
 // left open unread, since closing a tab on a guess could hide a valid posting.
 const CHECK_WAIT_MS = 25_000;
-// Every LinkedIn posting's canonical form, the id-only link the content script reads.
-const LINKEDIN_VIEW = 'https://www.linkedin.com/jobs/view/';
 
 /** A check waiting on its tab: the job asked about, the posting opened for it, how it ends. */
 interface PendingCheck {
@@ -51,13 +49,6 @@ async function fetchJob(jobId: number): Promise<{ row: Partial<JobDetail> } | { 
   }
 }
 
-/** The first of the job's addresses that is a LinkedIn posting, in its canonical form. */
-function linkedInPostingOf({ urls, url }: Partial<JobDetail>): string | null {
-  const addresses = [...(Array.isArray(urls) ? urls : []), url].map(toHttpUrl);
-  const postings = addresses.map((address) => address && canonicalUrl(address));
-  return postings.find((posting) => posting?.startsWith(LINKEDIN_VIEW)) ?? null;
-}
-
 /** Out of the map with its timer cleared, so neither the wait nor a tab closing can end it again. */
 function takeCheck(tabId: number): PendingCheck | undefined {
   const check = pending.get(tabId);
@@ -87,7 +78,9 @@ async function checkJob(jobId: number): Promise<CheckOutcome> {
   if ('error' in found) return failed(found.error);
   // A fetch or another tab dropped it since the dashboard listed it, so there is nothing to check.
   if (found.row.status !== 'passed') return { outcome: 'skipped' };
-  const posting = linkedInPostingOf(found.row);
+  // The dashboard splits its run by the same function, so a LinkedIn check is one call's verdict.
+  const { urls, url } = found.row;
+  const posting = linkedInPostingOf({ urls: Array.isArray(urls) ? urls : [], url: url ?? '' });
   try {
     if (!posting) return await openOtherBoard(jobId, found.row.url);
     const { id } = await chrome.tabs.create({ url: posting, active: false });

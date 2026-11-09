@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchJobs, type Job } from '../api';
 import { checkJob } from '../lib/extension-bridge';
 import { LINKEDIN_OUTCOMES, type CheckOutcome } from '@postingwatch/core/extension-bridge';
+import { linkedInPostingOf } from '@postingwatch/core/url';
 import { isJobRead, markJobRead } from './useReadIds';
 
 // The tabs load on the reader's own signed-in account, and a burst of loads is what LinkedIn's
@@ -92,38 +93,54 @@ async function checkRow(job: Job): Promise<CheckOutcome> {
   return result;
 }
 
-/** Checks the rows in order, reporting the progress as each check starts. */
+const isLinkedInCheck = (job: Job): boolean => linkedInPostingOf(job) !== null;
+
+/**
+ * Checks the LinkedIn rows one at a time beside the other boards' rows, each lane newest first,
+ * so a LinkedIn check and its pause hold back no other board. Stop or the failure limit aborts `stopper`.
+ */
 async function checkEach(
   rows: readonly Job[],
-  signal: AbortSignal,
+  stopper: AbortController,
   onProgress: (progress: CheckProgress) => void,
 ): Promise<CheckProgress & { isStopped: boolean }> {
   let progress: CheckProgress = { total: rows.length, counts: NO_OUTCOMES, lastError: null };
+  // Counted across both lanes in the order results arrive: a gone extension fails them all.
   let failuresInARow = 0;
-  let previous: Outcome | undefined;
-  for (const job of rows) {
-    await pause(pauseAfter(previous), signal);
-    if (signal.aborted || failuresInARow >= MAX_FAILURES_IN_A_ROW)
-      return { ...progress, isStopped: true };
-    onProgress(progress);
-    const result = await checkRow(job);
-    progress = tally(progress, result);
-    failuresInARow = result.outcome === 'failed' ? failuresInARow + 1 : 0;
-    previous = result.outcome;
-  }
-  return { ...progress, isStopped: false };
+
+  const checkLane = async (lane: readonly Job[]) => {
+    let previous: Outcome | undefined;
+    for (const job of lane) {
+      await pause(pauseAfter(previous), stopper.signal);
+      if (stopper.signal.aborted) return;
+      const result = await checkRow(job);
+      progress = tally(progress, result);
+      failuresInARow = result.outcome === 'failed' ? failuresInARow + 1 : 0;
+      if (failuresInARow >= MAX_FAILURES_IN_A_ROW) stopper.abort();
+      // The last row's report would read "Checking 6 of 5" until the summary replaces it.
+      if (doneOf(progress) < progress.total) onProgress(progress);
+      previous = result.outcome;
+    }
+  };
+
+  onProgress(progress);
+  await Promise.all([
+    checkLane(rows.filter(isLinkedInCheck)),
+    checkLane(rows.filter((job) => !isLinkedInCheck(job))),
+  ]);
+  return { ...progress, isStopped: doneOf(progress) < progress.total };
 }
 
-/** Opens every unread Sent row in an extension tab, one at a time; Stop ends after the current row. */
+/** Opens every unread Sent row in an extension tab; Stop ends once the rows in flight answer. */
 export function useCheckNew(days: number | undefined) {
   const [run, setRun] = useState<CheckRun>({ phase: 'idle' });
   const stopper = useRef<AbortController | null>(null);
 
   useEffect(() => () => stopper.current?.abort(), []);
 
-  const checkRows = useCallback(async (rows: readonly Job[], signal: AbortSignal) => {
+  const checkRows = useCallback(async (rows: readonly Job[], controller: AbortController) => {
     const onProgress = (progress: CheckProgress) => setRun({ phase: 'running', ...progress });
-    setRun({ phase: 'finished', ...(await checkEach(rows, signal, onProgress)) });
+    setRun({ phase: 'finished', ...(await checkEach(rows, controller, onProgress)) });
   }, []);
 
   const start = useCallback(async () => {
@@ -133,15 +150,14 @@ export function useCheckNew(days: number | undefined) {
     try {
       const rows = await fetchUnreadSent(days);
       if (rows.length > CONFIRM_ABOVE) setRun({ phase: 'confirming', rows });
-      else await checkRows(rows, controller.signal);
+      else await checkRows(rows, controller);
     } catch (error) {
       setRun({ phase: 'error', message: error instanceof Error ? error.message : String(error) });
     }
   }, [days, checkRows]);
 
   const confirm = useCallback(() => {
-    if (run.phase === 'confirming' && stopper.current)
-      void checkRows(run.rows, stopper.current.signal);
+    if (run.phase === 'confirming' && stopper.current) void checkRows(run.rows, stopper.current);
   }, [run, checkRows]);
 
   const cancel = useCallback(() => setRun({ phase: 'idle' }), []);

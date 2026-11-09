@@ -14,7 +14,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 | the query client, and what counts as coming back to the tab | [query-client.ts](./query-client.ts) |
 | pure list logic: tabs, counts, patching pages with an event | [list.ts](./list.ts) |
 | the table, its columns and rows | [pages/JobsPage.tsx](./pages/JobsPage.tsx) |
-| the controls above the list | [ListControls.tsx](./components/ListControls.tsx), [RangeSelect.tsx](./components/RangeSelect.tsx) |
+| the controls above the list, Check New over the Sent tab among them | [ListControls.tsx](./components/ListControls.tsx), [RangeSelect.tsx](./components/RangeSelect.tsx) |
 | a job's page, and the way back to the list | [pages/JobPage.tsx](./pages/JobPage.tsx) |
 | the job page's Tailor Resume in PostingFit link: the posting (url, site, title, company, posted, location, work types, and the description or, when it is empty, the page text; every field cut to PostingFit's limit, `MAX_CHARS`, and no link when both bodies are empty) as deflate-raw base64url JSON in the `#p=` fragment, so it never reaches a server; `POSTINGFIT_URL` is the dev address until app.postingfit.com ships. The spec is postingfit's `plan/handoff.md`; its `handoff-v1.json` and `.url` are copied to [tests/fixtures](../tests/fixtures) and must encode byte for byte; a format change bumps `v` and adds `handoff-v2.*` to both repos. The repos share no code | [lib/handoff.ts](./lib/handoff.ts), [tests/handoff.test.ts](../tests/handoff.test.ts) |
 | a job's company, website and location rows: what Block adds and Unblock removes comes from the API's `blocks` on the job, and a press is one `POST /api/settings/lists` (`useEditSettingsList`) | [pages/JobPage.tsx](./pages/JobPage.tsx), [useSettings.ts](./hooks/useSettings.ts) |
@@ -31,7 +31,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 | the alert when the model is down | [ModelDownDialog.tsx](./components/ModelDownDialog.tsx) |
 | the site-health button and dialog, and its read marks | [SiteHealth.tsx](./components/SiteHealth.tsx), [useSiteHealthRead.ts](./hooks/useSiteHealthRead.ts) |
 | the browser container's machine check and the header's Browser link, which opens a start page that runs the container before it becomes neko's view | [BrowserContainerStatus.tsx](./components/BrowserContainerStatus.tsx), [useBrowserContainer.ts](./hooks/useBrowserContainer.ts), [BrowserViewLink.tsx](./components/BrowserViewLink.tsx), [BrowserStartPage.tsx](./pages/BrowserStartPage.tsx) |
-| the header's Check New: each unread Sent row opened in a background tab by the extension, which closes a LinkedIn tab the API drops on its work type | [CheckNewButton.tsx](./components/CheckNewButton.tsx), the run in [useCheckNew.ts](./hooks/useCheckNew.ts), the postMessage protocol (core's `extension-bridge.ts`, shared with the extension) in [lib/extension-bridge.ts](./lib/extension-bridge.ts) |
+| Check New: each unread Sent row opened in a background tab by the extension, which closes a LinkedIn tab the API drops on its work type | [CheckNewButton.tsx](./components/CheckNewButton.tsx), the run in [useCheckNew.ts](./hooks/useCheckNew.ts), the postMessage protocol (core's `extension-bridge.ts`, shared with the extension) in [lib/extension-bridge.ts](./lib/extension-bridge.ts) |
 | a header control's disabled state with its reason | [DisabledButton.tsx](./components/DisabledButton.tsx) |
 | every modal: one native `<dialog>` | [ui/modal.tsx](./components/ui/modal.tsx) |
 
@@ -163,17 +163,29 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 
 - The page talks to the extension's bridge content script by `window.postMessage` on its own origin, and accepts only messages from this window, this origin and `source: EXTENSION_SOURCE`.
 - The button is disabled with no reason while the first pings are out (10 pings, 500 ms apart, about 5 s), then says the extension is missing. A `refused` message means the extension is installed with its API URL on another origin, and the reason names `location.origin` to set in its popup. A later `ready` still enables it.
-- Hidden below `sm`: a phone browser cannot run the extension, and the header has no room.
+- It stands over the Sent tab, whose unread rows it opens (requested 2026-11-09; it was in the header, ~680 px from the tab at 1440). The tabs are a two-column grid split at `sent`, so the button's column starts at that tab at every width, and `contain: inline-size` keeps a long status from widening the column and shifting the tabs.
+- Hidden below `sm`: a phone browser cannot run the extension.
 - `DisabledButton` uses `aria-disabled`, not `disabled`: a disabled button takes no focus, so a keyboard user would never hear the reason in `aria-description`.
 - More than 20 rows (`CONFIRM_ABOVE`) ask "Open N tabs?" before the first check, as the `confirming` phase of the run; Cancel goes back to idle and marks nothing read.
-- While running, the progress is a label where Check New was and Stop sits beside it, so the second click of a double-click lands on the label, never on Stop.
+- While running, the progress is a label where Check New was and Stop sits beside it, so the second click of a double-click lands on the label, never on Stop. Stop ends the run once the rows in flight (one per lane) answer.
 - Each row re-reads the stored read marks at its turn (`isJobRead`) and is skipped without asking the extension when it was read meanwhile, in this tab or another.
 - Rows are marked read as their tab opens, never up front: a stopped or failed run leaves the rest bold. A `failed` or `skipped` check opened no tab and stays unread.
-- The pause of a random 2-3 s follows an outcome in core's `LINKEDIN_OUTCOMES`, never a row's `site`: the extension decides what a LinkedIn check is. The tabs load on the reader's own signed-in account, and a burst of loads is what LinkedIn's automation checks look for; the fetcher's second look paces the same way.
-- 3 failures in a row (`MAX_FAILURES_IN_A_ROW`) end the run: the extension or the API is gone, and every further row would fail the same way. The summary names the last failure's error.
+- The run is two lanes side by side, each one row at a time, newest first: the LinkedIn rows and the rest. A LinkedIn check waits up to 25 s on the page's read, and with one lane every other board's row queued behind it and its pause. The split is core's `linkedInPostingOf` over the row's `urls` and `url`, the function the extension opens by, never the row's `site`: a merged row's `site` can be another board's.
+- The pause of a random 2-3 s follows an outcome in core's `LINKEDIN_OUTCOMES`, in either lane, so a row that gained a LinkedIn address after the list was read is paced too. The tabs load on the reader's own signed-in account, and a burst of loads is what LinkedIn's automation checks look for; the fetcher's second look paces the same way.
+- 3 failures in a row (`MAX_FAILURES_IN_A_ROW`), counted across both lanes as the results arrive, end the run: the extension or the API is gone, and every further row would fail the same way. They abort the run's controller as Stop does, which also cuts a LinkedIn pause short. The summary names the last failure's error.
 - The summary counts the rows handled and names only the failures ("Checked 12", "Checked 12: 2 failed: <error>"), "Stopped after 3 of 40" when ended early, "Nothing new" when nothing was unread. The per-outcome counts were cut on 2026-11-05 to keep the header to one line.
 - A check with no answer fails after 60 s, twice the 30 s the extension may spend reading a LinkedIn page.
 - The run never refetches the list: a dropped row's status reaches it through the event stream.
+
+## While the API starts
+
+- `/api/health` answers `starting: true` while the API's upkeep child vacuums and backs up the store at start, and every other route answers 503 ([API notes](../../api/src/CLAUDE.md)). [App.tsx](./App.tsx) then covers every page with "Starting PostingWatch…" and a spinner, asks for health every second (`STARTING_POLL_MS`), and uncovers the page once the store is ready, with no reload. `useStartingGate` in [useJobs.ts](./hooks/useJobs.ts) holds the rules below.
+- No page mounts before the first ready answer: the browser start page starts the container and the settings form seeds its draft once, and either would meet the start's 503s. Until health's first answer nothing renders, a localhost round trip.
+- After that the pages stay mounted: a restart covers them and makes them `inert`, then every query is refetched once the API is ready. Unmounting them lost an unsaved settings draft and the list's scroll (review, 2026-11-09).
+- The poll runs while the window lacks the focus too (`refetchIntervalInBackground`): the tab is often on screen beside the terminal that restarted the API, and the default skipped every tick until a click into the browser.
+- A failed health check counts as ready, at once (`retry: false`), and stops the poll: health is advisory, so the pages show their own errors rather than a spinner for an API that died while starting. An API without the field loads as ready too.
+- The `role="status"` line is mounted throughout and only its text changes, because a screen reader announces a change to a live region already there. The cover itself is `aria-hidden`.
+- `useHealth` gives the ready answer only, so no page reads `needsSetup` or `degraded` off a starting one.
 
 ## Refetch on focus
 

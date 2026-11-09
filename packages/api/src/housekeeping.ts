@@ -9,7 +9,9 @@ import { pruneUrls } from '@postingwatch/core/urls';
 // stays a day old at most, whatever the fetch cadence.
 const HOUSEKEEPING_MS = 24 * 3_600_000;
 
-async function backup(): Promise<void> {
+/** A snapshot when the newest archive is a day old. The API's upkeep child takes the start's, so the
+ *  pass at start finds it done: its `VACUUM INTO` blocks the thread for as long as the vacuum. */
+export async function backup(): Promise<void> {
   try {
     const archive = await backupIfDue({
       source: dbPath(),

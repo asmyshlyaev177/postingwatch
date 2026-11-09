@@ -1,7 +1,8 @@
 import { Search } from 'lucide-react';
 import type { JobCounts } from '../api';
-import { useDashboardState } from '../hooks/useDashboardState';
+import { useDashboardState, type Filter } from '../hooks/useDashboardState';
 import { countOf, FILTERS } from '../list';
+import { CheckNewButton } from './CheckNewButton';
 import { RangeSelect } from './RangeSelect';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -12,29 +13,37 @@ interface ListControlsProps {
   maxAgeDays: number | null;
 }
 
-/** What the list shows: the status tabs, how far back it goes, and the search.
- *  Every one of them is a URL parameter. */
+/** What the list shows: the status tabs, how far back it goes, and the search, each a URL
+ *  parameter; and Check New over the Sent tab. */
 export function ListControls({ counts, maxAgeDays }: ListControlsProps) {
   // Not passed down: state-in-url keys its store on the default-state object, so
   // every component calling this hook reads and writes the same one.
   const { state, updateUrl } = useDashboardState();
   const { filter, search, range } = state;
   const isSearching = search.trim() !== '';
+  const tab = (f: Filter) => (
+    <Button
+      key={f}
+      size="sm"
+      variant={filter === f ? 'default' : 'outline'}
+      className="capitalize"
+      onClick={() => updateUrl({ filter: f })}
+    >
+      {counts ? `${f} (${countOf(counts, f)})` : f}
+    </Button>
+  );
+  const sentAt = FILTERS.indexOf('sent');
 
   return (
-    <div className="shrink-0 px-6 py-3 border-b border-border flex items-center gap-3 flex-wrap">
-      <div className="flex flex-wrap gap-1.5">
-        {FILTERS.map((f) => (
-          <Button
-            key={f}
-            size="sm"
-            variant={filter === f ? 'default' : 'outline'}
-            className="capitalize"
-            onClick={() => updateUrl({ filter: f })}
-          >
-            {counts ? `${f} (${countOf(counts, f)})` : f}
-          </Button>
-        ))}
+    <div className="shrink-0 px-6 py-3 border-b border-border flex items-end gap-3 flex-wrap">
+      {/* Check New stands over the Sent tab whose unread rows it opens: the second column starts at
+          that tab. Its contained width keeps a long status from widening the column under the tabs. */}
+      <div className="grid grid-cols-[auto_auto] gap-x-1.5">
+        <CheckNewButton className="col-start-2 mb-1.5 [contain:inline-size]" />
+        <div className="row-start-2 flex flex-wrap gap-1.5">
+          {FILTERS.slice(0, sentAt).map(tab)}
+        </div>
+        <div className="row-start-2 flex flex-wrap gap-1.5">{FILTERS.slice(sentAt).map(tab)}</div>
       </div>
       <RangeSelect
         value={range}

@@ -12,7 +12,6 @@ import { isLikelyGhost } from '../list';
 import { FROM_LIST, jobPath, SETTINGS_PATH } from '../routes';
 import { DegradedBanner } from '../components/DegradedBanner';
 import { BrowserViewLink } from '../components/BrowserViewLink';
-import { CheckNewButton } from '../components/CheckNewButton';
 import { FetchRun } from '../components/FetchRun';
 import { GhostChip, StatusBadge } from '../components/JobStatus';
 import { ListControls } from '../components/ListControls';
@@ -92,7 +91,6 @@ export function JobsPage() {
         {/* min-w-0 here and on FetchRun lets the run status truncate; otherwise its full
             text sets the group's minimum width and pushes the buttons off a phone screen. */}
         <div className="ml-auto flex min-w-0 items-center gap-3">
-          <CheckNewButton />
           <BrowserViewLink />
           <FetchRun />
           <SiteHealth maxAgeDays={health?.maxAgeDays ?? null} />

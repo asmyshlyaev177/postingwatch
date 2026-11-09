@@ -53,7 +53,8 @@ ${Object.entries(getOverrides(sites))
   .map(([name, value]) => `export ${name}='${value.replaceAll("'", "'\\''")}'`)
   .join('\n')}
 nohup pnpm start > ~/real-api.log 2>&1 &
-for i in $(seq 60); do pnpm exec node -e 'fetch("http://127.0.0.1:1356/api/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' && break; sleep 2; done
+# Health answers 200 while the API's store upkeep runs, and the fetcher refuses a starting API.
+for i in $(seq 60); do pnpm exec node -e 'fetch("http://127.0.0.1:1356/api/health").then((r) => r.json()).then((h) => process.exit(h.starting === false ? 0 : 1), () => process.exit(1))' && break; sleep 2; done
 pnpm fetcher > ~/real-fetch.log 2>&1
 echo "FETCH_EXIT=$?"
 tail -n 40 ~/real-fetch.log
@@ -77,9 +78,11 @@ ${Object.entries(getOverrides(sites))
   .map(([name, value]) => `$env:${name} = '${value.replaceAll("'", "''")}'`)
   .join('\n')}
 $api = Start-Process cmd.exe -ArgumentList '/c pnpm start > "%USERPROFILE%\\real-api.log" 2>&1' -WindowStyle Minimized -PassThru
+# Health answers 200 while the API's store upkeep runs, and the fetcher refuses a starting API.
 foreach ($i in 1..60) {
-  try { Invoke-WebRequest http://127.0.0.1:1356/api/health -UseBasicParsing -TimeoutSec 5 | Out-Null; break }
-  catch { Start-Sleep -Seconds 2 }
+  try { if ((Invoke-RestMethod http://127.0.0.1:1356/api/health -TimeoutSec 5).starting -eq $false) { break } }
+  catch {}
+  Start-Sleep -Seconds 2
 }
 cmd.exe /c 'pnpm fetcher > "%USERPROFILE%\\real-fetch.log" 2>&1'
 "FETCH_EXIT=$LASTEXITCODE"

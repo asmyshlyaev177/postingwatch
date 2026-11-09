@@ -389,8 +389,12 @@ export const modelTestResult = z.object({
   error: z.string().optional(),
 });
 
+/** `/api/health` while the store's upkeep runs at start: the server is up, every other route answers 503. */
+export const startingHealth = z.object({ ok: z.literal(true), starting: z.literal(true) });
+
 export const health = z.object({
   ok: z.literal(true),
+  starting: z.literal(false),
   degraded: z.array(degradedSite),
   threshold: z.number().int(),
   /** The job list's default window, in days; 0 means no window. */
@@ -436,6 +440,8 @@ export type JobCounts = z.infer<typeof jobCounts>;
 export type JobEvent = z.infer<typeof jobEvent>;
 export type DegradedSite = z.infer<typeof degradedSite>;
 export type Health = z.infer<typeof health>;
+export type StartingHealth = z.infer<typeof startingHealth>;
+export type HealthAnswer = Health | StartingHealth;
 export type ModelOutage = z.infer<typeof modelOutage>;
 export type ModelTestRequest = z.infer<typeof modelTestRequest>;
 export type ModelTestResult = z.infer<typeof modelTestResult>;

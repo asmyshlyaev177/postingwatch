@@ -19,6 +19,7 @@ const OUTAGE: ModelOutage = {
 
 const answering = (modelOutage: ModelOutage | null): Health => ({
   ok: true,
+  starting: false,
   degraded: [],
   threshold: 2,
   maxAgeDays: 7,

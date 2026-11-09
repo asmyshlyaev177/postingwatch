@@ -4,6 +4,7 @@ import type {
   AtsBoard,
   AtsBoardKey,
   FetchStateRequest,
+  HealthAnswer,
   LinksResponse,
   ListPagesRequest,
   RecheckCandidate,
@@ -40,9 +41,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T;
 }
 
-/** The API must answer before anything is fetched: a posting with nowhere to go is lost. */
+/** The API must answer, its store ready, before anything is fetched: a posting with nowhere to go is lost. */
 export async function checkApi(): Promise<void> {
-  await request('GET', '/api/health');
+  const health = await request<HealthAnswer>('GET', '/api/health');
+  if (health.starting) {
+    throw new Error(
+      'PostingWatch API is still starting; run again once the dashboard shows the list',
+    );
+  }
 }
 
 /** Which links are new; the API claims them for this fetch in the same call. */

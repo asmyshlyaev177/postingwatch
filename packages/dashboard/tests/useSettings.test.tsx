@@ -20,6 +20,7 @@ const VIEW = { maxAgeDays: 7, jobSites: 'https://a.example', secretsSet: {} };
 const OPTIONS = { languages: ['English'], locations: [], companies: [] };
 const HEALTH: Health = {
   ok: true,
+  starting: false,
   degraded: [],
   threshold: 3,
   maxAgeDays: 7,

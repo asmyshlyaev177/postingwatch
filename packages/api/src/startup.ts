@@ -1,11 +1,14 @@
+import { spawnNodeChild } from '@postingwatch/core/child-process';
 import { config, settingsFile } from '@postingwatch/core/config';
-import { getDb, vacuumDb } from '@postingwatch/core/db';
+import { closeDb, getDb, vacuumDb } from '@postingwatch/core/db';
 import type { DiskBytes } from '@postingwatch/core/db';
 import { log } from '@postingwatch/core/debug';
 import { backfillGhosts, rejudgeGhosts } from '@postingwatch/core/ghost';
+import { repoRoot } from '@postingwatch/core/paths';
 import { recoverProcessing } from '@postingwatch/core/queue';
 import { ensureSettingsFile } from '@postingwatch/core/settings';
 import { claimStore } from '@postingwatch/core/store-lock';
+import { backup } from './housekeeping.js';
 
 const describeError = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -52,21 +55,51 @@ function recoverStore(): void {
 const mb = (bytes: number): string => `${(bytes / 1_048_576).toFixed(1)} MB`;
 const describeDisk = ({ file, wal }: DiskBytes): string => `${mb(file)} + ${mb(wal)} WAL`;
 
-// Before the worker and the server start, since VACUUM blocks the event loop while it rewrites the
-// file. It is upkeep: a lock another process holds, or a full disk, must not stop the API starting.
-function vacuumAtStart(): void {
+/** `postingwatch upkeep`, the API's child at start: the vacuum, then the day's backup when due. A
+ *  lock another process holds, or a full disk, is logged and must not stop the API starting. */
+export async function upkeepStore(): Promise<void> {
   try {
     const { before, after } = vacuumDb();
     log(`[db] vacuumed: ${describeDisk(before)} → ${describeDisk(after)}`);
   } catch (err) {
     log(`[db] vacuum failed: ${describeError(err)}`, 'error');
   }
+  closeDb();
+  await backup();
 }
 
-/** Everything that must happen before the worker and the server start, in this order. */
-export function runStartup(): void {
+// VACUUM and the backup's VACUUM INTO each block the thread running them (~20 s on a 740 MB store);
+// in a child, the API's own thread stays free to serve the dashboard meanwhile.
+async function upkeepInChild(signal: AbortSignal): Promise<void> {
+  const child = spawnNodeChild({
+    command: 'upkeep',
+    cwd: repoRoot,
+    onLine: (line, stream) => log(line, stream === 'stderr' ? 'error' : 'log'),
+  });
+  const stop = (): void => {
+    try {
+      void child.kill();
+    } catch {
+      // It exited between its last line and the abort: nothing is left to stop.
+    }
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  const end = await child.closed;
+  signal.removeEventListener('abort', stop);
+  if (signal.aborted) return;
+  if (end.error) log(`[api] the store's upkeep did not start: ${end.error.message}`, 'error');
+  else if (end.code !== 0)
+    log(`[api] the store's upkeep ended with ${end.code ?? end.signal}`, 'error');
+}
+
+/** Before the server listens, in this order: both are quick, and a refused API must touch nothing. */
+export function prepareStore(): void {
   claimStoreOrExit();
   writeSettingsFileIfMissing();
-  recoverStore();
-  vacuumAtStart();
+}
+
+/** After the server listens: the upkeep, then the recovery once the child has let go of the store. */
+export async function finishStartup(signal: AbortSignal): Promise<void> {
+  await upkeepInChild(signal);
+  if (!signal.aborted) recoverStore();
 }
