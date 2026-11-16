@@ -12,7 +12,7 @@ vi.mock('#src/debug.js', () => ({
 }));
 
 import { config } from '#src/config.js';
-import { closeDb, getDb, openDb, reclaimFreePages, vacuumDb } from '#src/db.js';
+import { closeDb, getDb, openDb, reclaimFreePages, vacuumIfDue } from '#src/db.js';
 import { filterLinks, releaseLinkClaims, submitJob } from '#src/jobs.js';
 import {
   addUrl,
@@ -312,7 +312,9 @@ describe('the database file', () => {
     // The other API process: while it has the file open, no close empties the WAL.
     const other = new Database(file);
     try {
-      const { before, after } = vacuumDb();
+      const vacuumed = vacuumIfDue(DAY);
+      if (!vacuumed) throw new Error('a store never vacuumed is due');
+      const { before, after } = vacuumed;
       expect(after.file).toBeLessThan(before.file);
       expect(after).toEqual({ file: fs.statSync(file).size, wal: 0 });
       expect(fs.statSync(`${file}-wal`).size).toBe(0);
@@ -320,6 +322,23 @@ describe('the database file', () => {
     } finally {
       other.close();
     }
+  });
+
+  it('vacuums again once the last vacuum is the given age, and after one that failed', () => {
+    openDb(path.join(dir, 'postingwatch.db'));
+    const T0 = Date.UTC(2026, 10, 16);
+    expect(vacuumIfDue(3 * DAY, T0)).not.toBeNull();
+    expect(vacuumIfDue(3 * DAY, T0 + 3 * DAY - 1)).toBeNull();
+    expect(vacuumIfDue(3 * DAY, T0 + 3 * DAY)).not.toBeNull();
+    // The clock set back since: the record would otherwise hold the vacuum off until it caught up.
+    expect(vacuumIfDue(3 * DAY, T0)).not.toBeNull();
+
+    // A query left open makes the connection refuse the VACUUM, and nothing is recorded.
+    const open = getDb().prepare('SELECT 1 FROM sqlite_master').iterate();
+    open.next();
+    expect(() => vacuumIfDue(3 * DAY, T0 + 30 * DAY)).toThrow();
+    open.return?.();
+    expect(vacuumIfDue(3 * DAY, T0 + 30 * DAY)).not.toBeNull();
   });
 
   // The live store was at v7 when work types became lists (2026-10-03).

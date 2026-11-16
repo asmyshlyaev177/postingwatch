@@ -108,13 +108,29 @@ const sizeOf = (file: string): number => fs.statSync(file, { throwIfNoEntry: fal
  * Rebuild the file compact. In WAL mode VACUUM writes every page to the WAL, and while another
  * process holds the file open no close empties it, so the WAL is truncated here.
  */
-export function vacuumDb(): { before: DiskBytes; after: DiskBytes } {
-  const db = getDb();
+function vacuumDb(db: Database.Database): { before: DiskBytes; after: DiskBytes } {
   const measure = (): DiskBytes => ({ file: sizeOf(db.name), wal: sizeOf(`${db.name}-wal`) });
   const before = measure();
   db.exec('VACUUM');
   db.pragma('wal_checkpoint(TRUNCATE)');
   return { before, after: measure() };
+}
+
+/** A vacuum when the last one recorded is `maxAgeMs` old, or none is; null when one is recent enough. */
+export function vacuumIfDue(
+  maxAgeMs: number,
+  now = Date.now(),
+): { before: DiskBytes; after: DiskBytes } | null {
+  const db = getDb();
+  // SQLite keeps no time of its last VACUUM, so it is written beside the file, after one succeeds.
+  const record = `${db.name}.vacuumed-at`;
+  const age = now - (fs.existsSync(record) ? Date.parse(fs.readFileSync(record, 'utf8')) : NaN);
+  // NaN (none, or unreadable) and a time ahead of the clock both read as due.
+  if (age >= 0 && age < maxAgeMs) return null;
+  const result = vacuumDb(db);
+  fs.writeFileSync(`${record}.part`, new Date(now).toISOString());
+  fs.renameSync(`${record}.part`, record);
+  return result;
 }
 
 export function closeDb(): void {

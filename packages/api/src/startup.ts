@@ -1,6 +1,6 @@
 import { spawnNodeChild } from '@postingwatch/core/child-process';
 import { config, settingsFile } from '@postingwatch/core/config';
-import { closeDb, getDb, vacuumDb } from '@postingwatch/core/db';
+import { closeDb, getDb, vacuumIfDue } from '@postingwatch/core/db';
 import type { DiskBytes } from '@postingwatch/core/db';
 import { log } from '@postingwatch/core/debug';
 import { backfillGhosts, rejudgeGhosts } from '@postingwatch/core/ghost';
@@ -55,12 +55,17 @@ function recoverStore(): void {
 const mb = (bytes: number): string => `${(bytes / 1_048_576).toFixed(1)} MB`;
 const describeDisk = ({ file, wal }: DiskBytes): string => `${mb(file)} + ${mb(wal)} WAL`;
 
-/** `postingwatch upkeep`, the API's child at start: the vacuum, then the day's backup when due. A
- *  lock another process holds, or a full disk, is logged and must not stop the API starting. */
+// The daily pass hands free pages back already; the rebuild only packs half-empty pages, and it held
+// every start for ~20 s on a 740 MB store.
+const VACUUM_EVERY_DAYS = 3;
+
+/** `postingwatch upkeep`, the API's child at start: the vacuum and the day's backup, each when due.
+ *  A lock another process holds, or a full disk, is logged and must not stop the API starting. */
 export async function upkeepStore(): Promise<void> {
   try {
-    const { before, after } = vacuumDb();
-    log(`[db] vacuumed: ${describeDisk(before)} → ${describeDisk(after)}`);
+    const vacuumed = vacuumIfDue(VACUUM_EVERY_DAYS * 86_400_000);
+    if (!vacuumed) log(`[db] vacuum not due: the last ran within ${VACUUM_EVERY_DAYS} days`);
+    else log(`[db] vacuumed: ${describeDisk(vacuumed.before)} → ${describeDisk(vacuumed.after)}`);
   } catch (err) {
     log(`[db] vacuum failed: ${describeError(err)}`, 'error');
   }

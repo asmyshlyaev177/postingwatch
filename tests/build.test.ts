@@ -36,35 +36,52 @@ function startBundle(args: string[], env: Record<string, string> = {}) {
   return { child, lines };
 }
 
+/** `postingwatch api` on a free port, with a wait for a line it prints. */
+async function startApi() {
+  const port = await freePort();
+  const { child, lines } = startBundle(['api'], {
+    DASHBOARD_PORT: String(port),
+    API_HOST: '127.0.0.1',
+  });
+  const health = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+  const indexOf = (text: string) => lines.findIndex((line) => line.includes(text));
+  const waitForLine = (text: string) =>
+    expect
+      .poll(() => indexOf(text), { timeout: 30_000, message: lines.join('\n') })
+      .toBeGreaterThan(-1);
+  return { child, health, indexOf, waitForLine };
+}
+
 describe('the bundle', () => {
   // The vacuum and the due backup run in a `postingwatch upkeep` child, so the bundle must carry that
-  // command too; this store has no archive yet, so a backup is due.
-  it('says it is starting while a child vacuums and backs up the store, then serves the API', async () => {
-    const port = await freePort();
-    const { child, lines } = startBundle(['api'], {
-      DASHBOARD_PORT: String(port),
-      API_HOST: '127.0.0.1',
-    });
-    const health = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
-    const indexOf = (text: string) => lines.findIndex((line) => line.includes(text));
-    const waitForLine = (text: string) =>
-      expect
-        .poll(() => indexOf(text), { timeout: 30_000, message: lines.join('\n') })
-        .toBeGreaterThan(-1);
+  // command too; this store has no archive yet, so a backup is due, and no vacuum on record.
+  it('says it is starting while a child vacuums and backs up the store, then serves the API, and skips the vacuum on the next start', async () => {
+    const first = await startApi();
     try {
-      await waitForLine('[api] starting on');
+      await first.waitForLine('[api] starting on');
       // The child is still loading the bundle: a node start is far longer than this request.
-      expect(await health()).toEqual({ ok: true, starting: true });
-      await waitForLine('[api] listening on');
+      expect(await first.health()).toEqual({ ok: true, starting: true });
+      await first.waitForLine('[api] listening on');
+      const { indexOf } = first;
       expect(indexOf('[db] vacuumed')).toBeGreaterThan(indexOf('[api] starting on'));
       expect(indexOf('[db] vacuumed')).toBeLessThan(indexOf('[api] listening on'));
       expect(indexOf('[backup]')).toBeGreaterThan(indexOf('[db] vacuumed'));
       expect(indexOf('[backup]')).toBeLessThan(indexOf('[api] listening on'));
-      expect(await health()).toMatchObject({ ok: true, starting: false });
+      expect(await first.health()).toMatchObject({ ok: true, starting: false });
     } finally {
-      await child.kill();
+      await first.child.kill();
     }
-  }, 60_000);
+
+    const next = await startApi();
+    try {
+      await next.waitForLine('[api] listening on');
+      expect(next.indexOf('[db] vacuum not due')).toBeGreaterThan(-1);
+      expect(next.indexOf('[db] vacuumed')).toBe(-1);
+      expect(await next.health()).toMatchObject({ ok: true, starting: false });
+    } finally {
+      await next.child.kill();
+    }
+  }, 90_000);
 
   // With no API to report to, a run ends before any browser opens, once the whole fetcher has loaded.
   it('runs the fetcher, which stops on finding no API', async () => {

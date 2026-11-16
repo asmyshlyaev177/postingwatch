@@ -228,7 +228,7 @@ pnpm restore data/backups/postingwatch-20260919-120000.db.gz
 
 The archive is unpacked and verified before anything is touched, and the previous database is kept beside it as `postingwatch.db.replaced-<stamp>`, WAL included.
 
-The store also looks after itself. Every API start rebuilds the file with `VACUUM` and empties its WAL. On a large store that takes a while, and the dashboard shows "Starting PostingWatch…" until it is done. The daily pass forgets URLs not listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then hands the freed pages back through SQLite's incremental auto-vacuum. The file still grows with the jobs on record, each keeping its page text, until `SEEN_TTL_DAYS` (90 by default, 0 for ten times `MAX_AGE_DAYS`) starts pruning them.
+The store also looks after itself. An API start rebuilds the file with `VACUUM` and empties its WAL when the last rebuild is 3 days old. On a large store that takes a while, and the dashboard shows "Starting PostingWatch…" until it is done. The daily pass forgets URLs not listed for `SEEN_TTL_DAYS` and the jobs that leaves without an address, then hands the freed pages back through SQLite's incremental auto-vacuum. The file still grows with the jobs on record, each keeping its page text, until `SEEN_TTL_DAYS` (90 by default, 0 for ten times `MAX_AGE_DAYS`) starts pruning them.
 
 ## Auth walls and broken handlers
 
