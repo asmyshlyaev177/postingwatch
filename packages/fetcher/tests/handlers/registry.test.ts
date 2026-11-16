@@ -254,6 +254,11 @@ describe('required fields against the saved pages', () => {
     ],
     ['recruitee', 'recruitee-detail.html', 'https://cinderatlas.recruitee.com/o/engineer'],
     ['remotefirstjobs', 'remotefirstjobs-detail-india.html', 'https://remotefirstjobs.com/jobs/1'],
+    [
+      'remotefirstjobs',
+      'remotefirstjobs-detail-noindex.html',
+      'https://remotefirstjobs.com/jobs/2',
+    ],
     ['smartrecruiters', 'smartrecruiters-detail.html', 'https://jobs.smartrecruiters.com/Acme/1'],
     ['workable', 'workable-detail.html', 'https://apply.workable.com/acme/j/1/'],
     ['workatastartup', 'workatastartup-detail.html', 'https://www.workatastartup.com/jobs/1'],

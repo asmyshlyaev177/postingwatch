@@ -94,3 +94,5 @@ Backtested 2026-10-03 on a store of 10,497 postings (2026-09-19 to 10-03, runs a
 | 5 pages | also a weworkremotely batch without dates |
 | 12 pages | missed workatastartup's two-day breakage |
 | 1 in 20 | also LinkedIn work type and weworkremotely company batches; 1 in 100 was the first clean level |
+
+A record begun before the per-listing split (2026-10-11) still holds the pages other listings found, until 500 newer pages dilute them. On 2026-11-16 `greenhouse` work type read 61% from that history against its own listing's 24% (store, `site='my.greenhouse.io'` since the split), so 12 misses flagged it; deleting that field's entry from `data/handler-health.json` rebuilt it from the listing's own pages.

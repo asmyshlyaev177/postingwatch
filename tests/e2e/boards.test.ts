@@ -20,6 +20,11 @@ import {
 } from './scenarios/indeed.js';
 import { googleSearchUrl, googleSiteUrl, resetGoogleScenario } from './scenarios/google.js';
 import {
+  REMOTEFIRSTJOBS_POSTED,
+  REMOTEFIRSTJOBS_HOST,
+  REMOTEFIRSTJOBS_POSTINGS,
+} from './scenarios/remotefirstjobs.js';
+import {
   ZIPRECRUITER_HOST,
   ZIPRECRUITER_POSTINGS,
   ZIPRECRUITER_SIDEBAR_POSTING,
@@ -153,6 +158,33 @@ describe('ZipRecruiter Ireland, whose feed can file another title before the emp
     const health = healthOf(outcome, ZIPRECRUITER_HOST);
     expect(health.unloaded).toBe(0);
     expect(health.unparsed).toBe(0);
+  });
+});
+
+describe('remotefirstjobs, whose posting pages dropped the JobPosting JSON-LD', () => {
+  // 2026-11-16: company, date and place went missing on 12 pages in a row and the
+  // dashboard flagged a markup change; the header still showed all three.
+  it('reads company, date and every place off the header, and warns of no field', async () => {
+    const outcome = await runFetch(suite.api, [at(REMOTEFIRSTJOBS_HOST, '/remote-jobs')]);
+    const find = (p: { id: string }) => outcome.jobs.find((j) => j.url.endsWith(`-${p.id}`));
+    const location = async (p: { id: string }) =>
+      (await suite.api.json<JobDetail>(`/api/jobs/${find(p)?.id}`)).facts.location;
+    const { twoPlaces, onePlace, noPlace } = REMOTEFIRSTJOBS_POSTINGS;
+
+    for (const p of Object.values(REMOTEFIRSTJOBS_POSTINGS)) {
+      const job = find(p);
+      expect(job?.title, `${p.title} missing from ${JSON.stringify(outcome.jobs)}`).toBe(p.title);
+      expect(job?.company, JSON.stringify(job)).toBe(p.company);
+      expect(job?.posted, JSON.stringify(job)).toBe(REMOTEFIRSTJOBS_POSTED);
+    }
+    expect(await location(twoPlaces)).toBe('United Kingdom; Spain');
+    expect(await location(onePlace)).toBe('Singapore');
+    expect(await location(noPlace)).toBeUndefined();
+    // A posting may name no place, so its page is no warning either.
+    const warnings = fetchLog(suite.api.dataDir).filter(
+      (l) => l.event === 'scraperWarnFieldNotParsed',
+    );
+    expect(warnings).toEqual([]);
   });
 });
 

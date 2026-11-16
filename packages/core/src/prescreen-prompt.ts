@@ -56,16 +56,19 @@ FACT 2 — isRemote: must the person regularly work in person AFTER hire?
     },
   },
   requiresGovEligibility: {
-    instructions: `The posting requires a specific country's citizenship or residency, a government security clearance, or a country-specific work visa.
+    // Where the applicant may live is the geo bucket, never this drop: "must reside in <Country>" here dropped 28 of 331 (2026-11-15).
+    instructions: `The posting requires the applicant to hold a specific document: a country's citizenship or nationality, a specific visa or immigration status, or a government security clearance.
 
 Rules:
-FACT 5 — requiresGovEligibility: does the posting REQUIRE a specific country's citizenship/residency, a government security clearance, or a country-specific work visa?
-  true for: "Secret"/"Top Secret"/"TS/SCI"/"security clearance"; "must be a US citizen"/"US citizens only"; "must reside in <Country>" as a legal condition; "U.S. visa required"; ITAR/"US Persons only"; or a US role that rules out sponsorship in any wording — "authorized to work in the United States" with "no visa sponsorship", "candidates who can work without any visa sponsorship", "no C2C / no sponsorship", "must be authorized to work in the US without sponsorship now or in the future".
-  NOT true for: event/charity sponsorship; "no visa sponsorship" on a NON-US role with no residency clause; "national origin" in EEO text; timezone phrases; a lone non-US country location; background checks; "TS" meaning TypeScript.
-  In APPLY FORM QUESTIONS only a citizenship or security-clearance question counts here; work authorization, sponsorship and residence questions belong to FACT 3.`,
+FACT 5 — requiresGovEligibility: does the posting REQUIRE the applicant to hold a specific document: a country's citizenship or nationality, a specific visa or immigration status, or a government security clearance?
+  true for: "Secret"/"Top Secret"/"TS/SCI"/"Public Trust"/"security clearance" in any country ("SC cleared", "SC eligible", "eSC/eDV required"); "must be a US citizen"/"US citizens only"/"<nationality> nationals only"; a named visa or status ("H-1B", "OPT", "green card holders only", "U.S. visa required"); ITAR/"US Persons only"/eligibility to access technology under U.S. export control laws; or US work authorization in any wording, a US work status the applicant must already hold — "authorized to work in the United States", "must be legally authorized to work in the US", "authorized to work in the United States" with "no visa sponsorship", "candidates who can work without any visa sponsorship", "no C2C / no sponsorship", "must be authorized to work in the US without sponsorship now or in the future".
+  NOT true for WHERE the applicant must live or may work, the US included: "must be based in the UK", "must reside in Canada", "applicants must be based in the United States", "remote from any region of Russia", a local employment contract, "right to work in the UK/EU/India", a citizenship a work or residence permit can replace ("EU passport or a valid work permit"), and "no visa sponsorship" on a NON-US role. A residence rule that EXCLUDES a country ("legal residence outside Russia") requires no country at all.
+  NOT true either for: event/charity sponsorship; "national origin" in EEO text; timezone phrases; background checks, BPSS included; a clearance that is only preferred; "TS" meaning TypeScript.
+  In APPLY FORM QUESTIONS a citizenship, nationality or security-clearance question counts here, and so does a question about a SPECIFIC visa: one it names ("require sponsorship for employment visa status (e.g., H-1B)?", "work authorization through CPT, OPT or a green card?") or a US one, which US work authorization is ("Are you authorized to work in the U.S.?", "require visa sponsorship for employment in the US?"). A sponsorship question tied to no named country requires no specific visa and belongs to FACT 3: "require sponsorship for a visa to remain in your current location?", "in the country where the job is located", "sponsor an immigration-related employment benefit?", "Will you require sponsorship?". So do residence questions and work authorization for no named country ("Are you based in the US?", "right to work in the country you are applying to?").`,
     criteria: {
-      true: 'a quotable citizenship, residency, clearance, visa or US no-sponsorship requirement',
-      false: 'none of those; EEO text, background checks, non-US no-sponsorship alone do not count',
+      true: 'a quotable citizenship, nationality, named visa or status, clearance, ITAR or US no-sponsorship requirement',
+      false:
+        'none of those; where the applicant must live or may work, EEO text, background checks and non-US no-sponsorship do not count',
     },
   },
   requiresOtherLanguage: {

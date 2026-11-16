@@ -80,7 +80,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": false,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 2742: form: US auth + full-time office"
  },
@@ -800,7 +800,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 5880: geo North America; form: H-1B sponsorship"
  },
@@ -883,7 +883,7 @@
   "expected": {
    "geoOk": true,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 5950: form: remote in US, Ontario, Philippines = 3 places (multi)"
  },
@@ -952,7 +952,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 6431: form: US auth"
  },
@@ -1013,7 +1013,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 7266: form: US eligibility + H-1B/OPT"
  },
@@ -1130,7 +1130,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 8402: form: H-1B sponsorship to work in the US"
  },
@@ -1621,7 +1621,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 9534: form: US auth; no location field"
  },
@@ -1821,7 +1821,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 10567: geo US; form: US sponsorship + US status"
  },
@@ -1990,7 +1990,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 14382: geo US; form: US auth"
  },
@@ -2039,7 +2039,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 15896: form: US auth"
  },
@@ -2366,7 +2366,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 15980: form: US auth + H1B; state list offers not-in-USA"
  },
@@ -2451,7 +2451,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 16674: form: US auth + US state"
  },
@@ -2589,7 +2589,7 @@
   ],
   "expected": {
    "geoOk": false,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 18208: Portugal; form: H-1B example, relocation status"
  },
@@ -2681,7 +2681,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 18556: form: US state + US auth + H-1B"
  },
@@ -2722,9 +2722,9 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
-  "note": "form 18764: geo US; form: US auth without sponsorship -> geo, not gov"
+  "note": "form 18764: geo US; form: no sponsorship for an H-1B, a named visa -> gov"
  },
  {
   "name": "form-18767",
@@ -2840,7 +2840,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 20207: form: US auth + US states list incl. Georgia"
  },
@@ -3067,7 +3067,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 21168: form: US auth; location just Remote"
  },
@@ -3536,7 +3536,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": false,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 23302: form: US sponsorship + Tempe office 3 days"
  },
@@ -4456,7 +4456,7 @@
   "expected": {
    "geoOk": false,
    "isRemote": true,
-   "requiresGovEligibility": false
+   "requiresGovEligibility": true
   },
   "note": "form 28972: form: located in the US? + US sponsorship"
  }

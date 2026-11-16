@@ -30,6 +30,7 @@ import { registerLinkedin } from './scenarios/linkedin.js';
 import { registerPitfalls } from './scenarios/pitfalls.js';
 import { registerBotWalls } from './scenarios/bot-walls.js';
 import { registerOutage } from './scenarios/outage.js';
+import { registerRemotefirstjobs } from './scenarios/remotefirstjobs.js';
 import { registerZiprecruiter } from './scenarios/ziprecruiter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -178,6 +179,7 @@ export async function createTestServer(port = 0): Promise<TestServer> {
   registerBotWalls(app);
   registerOutage(app);
   registerZiprecruiter(app);
+  registerRemotefirstjobs(app);
   app.use(vite.middlewares); // static assets (JS, CSS, HMR)
   await registerSsrHandler(app, vite);
 

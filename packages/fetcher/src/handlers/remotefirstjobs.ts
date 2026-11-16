@@ -32,6 +32,8 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
+// Since 2026-11-14 most posting pages are noindex and ship no JobPosting JSON-LD (13 of 14
+// read 2026-11-16); the header still shows the date and the company card.
 function parseDetailPage(html: string): {
   title?: string;
   company?: string;
@@ -39,17 +41,32 @@ function parseDetailPage(html: string): {
   description?: string;
 } {
   const generic = parseDetailPageGeneric(html);
+  const $ = cheerio.load(html);
+  const card = $('aside a[href^="/companies/"] h2').first().text().replace(/\s+/g, ' ').trim();
   return {
     ...generic,
+    company: generic.company ?? (card || undefined),
+    date: generic.date ?? $('time[itemprop="datePublished"]').attr('datetime'),
     description: extractDescription(html, ['article.prose', 'article']) ?? undefined,
   };
 }
 
+// One badge per place, on pages with JSON-LD or without; the JSON-LD names only the first.
+function parseLocation(html: string): string | null {
+  const $ = cheerio.load(html);
+  const places = $('a[href^="/jobs/locations/"]')
+    .toArray()
+    .map((el) => $(el).clone().children('span').remove().end().text().trim())
+    .filter(Boolean);
+  return places.length > 0 ? places.join('; ') : parseLocationGeneric(html);
+}
+
 export const remotefirstjobsHandler: SiteHandler = {
   name: 'remotefirstjobs',
-  requiredFields: ['company', 'posted', 'description', 'location'],
+  // Not location: 5 of 14 postings read 2026-11-16 showed no place anywhere on the page.
+  requiredFields: ['company', 'posted', 'description'],
   applyFilters,
   parseListPageLinks,
   parseDetailPage,
-  parseLocation: parseLocationGeneric,
+  parseLocation,
 };
