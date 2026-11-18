@@ -83,13 +83,26 @@ function readingsOfPart(part: string, cities?: CityReadings): Reading[] {
   return whole;
 }
 
+const hasLetter = (p: string): boolean => /\p{L}/u.test(p);
+
 const partsOf = (text: string): string[] =>
   text
     .replace(FILLER, ' ')
     .replace(IN_WORD, ' ')
     .split(PART_SEPARATOR)
     .map((p) => p.replace(/\s+/g, ' ').trim())
-    .filter((p) => /\p{L}/u.test(p));
+    .filter(hasLetter);
+
+const JOINED_CITIES = /(?<=\p{L})[-–](?=\p{L})/u;
+
+/**
+ * LinkedIn names a metro by its cities joined with a bare hyphen ("Utica-Rome Area"): failing the
+ * whole, each city is a part. Whole first, because "Stratford-upon-Avon" is one town.
+ */
+const metroParts = (part: string, cities?: CityReadings): string[] =>
+  JOINED_CITIES.test(part) && readingsOfPart(part, cities).length === 0
+    ? part.split(JOINED_CITIES).filter(hasLetter)
+    : [part];
 
 /** A part a list names: a country, or every country of a region ("Europe, South Africa, UK"). */
 function listedCountries(part: string): string[] | null {
@@ -118,7 +131,7 @@ function isCityInRegion(country: string, parts: Reading[][]): boolean {
  * country when it lists only countries and regions, and a lone country before its other readings.
  */
 export function resolvePlace(text: string, cities?: CityReadings): Place {
-  const parts = partsOf(text);
+  const parts = partsOf(text).flatMap((p) => metroParts(p, cities));
   const known = parts.map((p) => readingsOfPart(p, cities)).filter((r) => r.length > 0);
   if (known.length === 0) {
     const isRegion = parts.length > 0 && parts.every(isRegionWide);

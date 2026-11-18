@@ -171,6 +171,14 @@ export const AREAS = [
   c('Zürich Metropolitan Area', 'CH'),
   c('Recife e Região', 'BR'),
   c('Lisboa e Região', 'PT'),
+  // LinkedIn joins a metro's cities with a bare hyphen (a search card, 2026-11-18, and the store).
+  c('Utica-Rome Area', 'US'),
+  c('Raleigh-Durham-Chapel Hill Area', 'US'),
+  c('Blacksburg-Christiansburg-Radford Area', 'US'),
+  c('Greater Kitchener-Cambridge-Waterloo Metropolitan Area', 'CA'),
+  c('Arnhem-Nijmegen Region', 'NL'),
+  // constructed: a town whose own name holds hyphens stays one place.
+  c('Stratford-upon-Avon', 'GB'),
 ];
 
 export const CITY_ALONE = [
