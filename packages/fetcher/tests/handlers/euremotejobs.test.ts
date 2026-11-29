@@ -177,3 +177,9 @@ describe('euremotejobsHandler location filtering', () => {
     expect(locationExcluded(loc)).toBe(false);
   });
 });
+
+describe('euremotejobsHandler config', () => {
+  it('reads one posting at a time', () => {
+    expect(euremotejobsHandler.maxFetchWorkers).toBe(1);
+  });
+});

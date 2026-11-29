@@ -144,7 +144,21 @@ New-Item -Path $au -Force | Out-Null
 Set-ItemProperty -Path $au -Name NoAutoUpdate -Value 1 -Type DWord
 powercfg.exe /change standby-timeout-ac 0
 powercfg.exe /change monitor-timeout-ac 0
+# A local password expires after 42 days, and an expired one stops the autologon: the base built
+# 2026-10-11 reached the lock screen and no further on 2026-11-22.
+net.exe accounts /maxpwage:unlimited | Out-Null
 `;
+
+/** Why a base's desktop would never come up, said before waitForDesktop spends its 10 minutes. */
+export async function assertPasswordLasts(vm: Vm): Promise<void> {
+  const { output } = await vm.run(`net.exe user ${VM_USER}`, { logName: 'wait' });
+  const expires = /Password expires\s+(.+)/.exec(output)?.[1]?.trim();
+  if (expires === 'Never') return;
+  throw new Error(
+    `${vm.options.name}: the ${VM_USER} password expires ${expires ?? '(unread)'}, and an expired one ` +
+      'stops the autologon; rebuild the base with `pnpm vm:base windows`',
+  );
+}
 
 /** The files of the seed ISO, which Setup and the specialize pass read. */
 export const getWindowsSeedFiles = (sshKey: string): Record<string, string> => ({

@@ -21,10 +21,10 @@ The per-site verdict the dashboard's Site health dialog shows: is each board's l
 | change what counts as a parsed description | `MIN_PARSED_DESCRIPTION_CHARS` in [page-kind.ts](./page-kind.ts); the fetcher's handler streaks read the same constant | `pnpm test` |
 | change the zero-link streak that flags a listing | `SITE_HEALTH_ZERO_RUNS` in `settings.jsonc` (default 2) | restart the API |
 | add a problem name | `SITE_PROBLEMS` in [site-problems.ts](./site-problems.ts); the rule in `listingProblems` or `parseProblems` in [site-report.ts](./site-report.ts); its label in `PROBLEM_LABEL` in the dashboard's [SiteHealth.tsx](../../../dashboard/src/components/SiteHealth.tsx), which typecheck demands for every name | `pnpm vitest run packages/core/tests/health`, `pnpm typecheck` |
-| change the drift rule | `MIN_MISSED_PAGES`, `MIN_MISSED_RUNS`, `CHANCE`, `MIN_HISTORY_PAGES` in [handler-health.ts](./handler-health.ts) | `pnpm vitest run packages/core/tests/health/handler-health.test.ts` |
+| change the drift rule | `MIN_MISSED_PAGES`, `MIN_MISSED_RUNS`, `CHANCE`, `MIN_HISTORY_PAGES` in [handler-health.ts](./handler-health.ts) | `pnpm drift-backtest --db <copy of the store>` before and after, then `pnpm vitest run packages/core/tests/health/handler-health.test.ts` |
 | watch another field for drift | `PARSED_FIELDS` in [handler-health.ts](./handler-health.ts), then `ANSWERS_FOR` and `hasField` in the fetcher's [handler-health.ts](../../../fetcher/src/handler-health.ts) | `pnpm test` |
 | make a field required for one handler | `requiredFields` on that handler in `packages/fetcher/src/handlers/<board>.ts` | `pnpm test` |
-| stop watching a field one board never shows | `absentFields` on that handler; the next run drops its stored record and any flag with it | `pnpm test` |
+| stop watching a field whose absence says nothing of the markup: the board never shows it, or shows it only on the postings it copies from some boards | `unwatchedFields` on that handler; the next run drops its stored record and any flag with it | `pnpm test` |
 | change what `/api/health` reports | `readHealth` in [api-health.ts](./api-health.ts) and the `health` schema in the API's [contract.ts](../../../api/src/contract.ts) | `pnpm vitest run packages/core/tests/health packages/api`, `pnpm typecheck` |
 | read the report in the terminal | `pnpm handler-quality [--days N] [--site <name>]`: N defaults to `MAX_AGE_DAYS`, the dashboard's window, 0 is all time; `--site` lists the loaded pages behind a row | |
 
@@ -81,7 +81,7 @@ A board's markup change leaves its pages loading and one field missing, page aft
 | watched fields | `PARSED_FIELDS`: company, posted, description (200+ chars), work type, location, each only where the handler has the hook |
 | left out | the generic handler: it reads hundreds of unrelated boards |
 | required field (`SiteHandler.requiredFields`) | flagged at 8 loaded pages in a row without it, from 2+ fetch runs; each such page also logs `scraperWarnFieldNotParsed` |
-| optional field | no per-page warning; flagged at max(8, the streak its own hit rate makes a 1-in-1,000 chance), once it has 20+ pages of history with a hit among them |
+| optional field | no per-page warning; flagged at max(8, the streak its own hit rate makes a 1-in-10,000 chance), once it has 20+ pages of history with a hit among them |
 | hit rate | pages before the current streak, scaled down past 500 so the board's present mix weighs most |
 | record | per handler, and apart per listing that found its pages when that is another handler's (`indeed via google`): Indeed's remote search had a work type on 77% of pages, the onsite postings Google's sweep found there none, and 10 of those in a row flagged a handler that was fine |
 | verdict | read at each run's end, logged once as `handlerDriftFlagged` and `handlerDriftCleared`; cleared by the next page with the field |
@@ -94,5 +94,15 @@ Backtested 2026-10-03 on a store of 10,497 postings (2026-09-19 to 10-03, runs a
 | 5 pages | also a weworkremotely batch without dates |
 | 12 pages | missed workatastartup's two-day breakage |
 | 1 in 20 | also LinkedIn work type and weworkremotely company batches; 1 in 100 was the first clean level |
+
+Replayed 2026-11-24 with `pnpm drift-backtest --db <copy>` over the 18,153 loaded pages that name their handler (2026-10-24 to 11-24, 139 runs):
+
+| setting | flagged |
+| --- | --- |
+| 1 in 1,000 | Indeed 10-30 and remotefirstjobs 11-16, both fixed within hours; arc `posted` 11-09, whose date pattern skipped "a day ago"; findwork location and a wellfound batch without the "Remote Work Policy" field (9 pages at 54%) |
+| 1 in 10,000 (shipped) | all but the wellfound batch; 1 in 100,000 the same |
+| 1 in 1,000,000 | also missed arc |
+
+findwork's location left the watch (`unwatchedFields`) because no setting clears it: findwork shows one only on postings copied from HN Community (39 of 60) and Berlin Startup Jobs, never on WeWorkRemotely's (0 of 83), and HN's come in a burst after each month's thread.
 
 A record begun before the per-listing split (2026-10-11) still holds the pages other listings found, until 500 newer pages dilute them. On 2026-11-16 `greenhouse` work type read 61% from that history against its own listing's 24% (store, `site='my.greenhouse.io'` since the split), so 12 misses flagged it; deleting that field's entry from `data/handler-health.json` rebuilt it from the listing's own pages.

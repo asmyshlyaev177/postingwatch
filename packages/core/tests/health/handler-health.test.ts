@@ -29,12 +29,14 @@ describe('a required field', () => {
 });
 
 describe('an optional field', () => {
-  // The streak a hit rate makes a 1-in-1,000 chance, never under the required floor.
+  // The streak a hit rate makes a 1-in-10,000 chance, never under the required floor.
+  // 55: wellfound's policy field, 9 misses in a row on 2026-11-24 from one batch of postings.
   it.each([
     [100, 8],
     [94, 8],
-    [50, 10],
-    [6, 112],
+    [55, 12],
+    [50, 14],
+    [6, 149],
   ])('found on %i of 100 pages before, drifts at %i misses', (found, limit) => {
     expect(missLimit(field({ found }))).toBe(limit);
   });

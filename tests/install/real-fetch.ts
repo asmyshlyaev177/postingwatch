@@ -35,6 +35,8 @@ const getOverrides = (sites: Record<RealSite, string>): Record<string, string> =
   EMAIL_ENABLED: 'false',
   API_HOST: '127.0.0.1',
   SEARCH_MONITOR: '',
+  // The developer's GPU container mode needs Docker, which no guest has; the guest's own Brave is what an install must run.
+  BROWSER_CONTAINER: 'off',
 });
 
 // The raw answers, each on one line, so a failure shows what the API said. 200 is the largest

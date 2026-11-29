@@ -26,8 +26,8 @@ type AtsProvider = {
   parse: (payload: unknown, token: string) => AtsJob[];
   /** XML rather than JSON, so the poller hands `parse` the raw text. */
   format?: 'xml';
-  /** For providers whose list omits the body — fetched per job, on demand. */
-  hydrate?: (job: AtsJob) => Promise<string>;
+  /** What the list omits, fetched per surviving job: a body, or Workable's workplace. */
+  hydrate?: (job: AtsJob) => Promise<Partial<Pick<AtsJob, 'descriptionHtml' | 'workType'>>>;
   /**
    * A cross-customer search, for the one vendor that publishes one. It needs no
    * board list at all, so it reaches employers the registry has never seen —
@@ -137,12 +137,12 @@ const greenhouse: AtsProvider = {
     }),
   hydrate: async (job) => {
     const [, token, id] = GREENHOUSE_POSTING.exec(job.url) ?? [];
-    if (!token || !id) return '';
+    if (job.descriptionHtml || !token || !id) return {};
     const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${token}/jobs/${id}`, {
       signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS),
     });
-    if (!res.ok) return '';
-    return decodeEntities(str(record(await res.json())?.content));
+    if (!res.ok) return {};
+    return { descriptionHtml: decodeEntities(str(record(await res.json())?.content)) };
   },
 };
 
@@ -237,19 +237,36 @@ const smartrecruiters: AtsProvider = {
     }),
   hydrate: async (job) => {
     const [, token, id] = /smartrecruiters\.com\/([^/?#]+)\/(\d+)/.exec(job.url) ?? [];
-    if (!token || !id) return '';
+    if (job.descriptionHtml || !token || !id) return {};
     const res = await fetch(
       `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(token)}/postings/${id}`,
       { signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS) },
     );
-    if (!res.ok) return '';
+    if (!res.ok) return {};
     const sections = record(record(record(await res.json())?.jobAd)?.sections);
-    return Object.values(sections ?? {})
+    const descriptionHtml = Object.values(sections ?? {})
       .map((s) => str(record(s)?.text))
       .filter(Boolean)
       .join('\n');
+    return { descriptionHtml };
   },
 };
+
+// The posting page that names its account, as Google finds it; the widget's shortlink names none.
+const WORKABLE_POSTING = /^https?:\/\/apply\.workable\.com\/([^/?#]+)\/j\/([^/?#]+)/;
+
+/** The workplace from the job's own record: `telecommuting: false` covers on-site and hybrid alike. */
+async function workableWorkplace(job: AtsJob): Promise<{ workType?: WorkType | null }> {
+  const [, account, code] = WORKABLE_POSTING.exec(job.url) ?? [];
+  if (job.workType || !account || !code) return {};
+  const res = await fetch(`https://apply.workable.com/api/v1/accounts/${account}/jobs/${code}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS),
+  }).catch(() => null);
+  // Fails open: the posting goes on with its workplace unknown, as before this read existed.
+  const payload: unknown = res?.ok ? await res.json().catch(() => null) : null;
+  return { workType: normalizeWorkType(str(record(payload)?.workplace)) };
+}
 
 const workable: AtsProvider = {
   name: 'workable',
@@ -285,10 +302,10 @@ const workable: AtsProvider = {
     const company = str(account?.name) || companyFromToken(token);
     return list(account?.jobs).flatMap((raw) => {
       const job = record(raw);
-      const url = str(job?.shortlink) || str(job?.url);
-      if (!job || !url) return [];
+      const code = str(job?.shortcode) || /\/j\/([^/?#]+)/.exec(str(job?.shortlink))?.[1];
+      if (!job || !code) return [];
       return {
-        url,
+        url: `https://apply.workable.com/${encodeURIComponent(token)}/j/${code}/`,
         title: str(job.title),
         company,
         postedAt: epoch(job.published_on),
@@ -298,6 +315,7 @@ const workable: AtsProvider = {
       };
     });
   },
+  hydrate: workableWorkplace,
 };
 
 // The API rejects limit > 20 with a 400, and pages through an opaque token.

@@ -81,6 +81,8 @@ describe('the browser sound', () => {
     const run = runFetch(suite.api, [on('/bot-walls/verify/jobs')]);
     const samples = await sampleWhile(run);
     const { jobs, messages } = await run;
+    // A control call that fails or times out is logged once, at debug level; the sound lines show which.
+    const soundLines = messages.filter((m) => m.startsWith('[audio]'));
 
     expect(visitsTo('/bot-walls/verify'), 'both postings met the wall').toBe(2);
     expect(visitsTo('/bot-walls/verify/pass'), 'one wall lifted').toBe(1);
@@ -90,7 +92,7 @@ describe('the browser sound', () => {
     expect(onChallenge.length, 'a sample caught the challenge page').toBeGreaterThan(0);
     expect(
       onChallenge.some((t) => !t.muted),
-      'unmuted while the challenge was up',
+      `unmuted while the challenge was up\n${soundLines.join('\n')}`,
     ).toBe(true);
 
     // The run's closing tab reset opens a blank tab the extension's worker mutes on its own
@@ -99,9 +101,8 @@ describe('the browser sound', () => {
     expect(after.length).toBeGreaterThan(0);
     expect(
       after.filter((t) => !t.muted),
-      'muted again once both challenges ended',
+      `muted again once both challenges ended\n${soundLines.join('\n')}`,
     ).toEqual([]);
-    const soundLines = messages.filter((m) => m.startsWith('[audio]'));
     expect(soundLines.at(-1)).toMatch(/^\[audio\] muted/);
   });
 });

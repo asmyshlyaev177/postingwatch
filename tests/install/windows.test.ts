@@ -12,7 +12,7 @@ import {
   type PublishedTree,
 } from './serve.js';
 import { basePath, resetLogDir, startVm, tail, waitFor, type Vm } from './vm.js';
-import { inDesktop, waitForDesktop } from './windows.js';
+import { assertPasswordLasts, inDesktop, waitForDesktop } from './windows.js';
 
 const MINUTE = 60_000;
 const NAME = 'windows';
@@ -111,6 +111,7 @@ describe.skipIf(!fs.existsSync(basePath(NAME)))('install.ps1 on Windows 11', () 
       os: 'windows',
     });
     await vm.waitForSsh(10 * MINUTE);
+    await assertPasswordLasts(vm);
     await waitForDesktop(vm, 10 * MINUTE);
   }, 22 * MINUTE);
 
@@ -144,7 +145,9 @@ exit $found.Count`;
       expect(run.code, tail(run)).not.toBe(UAC_EXIT);
       expect(run.code, tail(run)).toBe(0);
       // What `pnpm start` runs; built by the install, so the first start loads it at once.
-      const bundle = await vm.run(`Test-Path (Join-Path $HOME 'postingwatch\\dist\\postingwatch.mjs')`);
+      const bundle = await vm.run(
+        `Test-Path (Join-Path $HOME 'postingwatch\\dist\\postingwatch.mjs')`,
+      );
       expect(bundle.output.trim(), 'no bundle').toBe('True');
     },
     41 * MINUTE,

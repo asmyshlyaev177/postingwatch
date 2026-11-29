@@ -49,7 +49,7 @@ The bench package is [../../../scripts/llm-bench](../../../scripts/llm-bench): `
 
 The worker in [queue.ts](./queue.ts) runs `claimNextJob`, then `classifyJob`, then `completeJob`, or `mergeJob` when the fingerprint matched a job on record. The order in `classify.ts`:
 
-bot wall, empty page, keywords, work type, excluded place, allowed place, handler skip reason, simhash merge, language, the job names call (a generic page only), blacklisted company, stop-word, pre-screen, `classifyJobLanguageReq`, `classifyJobPage` (isJob), age, `classifyIsRemote`, `classifyJobRelevance`, `classifyJobEligibility`, `classifyJobSalary`, geo hold-back.
+bot wall, empty page, keywords, work type, excluded place, allowed place, handler skip reason, simhash merge, language, the job names call (a generic page, or a posting its source left untitled), blacklisted company, stop-word, pre-screen, `classifyJobLanguageReq`, `classifyJobPage` (isJob), age, `classifyIsRemote`, `classifyJobRelevance`, `classifyJobEligibility`, `classifyJobSalary`, geo hold-back.
 
 - The fingerprint is taken before the first check, so a posting the free checks drop still names its later copies (Storage below).
 - Everything up to the simhash merge is a free check: no model call. `isFreeCheckReason` in `log-formats.ts` names those drops by their stored reason, and `log-formats.test.ts` fails when one moves.
@@ -132,6 +132,7 @@ Every cheaper model misses more geo limits. `TESTED_MODELS` lists them best firs
 A page the generic handler read (`facts.handler === GENERIC_HANDLER`) is never judged on its JSON-LD description, which on careers sites is often one paragraph with no work type or city: the gates read the page text. On 47 live generic pages (2026-10-24, production merged prompt, temperature 0) isRemote was right 38 times on the description (7 in-person roles notified, 2 remote ones lost) and 45 on the page text (2 notified, none lost). A cheap model's own cut of the posting with its work-type label scored 43 and lost 3 remote roles, so the model never reads it.
 
 - [job-names.ts](./job-names.ts) asks `EXTRACT_MODEL` only for what names the job: title and company reach the blocklists, the JOB BOARD LISTING lines, the stored row and the notification (cplusoft's banner `<h1>` and `admin@gmail.com` JSON-LD became the role and the employer). Its work type never reaches the gates or `facts.workTypes`: a confirmed work type outranks the model on the in-person question, and this is a model's reading.
+- A posting whose source has no title field (a Telegram message) gets the same call: without it the blocklists, the stop words and the notification would have no title to read.
 - A failed names call fails open to the handler's names and never reports to model-health, like the pre-screen; a refused model or key turns the step off until restart. The harness sets `EXTRACT_MODEL=''`; `tests/e2e/careers-site.test.ts` turns it on.
 - The simhash still reads the JSON-LD description: a clean text is what dedup needs.
 

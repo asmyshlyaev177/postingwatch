@@ -76,6 +76,8 @@ import { hhHandler, isHhPage } from './hh.js';
 import { edtechjobsHandler } from './edtechjobs.js';
 import { onlyfrontendjobsHandler } from './onlyfrontendjobs.js';
 import { monsterHandler } from './monster.js';
+import { channelOf } from '@postingwatch/core/telegram-channels';
+import { telegramHandler } from './telegram.js';
 import { genericHandler } from './generic.js';
 
 const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }> = [
@@ -136,6 +138,8 @@ const registry: Array<{ match: (url: string) => boolean; handler: SiteHandler }>
   { match: (url) => url.includes('ziprecruiter.ie'), handler: ziprecruiterHandler },
   // A host test: other sites carry nationalevacaturebank.nl links in their query strings.
   { match: isNvbPage, handler: nvbHandler },
+  // A host test: a channel's preview and its messages; other t.me links name no channel.
+  { match: (url) => channelOf(url) !== null, handler: telegramHandler },
   { match: isHelloworkPage, handler: helloworkHandler },
   // A host test: other sites carry jobat.be links in their query strings.
   { match: isJobatPage, handler: jobatHandler },

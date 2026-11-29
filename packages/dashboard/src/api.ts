@@ -22,6 +22,7 @@ import type {
   SettingsUpdate,
   SettingsView,
   SiteReport,
+  TelegramChannels,
 } from '@postingwatch/api/contract';
 
 export type {
@@ -42,6 +43,11 @@ export type {
   JobStatus,
   ModelTestRequest,
   ModelTestResult,
+} from '@postingwatch/api/contract';
+export type {
+  ChannelReport,
+  TelegramChannels,
+  TelegramDiscovery,
 } from '@postingwatch/api/contract';
 export type {
   MonitorList,
@@ -235,6 +241,13 @@ export const startBrowserContainer = async (): Promise<void> => {
   const answer = (await res.json().catch(() => ({}))) as { error?: string };
   throw new Error(answer.error ?? `HTTP ${res.status}`);
 };
+
+/** The channels the last discovery scored, best first, and the run's state. */
+export const fetchTelegramChannels = (): Promise<TelegramChannels> =>
+  getJson('/api/telegram/channels');
+/** Starts a discovery in the background; a 409 while one runs. */
+export const startTelegramDiscovery = (): Promise<TelegramChannels> =>
+  sendJson('POST', '/api/telegram/discover', {});
 
 // Sockets, not EventSource: two streams a tab used up the six connections a browser keeps per
 // origin for all its tabs (dashboard CLAUDE.md). A relative URL opens on the page's origin.

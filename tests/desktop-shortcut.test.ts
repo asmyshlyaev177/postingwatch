@@ -189,7 +189,13 @@ describe('createDesktopShortcut', () => {
       fs.chmodSync(launcher, 0o755);
 
       const run = spawnSync(launcher, {
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, NVM_DIR: nvmDir },
+        // The launcher puts PNPM_HOME first on PATH, so the host's own pnpm would shadow the stub.
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          NVM_DIR: nvmDir,
+          PNPM_HOME: bin,
+        },
         input,
         encoding: 'utf8',
       });

@@ -173,7 +173,8 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
       'g2.com',
       'discord.com',
       'discord.gg',
-      't.me',
+      // Contact, invite and channel links; a message (t.me/<channel>/<id>) is a posting the telegram handler lists.
+      String.raw`re:^t\.me/(?![a-z]\w{4,31}/\d+$)`,
       'whatsapp.com',
       'wa.me',
       'linktr.ee',

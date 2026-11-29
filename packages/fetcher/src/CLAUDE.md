@@ -22,6 +22,7 @@ Everything that touches a browser or a board. One run, `runOnce` in [run.ts](./r
 | the LinkedIn second look | [recheck.ts](./recheck.ts) |
 | HTTP to the API | [client.ts](./client.ts) |
 | site health | [site-health.ts](./site-health.ts), [handler-health.ts](./handler-health.ts) |
+| finding public Telegram channels that post jobs for this search, run by the API for the dashboard | [telegram-discovery.ts](./telegram-discovery.ts) |
 
 [browser.ts](./browser.ts) only re-exports the browser files for the scripts and the e2e suite.
 
@@ -250,3 +251,14 @@ await c.close();
 ```
 
 `Network.requestWillBeSent` is the fast way to find the AJAX endpoint behind a search that does not change the URL. Check bot-detection failures against [bot-detector.rebrowser.net](https://bot-detector.rebrowser.net/).
+
+## Finding Telegram channels without an account
+
+Telegram's own channel search and "similar channels" need a signed-in user account (MTProto), so discovery ([telegram-discovery.ts](./telegram-discovery.ts), started from Settings → Job sites) uses what answers a plain fetch and scores every candidate on its own preview page. Measured 2026-11-27:
+
+- lyzem.com answers a plain fetch with channel and post search, 100 results a query. Its ranking matches words, so most candidates are learning channels, groups or dead names: 572 candidates, 216 with a preview, 5 kept beyond the seeds.
+- tgstat, telemetr and telegramchannels.me answer with Cloudflare's challenge; Google and Bing return no results without a browser; DuckDuckGo's HTML endpoint answered once, then flagged the IP.
+- Links between channels are mostly recruiters (44 of 45 linked names had no preview), but they do reach sister channels, so discovery follows them from every kept channel and from the channels already in the job sites.
+- A post counts toward a channel only with the keyword minimum and a posting's words in an allowed language ("vacancy", "зарплата"): courses and book channels on the same stack hold the keywords too.
+- The best channels in the run were the seeds (remote_frontend_jobs at 4.8 matching posts a week, opento_dev 2.2, remotejobs 0.8); the search added channels at 0.1 to 0.3. Google through the search browser, or a Telegram account, are the routes left for wider recall.
+- A run seeds with every channel the job sites name, commented out or not, and always reports their numbers, worth watching or not, so the settings form shows them beside the new ones; only a kept channel's links are followed.

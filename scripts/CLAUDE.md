@@ -9,6 +9,7 @@ Dev tooling. Each script states its purpose and its command in its header commen
 | model benches over the merged prompt and the location fallback | [llm-bench/](llm-bench/) |
 | finding and narrowing Workday career sites | [discover-workday.ts](discover-workday.ts), [filter-workday.ts](filter-workday.ts) |
 | the GeoNames city list | [build-cities.ts](build-cities.ts) |
+| replaying the store through the markup-drift rule | [drift-backtest.ts](drift-backtest.ts); results in [../packages/core/src/health/CLAUDE.md](../packages/core/src/health/CLAUDE.md) |
 | one-off experiments nothing imports | [research/](research/) |
 
 ## Changing things

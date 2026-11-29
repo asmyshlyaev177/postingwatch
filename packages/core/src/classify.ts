@@ -25,7 +25,7 @@ import { getJobDetail } from './jobs.js';
 import { extractJobNames } from './job-names.js';
 import { getLastModelError, type ModelFailure } from './model-health.js';
 import {
-  isGenericPage,
+  isUnnamedPosting,
   parsedDescription,
   pickPostingInput,
   postingModelText,
@@ -42,7 +42,7 @@ import {
 import type { SimhashMatch } from './urls.js';
 import {
   companyFromTitle,
-  countDistinctKeywords,
+  keywordMinimum,
   findKeywords,
   matchesBlacklistedCompany,
   matchesStopWord,
@@ -127,8 +127,7 @@ function screenPage(url: string, facts: JobFacts): ClassifyOutcome | null {
   if (facts.botWall) return drop(fmt.scraperDropBotChallenge, { url });
   if (!facts.text) return drop(fmt.scraperDropEmptyPage, { url });
   const found = findKeywords(`${title}\n${facts.text}`, config.keywords);
-  // A minimum past what the list can count would drop every posting.
-  const min = Math.min(config.minKeywords, countDistinctKeywords(config.keywords));
+  const min = keywordMinimum(config.keywords, config.minKeywords);
   if (found.length < min) {
     return drop(fmt.scraperDropNoKeywords, { url, title: title.slice(0, 60), found, min });
   }
@@ -238,7 +237,7 @@ async function classifyInner(job: JobRef, facts: JobFacts): Promise<ClassifyOutc
  * blocking "Indium" off a cplusoft row (Block reads `job.company`) never dropped its next copy.
  */
 async function readNames(url: string, facts: JobFacts, listed: Meta): Promise<Meta> {
-  const extracted = isGenericPage(facts) ? await extractJobNames(url, facts.text) : null;
+  const extracted = isUnnamedPosting(facts) ? await extractJobNames(url, facts.text) : null;
   return {
     ...listed,
     title: extracted?.title ?? listed.title,

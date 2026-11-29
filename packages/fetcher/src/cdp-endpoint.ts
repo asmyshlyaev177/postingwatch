@@ -382,17 +382,3 @@ export async function closeAllTabs(): Promise<void> {
     );
   }
 }
-
-/** Launches one if none is reachable. */
-export async function isBrowserReachable(): Promise<boolean> {
-  try {
-    await resolveCdpEndpoint();
-    return true;
-  } catch (err) {
-    log(
-      `[browser] isBrowserReachable failed: ${err instanceof Error ? err.message : String(err)}`,
-      'debug',
-    );
-    return false;
-  }
-}

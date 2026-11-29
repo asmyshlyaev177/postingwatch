@@ -23,6 +23,7 @@ import {
 import { BrowserContainerField } from '../components/BrowserContainerField';
 import { BrowserContainerStatus } from '../components/BrowserContainerStatus';
 import { LineCommentTextarea } from '../components/LineCommentTextarea';
+import { TelegramChannels } from '../components/TelegramChannels';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
@@ -583,6 +584,10 @@ export function SettingsPage() {
                       onChange={(next) => set('jobSites', next)}
                     />
                   </Field>
+                  <TelegramChannels
+                    jobSites={draft.jobSites}
+                    onJobSitesChange={(next) => set('jobSites', next)}
+                  />
                   <Check
                     label="Human-like input (slower, fewer captchas)"
                     checked={draft.humanInput}

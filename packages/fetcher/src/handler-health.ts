@@ -55,9 +55,9 @@ const FOUND_IN: Record<ParsedField, (facts: JobFacts) => boolean> = {
 
 const hasField = (facts: JobFacts, field: ParsedField): boolean => FOUND_IN[field](facts);
 
-/** The fields a handler's pages are judged on: those its hooks answer for and its board shows. */
+/** The fields a handler's pages are judged on: those its hooks answer for, less its unwatchedFields. */
 export const watchedFields = (h: SiteHandler): ParsedField[] =>
-  PARSED_FIELDS.filter((field) => ANSWERS_FOR[field](h) && !h.absentFields?.includes(field));
+  PARSED_FIELDS.filter((field) => ANSWERS_FOR[field](h) && !h.unwatchedFields?.includes(field));
 
 /** Null for a page no one board's markup explains: a wall, a shell, the generic handler's. */
 export function pageParseOf(
@@ -143,24 +143,36 @@ function foldRun(prev: FieldHealth | undefined, run: RunTally, now: string): Fie
   };
 }
 
-function logChange(
+/** A field whose verdict one run changed: newly drifted, or parsed again after drifting. */
+export type DriftChange =
+  | { kind: 'flagged'; handler: string; field: ParsedField; after: FieldHealth }
+  | { kind: 'cleared'; handler: string; field: ParsedField };
+
+function driftChange(
   handler: string,
   field: ParsedField,
   before: FieldHealth | undefined,
   after: FieldHealth,
-): void {
+): DriftChange[] {
   const wasDrifted = before !== undefined && isDrifted(before);
-  if (isDrifted(after) && !wasDrifted) {
-    fmt.handlerDriftFlagged.log({
-      handler,
-      field,
-      missed: after.missed,
-      missedRuns: after.missedRuns,
-      hitRate: hitRateOf(after),
-    });
-  } else if (wasDrifted && !isDrifted(after)) {
-    fmt.handlerDriftCleared.log({ handler, field });
+  if (isDrifted(after) && !wasDrifted) return [{ kind: 'flagged', handler, field, after }];
+  if (wasDrifted && !isDrifted(after)) return [{ kind: 'cleared', handler, field }];
+  return [];
+}
+
+function logChange(change: DriftChange): void {
+  if (change.kind === 'cleared') {
+    fmt.handlerDriftCleared.log({ handler: change.handler, field: change.field });
+    return;
   }
+  const { handler, field, after } = change;
+  fmt.handlerDriftFlagged.log({
+    handler,
+    field,
+    missed: after.missed,
+    missedRuns: after.missedRuns,
+    hitRate: hitRateOf(after),
+  });
 }
 
 /** The records `watched` still vouches for: registered handlers, and only the fields each watches. */
@@ -178,26 +190,36 @@ function pruneRecords(
   );
 }
 
-/**
- * Fold one run's page parses into each handler's miss streaks, keeping only the
- * handlers and fields in `watched`, and log each field that drifted or recovered.
- */
+/** One run folded into the miss streaks, keeping only the handlers and fields in `watched`. */
+export function foldParses(
+  prev: HandlerHealthState,
+  parses: PageParse[],
+  watched: ReadonlyMap<string, readonly ParsedField[]>,
+  now: Date,
+): { state: HandlerHealthState; changes: DriftChange[] } {
+  const at = now.toISOString();
+  const state = pruneRecords(prev, watched);
+  const changes: DriftChange[] = [];
+  for (const [handler, fields] of tallyRun(parses)) {
+    const health = { ...state[handler] };
+    for (const [field, run] of fields) {
+      const after = foldRun(health[field], run, at);
+      changes.push(...driftChange(handler, field, health[field], after));
+      health[field] = after;
+    }
+    state[handler] = health;
+  }
+  return { state, changes };
+}
+
+/** Fold one run's page parses into the stored streaks and log each field that drifted or recovered. */
 export function recordParses(
   parses: PageParse[],
   watched: ReadonlyMap<string, readonly ParsedField[]>,
   now = new Date(),
 ): HandlerHealthState {
-  const at = now.toISOString();
-  const state = pruneRecords(loadHandlerHealth(), watched);
-  for (const [handler, fields] of tallyRun(parses)) {
-    const health = { ...state[handler] };
-    for (const [field, run] of fields) {
-      const after = foldRun(health[field], run, at);
-      logChange(handler, field, health[field], after);
-      health[field] = after;
-    }
-    state[handler] = health;
-  }
+  const { state, changes } = foldParses(loadHandlerHealth(), parses, watched, now);
+  changes.forEach(logChange);
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.writeFileSync(handlerHealthPath(), JSON.stringify(state, null, 2));
   return state;

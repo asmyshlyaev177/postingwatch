@@ -44,9 +44,9 @@ export const handlersOfKey = (key: string): string[] => key.split(LISTED_BY);
 const MIN_MISSED_PAGES = 8;
 // One run's pages can all be one employer's template, or a batch of closed postings.
 const MIN_MISSED_RUNS = 2;
-// An optional field's streak must be a 1-in-1,000 chance at its own hit rate. In the backtest
-// 1 in 20 flagged LinkedIn batches without a work-type badge; 1 in 100 was the first clean level.
-const CHANCE = 0.001;
+// An optional field's streak must be a 1-in-10,000 chance at its own hit rate. In the 2026-11-24
+// replay 1 in 1,000 flagged a wellfound batch without the policy field; 1 in 1,000,000 missed arc's dates.
+const CHANCE = 0.0001;
 // An optional field's hit rate is read only past this many pages.
 const MIN_HISTORY_PAGES = 20;
 

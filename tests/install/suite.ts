@@ -43,6 +43,12 @@ rm -f ~/sudo-calls
 if command -v curl >/dev/null; then curl -fsSL ${url}/install.sh | bash
 else wget -qO- ${url}/install.sh | bash; fi`;
 
+// A desktop that just booted runs unattended-upgrades, which held dpkg's lock through Brave's apt-get
+// install (Ubuntu, 2026-11-22). apt locks with fcntl, so flock(1) would not block it; lockf does.
+const HOLD_DPKG_LOCK = `command -v apt-get >/dev/null || exit 0
+sudo -n setsid nohup python3 -c 'import fcntl, time; f = open("/var/lib/dpkg/lock-frontend", "w"); fcntl.lockf(f, fcntl.LOCK_EX); time.sleep(60)' </dev/null >/dev/null 2>&1 &
+sleep 2`;
+
 /** A new terminal: an interactive bash reads ~/.bashrc, where pnpm's installer put itself. */
 const inNewTerminal = (command: string): string =>
   `bash -ic '${command.replaceAll("'", "'\\''")}' 2>&1`;
@@ -137,6 +143,7 @@ export function defineInstallSuite(name: string): void {
     it(
       'installs with the one command the README gives',
       async () => {
+        expect((await vm.run(HOLD_DPKG_LOCK)).code).toBe(0);
         const run = await vm.run(getInstallCommand(server.url), {
           timeoutMs: 40 * MINUTE,
           logName: 'install-1',
@@ -144,7 +151,10 @@ export function defineInstallSuite(name: string): void {
 
         expect(run.code, tail(run)).toBe(0);
         // What `pnpm start` runs; built by the install, so the first start loads it at once.
-        expect((await vm.run('test -s ~/postingwatch/dist/postingwatch.mjs')).code, 'no bundle').toBe(0);
+        expect(
+          (await vm.run('test -s ~/postingwatch/dist/postingwatch.mjs')).code,
+          'no bundle',
+        ).toBe(0);
       },
       41 * MINUTE,
     );

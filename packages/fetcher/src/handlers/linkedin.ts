@@ -292,6 +292,33 @@ function postedDateOf($: cheerio.CheerioAPI, url: string): string | undefined {
   return date;
 }
 
+// The description's own text blocks, in parseDetailPage's order; the hydrated containers
+// (#workspace, lazy-column) wrap the header too, so they cannot bound the badge scan.
+const DESCRIPTION_TEXT_SELECTORS = [
+  ABOUT_THE_JOB_SELECTOR,
+  DESCRIPTION_TEXT_BOX_SELECTOR,
+  ...DESCRIPTION_FALLBACK_SELECTORS,
+];
+
+/**
+ * The leaves above the description, where the header's badge sits. Below it are other postings:
+ * a guest page's "similar jobs" titled "REMOTE - Engineer II" read as this posting's arrangement
+ * (job 4493291685, 2026-11-22). A page with no description is scanned whole.
+ */
+function leavesAboveDescription($: cheerio.CheerioAPI) {
+  const leaves = $('span, li');
+  const description = DESCRIPTION_TEXT_SELECTORS.map((sel) => $(sel).first()[0]).find(Boolean);
+  if (!description) return leaves;
+  // $('*') lists elements in document order.
+  const order = new Map(
+    $('*')
+      .toArray()
+      .map((el, i) => [el, i]),
+  );
+  const cut = order.get(description) ?? Infinity;
+  return leaves.filter((_, el) => (order.get(el) ?? Infinity) < cut);
+}
+
 // The badge is a leaf span/li whose whole text is the work type; no stable
 // selector reaches it on SDUI pages. Never parseWorkTypesGeneric — see CLAUDE.md.
 function parseWorkTypes(html: string): WorkType[] {
@@ -322,8 +349,8 @@ function parseWorkTypes(html: string): WorkType[] {
   }
   if (found) return [found];
 
-  // Hashed-class fallback: scan all spans and lis for an exact badge match.
-  $('span, li').each((_, el) => {
+  // Hashed-class fallback: scan the header's spans and lis for an exact badge match.
+  leavesAboveDescription($).each((_, el) => {
     if (found) return false;
     const r = workTypeOfBadge($(el).clone().children().remove().end().text());
     if (r) found = r;

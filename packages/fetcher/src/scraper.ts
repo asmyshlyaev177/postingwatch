@@ -4,7 +4,7 @@ import {
   clearCdpEndpointCache,
   closeAllTabs,
   forEachPageParallel,
-  isBrowserReachable,
+  resolveCdpEndpoint,
   rotateSearchProfile,
 } from './browser.js';
 import { getHandler } from './handlers/index.js';
@@ -381,7 +381,7 @@ async function runCachedDetails(urls: string[], input: DetailRunInput): Promise<
     try {
       const posting = await source.read(url);
       if (!posting) return;
-      await input.onFacts({ url, site: site.name, ...posting }, handler, '');
+      await input.onFacts({ url, site: site.name, handler: handler.name, ...posting }, handler, '');
     } catch (err) {
       log(
         `[scraper] cached detail error for ${url}: ${err instanceof Error ? err.message : String(err)}`,
@@ -632,12 +632,11 @@ function groupSerialEntries(sites: SiteConfig[]): SiteConfig[][] {
 export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   fs.mkdirSync(config.dataDir, { recursive: true });
 
-  const reachable = await isBrowserReachable();
-  if (!reachable) {
-    throw new Error(
-      'Cannot reach or launch a browser. Install Chrome/Brave or set CHROME_CDP_URL in settings.jsonc.',
-    );
-  }
+  // The resolver's own message names the fix (install Brave, BROWSER_PATH, Docker for BROWSER_CONTAINER).
+  await resolveCdpEndpoint().catch((err: unknown) => {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Cannot reach or launch a browser: ${reason}`, { cause: err });
+  });
 
   await closeAllTabs();
 

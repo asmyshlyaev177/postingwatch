@@ -140,7 +140,7 @@ https://startup.jobs/react-jobs?remote=true&since=7d
 // https://4dayweek.io/react-jobs
 ```
 
-They are saved to `settings.jsonc` as `JOB_SITES`. The API writes that file with a default list when it has none, and reads it again before each run, so an edit made there by hand counts from the next run. A URL line holds the address alone; a note goes on a line of its own. Adding a board that needs no special handling is just a line here — the generic handler reads JSON-LD, OG tags and then common selectors. A board that hides its jobs behind a click, an infinite scroll or an unusual markup shape needs a handler in `packages/fetcher/src/handlers/`; see the CLAUDE.md there.
+They are saved to `settings.jsonc` as `JOB_SITES`. The API writes that file with a default list when it has none, and reads it again before each run, so an edit made there by hand counts from the next run. A URL line holds the address alone; a note goes on a line of its own. Adding a board that needs no special handling is just a line here — the generic handler reads JSON-LD, OG tags and then common selectors. A public Telegram channel is a line too, `https://t.me/s/<channel>`, and each of its messages is read as a posting; **Telegram channels** under Settings → Job sites finds channels that post jobs matching your search, and a switch per channel turns its line on or off. A board that hides its jobs behind a click, an infinite scroll or an unusual markup shape needs a handler in `packages/fetcher/src/handlers/`; see the CLAUDE.md there.
 
 ## Configuration
 

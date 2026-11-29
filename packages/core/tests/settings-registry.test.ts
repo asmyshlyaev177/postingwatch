@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { readSetting, readSettingsFromEnv, SETTINGS, toEnvValue } from '#src/settings-registry.js';
+import { matchesBlacklistedUrl } from '#src/url.js';
 
 describe('readSetting', () => {
   it('reads a flag by its word, and anything else as the default', () => {
@@ -94,6 +95,14 @@ describe('BLACKLISTED_URLS', () => {
       'x.com',
       String.raw`re:/\D{2,4}/`,
     ]);
+  });
+
+  it('skips t.me contact, invite and channel links but keeps a message, which a channel lists as a posting', () => {
+    const blocks = (url: string) => matchesBlacklistedUrl(url, spec.default) !== null;
+    expect(blocks('https://t.me/acme_hr')).toBe(true);
+    expect(blocks('https://t.me/s/acme_jobs')).toBe(true);
+    expect(blocks('https://t.me/joinchat/AbCd123')).toBe(true);
+    expect(blocks('https://t.me/Acme_Jobs/102')).toBe(false);
   });
 
   // A shell value is one line: a pattern runs to its end, so it goes last.

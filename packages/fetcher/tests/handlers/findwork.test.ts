@@ -30,6 +30,29 @@ describe('findworkHandler.parseLocation', () => {
   it('returns null when the company line has no pipe-separated location', () => {
     expect(p(locFixture('findwork-detail-1.html'))).toBeNull();
   });
+
+  // The live page's shape: JSON-LD keeps the source post's casing, the header title-cases it.
+  const livePage = (locality: string | null, header: string) => `<html><head>
+    <script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting',
+      hiringOrganization: { '@type': 'Organization', name: 'Acme' },
+      jobLocation: {
+        '@type': 'Place',
+        address: { '@type': 'PostalAddress', addressLocality: locality },
+      },
+    })}</script></head>
+    <body><h2>Frontend Engineer</h2><small class="d-block">${header}</small></body></html>`;
+
+  it('reads the JSON-LD location first, as the source post wrote it', () => {
+    expect(
+      p(livePage('Atlanta (hybrid) or REMOTE (US)', 'Acme | Atlanta (Hybrid) Or Remote (Us)')),
+    ).toBe('Atlanta (hybrid) or REMOTE (US)');
+  });
+
+  it('falls back to the header, and reads no location where the source post had none', () => {
+    expect(p(livePage(null, 'Acme | Berlin, Germany'))).toBe('Berlin, Germany');
+    expect(p(livePage(null, 'Acme'))).toBeNull();
+  });
 });
 
 describe('findworkHandler location filtering', () => {

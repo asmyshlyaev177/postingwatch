@@ -20,6 +20,11 @@ export function countDistinctKeywords(keywords: string[]): number {
   return new Set(keywords.map(toKeywordKey)).size;
 }
 
+/** The keyword gate's bar; a minimum past what the list can count would drop every posting. */
+export function keywordMinimum(keywords: string[], minKeywords: number): number {
+  return Math.min(minKeywords, countDistinctKeywords(keywords));
+}
+
 type Span = readonly [start: number, end: number];
 
 // Whole words only: as substrings "go", "sast" and "lever" sat in "good", "disaster" and "leverage",

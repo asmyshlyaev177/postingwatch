@@ -18,7 +18,7 @@ Wired in as [`atsHandler`](../handlers/ats.ts) behind the pseudo-URL `https://at
 
 | To | Edit | Then run |
 | --- | --- | --- |
-| add a vendor whose list call carries the body | an `AtsProvider` entry in [providers.ts](./providers.ts) (`name`, `tokenFromUrl`, `listUrl`, `parse`, `searchSites`; `format: 'xml'` for an XML feed, `hydrate` when the list omits the body, `limits` when the vendor documents one) and add it to `PROVIDERS` | `pnpm vitest run packages/fetcher/tests/handlers/ats.test.ts packages/fetcher/tests/handlers/ats-detail.test.ts` |
+| add a vendor whose list call carries the body | an `AtsProvider` entry in [providers.ts](./providers.ts) (`name`, `tokenFromUrl`, `listUrl`, `parse`, `searchSites`; `format: 'xml'` for an XML feed, `hydrate` when the list omits the body or the workplace, `limits` when the vendor documents one) and add it to `PROVIDERS` | `pnpm vitest run packages/fetcher/tests/handlers/ats.test.ts packages/fetcher/tests/handlers/ats-detail.test.ts` |
 | read a vendor's apply form | an `ApplyFormSource` in `APPLY_FORMS` in [apply-forms.ts](./apply-forms.ts) (`host`, `path`, `request` with its `parse`), then a posting in [tests/e2e/scenarios/apply-forms.ts](../../../../tests/e2e/scenarios/apply-forms.ts), which [tests/e2e/apply-forms.test.ts](../../../../tests/e2e/apply-forms.test.ts) serves on `<vendor host>.localhost` | `pnpm vitest run packages/fetcher/tests/handlers/apply-questions.test.ts` |
 | change how many boards a run polls | `ATS_BOARDS_PER_RUN` in `settings.jsonc` (0 = every board, the default) | `pnpm fetcher` |
 | change requests in flight for a vendor publishing no limit | `ATS_BOARD_CONCURRENCY` (default 6); a vendor's own limit is `limits` on its provider | `pnpm fetcher` |
@@ -28,7 +28,7 @@ Wired in as [`atsHandler`](../handlers/ats.ts) behind the pseudo-URL `https://at
 | keep a company's boards out of the sweep | `BLACKLISTED_COMPANIES`; `selectDueBoards` drops a board whose token names one | `pnpm vitest run packages/fetcher/tests/handlers/registry.test.ts` |
 | change the form's size cap | `APPLY_FORM_LIMITS` in `packages/core/src/apply-questions.ts` (25 questions, 2,000-char labels, 500 options), which the API refuses beyond | `pnpm test` |
 
-A provider's `url` must be the vendor's canonical board URL, rebuilt from the token and id where the payload offers another (Greenhouse's `absolute_url` is the employer's careers page, Recruitee's `careers_url` a custom domain). The Google sweep finds the same posting under the vendor URL, and dedup keys on it.
+A provider's `url` must be the vendor's canonical board URL, rebuilt from the token and id where the payload offers another (Greenhouse's `absolute_url` is the employer's careers page, Recruitee's `careers_url` a custom domain, Workable's `shortlink` names no account). The Google sweep finds the same posting under the vendor URL, and dedup keys on it.
 
 ## Discovery
 
@@ -67,7 +67,8 @@ A provider's `url` must be the vendor's canonical board URL, rebuilt from the to
 
 - Title, company, location, work type, posting date and the body. The age, keyword and work-type screens all run on the list, and `postingText` builds the text a browser fetch would have read, so a job found here and through Google fingerprints identically for the simhash deduper ([ats.test.ts](../../tests/handlers/ats.test.ts) pins the exact string).
 - The work type and the place come from the payload, never from a rendered page's JSON-LD, which could say remote and nothing else. Without them, hybrid postings in Hamburg and Berlin passed with the place rules never applied.
-- Vendor flags that look like a work type are not one. Ashby's `isRemote` and Breezy's `is_remote` are set on hybrid postings too (37 of 37 and 15 of 16, 2026-10-03), so only `workplaceType` and `remote_details.value` count. Workable's `telecommuting` is true for remote only (33 of 33), and its false covers on-site and hybrid alike.
+- Vendor flags that look like a work type are not one. Ashby's `isRemote` and Breezy's `is_remote` are set on hybrid postings too (37 of 37 and 15 of 16, 2026-10-03), so only `workplaceType` and `remote_details.value` count. Workable's `telecommuting` is true for remote only (33 of 33), and its false covers on-site and hybrid alike, so `hydrate` reads `workplace` off the job's own record (`apply.workable.com/api/v1/accounts/<account>/jobs/<code>`) for each surviving posting the flag leaves unknown, failing open. The widget list has no such field, and an on-site Dubai posting passed as unknown on 2026-11-24.
+- No other vendor here publishes a workplace the list leaves out (checked 2026-11-24): Teamtailor's feed and its JSON-LD carry none (0 of 39 items), Personio's XML and `search.json` only the office's name, Dayforce only `IsVirtualLocation`.
 - SmartRecruiters has no on-site flag: both flags false is on-site, as its pages say (29 of 29 across 6 boards, 2026-10-03). Greenhouse has no work-type field, so its place's own Remote or Hybrid words decide, as on its board pages.
 - A posting with no date is kept: silence is not evidence that it is stale.
 

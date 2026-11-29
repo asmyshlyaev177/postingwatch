@@ -16,6 +16,10 @@ import type {
   JobFacts as CoreJobFacts,
 } from '@postingwatch/core/types';
 import { WORK_TYPES } from '@postingwatch/core/work-types';
+import type {
+  ChannelReport as FetcherChannelReport,
+  DiscoveryProgress as FetcherDiscoveryProgress,
+} from '@postingwatch/fetcher/telegram-discovery';
 
 /**
  * The API's surface, once: the server validates requests against these
@@ -317,6 +321,54 @@ export const openBrowserRequest = z.object({ site: z.string().min(1) });
 export const openedBrowser = z.object({ url: z.string() });
 export type OpenBrowserRequest = z.infer<typeof openBrowserRequest>;
 export type OpenedBrowser = z.infer<typeof openedBrowser>;
+
+// ── Telegram channels: discovery for the settings form ──────────────────────────
+
+export const channelReport = z.object({
+  channel: z.string(),
+  title: z.string(),
+  subscribers: z.number().nullable(),
+  lastPostDays: z.number(),
+  postsPerWeek: z.number(),
+  matchingPerWeek: z.number(),
+  language: z.string().nullable(),
+});
+assertSameShape<z.infer<typeof channelReport>, FetcherChannelReport>(true);
+
+const discoveryProgress = z.object({
+  step: z.enum(['search', 'read']),
+  done: z.number().int(),
+  total: z.number().int(),
+});
+assertSameShape<z.infer<typeof discoveryProgress>, FetcherDiscoveryProgress>(true);
+
+/** A finished run leaves `idle`, its channels stored; a failed one says why until the next. */
+export const telegramDiscovery = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('idle') }),
+  z.object({
+    state: z.literal('running'),
+    startedAt: z.number(),
+    progress: discoveryProgress.nullable(),
+  }),
+  z.object({ state: z.literal('failed'), error: z.string() }),
+]);
+
+/** What a discovery run leaves in `data/telegram-channels.json`. */
+export const storedDiscovery = z.object({
+  discoveredAt: z.number(),
+  channels: z.array(channelReport),
+});
+
+/** The run's state and the channels the last run scored, best first. */
+export const telegramChannels = storedDiscovery.extend({
+  discovery: telegramDiscovery,
+  discoveredAt: z.number().nullable(),
+});
+
+export type ChannelReport = z.infer<typeof channelReport>;
+export type TelegramDiscovery = z.infer<typeof telegramDiscovery>;
+export type StoredDiscovery = z.infer<typeof storedDiscovery>;
+export type TelegramChannels = z.infer<typeof telegramChannels>;
 
 export const searchBriefRequest = z.object({
   brief: z.string().trim().min(20).max(5000),

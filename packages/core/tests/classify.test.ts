@@ -1070,4 +1070,18 @@ describe('a page no board handler knows', () => {
     });
     expect(llm.classifyJobPage).not.toHaveBeenCalled();
   });
+
+  // A Telegram message names no title or company, as a careers page names no reliable one.
+  it('names a posting its source left untitled, and not one a board titled', async () => {
+    named({ title: 'Senior Angular Developer', company: 'Indium' });
+    const untitled = await classify({ handler: 'telegram', title: undefined, company: undefined });
+    expect(untitled, JSON.stringify(untitled)).toMatchObject({
+      status: 'dropped',
+      reason: 'stop-word=Angular',
+      title: 'Senior Angular Developer',
+    });
+    vi.mocked(jobNames.extractJobNames).mockClear();
+    await classify({ url: 'https://example.com/jobs/67890', handler: 'nvb' });
+    expect(jobNames.extractJobNames).not.toHaveBeenCalled();
+  });
 });

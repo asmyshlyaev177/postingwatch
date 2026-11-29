@@ -75,6 +75,14 @@ describe('arcHandler.parseDetailPage', () => {
     expect(p(`<body><h1>Job</h1><span>2 hours ago</span></body>`).date).toBe('2 hours ago');
   });
 
+  it('reads a single unit spelled as a word, as arc writes a day-old posting', () => {
+    const details = (age: string) =>
+      p(`<body><h1>Job</h1><div class="details">Permanent role ${age} SaveApply now</div></body>`);
+    expect(details('a day ago').date).toBe('a day ago');
+    expect(details('an hour ago').date).toBe('an hour ago');
+    expect(details('a month ago').date).toBe('a month ago');
+  });
+
   it('returns undefined date when no relative date found', () => {
     expect(p(`<body><h1>Job</h1></body>`).date).toBeUndefined();
   });

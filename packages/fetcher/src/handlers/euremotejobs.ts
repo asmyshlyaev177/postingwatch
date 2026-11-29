@@ -87,6 +87,9 @@ function parseDetailPage(html: string): { date?: string; description?: string } 
 export const euremotejobsHandler: SiteHandler = {
   name: 'euremotejobs',
   requiredFields: ['company', 'posted', 'description', 'location'],
+  // Its Cloudflare rate limit answered three tabs at once with HTTP 429 from the fourth posting on
+  // (2026-11-18, 11-29), and a 429 block drops the posting for good.
+  maxFetchWorkers: 1,
   applyFilters,
   parseListPageLinks,
   parseDetailPage,

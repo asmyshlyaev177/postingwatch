@@ -912,3 +912,76 @@ describe('the board sweep', () => {
     expect(broken).not.toHaveBeenCalled();
   });
 });
+
+describe('a Workable board', () => {
+  const saved = { keywords: config.keywords, titles: config.googleSearchKeywords };
+  afterEach(() => {
+    config.keywords = saved.keywords;
+    config.googleSearchKeywords = saved.titles;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const WIDGET = 'https://apply.workable.com/api/v1/widget/accounts/acme?details=true';
+  const jobApi = (code: string) => `https://apply.workable.com/api/v1/accounts/acme/jobs/${code}`;
+  const widgetJob = (code: string, telecommuting: boolean) => ({
+    title: `Frontend Engineer ${code}`,
+    shortcode: code,
+    shortlink: `https://apply.workable.com/j/${code}`,
+    telecommuting,
+    published_on: new Date().toISOString().slice(0, 10),
+    city: 'Dubai',
+    country: 'United Arab Emirates',
+    description: '<p>Build the wealth app in React.</p>',
+  });
+  // The widget says only `telecommuting`; the job's own record names the workplace.
+  const serveWorkable = (workplace: Record<string, Response>) => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      requests.push(url);
+      if (url === WIDGET) {
+        const jobs = [widgetJob('CA582C602D', false), widgetJob('R3M0TE0001', true)];
+        return new Response(JSON.stringify({ name: 'Acme', jobs }), { status: 200 });
+      }
+      return workplace[url] ?? new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+    });
+    return requests;
+  };
+  const sweepAndRead = async () => {
+    config.keywords = ['frontend'];
+    config.googleSearchKeywords = [];
+    vi.mocked(api.listBoards).mockResolvedValue([
+      { provider: 'workable', token: 'acme', lastPolledAt: 0, misses: 0, etag: null },
+    ]);
+    const source = atsHandler.listSource;
+    const cache = atsHandler.detailSource;
+    if (source?.kind !== LIST_SOURCE.feed || cache?.kind !== DETAIL_SOURCE.cached)
+      throw new Error('the ATS handler lists from a feed and serves a cache');
+    const links = await source.fetchLinks('https://ats.local/boards');
+    return Promise.all(links.sort().map(async (url) => ({ url, facts: await cache.read(url) })));
+  };
+
+  // Seen 2026-11-24: an on-site Dubai posting with telecommuting false passed as unknown.
+  it("reads an unflagged posting's workplace from its own record, so an on-site one is on-site", async () => {
+    const requests = serveWorkable({
+      [jobApi('CA582C602D')]: new Response(JSON.stringify({ workplace: 'on_site' }), {
+        status: 200,
+      }),
+    });
+    const [onSite, remote] = await sweepAndRead();
+
+    expect(onSite.url).toBe('https://apply.workable.com/acme/j/CA582C602D/');
+    expect(onSite.facts?.workTypes).toEqual(['on-site']);
+    expect(remote.facts?.workTypes).toEqual(['remote']);
+    expect(requests).toContain(jobApi('CA582C602D'));
+    expect(requests).not.toContain(jobApi('R3M0TE0001'));
+  });
+
+  it('keeps the posting with its workplace unknown when that record does not answer', async () => {
+    serveWorkable({ [jobApi('CA582C602D')]: new Response('down', { status: 503 }) });
+    const [onSite] = await sweepAndRead();
+
+    expect(onSite.facts).toMatchObject({ title: 'Frontend Engineer CA582C602D' });
+    expect(onSite.facts).not.toHaveProperty('workTypes');
+  });
+});

@@ -93,6 +93,22 @@ const VIEW = vi.hoisted(() => ({
   secretsSet: { openrouterApiKey: true, telegramBotToken: true, smtpPass: false },
 }));
 
+const TELEGRAM_VIEW = vi.hoisted(() => ({
+  discovery: { state: 'idle' },
+  discoveredAt: null,
+  channels: [
+    {
+      channel: 'cobalt_heron_jobs',
+      title: 'Cobalt Heron Jobs',
+      subscribers: 1200,
+      lastPostDays: 1,
+      postsPerWeek: 5,
+      matchingPerWeek: 2,
+      language: 'english',
+    },
+  ],
+}));
+
 const OPTIONS = vi.hoisted(() => ({
   languages: ['English', 'Russian', 'Spanish'],
   locations: ['Georgia', 'Tbilisi', 'Poland'],
@@ -109,6 +125,8 @@ vi.mock('#src/api.js', () => ({
   saveSettings: (...args: unknown[]) => saveSettings(...args) as unknown,
   testModel: (...args: unknown[]) => testModel(...args) as unknown,
   fetchMonitors: () => fetchMonitors() as unknown,
+  fetchTelegramChannels: () => Promise.resolve(TELEGRAM_VIEW),
+  startTelegramDiscovery: vi.fn(),
   fetchBrowserContainer: () =>
     Promise.resolve({
       mode: 'off',
@@ -456,6 +474,31 @@ describe('SettingsPage', () => {
 
     fireEvent.keyDown(sites, { key: '/', code: 'Slash', metaKey: true });
     expect(sites.value).toBe(VIEW.jobSites);
+  });
+
+  it('switches a discovered Telegram channel as a job-sites line, kept by Save', async () => {
+    open();
+    await openTab('Job sites');
+    const sites = (await screen.findByRole('textbox', {
+      name: /Job sites/,
+    })) as HTMLTextAreaElement;
+    const watch = (await screen.findByRole('switch', {
+      name: 'Watch cobalt_heron_jobs',
+    })) as HTMLInputElement;
+    expect(watch.checked).toBe(false);
+
+    fireEvent.click(watch);
+    const added = `${VIEW.jobSites}\nhttps://t.me/s/cobalt_heron_jobs`;
+    expect(sites.value).toBe(added);
+    expect(watch.checked).toBe(true);
+    // Nothing is written until Save, like any other field.
+    expect(saveSettings).not.toHaveBeenCalled();
+    save();
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(sent().jobSites).toBe(added);
+
+    fireEvent.click(watch);
+    expect(sites.value).toBe(`${VIEW.jobSites}\n// https://t.me/s/cobalt_heron_jobs`);
   });
 
   it('says so once the save lands, until the next edit', async () => {

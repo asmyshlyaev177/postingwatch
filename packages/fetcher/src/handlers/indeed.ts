@@ -120,7 +120,7 @@ function parseWorkTypes(html: string): WorkType[] {
 export const indeedHandler: SiteHandler = {
   name: 'indeed',
   requiredFields: ['location'],
-  absentFields: ['posted'],
+  unwatchedFields: ['posted'],
   parseListPageLinks,
   parseDetailPage,
   parseWorkTypes,

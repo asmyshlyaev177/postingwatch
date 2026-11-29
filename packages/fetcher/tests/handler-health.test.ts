@@ -22,6 +22,8 @@ const { PARSED_FIELDS, driftedHandlers, loadHandlerHealth } =
   await import('@postingwatch/core/health/handler-health');
 const { pageParseOf, recordParses } = await import('#src/handler-health.js');
 const { genericHandler } = await import('#src/handlers/generic.js');
+const { findworkHandler } = await import('#src/handlers/findwork.js');
+const { watchedFields } = await import('#src/handler-health.js');
 
 type PageParse = Parameters<typeof recordParses>[0][number];
 
@@ -122,22 +124,22 @@ describe('recordParses', () => {
     expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
   });
 
-  it('flags an optional field at the streak its own hit rate makes a 1-in-1,000 chance', () => {
-    // Found on every other page: at 50%, 10 misses in a row.
+  it('flags an optional field at the streak its own hit rate makes a 1-in-10,000 chance', () => {
+    // Found on every other page: at 50%, 14 misses in a row.
     const everyOther = misses(10, 'location', false).flatMap((miss) => [
       miss,
       page('location', true, false),
     ]);
     recordParses(everyOther, KNOWN, RUN_1);
-    recordParses(misses(5, 'location', false), KNOWN, RUN_2);
-    recordParses(misses(4, 'location', false), KNOWN, RUN_3);
+    recordParses(misses(7, 'location', false), KNOWN, RUN_2);
+    recordParses(misses(6, 'location', false), KNOWN, RUN_3);
     expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
 
     recordParses(misses(1, 'location', false), KNOWN, RUN_4);
     expect(driftedHandlers(loadHandlerHealth())[0].fields[0]).toMatchObject({
       field: 'location',
       required: false,
-      missed: 10,
+      missed: 14,
       missedRuns: 3,
       hitRate: 0.5,
     });
@@ -231,8 +233,8 @@ describe('pageParseOf', () => {
     });
   });
 
-  it('leaves out the fields the board never shows', () => {
-    const dateless: SiteHandler = { ...board, absentFields: ['posted'] };
+  it('leaves out the fields the handler does not watch', () => {
+    const dateless: SiteHandler = { ...board, unwatchedFields: ['posted'] };
     expect(pageParseOf(dateless, facts({ posted: undefined }))).toMatchObject({
       found: ['company', 'description'],
       missed: ['location'],
@@ -261,5 +263,41 @@ describe('pageParseOf', () => {
 
   it('reads a short posting with a parsed description as loaded, so its fields count', () => {
     expect(pageParseOf(board, facts({ text: DESCRIPTION }))?.found).toContain('description');
+  });
+});
+
+describe('findwork', () => {
+  const posting = (location?: string): JobFacts => ({
+    url: 'https://findwork.dev/Ab12Cd3/frontend-engineer',
+    site: 'findwork.dev',
+    text: 'Frontend engineer, React and TypeScript. '.repeat(30),
+    company: 'Acme',
+    posted: '2026-11-20',
+    description: 'Build dashboards in React. '.repeat(10),
+    ...(location ? { location } : {}),
+  });
+  const record = (pages: JobFacts[], at: Date) =>
+    recordParses(
+      pages.flatMap((facts) => pageParseOf(findworkHandler, facts) ?? []),
+      new Map([[findworkHandler.name, watchedFields(findworkHandler)]]),
+      at,
+    );
+
+  // Seen 2026-11-15 to 11-24: 44 WeWorkRemotely copies in a row after the month's HN burst.
+  it('flags nothing over the postings it copies from boards that show no location', () => {
+    record(
+      Array.from({ length: 30 }, () => posting('Berlin, Germany')),
+      RUN_1,
+    );
+    record(
+      Array.from({ length: 25 }, () => posting()),
+      RUN_2,
+    );
+    record(
+      Array.from({ length: 25 }, () => posting()),
+      RUN_3,
+    );
+
+    expect(driftedHandlers(loadHandlerHealth())).toEqual([]);
   });
 });

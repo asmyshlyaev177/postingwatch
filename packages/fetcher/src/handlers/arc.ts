@@ -39,9 +39,9 @@ function parseDetailPage(html: string): {
   // "<Company> | <tagline>" — keep the part before the pipe (see ./CLAUDE.md).
   const company = $('.company-name').first().text().trim().split(' | ')[0]?.trim() || undefined;
 
-  // Relative dates ("2 days ago"). The left column holds the posting date, so
+  // Relative dates ("2 days ago", "a day ago"). The left column holds the posting date, so
   // it goes first — otherwise a "3 months ago" in the description could win.
-  const dateRe = /(\d+\s+(?:hour|day|week|month)s?\s+ago|today|yesterday)/i;
+  const dateRe = /((?:\d+|an?)\s+(?:hour|day|week|month)s?\s+ago|today|yesterday)/i;
   const date = ($('.details').text().match(dateRe) ?? $.root().text().match(dateRe))?.[1];
 
   return {

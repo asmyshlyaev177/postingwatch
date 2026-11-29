@@ -111,8 +111,9 @@ export interface SiteHandler {
    */
   requiredFields?: readonly ParsedField[];
 
-  /** Fields the board's posting pages never show, so site health does not watch them. */
-  absentFields?: readonly ParsedField[];
+  /** Fields site health does not watch, since a page without one says nothing of the markup: the
+   *  board never shows them, or shows them only on the postings it copies from some boards. */
+  unwatchedFields?: readonly ParsedField[];
 
   /**
    * Rewrite the raw `site.url` from the job sites before navigation, for handlers

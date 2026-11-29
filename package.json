@@ -15,6 +15,7 @@
     "restore": "tsx scripts/restore.ts",
     "shortcut": "tsx scripts/postingwatch.ts shortcut",
     "handler-quality": "tsx scripts/handler-quality.ts",
+    "drift-backtest": "tsx scripts/drift-backtest.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",

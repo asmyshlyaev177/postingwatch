@@ -14,6 +14,10 @@ vi.mock('#src/api.js', () => ({
     .mockResolvedValue({ ok: true, starting: false, degraded: [], threshold: 2, maxAgeDays: 7 }),
   fetchJob: vi.fn().mockResolvedValue(null),
   fetchSiteHealth: vi.fn().mockResolvedValue([]),
+  fetchTelegramChannels: vi
+    .fn()
+    .mockResolvedValue({ discovery: { state: 'idle' }, discoveredAt: null, channels: [] }),
+  startTelegramDiscovery: vi.fn(),
   fetchHandlerHealth: vi.fn().mockResolvedValue([]),
   fetchBrowserContainer: vi.fn().mockResolvedValue({
     mode: 'off',
@@ -46,6 +50,7 @@ vi.mock('#src/api.js', () => ({
     relevantAreas: [],
     minRelevantShare: 0,
     mergedPrompt: '',
+    jobSites: '',
     humanInput: false,
     openrouterApiKey: '',
     openrouterPaidModel: '',

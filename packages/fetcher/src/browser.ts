@@ -6,7 +6,6 @@
 export {
   clearCdpEndpointCache,
   closeAllTabs,
-  isBrowserReachable,
   resolveCdpEndpoint,
   resolveSearchCdpEndpoint,
   waitForBrowserClose,

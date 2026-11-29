@@ -278,17 +278,14 @@ export function postingText(job: AtsJob): string {
 }
 
 /**
- * The posting the list call already downloaded, as its facts. SmartRecruiters is
- * the one provider whose list omits the body, so it is fetched here — for the
- * handful of URLs that survived dedup, not for every posting on the board.
+ * The posting the list call already downloaded, as its facts. What a list omits (a body, Workable's
+ * workplace) is fetched here, for the handful of URLs that survived dedup, not for every posting.
  */
 async function readCachedPosting(url: string): Promise<CachedPosting | null> {
   const job = jobsByUrl.get(url);
   if (!job) return null;
-  if (!job.descriptionHtml) {
-    const provider = providerByName(boardFromUrl(job.url)?.provider ?? '');
-    job.descriptionHtml = (await provider?.hydrate?.(job)) ?? '';
-  }
+  const provider = providerByName(boardFromUrl(job.url)?.provider ?? '');
+  Object.assign(job, await provider?.hydrate?.(job));
   const posting: CachedPosting = {
     text: postingText(job),
     title: job.title,

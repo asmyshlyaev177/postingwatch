@@ -38,9 +38,21 @@ export function resetLinkedin(): void {
   Object.assign(linkedinStats, { searchesAt: [], searching: 0, maxSearching: 0 });
 }
 
-/** A recheck posting's address on a fixture server listening on `port`. */
-export const recheckUrl = (port: string, p: Posting): string =>
+/** A posting's address on a fixture server listening on `port`. */
+export const postingUrl = (port: string, p: Posting): string =>
   `http://${LINKEDIN_HOST}:${port}/linkedin.com/jobs/view/${p.id}/`;
+
+/**
+ * A posting whose guest page shows no arrangement and lists a similar job titled "REMOTE - …"
+ * below the description. Job 4493291685 was read as remote off that title on 2026-11-22.
+ */
+export const SIMILAR_REMOTE_POSTING: Posting = {
+  id: '4400000201',
+  title: 'Senior Web Engineer, Contracts',
+  company: 'Priorhill',
+};
+export const SIMILAR_JOB_TITLE = 'REMOTE - Engineer II';
+export const SIMILAR_REMOTE_LOCATION = 'San Francisco Bay Area';
 
 const CLOSED_NOTICE_SCRIPT =
   "<script>addEventListener('load', () => { const p = document.createElement('p');" +
@@ -67,6 +79,9 @@ export const linkedinSearchUrl = (port: string): string => searchUrl(port, '&bou
 /** The guest search, served with its job cards. */
 export const linkedinServedSearchUrl = (port: string): string => searchUrl(port, '');
 
+/** The guest search listing only SIMILAR_REMOTE_POSTING. */
+export const linkedinSimilarSearchUrl = (port: string): string => searchUrl(port, '&only=similar');
+
 /** The guest search, walled for its first `walls` requests of a test and served after. */
 export const linkedinWalledSearchUrl = (port: string, walls: number): string =>
   searchUrl(port, `&walls=${walls}`);
@@ -84,11 +99,27 @@ const HOMEPAGE = page(
     '<p>Find the right job or internship for you.</p><button>Sign in</button>',
 );
 
-const searchPage = (): string =>
+/** The guest layout: a top card, the description, then the "similar jobs" cards of other postings. */
+const similarRemotePage = (p: Posting): string =>
+  page(
+    `${p.title} at ${p.company} — ${SIMILAR_REMOTE_LOCATION}`,
+    '<main><div class="top-card-layout">' +
+      `<h1 class="topcard__title">${p.title}</h1>` +
+      `<span class="topcard__flavor">${p.company}</span>` +
+      `<span class="topcard__flavor topcard__flavor--bullet">${SIMILAR_REMOTE_LOCATION}</span>` +
+      '<span class="posted-time-ago__text">1 day ago</span><p>12 applicants</p></div>' +
+      `<div class="description__text">${description(p).repeat(6)}</div></main>` +
+      '<section class="similar-jobs"><ul class="show-more-less__list"><li><div class="base-card">' +
+      `<a class="base-card__full-link" href="/linkedin.com/jobs/view/4400000202/"><span class="sr-only">${SIMILAR_JOB_TITLE}</span></a>` +
+      `<h3 class="base-search-card__title">${SIMILAR_JOB_TITLE}</h3><h4>Ross Stores, Inc.</h4>` +
+      '<span class="job-search-card__location">Dublin, CA</span></div></li></ul></section>',
+  );
+
+const searchPage = (postings: Posting[]): string =>
   page(
     'React jobs - Remote',
     '<ul class="jobs-search__results-list">' +
-      LINKEDIN_POSTINGS.map(
+      postings.map(
         (p) =>
           `<li><div class="base-card" data-entity-urn="urn:li:jobPosting:${p.id}">` +
           `<a class="base-card__full-link" href="/linkedin.com/jobs/view/${p.id}/">${p.title}</a>` +
@@ -108,7 +139,7 @@ export function registerLinkedin(app: Express): void {
       linkedinStats.maxSearching = Math.max(linkedinStats.maxSearching, linkedinStats.searching);
       if (req.query.slow) await sleep(SLOW_SEARCH_MS);
       linkedinStats.searching--;
-      res.type('html').end(searchPage());
+      res.type('html').end(searchPage(req.query.only === 'similar' ? [SIMILAR_REMOTE_POSTING] : LINKEDIN_POSTINGS));
     }),
   );
   app.get(
@@ -117,6 +148,9 @@ export function registerLinkedin(app: Express): void {
       const { open, closed } = RECHECK_POSTINGS;
       if (WALLED_IDS.has(String(req.params.id))) return void res.status(429).type('html').end(WALL_PAGE);
       if (req.params.id === open.id) return void res.type('html').end(recheckPage(open));
+      if (req.params.id === SIMILAR_REMOTE_POSTING.id) {
+        return void res.type('html').end(similarRemotePage(SIMILAR_REMOTE_POSTING));
+      }
       if (req.params.id === closed.id) {
         return void res.type('html').end(recheckPage(closed, CLOSED_NOTICE_SCRIPT));
       }

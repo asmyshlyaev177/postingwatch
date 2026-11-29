@@ -14,6 +14,7 @@ One express process, with the classifier worker started beside it. The fetcher s
 | the fetch run as a child process: start, log, stop | [fetch-run.ts](./fetch-run.ts) |
 | the timer that starts runs on its own | [fetch-schedule.ts](./fetch-schedule.ts) |
 | the scraping browser opened for a login by hand | [site-browser.ts](./site-browser.ts) |
+| Telegram channel discovery for the settings form, run in the background (the fetcher's `telegram-discovery.ts`), its results in `data/telegram-channels.json` | [telegram-channels.ts](./telegram-channels.ts) |
 | the browser container's check and image build | [container-build.ts](./container-build.ts); its lifecycle is the fetcher's [browser-container.ts](../../fetcher/src/browser-container.ts) |
 | the tests: `createApp()` on a random port, a real worker, a mocked `classifyJob`, over HTTP | [../tests](../tests) |
 
@@ -21,6 +22,7 @@ One express process, with the classifier worker started beside it. The fetcher s
 
 | To | Edit | Then run |
 | --- | --- | --- |
+| change what discovery searches, scores or keeps | the fetcher's [telegram-discovery.ts](../../fetcher/src/telegram-discovery.ts) and its notes in [../../fetcher/src/CLAUDE.md](../../fetcher/src/CLAUDE.md); the run and the stored file in [telegram-channels.ts](./telegram-channels.ts) | `pnpm vitest run packages/fetcher/tests/telegram-discovery.test.ts packages/api/tests/telegram-channels.test.ts` |
 | add an endpoint | the request and response schemas in [contract.ts](./contract.ts); the route in `createApp()` in [server.ts](./server.ts), through `parse(schema, …)` and `requireJson` when it spends money or starts a process; the caller: the fetcher's [client.ts](../../fetcher/src/client.ts), the dashboard's [api.ts](../../dashboard/src/api.ts) or the extension's [service-worker.ts](../../extension/src/scripts/service-worker.ts); a case in [server.test.ts](../tests/server.test.ts) | `pnpm vitest run packages/api`, `pnpm typecheck` |
 | add a field to a response | the zod object in [contract.ts](./contract.ts). Where core owns the shape (`jobFacts`, `atsBoard`, `ghostAssessment`, `modelOutage`), the `assertSameShape<…>(true)` beside it fails typecheck until the core type carries the field too | `pnpm typecheck` |
 | add a `/api/events` event type | the `jobEvent` union in [contract.ts](./contract.ts); emit it from [events.ts](./events.ts) or `app.broadcast` in [index.ts](./index.ts); read it in the dashboard's [api.ts](../../dashboard/src/api.ts) | `pnpm vitest run packages/api/tests/events.test.ts packages/api/tests/live.test.ts` |
@@ -51,6 +53,8 @@ Tests mock core modules by package specifier (`vi.mock('@postingwatch/core/confi
 | GET | `/api/jobs/counts` | dashboard | `?q=&days=` → `{pending, processing, passed, dropped, geo, failed, ghost}`: what each tab holds, under the list's window and search. `ghost` is not a status: those jobs are counted under their statuses too, so a total sums the six statuses only. |
 | GET | `/api/site-health` | dashboard | `?days=` → one `SiteReport` per site the window or `site-health.json` knows, problems first: page-kind counts, the listing streak and any wall, `problems` (core's thresholds, [health](../../core/src/health/CLAUDE.md)), `shares` (the share each parse problem was read on), and the first five postings behind each count. `days` as `/api/jobs`. |
 | GET | `/api/handler-health` | dashboard | `HandlerDrift[]`: the handlers whose required or optional fields stopped parsing, from the streak file the fetcher writes ([health](../../core/src/health/CLAUDE.md)). |
+| GET | `/api/telegram/channels` | dashboard | `{discovery, discoveredAt, channels}`: the channels the last discovery scored, best first. `discovery` is `idle`, `running` with `{step, done, total}` progress, or `failed` with the error until the next run. Switching a channel is the settings form's edit of `JOB_SITES`, saved by `PATCH /api/settings`, so the textarea and the switches never disagree. |
+| POST | `/api/telegram/discover` | dashboard | `{}` → the same shape (202), or 409 while a run is in flight. The run searches lyzem.com for each search title in each allowed language and reads every candidate's t.me preview, a few minutes of plain fetches; the state lives in memory, the results in `data/telegram-channels.json`. JSON body only: a run sends hundreds of requests. |
 | GET | `/api/monitors` | dashboard | `{monitors, note}`: what `SEARCH_MONITOR` can name, read from xrandr; `note` says why the list is empty or why the setting does nothing here. |
 | GET | `/api/urls` | fetcher | Every URL on record, plus the list pages `/api/links` still skips; the ATS registry mines board tokens from it, and the Google sweep stops paging a query that brings only these. |
 | POST | `/api/list-pages` | fetcher | `{urls}` (204): dates a read of each page the scraper read as a listing, in one transaction; `/api/links` reports it seen until `LIST_PAGE_RECHECK_DAYS` after that read. |

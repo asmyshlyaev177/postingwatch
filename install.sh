@@ -14,6 +14,7 @@ DIR="${POSTINGWATCH_DIR:-$HOME/postingwatch}"
 # In an install from a copy: the files that copy brought, so the next one can delete those it dropped.
 FILES_LIST=.postingwatch-files
 BRAVE_INSTALLER=https://dl.brave.com/install.sh
+APT_LOCK_WAIT=/etc/apt/apt.conf.d/99postingwatch-lock-wait
 BRAVE_AUR=https://aur.archlinux.org/brave-bin.git
 BRAVE_DMG=https://laptop-updates.brave.com/latest
 OS="$(uname -s)"
@@ -164,7 +165,11 @@ install_brave() {
   else
     tmp="$(mktemp)"
     download "$BRAVE_INSTALLER" "$tmp"
-    sh "$tmp"
+    # Brave's script runs plain `sudo apt-get`, which fails at once while a desktop that just booted holds
+    # dpkg's lock for its own upgrades. sudo strips APT_CONFIG, so the wait goes in a file apt always reads.
+    [ "$pm" != apt-get ] || printf 'DPkg::Lock::Timeout "600";\n' | as_root install -Dm644 /dev/stdin "$APT_LOCK_WAIT"
+    sh "$tmp" || warn "Brave's installer failed"
+    [ "$pm" != apt-get ] || as_root rm -f "$APT_LOCK_WAIT"
     rm -f "$tmp"
   fi
   brave="$(find_brave)" || die "Brave did not install; get it from https://brave.com/download/ and run this again"

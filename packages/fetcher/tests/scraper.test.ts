@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('#src/browser.js', () => ({
   extractPageContent: vi.fn(),
   forEachPageParallel: vi.fn(),
-  isBrowserReachable: vi.fn().mockResolvedValue(true),
+  resolveCdpEndpoint: vi.fn(),
   closeAllTabs: vi.fn().mockResolvedValue(undefined),
   clearCdpEndpointCache: vi.fn(),
   rotateSearchProfile: vi.fn(),
@@ -44,6 +44,7 @@ import { log, logEvent } from '@postingwatch/core/debug';
 import { factsFromPage, runAllSites, scrapeSite } from '#src/scraper.js';
 import * as api from '#src/client.js';
 import { config } from '@postingwatch/core/config';
+import { SETTINGS } from '@postingwatch/core/settings-registry';
 import * as browserMod from '#src/browser.js';
 import * as httpPage from '#src/http-page.js';
 import { getHandler } from '#src/handlers/index.js';
@@ -105,7 +106,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   // A vendor posting's apply form is asked over the network; no test here may reach it.
   vi.stubGlobal('fetch', async () => new Response('Not Found', { status: 404 }));
-  vi.mocked(browserMod.isBrowserReachable).mockResolvedValue(true);
+  vi.mocked(browserMod.resolveCdpEndpoint).mockResolvedValue({ host: '127.0.0.1', port: 9222 });
   vi.mocked(browserMod.closeAllTabs).mockResolvedValue(undefined);
   // The API says everything is new, and accepts everything.
   filterLinks.mockImplementation(async (urls) => ({ unseen: urls }));
@@ -181,6 +182,44 @@ describe('a board whose postings are read over plain HTTP', () => {
     await scrapeSite(site());
 
     expect(submitted()).toEqual([]);
+  });
+});
+
+describe('a Telegram channel', () => {
+  const line = 'https://t.me/s/cobalt_heron_jobs';
+  const page = fs.readFileSync(
+    path.join(import.meta.dirname, 'fixtures/telegram-channel.html'),
+    'utf8',
+  );
+  const saved = { maxAgeDays: config.maxAgeDays, blacklistedUrls: config.blacklistedUrls };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-27T12:00:00Z'));
+    Object.assign(config, { maxAgeDays: 3, blacklistedUrls: SETTINGS.blacklistedUrls.default });
+    vi.stubGlobal('fetch', async (url: URL | string) =>
+      String(url).startsWith(line)
+        ? new Response(page)
+        : new Response('Not Found', { status: 404 }),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.assign(config, saved);
+  });
+
+  it('submits each recent message with text as a posting, past the t.me blacklist entry', async () => {
+    const result = await scrapeSite(makeSite({ url: line, name: 't.me' }));
+    expect(forEachPageParallel).not.toHaveBeenCalled();
+    expect(result.submitted).toBe(2);
+    expect(submitted().map((f) => f.url)).toEqual([
+      'https://t.me/cobalt_heron_jobs/102',
+      'https://t.me/cobalt_heron_jobs/104',
+    ]);
+    expect(submitted()[0]).toMatchObject({
+      handler: 'telegram',
+      posted: '2026-11-26T08:00:00+00:00',
+    });
+    expect(submitted()[0].title ?? '').toBe('');
   });
 });
 
@@ -1253,5 +1292,20 @@ describe('a Workable agent feed link is read as the posting a person opens', () 
     expect(fetchedBatches()).toEqual([[POSTING]]);
     expect(submitted()[0]).toMatchObject({ url: POSTING });
     expect(result.linkStats).toEqual({ links: 3, jobLinks: 1 });
+  });
+});
+
+describe('runAllSites with no browser to run', () => {
+  // Container mode with Docker stopped: the fix is in the resolver's own message, so the run must pass it on.
+  const reason =
+    'Docker is needed for BROWSER_CONTAINER, and it is missing or its daemon is unreachable';
+
+  it("fails with the resolver's reason and visits no site", async () => {
+    vi.mocked(browserMod.resolveCdpEndpoint).mockRejectedValue(new Error(reason));
+
+    await expect(runAllSites([makeSite({ url: 'https://example.com/jobs' })])).rejects.toThrow(
+      reason,
+    );
+    expect(extractPageContent).not.toHaveBeenCalled();
   });
 });

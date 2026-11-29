@@ -8,6 +8,7 @@ import {
   parseDetailPageGeneric,
 } from './detail-page.js';
 import { stripNoise } from './html-utils.js';
+import { parseLocationGeneric } from './location.js';
 import type { SiteHandler } from './types.js';
 
 // Job URLs: /<base62-id>/<slug>  e.g. /XO9G1lQ/senior-full-stack-…
@@ -35,10 +36,9 @@ function parseListPageLinks(html: string): string[] {
   return urls;
 }
 
-// Findwork's detail page header is "<h2>Title</h2><small>Company | Location</small>".
+// Findwork's detail page header is "<h2>Title</h2><small>Company | Location</small>", title-cased.
 // Some postings omit the pipe — in that case there's no location info.
-function parseLocation(html: string): string | null {
-  if (!html) return null;
+function headerLocation(html: string): string | null {
   const $ = cheerio.load(html);
   stripNoise($);
   const small = $('h2 + small.d-block').first().text().replace(/\s+/g, ' ').trim();
@@ -85,9 +85,15 @@ function readWorkType(html: string): WorkType | null {
   return caption.next('small').text().trim() === 'Yes' ? 'remote' : null;
 }
 
+// JSON-LD keeps the source post's casing, and the company read from it is a watched field.
+const parseLocation = (html: string): string | null =>
+  html ? (parseLocationGeneric(html) ?? headerLocation(html)) : null;
+
 export const findworkHandler: SiteHandler = {
   name: 'findwork',
   requiredFields: ['company', 'posted', 'description'],
+  // Only the postings copied from HN and Berlin Startup Jobs carry one; WeWorkRemotely's never do.
+  unwatchedFields: ['location'],
   parseListPageLinks,
   parseDetailPage,
   parseWorkTypes: singleWorkType(readWorkType),

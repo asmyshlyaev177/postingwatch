@@ -139,6 +139,25 @@ describe('linkedinSearchHandler.parseWorkTypes', () => {
     expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual(['remote']);
   });
 
+  // Job 4493291685, 2026-11-22: the guest page shows no badge, and its "similar jobs" sidebar
+  // listed "REMOTE - Engineer II", which the leaf scan took for this posting's arrangement.
+  it('reads no work type off a similar job below the description (guest page)', () => {
+    const html = fixture('linkedin-detail-guest-similar-remote.html');
+    expect(html).toContain('REMOTE - Engineer II');
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual([]);
+  });
+
+  it('reads the badge above the description, not a title below it', () => {
+    const html = `
+      <html><body>
+        <div><span>Hybrid</span></div>
+        <div class="description__text">${'A role. '.repeat(20)}</div>
+        <ul><li><a><span>Remote - Engineer II</span></a></li></ul>
+      </body></html>
+    `;
+    expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual(['hybrid']);
+  });
+
   it('returns null when no work type is present', () => {
     const html = `<html><body><p>Full-time position in Berlin.</p></body></html>`;
     expect(linkedinSearchHandler.parseWorkTypes!(html)).toEqual([]);

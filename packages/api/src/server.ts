@@ -67,6 +67,7 @@ import type { RunResult } from './fetch-run.js';
 import { armFetchSchedule, readFetchSchedule } from './fetch-schedule.js';
 import { configuredSiteFrontPage, openSiteBrowser } from './site-browser.js';
 import { createLiveUpdates } from './live.js';
+import { readTelegramChannels, startTelegramDiscovery } from './telegram-channels.js';
 import type { LiveUpdates } from './live.js';
 import type {
   AtsBoard,
@@ -90,6 +91,7 @@ import type {
   SiteReport,
   StartingHealth,
   SubmitResult,
+  TelegramChannels,
 } from './contract.js';
 
 const STATIC_DIR = path.join(repoRoot, 'packages', 'dashboard', 'dist');
@@ -548,6 +550,25 @@ export function createApp(hooks: ServerHooks = {}, options: { isStarting?: boole
       // itself — unwritable, or full. Nothing has been applied.
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+  // ── Telegram channels: discovery for the settings form ──────────────────────
+
+  app.get('/api/telegram/channels', (_req, res) => {
+    const body: TelegramChannels = readTelegramChannels();
+    res.json(body);
+  });
+
+  // JSON only, like the run control: a run sends hundreds of requests to lyzem and t.me.
+  app.post('/api/telegram/discover', (req, res) => {
+    if (!requireJson(req, res)) return;
+    const result = startTelegramDiscovery();
+    if (!result.ok) {
+      res.status(409).json({ error: result.error });
+      return;
+    }
+    const body: TelegramChannels = readTelegramChannels();
+    res.status(202).json(body);
   });
 
   // ── The dashboard bundle, with SPA fallback ────────────────────────────────

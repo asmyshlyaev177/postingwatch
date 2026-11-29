@@ -12,7 +12,7 @@ import { modelEnv, runFetch, startFakeModel, useSuite, waitFor } from './harness
 import type { Api, FakeModel } from './harness.js';
 import { description } from './scenarios/html.js';
 import type { Posting } from './scenarios/html.js';
-import { RECHECK_POSTINGS, recheckUrl } from './scenarios/linkedin.js';
+import { RECHECK_POSTINGS, postingUrl } from './scenarios/linkedin.js';
 
 const HOUR_MS = 3_600_000;
 const env: Record<string, string> = {};
@@ -39,7 +39,7 @@ async function notifiedThreeHoursAgo(api: Api, postings: Posting[]): Promise<voi
   const postedAt = Date.now() - 3 * HOUR_MS;
   for (const p of postings) {
     const facts: JobFacts = {
-      url: recheckUrl(port(), p),
+      url: postingUrl(port(), p),
       site: 'www.linkedin.com',
       title: p.title,
       company: p.company,
@@ -56,7 +56,7 @@ async function notifiedThreeHoursAgo(api: Api, postings: Posting[]): Promise<voi
     });
     expect(res.ok, await res.clone().text()).toBe(true);
   }
-  const urls = postings.map((p) => recheckUrl(port(), p));
+  const urls = postings.map((p) => postingUrl(port(), p));
   const page = await waitFor(
     () => api.json<JobsPage>('/api/jobs?limit=200&days=0'),
     (pg) => urls.every((u) => pg.items.some((j) => j.url === u && j.status === 'passed')),
@@ -93,15 +93,15 @@ describe('the second look at notified LinkedIn postings', () => {
     await notifiedThreeHoursAgo(suite.api, [open, closed]);
     // The precondition: both are due a second look.
     expect((await candidates(suite.api)).map((c) => c.url)).toEqual([
-      recheckUrl(port(), open),
-      recheckUrl(port(), closed),
+      postingUrl(port(), open),
+      postingUrl(port(), closed),
     ]);
 
     const outcome = await runFetch(suite.api, [`${suite.server.url}/generic/jobs`]);
 
     expect(outcome.messages).toContain('[recheck] looked at 2 of 2 posting(s) again: 1 closed');
-    expect(isClosed(await jobAt(suite.api, recheckUrl(port(), closed)))).toBe(true);
-    expect(isClosed(await jobAt(suite.api, recheckUrl(port(), open)))).toBe(false);
+    expect(isClosed(await jobAt(suite.api, postingUrl(port(), closed)))).toBe(true);
+    expect(isClosed(await jobAt(suite.api, postingUrl(port(), open)))).toBe(false);
     // Both were looked at, so neither is due again today.
     expect(await candidates(suite.api)).toEqual([]);
   });
@@ -114,10 +114,10 @@ describe('the second look at notified LinkedIn postings', () => {
     const outcome = await runFetch(suite.api, [`${suite.server.url}/generic/jobs`]);
 
     expect(outcome.messages).toContain(
-      `[recheck] ${recheckUrl(port(), bounced)} walled: leaving it for the next run`,
+      `[recheck] ${postingUrl(port(), bounced)} walled: leaving it for the next run`,
     );
     expect(outcome.messages).toContain('[recheck] looked at 1 of 2 posting(s) again: 0 closed');
-    expect((await candidates(suite.api)).map((c) => c.url)).toEqual([recheckUrl(port(), bounced)]);
+    expect((await candidates(suite.api)).map((c) => c.url)).toEqual([postingUrl(port(), bounced)]);
   });
 
   it('stops after three walls in a row and leaves the rest for the next run', async () => {
@@ -128,11 +128,11 @@ describe('the second look at notified LinkedIn postings', () => {
     const outcome = await runFetch(suite.api, [`${suite.server.url}/generic/jobs`]);
 
     expect(outcome.messages).toContain(
-      `[recheck] ${recheckUrl(port(), bounced3)} walled, 3 in a row: leaving the rest for the next run`,
+      `[recheck] ${postingUrl(port(), bounced3)} walled, 3 in a row: leaving the rest for the next run`,
     );
     expect(outcome.messages).toContain('[recheck] looked at 0 of 4 posting(s) again: 0 closed');
     expect((await candidates(suite.api)).map((c) => c.url)).toEqual(
-      walledFirst.map((p) => recheckUrl(port(), p)),
+      walledFirst.map((p) => postingUrl(port(), p)),
     );
   });
 });

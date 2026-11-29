@@ -24,6 +24,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 | the settings form: tabs, fields, Test connection | [pages/SettingsPage.tsx](./pages/SettingsPage.tsx), [pages/AdvancedSettings.tsx](./pages/AdvancedSettings.tsx), [SettingsTabs.tsx](./components/SettingsTabs.tsx), [settings-fields.tsx](./components/settings-fields.tsx) |
 | every list setting: chips plus autocomplete | [ChipInput.tsx](./components/ChipInput.tsx) |
 | the job sites textarea and its Ctrl+/ | [LineCommentTextarea.tsx](./components/LineCommentTextarea.tsx), [lib/line-comments.ts](./lib/line-comments.ts) |
+| the Telegram channels under the job sites: Discover (run by the API, polled while it goes) and a switch per channel | [TelegramChannels.tsx](./components/TelegramChannels.tsx), [useTelegramChannels.ts](./hooks/useTelegramChannels.ts) |
 | the first-run wizard: the model and its key, then the search in words | [pages/SetupPage.tsx](./pages/SetupPage.tsx), [setup/ModelStep.tsx](./components/setup/ModelStep.tsx), [setup/SearchStep.tsx](./components/setup/SearchStep.tsx), [lib/setup-skipped.ts](./lib/setup-skipped.ts) |
 | starting and stopping a fetch, and its streamed log | [FetchRun.tsx](./components/FetchRun.tsx), [useFetchRun.ts](./hooks/useFetchRun.ts) |
 | the fetch schedule: interval field and play/pause | [FetchSchedule.tsx](./components/FetchSchedule.tsx), [useFetchSchedule.ts](./hooks/useFetchSchedule.ts), [DurationField.tsx](./components/DurationField.tsx) |
@@ -37,7 +38,7 @@ Every type the dashboard reads off the wire comes from `@postingwatch/api/contra
 
 ## Changing things
 
-Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the whole suite (29 files, happy-dom, about 6 s), and one file runs as `pnpm vitest run packages/dashboard/tests/list.test.ts`. Each browser test opens with `// @vitest-environment happy-dom`, because the root config runs in `node`. The many-tabs test, [tests/e2e/dashboard-tabs.test.ts](../../../tests/e2e/dashboard-tabs.test.ts), needs a real browser and runs under `pnpm test:e2e`.
+Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the whole suite (31 files, happy-dom, about 6 s), and one file runs as `pnpm vitest run packages/dashboard/tests/list.test.ts`. Each browser test opens with `// @vitest-environment happy-dom`, because the root config runs in `node`. The many-tabs test, [tests/e2e/dashboard-tabs.test.ts](../../../tests/e2e/dashboard-tabs.test.ts), needs a real browser and runs under `pnpm test:e2e`.
 
 | To | Edit | Then run |
 | --- | --- | --- |
@@ -78,6 +79,7 @@ Tests run from the repo root: `pnpm vitest run packages/dashboard/tests` is the 
 - The job sites are a textarea, a URL or a `//` comment per line, not chips: a URL runs past any chip, and a board is switched off and on more often than replaced. Ctrl+/ (Cmd+/ on a Mac) follows VS Code: selected lines holding text are commented out, or uncommented when every one already is; blank lines are passed over; a selection ending at a line start leaves that line out.
 - The edit goes through `execCommand('insertText')`, deprecated but the only edit a browser keeps on the textarea's undo stack, so Ctrl+Z takes a toggle back. Setting `value` (the fallback where it is missing, happy-dom) clears that stack. `tests/LineCommentTextarea.test.tsx` stubs `execCommand` for the browser path; the SettingsPage test runs the fallback.
 - Commenting out then pressing again restores the lines; the reverse need not. Markers removed at several depths come back at the shallowest, and `//x` comes back as `// x`, as in VS Code. `tests/line-comments.test.ts` pins the first as a property, the second by example.
+- A Telegram channel's switch edits the job-sites draft with core's `setChannelOn` (comment out, uncomment, or add `https://t.me/s/<channel>` after the last channel line), and Save writes it like any edit. A switch the API wrote itself would leave the textarea showing the old text, and the next Save would write that back over it. The rows are core's `joinChannels` over the draft: the order follows the last discovery, never the switch, so a row stays put.
 - The marker is core's `COMMENT_MARKER` (`job-site-lines.ts`, which imports nothing), so Ctrl+/ writes exactly what the fetcher skips. The field shows the shortcut in `<kbd>` keys and sets `aria-keyshortcuts`.
 - The draft is seeded once from the stored view and measured against that view on save, never against a refetch: a field another tab saved would read as edited here and be written back. Only changed keys are sent, so the API's `[settings] updated` line records exactly the edit; a secret is sent only once typed into.
 - The settings query opts out of refetch on focus (`useSettings`): the draft is seeded once, so a refetch would only cost a request.

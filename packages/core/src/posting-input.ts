@@ -36,6 +36,10 @@ export function parsedDescription(facts: JobFacts): string | null {
 
 export const isGenericPage = (facts: JobFacts): boolean => facts.handler === GENERIC_HANDLER;
 
+/** A generic page's names are untrustworthy, and a source with no title field (Telegram) gives none. */
+export const isUnnamedPosting = (facts: JobFacts): boolean =>
+  isGenericPage(facts) || !facts.title?.trim();
+
 /** Where the posting text the gates read came from; `lang-input[src=…]` in the log. */
 export type PostingSource = 'description' | 'pageText';
 
