@@ -105,9 +105,10 @@ describe('the bundle', () => {
 });
 
 describe('freshness', () => {
+  // The epoch, older than every input: an hour back made the bundle stale only within an hour of
+  // the last source edit, so both tests failed on a tree nobody had touched that day.
   const backdate = (file: string): void => {
-    const past = new Date(Date.now() - 3_600_000);
-    fs.utimesSync(file, past, past);
+    fs.utimesSync(file, 0, 0);
   };
 
   it('is fresh right after a build', () => {
