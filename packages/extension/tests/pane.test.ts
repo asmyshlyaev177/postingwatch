@@ -165,6 +165,35 @@ describe('readOpenJob', () => {
     });
   });
 
+  // Seen 2026-12-14: the badges are the page's only links to itself, and some postings show them as text.
+  it('finds a posting page that never links to itself by the blocks keyed with its id', () => {
+    const body = keyedJobPageBody('4000000042')
+      .replace(
+        /<div><a href="https:\/\/www\.linkedin\.com\/jobs\/view\/4000000042\/">.*?<\/a><\/div>/g,
+        '',
+      )
+      .replace(/<a href="https:\/\/www\.linkedin\.com\/jobs\/view\/4000000042\/">.*?<\/a>/g, '');
+    const doc = page(`<title>Founding Engineer | Acme | LinkedIn</title>${body}`);
+    expect(doc.querySelector('a[href*="/jobs/view/4000000042"]')).toBeNull();
+    const facts = readOpenJob(doc, `${VIEW}4000000042/`);
+    expect(facts).toMatchObject({
+      url: `${VIEW}4000000042/`,
+      title: 'Founding Engineer',
+      company: 'Acme',
+      location: 'Lithuania',
+      posted: '11 hours ago',
+      workTypes: ['on-site'],
+    });
+    expect(facts?.text).not.toMatch(/followers|Full Stack Developer|Globex/);
+  });
+
+  it('reads no posting from blocks keyed with another posting id', () => {
+    const doc = page(
+      `<title>Founding Engineer | Acme | LinkedIn</title>${keyedJobPageBody('4000000042')}`,
+    );
+    expect(readOpenJob(doc, `${VIEW}4000000043/`)).toBeNull();
+  });
+
   // What follows the description is LinkedIn's: Premium, the company and its posts, more jobs.
   it('sends only the posting text, its header and description, from a search pane', () => {
     const facts = readOpenJob(page(keyedPane('4000000042')), `${SEARCH}?currentJobId=4000000042`);

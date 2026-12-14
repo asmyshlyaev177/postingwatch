@@ -98,6 +98,14 @@ function linksToPosting(doc: Document, id: string): Element[] {
   });
 }
 
+/**
+ * The pane's own blocks, which LinkedIn keys by the posting id ("JobDetails_AboutTheCompany_<id>").
+ * A posting page whose badges are plain text has no link to itself (2026-12-14); a list card is keyed otherwise.
+ */
+const blocksKeyedTo = (doc: Document, id: string): Element[] => [
+  ...doc.querySelectorAll(`[componentkey^="JobDetails"][componentkey$="_${id}"]`),
+];
+
 /** A "Location · Posted · Applicants" line: a <p> whose own text carries the dots. */
 const isMetaLine = (p: Element): boolean =>
   [...p.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.includes('·'));
@@ -116,9 +124,8 @@ const metaLineAbove = (root: ParentNode, description: Element): Element | undefi
   [...root.querySelectorAll('p')].findLast((p) => isMetaLine(p) && isAbove(p, description));
 
 /**
- * The nearest ancestor of the description that also links to this posting. Nearest, because a
- * guest list's card links to it too, from outside the pane. A posting's own page links to itself
- * from below the description as well, so there the ancestor must also hold the header's meta line.
+ * The nearest ancestor of the description that links to this posting (a guest list's card does too, from outside).
+ * A posting's own page names itself below the description too, so there the ancestor must also hold the header.
  */
 function findPane(
   description: Element,
@@ -129,9 +136,12 @@ function findPane(
   const links = linksToPosting(doc, id).filter((a) => !description.contains(a));
   // Not on a search page: the list's cards sit above its pane, each with a meta line of its own.
   const header = isOwnPage ? metaLineAbove(doc, description) : undefined;
+  // A search pane's keyed blocks sit below its title link, and only the header line lifts the pane past them.
+  const keyed = header ? blocksKeyedTo(doc, id).filter((b) => !description.contains(b)) : [];
+  const marks = [...links, ...keyed];
   let nearest: Element | null = null;
   for (let el = description.parentElement; el && el !== doc.body; el = el.parentElement) {
-    if (!links.some((a) => el.contains(a))) continue;
+    if (!marks.some((m) => el.contains(m))) continue;
     if (!header || el.contains(header)) return { pane: el, links };
     nearest ??= el;
   }
