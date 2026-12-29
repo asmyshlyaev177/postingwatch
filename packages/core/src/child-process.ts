@@ -25,13 +25,21 @@ export const CLI_SOURCE = path.join(repoRoot, 'scripts', 'postingwatch.ts');
 export const getTsxLoader = (): string =>
   pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
-/** Node's argv for `postingwatch <command>`: the bundle when this module was built into one, else the
- *  CLI's source under tsx. */
+/** Set by Bun alone, and true only inside what `bun compile` wrote. */
+const isCompiledExecutable = (): boolean =>
+  (globalThis as { Bun?: { isStandaloneExecutable?: boolean } }).Bun?.isStandaloneExecutable ===
+  true;
+
+/** The argv after execPath for `postingwatch <command>`: the command alone in a compiled executable, the
+ *  bundle when this module was built into one, else the CLI's source under tsx. */
 export function getCommandArgv(
   command: PostingWatchCommand,
   args: string[] = [],
   moduleUrl = import.meta.url,
+  isCompiled = isCompiledExecutable(),
 ): string[] {
+  // Before the path test: Bun keeps a compiled module's .ts path.
+  if (isCompiled) return [command, ...args];
   const self = fileURLToPath(moduleUrl);
   if (!self.endsWith('.ts')) return [self, command, ...args];
   return ['--import', getTsxLoader(), CLI_SOURCE, command, ...args];

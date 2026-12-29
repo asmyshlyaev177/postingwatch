@@ -58,6 +58,12 @@ describe('getCommandArgv', () => {
       'https://a.example/',
     ]);
   });
+
+  // Bun keeps a compiled module's .ts path, and execPath is already the CLI.
+  it('passes a compiled executable the command alone', () => {
+    const source = pathToFileURL(path.resolve('src', 'child-process.ts')).href;
+    expect(getCommandArgv('fetcher', ['x'], source, true)).toEqual(['fetcher', 'x']);
+  });
 });
 
 describe('spawnNodeChild', () => {
