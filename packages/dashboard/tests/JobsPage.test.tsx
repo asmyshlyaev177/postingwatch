@@ -254,7 +254,9 @@ describe('a likely ghost in the list', () => {
   it('carries a chip before its title, whose tooltip names each signal', async () => {
     open();
     const chip = await expectChipBeforeTitle();
-    expect(chip.getAttribute('title')).toBe('reposted: Reposted 2 hours ago\ntemplate');
+    expect(chip.getAttribute('title')).toBe(
+      "Posted again: Reposted 2 hours ago\nWritten by LinkedIn's generator",
+    );
     expect(screen.getAllByText('ghost?')).toHaveLength(1);
   });
 

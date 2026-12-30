@@ -1,7 +1,6 @@
 import type { JobDetail } from '../api';
 
-// PostingFit's dev address until app.postingfit.com ships.
-const POSTINGFIT_URL = 'http://localhost:3000';
+const POSTINGFIT_URL = 'https://app.postingfit.com';
 
 // PostingFit's schema refuses a longer field, which would kill the whole link; zod's max counts UTF-16 units, as `slice` does.
 export const MAX_CHARS = {

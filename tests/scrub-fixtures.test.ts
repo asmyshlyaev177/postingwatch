@@ -297,6 +297,97 @@ describe('scrubFixture — contact details, images and session data', () => {
   });
 });
 
+// What a signed-in capture carries beyond names: the account's own record and its live credentials.
+describe('scrubFixture — a signed-in session', () => {
+  const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const JWT = `${segment({ alg: 'RS256' })}.${segment({ sub: 'member-1', exp: 1 })}.c2lnbmF0dXJlLXZhbHVl`;
+  const ACCOUNT = {
+    id: 4417,
+    data: {
+      email: 'jane@realmail.com',
+      phone_number: { phone_country_code: '+99', phone_number: '5550142377' },
+      salary_min: 91000,
+      city_current: 'Realville {north}',
+      short_phrase: 'I said "hire me"',
+      us_authorized: false,
+      positions: [{ employer_name_other: 'Realcorp', title: 'Lead' }],
+    },
+  };
+  const PRIVATE = /5550142377|91000|Realville|hire me|Realcorp|4417/;
+  const json = JSON.stringify({ profile: ACCOUNT, company: { name: 'kept', size: 12 } });
+
+  it.each([
+    ['raw JSON', json, (s: string) => s],
+    [
+      'an entity-encoded attribute',
+      json.replaceAll('"', '&quot;'),
+      (s: string) => s.replaceAll('&quot;', '"'),
+    ],
+    [
+      'a backslash-escaped script string',
+      JSON.stringify(json).slice(1, -1),
+      (s: string) => JSON.parse(`"${s}"`) as string,
+    ],
+  ])('blanks the account record in %s, keeping its shape', (_, page, decode) => {
+    const out = scrub(page);
+
+    expect(out).not.toMatch(PRIVATE);
+    expect(JSON.parse(decode(out))).toEqual({
+      profile: {
+        id: 0,
+        data: {
+          email: '',
+          phone_number: { phone_country_code: '', phone_number: '' },
+          salary_min: 0,
+          city_current: '',
+          short_phrase: '',
+          us_authorized: false,
+          positions: [{ employer_name_other: '', title: '' }],
+        },
+      },
+      company: { name: 'kept', size: 12 },
+    });
+  });
+
+  it('leaves a profile that describes no person', () => {
+    const page = '{"profile":{"title":"Profile","size":12}}';
+
+    expect(scrub(page)).toBe(page);
+  });
+
+  it('masks a JWT wherever it stands, at its own length, since a streamed payload counts it', () => {
+    const page = `<script>f("3f:T6af,");f("${JWT}")</script> access_jwt: '${JWT}' Bearer ${JWT}`;
+    const out = scrub(page);
+
+    expect(out).not.toContain('eyJ');
+    expect(out).toHaveLength(page.length);
+  });
+
+  it.each([
+    ['a JSON field', '{"clientToken":"pub4f9a27c1d08e35b6"}'],
+    ['a script variable', "window.apiKey = 'a81f0c5be27d4936'"],
+    ['an attribute', '<div data-api-key="Zx81f0c5be27d4936">'],
+    [
+      'a provider key under any name',
+      `<script src="https://maps/js?key=AIza${'Sy4fQ9kL2'.repeat(4).slice(0, 35)}">`,
+    ],
+  ])('masks a secret in %s', (_, page) => {
+    expect(scrub(page)).not.toMatch(/pub4f9a|a81f0c5b|x81f0c5b|AIza/);
+  });
+
+  it('leaves a field that only sounds secret', () => {
+    const page = '{"token":"companyslug","tokenType":"bearer-token-type-2","api_key":""}';
+
+    expect(scrub(page)).toBe(page);
+  });
+
+  it('masks phone numbers in fields and call links, keeping how they are written', () => {
+    expect(scrub('<a href="tel:+44 20 7946 0958">x</a>{"telephone":"(020) 7946-0958"}')).toBe(
+      '<a href="tel:+00 00 0000 0000">x</a>{"telephone":"(000) 0000-0000"}',
+    );
+  });
+});
+
 // A job id is a pointer back to the real posting, company and all.
 describe('scrubFixture — job ids', () => {
   // Digits stay digits and letters keep their case, so every handler still parses the id.
@@ -634,6 +725,7 @@ describe('scrubFixture — repeat runs', () => {
     `${JSON_LD('Realcorp GmbH')}<a href="https://realcorp.de/jobs">Realcorp</a> jane@realcorp.de`,
     '<a href="https://www.linkedin.com/in/jr-2866/">Jane Realperson</a><img src="https://x/y.png">',
     `${JSON_LD('REALCAPS')}<p>REALCAPS</p>`,
+    `{"profile":{"email":"jane@realmail.com","salary":91000},"apiKey":"a81f0c5be27d4936"}`,
   ];
 
   it.each(samples)('changes nothing the second time: %s', (html) => {

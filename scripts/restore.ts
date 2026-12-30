@@ -1,6 +1,6 @@
 // Put a backup in place: `pnpm restore data/backups/postingwatch-<stamp>.db.gz`.
 // Refuses while an API holds the store, since the file it holds open would not
-// be the one restored. What was there is kept beside it. See "Restore" in README.md.
+// be the one restored. What was there is kept beside it. See "Backups" in docs/running.md.
 import fs from 'node:fs';
 import path from 'node:path';
 import { listArchives, restoreDb } from '@postingwatch/core/backup';

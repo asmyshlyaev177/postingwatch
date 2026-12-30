@@ -14,9 +14,13 @@ import { getSiteLines, isWebAddress } from '#src/job-site-lines.js';
 const hostsOf = (urls: string[]) => new Set(urls.map((url) => new URL(url).hostname));
 
 describe('the job site catalog', () => {
-  it('names every board the shipped job sites walk, and no other', () => {
-    const shipped = hostsOf(getSiteLines(DEFAULT_JOB_SITES).map((line) => line.text));
-    expect(hostsOf(JOB_SITE_CATALOG.map((site) => site.url))).toEqual(shipped);
+  it('names every board the shipped job sites walk, and none they do not list, on or commented out', () => {
+    const walked = hostsOf(getSiteLines(DEFAULT_JOB_SITES).map((line) => line.text));
+    const listed = hostsOf(DEFAULT_JOB_SITES.match(/https:\/\/\S+/g) ?? []);
+    const offered = hostsOf(JOB_SITE_CATALOG.map((site) => site.url));
+
+    expect([...walked].filter((host) => !offered.has(host))).toEqual([]);
+    expect([...offered].filter((host) => !listed.has(host))).toEqual([]);
   });
 
   it('builds a web address for any keyword, placeholders gone', () => {

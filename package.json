@@ -4,6 +4,7 @@
   "description": "Job-board monitor: a manual fetcher submits postings to a classifier API that filters them with an LLM and notifies",
   "type": "module",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@12.11.2",
   "scripts": {
     "start": "node scripts/run.mjs start",
@@ -29,7 +30,8 @@
     "filter:workday": "tsx scripts/filter-workday.ts",
     "build": "pnpm typecheck && pnpm dashboard && tsx scripts/build.ts",
     "typecheck": "tsc --noEmit && tsc -p packages/dashboard && tsc -p packages/extension",
-    "lint": "eslint .",
+    "lint": "eslint . && pnpm lint:secrets",
+    "lint:secrets": "secretlint \"**/*\"",
     "format": "prettier --write \"packages/*/src/**/*.{ts,tsx}\" \"packages/*/tests/**/*.ts\"",
     "start-browser": "tsx scripts/start-browser.ts",
     "test:sidecar": "uv run --script packages/browser-sidecar/test_sidecar.py",
@@ -58,6 +60,8 @@
     "@eslint/js": "^10.0.1",
     "@fingerprintjs/botd": "^2.0.0",
     "@fingerprintjs/fingerprintjs": "^5.2.0",
+    "@secretlint/secretlint-rule-pattern": "13.1.0",
+    "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/chrome-remote-interface": "^0.31.14",
     "@types/express": "^5.0.3",
@@ -73,6 +77,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
     "prettier": "^3.8.3",
+    "secretlint": "13.1.0",
     "typescript": "^5.4.5",
     "typescript-eslint": "^8.59.1",
     "vite": "^8.0.14",
@@ -82,6 +87,8 @@
     "packages/**/*.{ts,tsx}": [
       "prettier --write",
       "eslint --fix"
-    ]
+    ],
+    "*": "secretlint --no-glob",
+    "{packages/*/tests/fixtures/**/*.html,packages/fetcher/tests/fixtures/**/*.json,scripts/llm-bench/fixtures/*.json}": "tsx scripts/scrub-fixtures.ts --check"
   }
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { shownOptions } from '@postingwatch/core/apply-questions';
+import { GHOST_SIGNAL_LABELS } from '@postingwatch/core/drop-labels';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -197,7 +198,7 @@ function JobDetails({ job }: { job: JobDetail }) {
                     <li key={s.id}>
                       {s.jobs ? (
                         <>
-                          {s.id}:
+                          {GHOST_SIGNAL_LABELS[s.id]}:
                           <JobLinks jobs={s.jobs} />
                         </>
                       ) : (

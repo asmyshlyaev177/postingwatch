@@ -23,7 +23,7 @@ const markers = () => document.querySelectorAll(`#${MARKER_ID}`);
 
 describe('markerText', () => {
   it('names the signals of a likely ghost, and nothing else', () => {
-    expect(markerText(GHOST)).toBe('Likely ghost: reposted, template');
+    expect(markerText(GHOST)).toBe("Likely ghost: Posted again; Written by LinkedIn's generator");
     expect(markerText({ verdict: 'clear', signals: [] })).toBeNull();
     expect(markerText({ verdict: 'unknown', signals: [{ id: 'reposted' }] })).toBeNull();
     expect(markerText(null)).toBeNull();
@@ -35,7 +35,9 @@ describe('showMarker', () => {
   it('puts one marker right above the description', () => {
     showMarker(document, first, GHOST);
     expect(markers()).toHaveLength(1);
-    expect(first.previousElementSibling?.textContent).toBe('Likely ghost: reposted, template');
+    expect(first.previousElementSibling?.textContent).toBe(
+      "Likely ghost: Posted again; Written by LinkedIn's generator",
+    );
     expect(first.previousElementSibling?.getAttribute('role')).toBe('note');
   });
 
@@ -43,7 +45,7 @@ describe('showMarker', () => {
     showMarker(document, first, GHOST);
     showMarker(document, second, STALE);
     expect(markers()).toHaveLength(1);
-    expect(second.previousElementSibling?.textContent).toBe('Likely ghost: stale');
+    expect(second.previousElementSibling?.textContent).toBe('Likely ghost: Open a long time');
   });
 
   it('takes it down for a posting that is not a likely ghost, or not on screen', () => {

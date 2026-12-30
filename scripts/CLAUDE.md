@@ -19,6 +19,8 @@ Dev tooling. Each script states its purpose and its command in its header commen
 | scrub a fixture saved by hand, before its first commit | nothing | `pnpm scrub-fixtures <file>`, then read the visible text (below) |
 | scrub names the scrubber cannot see | a names file outside the repo | `pnpm scrub-fixtures --names <file> <fixture>` |
 | check every committed fixture | nothing | `pnpm scrub-fixtures --check`, or `pnpm test` |
+| teach the scrubber a new credential or account record | `SECRET_FIELD`, `JWT`, `ACCOUNT_RECORD` or `PERSONAL_KEY` in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test`, then `pnpm scrub-fixtures` |
+| block a private word (a phone number, an address, an employer) in every file | `data/private-terms.txt`, a term per line, git-ignored | `pnpm lint:secrets` |
 | add a mock name | `FIRST_NAMES`, `LAST_NAMES`, `COMPANY_WORDS` or `COMPANY_NOUNS` in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
 | keep a company name the handlers read | `PROTECTED_NAMES` in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
 | teach the scrubber a new job-id link shape | `JOB_ID_PARAM`, `JOB_SEGMENT`, `POSTING_PATH_IDS` (an id inside the path), `SCOPED_LINK_IDS` (an id parameter on one host's links) or the slug rules in [scrub-fixtures.ts](scrub-fixtures.ts) | `pnpm test` |
@@ -34,6 +36,8 @@ A saved page is a slice of a real session: the signed-in account (name, email, h
 - `pnpm fetch-fixtures` and `fetch-location-samples.ts` scrub what they save. Anything saved another way goes through `pnpm scrub-fixtures <file>` before its first commit.
 - [../tests/scrub-fixtures.test.ts](../tests/scrub-fixtures.test.ts) fails on any committed fixture the scrubber would still change; `pnpm scrub-fixtures --check` asks the same from the shell.
 - The guard proves only what the scrubber can see. Names that appear as plain text are yours to find.
+- The pre-commit hook runs the same check on staged fixtures and secretlint (`.secretlintrc.js`: known key shapes, JWTs, your private terms) on every staged file; `pnpm lint` runs secretlint on the whole tree.
+- Until 2026-12-30 three Dice pages held a live session token and a Work at a Startup page its reader's phone, salary and work history, and taking them out meant rewriting history. The names were scrubbed, but nothing looked for a JWT or for a record with no shape of its own. Capture pages signed out where the board allows it.
 
 ### What the scrubber cannot see
 

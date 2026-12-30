@@ -229,9 +229,36 @@ const CURRENT_USER_ID = new RegExp(
   'g',
 );
 const ACCOUNT_ID_FIELD = new RegExp(
-  String.raw`(${Q}|')?(candidateId|recruiterId|access_token|accessToken|csrfToken|csrf_token)\1?(\s*[:=]\s*)(${Q}|')([A-Za-z0-9_.=+/-]{16,})\4`,
+  String.raw`(${Q}|')?(candidateId|recruiterId)\1?(\s*[:=]\s*)(${Q}|')([A-Za-z0-9_.=+/-]{16,})\4`,
   'g',
 );
+// Credentials: a JWT or a Google key by its own shape, anything else by the name of its field.
+const JWT = /\beyJ[\w-]{8,}\.eyJ[\w-]{8,}(?:\.[\w-]*)?/g;
+const GOOGLE_KEY = /\bAIza[\w-]{35}/g;
+const SECRET_FIELD = new RegExp(
+  String.raw`(?<![\w-])[\w-]*(?:token|secret|api[_-]?key|password|csrf|jwt|session[_-]?id)(?:${Q}|')?\s*[:=]\s*(${Q}|')([\w.=+/-]{16,})\1`,
+  'gi',
+);
+const PHONE_FIELD = new RegExp(
+  String.raw`(\btel:|${Q}[a-z_]*(?:phone|mobile)[a-z_]*${Q}\s*:\s*${Q})(\+?[\d ()./-]{7,})`,
+  'gi',
+);
+// A signed-in page states its reader as a record under one of these keys. Phone, salary and work
+// history have no shape to search for, so a record holding a personal key is blanked whole.
+const ACCOUNT_RECORD = new RegExp(
+  String.raw`(${Q})(?:profile|(?:user|developer|candidate)_?profile|current_?user|target_?user|user|candidate)\1\s*:\s*(?=\{)`,
+  'gi',
+);
+const PERSONAL_KEY = new RegExp(
+  String.raw`${Q}(?:e-?mail|phone\w*|first_?name|last_?name|full_?name|salary\w*)${Q}\s*:`,
+  'i',
+);
+// A whole JSON string per way a page writes its quotes, so a brace or quote inside one is not read as structure.
+const STRING_BY_QUOTE: Readonly<Record<string, string>> = {
+  '"': String.raw`"(?:[^"\\]|\\[^])*"`,
+  '&quot;': String.raw`&quot;(?:\\(?:&quot;|[^])|(?!&quot;)[^\\])*&quot;`,
+  '\\"': String.raw`\\"(?:\\\\(?:\\["\\]|[^\\])|(?!\\")[^])*?\\"`,
+};
 // A link is a posting when a path segment ("/jobs/", "<title>-at-<company>") or its host says so,
 // or a job-id parameter names it.
 const JOB_SEGMENT =
@@ -845,6 +872,59 @@ function replaceSessionData(text: string): string {
   );
 }
 
+const mask = (value: string) => value.replace(/[A-Za-z0-9]/g, '0');
+
+/** Masks at the same length: a streamed React payload states the length of each chunk it carries. */
+function replaceSecrets(text: string): string {
+  const inFields = [...text.matchAll(SECRET_FIELD)]
+    .map(([, , value]) => value)
+    .filter((value) => /\d/.test(value) && /[A-Za-z]/.test(value));
+  const byShape = [JWT, GOOGLE_KEY].flatMap((shape) => [...text.matchAll(shape)].map(([v]) => v));
+  return [...new Set([...byShape, ...inFields])]
+    .sort((a, b) => b.length - a.length)
+    .reduce((current, secret) => current.replaceAll(secret, mask(secret)), text);
+}
+
+const replacePhones = (text: string): string =>
+  text.replace(PHONE_FIELD, (_, lead: string, phone: string) => lead + mask(phone));
+
+function findRecordEnd(text: string, start: number, quote: string): number {
+  const token = new RegExp(`${STRING_BY_QUOTE[quote]}|[{}]`, 'g');
+  token.lastIndex = start;
+  let depth = 0;
+  for (let match = token.exec(text); match; match = token.exec(text)) {
+    if (match[0] === '{') depth += 1;
+    if (match[0] === '}') depth -= 1;
+    if (depth === 0) return token.lastIndex;
+  }
+  return start;
+}
+
+/** Empties the strings and zeroes the numbers, so the parsers still meet every key. */
+const blankRecord = (record: string, quote: string): string =>
+  record.replace(
+    new RegExp(String.raw`(${STRING_BY_QUOTE[quote]})(\s*:)?|-?\d+(?:\.\d+)?`, 'g'),
+    (whole, string?: string, colon?: string) => {
+      if (string === undefined) return '0';
+      return colon === undefined ? quote + quote : whole;
+    },
+  );
+
+function blankAccountRecords(text: string): string {
+  let out = '';
+  let from = 0;
+  for (const match of text.matchAll(ACCOUNT_RECORD)) {
+    const start = match.index + match[0].length;
+    if (start < from) continue;
+    const end = findRecordEnd(text, start, match[1]);
+    const record = text.slice(start, end);
+    if (!PERSONAL_KEY.test(record)) continue;
+    out += text.slice(from, start) + blankRecord(record, match[1]);
+    from = end;
+  }
+  return out + text.slice(from);
+}
+
 export function scrubFixture(text: string, known: KnownName[] = []): ScrubResult {
   // Names come off the page as it was captured; the names file goes first so its mocks win.
   const names = [...known, ...findNames(text)];
@@ -856,6 +936,10 @@ export function scrubFixture(text: string, known: KnownName[] = []): ScrubResult
     ['posting slugs', replacePostingSlugs],
     ['job ids', (current) => replaceJobIds(current, findJobIds(current))],
     ['session data', replaceSessionData],
+    ['secrets', replaceSecrets],
+    ['phone numbers', replacePhones],
+    // Last: the steps above read the account's name and id off these records to replace them page-wide.
+    ['account records', blankAccountRecords],
   ];
   const changed: string[] = [];
   let current = text;

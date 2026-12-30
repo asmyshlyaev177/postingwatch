@@ -41,7 +41,7 @@ export const JOB_SITE_CATALOG: readonly CatalogSite[] = [
     url: 'https://www.linkedin.com/jobs/search?keywords={{keyword}}&location=Remote&geoId=92000001&f_TPR=r86400&f_WT=2&position=1&pageNum=0',
     scope: 'any',
     ticked: true,
-    note: 'Needs a signed-in LinkedIn session in the scraping browser.',
+    note: 'Read signed out, so it needs no LinkedIn account.',
   },
   {
     host: 'www.google.com',

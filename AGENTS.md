@@ -1,6 +1,6 @@
 # AGENTS
 
-Orientation for anyone, person or coding agent, changing this repo. The README covers installing and running PostingWatch; this file and the per-module notes cover what you need to change it safely. `CLAUDE.md` is a symlink to this file.
+Orientation for anyone, person or coding agent, changing this repo. The README and [docs/](docs/) cover installing and running PostingWatch; this file and the per-module notes cover what you need to change it safely. `CLAUDE.md` is a symlink to this file.
 
 **Start with [ARCHITECTURE.md](ARCHITECTURE.md)**: the one-page map of the packages, the facts contract, the store and the invariants. Keep it current when a package, table, endpoint or invariant changes.
 
@@ -61,7 +61,7 @@ tests/             root-level tests (the bundle, the scrubber, the install harne
 
 - Cross-package imports are `@postingwatch/core/<module>` and `@postingwatch/fetcher/<module>`: each package maps `./*` to `./src/*.ts`, and tsx and vitest read the sources. There is no build step between packages.
 - The fetcher, the dashboard and the extension import only **types** from `@postingwatch/api/contract`. The fetcher and the extension write every description with `@postingwatch/core/html-markdown`, so both send the same markdown.
-- The extension and the dashboard bundle some core modules into a browser page (the extension: `utils`, `linkedin-rules`, `location/excluded`, `location/place-resolve`, `html-markdown`; the dashboard: the catalogs and mode lists such as `job-site-catalog`, `tested-models`, `health/site-problems`). Such a module imports no config, log or Node module, since a runtime import would pull Node into the page. List them with `grep -rhoE "from '@postingwatch/core/[a-z/-]+'" packages/extension/src packages/dashboard/src | sort -u`.
+- The extension and the dashboard bundle some core modules into a browser page (the extension: `utils`, `drop-labels`, `linkedin-rules`, `location/excluded`, `location/place-resolve`, `html-markdown`; the dashboard: the catalogs and mode lists such as `job-site-catalog`, `tested-models`, `health/site-problems`). Such a module imports no config, log or Node module, since a runtime import would pull Node into the page. List them with `grep -rhoE "from '@postingwatch/core/[a-z/-]+'" packages/extension/src packages/dashboard/src | sort -u`.
 - Inside a package, tests import `#src/<module>.js`.
 - `settings.jsonc` and `data/` live at the repo root (`repoRoot` in `packages/core/src/config.ts`), never inside a package, so `pnpm --filter` changing the cwd changes nothing. `settings.jsonc` holds every setting and the dashboard edits it; an explicit `VAR=x` in the shell wins over it.
 
@@ -105,7 +105,7 @@ tests/             root-level tests (the bundle, the scrubber, the install harne
 | `pnpm test:e2e` | the whole pipeline: a scratch API per test, `pnpm fetcher` against the fixture server, a real browser on a scratch profile ([tests/e2e/CLAUDE.md](tests/e2e/CLAUDE.md)) |
 | `pnpm test:install` | the installers inside VMs ([tests/install/CLAUDE.md](tests/install/CLAUDE.md)) |
 | `pnpm test:sidecar` | the Python launcher's protocol with fake browsers; needs `uv`, no Chrome |
-| `pnpm lint`, `pnpm typecheck` | eslint with the two local comment rules; tsc for the root, the dashboard and the extension |
+| `pnpm lint`, `pnpm typecheck` | eslint with the two local comment rules, then secretlint for credentials and private terms; tsc for the root, the dashboard and the extension |
 
 Patterns to know:
 

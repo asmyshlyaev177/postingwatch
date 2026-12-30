@@ -171,9 +171,9 @@ describe("a job's page", () => {
     for (const saved of ['Acme', 'linkedin.com', 'Remote, EU', 'on-site or remote', '2 days ago']) {
       expect(within(page).getByText(saved)).toBeTruthy();
     }
-    expect(within(bar()).getByText('pending')).toBeTruthy();
+    expect(within(bar()).getByText('Pending')).toBeTruthy();
     // The list shows the signals only as a tooltip, which a phone cannot open.
-    expect(within(page).getByText('reposted: Reposted 2 hours ago')).toBeTruthy();
+    expect(within(page).getByText('Posted again: Reposted 2 hours ago')).toBeTruthy();
 
     for (const url of JOB.urls) {
       const link = within(page).getByRole('link', { name: url });
@@ -196,7 +196,7 @@ describe("a job's page", () => {
     const page = await waitFor(jobPage);
     const title = await screen.findByRole('heading', { level: 1, name: 'Frontend Engineer' });
     expect(bar().contains(title)).toBe(true);
-    expect(within(bar()).getByText('pending')).toBeTruthy();
+    expect(within(bar()).getByText('Pending')).toBeTruthy();
     // DETAIL's ghost verdict makes it likely ghost.
     expect(within(bar()).getByText('ghost?')).toBeTruthy();
     expect(within(page).queryByRole('heading', { level: 1 })).toBeNull();
@@ -571,12 +571,12 @@ describe("a job's page", () => {
   it('follows the stream: a verdict on the open job shows without a reload', async () => {
     at('/jobs/7');
     await waitFor(jobPage);
-    expect(await within(bar()).findByText('pending')).toBeTruthy();
+    expect(await within(bar()).findByText('Pending')).toBeTruthy();
     fetchJob.mockResolvedValue({ ...DETAIL, status: 'passed' });
 
     push({ type: 'upsert', job: { ...JOB, status: 'passed' } });
 
-    expect(await within(bar()).findByText('sent')).toBeTruthy();
+    expect(await within(bar()).findByText('Sent')).toBeTruthy();
   });
 
   it('says so when the job is no longer on record', async () => {
@@ -601,7 +601,7 @@ describe('the hand-off to PostingFit', () => {
     await waitFor(jobPage);
     const link = await within(bar()).findByRole('link', { name: 'Tailor Resume in PostingFit' });
     const href = link.getAttribute('href')!;
-    expect(href.startsWith('http://localhost:3000/new#p=')).toBe(true);
+    expect(href.startsWith('https://app.postingfit.com/new#p=')).toBe(true);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(await handoffOfLink(href)).toMatchObject({
       url: DETAIL.url,
@@ -676,7 +676,7 @@ describe("a sibling in a job's ghost check", () => {
     fireEvent.click(within(check).getByRole('button', { name: 'Check with AI' }));
 
     expect(
-      await within(check).findByText('model: likely ghost: Hires for an unnamed client.'),
+      await within(check).findByText('AI says likely ghost: Hires for an unnamed client.'),
     ).toBeTruthy();
     expect(checkGhost).toHaveBeenCalledWith(7);
   });
@@ -731,7 +731,7 @@ describe("a sibling in a job's ghost check", () => {
     fetchJob.mockResolvedValue(withSignals([{ id: 'sibling', detail: '#4 Engineer, #12 Team' }]));
     at('/jobs/7');
     const check = await ghostCheck();
-    expect(within(check).getByText('sibling: #4 Engineer, #12 Team')).toBeTruthy();
+    expect(within(check).getByText('Same role listed before: #4 Engineer, #12 Team')).toBeTruthy();
     expect(within(check).queryByRole('link')).toBeNull();
   });
 });

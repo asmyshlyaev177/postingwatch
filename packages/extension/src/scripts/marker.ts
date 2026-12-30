@@ -1,4 +1,5 @@
 import type { GhostAssessment } from '@postingwatch/api/contract';
+import { GHOST_SIGNAL_LABELS } from '@postingwatch/core/drop-labels';
 
 export const MARKER_ID = 'postingwatch-ghost-marker';
 
@@ -16,7 +17,7 @@ const MARKER_STYLE = [
 /** What the marker says, or null when there is nothing to warn about. */
 export function markerText(ghost: GhostAssessment | null | undefined): string | null {
   if (ghost?.verdict !== 'ghost') return null;
-  return `Likely ghost: ${ghost.signals.map((signal) => signal.id).join(', ')}`;
+  return `Likely ghost: ${ghost.signals.map((signal) => GHOST_SIGNAL_LABELS[signal.id]).join('; ')}`;
 }
 
 function createMarker(doc: Document, text: string): HTMLElement {

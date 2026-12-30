@@ -1,6 +1,6 @@
 // A verified snapshot of data/postingwatch.db into data/backups: `pnpm backup [--keep N]`.
 // The API may keep running; the copy is one WAL read snapshot. The API also
-// takes one a day by itself. See "Backups" in README.md.
+// takes one a day by itself. See "Backups" in docs/running.md.
 import path from 'node:path';
 import { backupDb, DEFAULT_KEEP } from '@postingwatch/core/backup';
 import { config } from '@postingwatch/core/config';

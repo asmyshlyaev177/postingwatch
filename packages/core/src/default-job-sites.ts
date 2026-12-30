@@ -69,7 +69,7 @@ https://euremotejobs.com/
 
 https://jobs.techtree.dev/?q=react&salaryMin=0&salaryOnly=false&workMode=%5B%22remote%22%5D&location=%5B%5D&experience=%5B%5D&contract=%5B%5D&tech=%5B%5D&stage=%5B%5D&equity=false&sort=newest
 
-https://www.levels.fyi/jobs?locationSlug=georgia&postedAfterTimeType=days&postedAfterValue=2&searchText=Frontend&sortBy=date_published&workArrangements=remote
+// https://www.levels.fyi/jobs?postedAfterTimeType=days&postedAfterValue=2&searchText=Frontend&sortBy=date_published&workArrangements=remote
 
 https://jaabz.com/jobs/programming/remote?keyword=frontend&experience_level=Mid-Senior+level&posted=3&search_submitted=1
 
