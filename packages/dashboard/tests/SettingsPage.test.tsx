@@ -657,7 +657,7 @@ describe('SettingsPage', () => {
       });
     });
 
-    it('offers the browsers on this desktop or in a container on an NVIDIA, AMD or Intel GPU', async () => {
+    it('offers the browsers on this desktop or in a container, on each GPU or none', async () => {
       open();
       await screen.findByLabelText('Keywords');
       const select = screen.getByLabelText(/Where the browsers run/) as HTMLSelectElement;
@@ -666,6 +666,7 @@ describe('SettingsPage', () => {
         ['nvidia', 'In a container, NVIDIA GPU'],
         ['amd', 'In a container, AMD GPU'],
         ['intel', 'In a container, Intel GPU'],
+        ['software', 'In a container, no GPU'],
       ]);
       fireEvent.change(select, { target: { value: 'amd' } });
       // The status below reads the saved mode, so an unsaved pick only asks for a save.

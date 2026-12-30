@@ -216,7 +216,7 @@ until systemctl is-active -q pacman-init; do sleep 2; done
 printf 'label: dos\\n,,L,*\\n' | sfdisk /dev/vda
 mkfs.ext4 -F /dev/vda1
 mount /dev/vda1 /mnt
-pacstrap -K /mnt base linux grub sudo openssh networkmanager plasma-meta konsole kate dolphin ark sddm
+pacstrap -K /mnt base linux grub sudo openssh networkmanager plasma-meta konsole kate dolphin ark sddm zram-generator
 genfstab -U /mnt >> /mnt/etc/fstab
 arch-chroot /mnt bash -eux <<'CHROOT'
 ln -sf /usr/share/zoneinfo/UTC /etc/localtime
@@ -226,6 +226,8 @@ echo jobbot-arch > /etc/hostname
 grub-install --target=i386-pc /dev/vda && grub-mkconfig -o /boot/grub/grub.cfg
 useradd -m -G wheel jobbot && echo 'jobbot:${TEST_PASSWORD}' | chpasswd
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/00-wheel
+# archinstall's default swap; with none, the e2e suite's browsers fill the guest's 12 GB.
+echo '[zram0]' > /etc/systemd/zram-generator.conf
 systemctl enable NetworkManager sddm
 CHROOT
 arch-chroot /mnt sh -c 'curl -fsSL ${context.url}/post-install.sh | sh'

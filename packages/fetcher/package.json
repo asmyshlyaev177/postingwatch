@@ -12,7 +12,7 @@
     "#tests/*": "./tests/*"
   },
   "scripts": {
-    "start": "UV_THREADPOOL_SIZE=$(node ../../scripts/thread-pool-size.mjs) tsx src/index.ts"
+    "start": "node --import ../../scripts/thread-pool-size.mjs --import tsx src/index.ts"
   },
   "dependencies": {
     "@postingwatch/api": "workspace:*",

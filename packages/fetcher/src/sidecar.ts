@@ -52,6 +52,8 @@ interface Reply {
   port?: number;
   solved?: boolean;
   reason?: string;
+  /** What a launch that worked could not do. */
+  warning?: string;
 }
 
 let child: ChildProcess | null = null;
@@ -80,14 +82,14 @@ function consumeLine(line: string): void {
   resolve(reply);
 }
 
-/** The command line for the sidecar: uv here, or `docker exec` into the browser container. */
+/** The command line for the sidecar: uv here, or `podman exec` into the browser container. */
 async function getSidecarCommand(): Promise<{ command: string; args: string[] }> {
   // The pid lets the child end itself when this process dies without closing stdin.
   if (!isContainerMode())
     return { command: findUv() ?? 'uv', args: getSidecarArgs([String(process.pid)]) };
   await ensureBrowserContainer();
   // No pid: the container cannot see host pids, so the sidecar would read its owner as gone and
-  // quit. stdin EOF, which a dead or killed `docker exec` client also gives, stops it instead.
+  // quit. stdin EOF, which a dead or killed `podman exec` client also gives, stops it instead.
   return getSidecarSpawn();
 }
 
@@ -168,6 +170,7 @@ export async function launchBrowser(req: LaunchRequest): Promise<CdpEndpoint> {
   const reply = await request('launch', req, LAUNCH_TIMEOUT_MS);
   if (!reply.host || !reply.port) throw new Error('sidecar returned no endpoint');
   log(`[sidecar] ${req.profile} browser at ${reply.host}:${reply.port}`);
+  if (reply.warning) log(`[sidecar] ${reply.warning}`, 'warn');
   return { host: reply.host, port: reply.port };
 }
 

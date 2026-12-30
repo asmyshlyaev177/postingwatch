@@ -20,15 +20,15 @@ vi.mock('#src/uv.js', () => ({
   getUvEnv: () => process.env,
 }));
 
-// In container mode the sidecar is `docker exec`; spawning that is stood in for by a fake that
-// answers every launch, so the test sees what was spawned without Docker.
+// In container mode the sidecar is `podman exec`; spawning that is stood in for by a fake that
+// answers every launch, so the test sees what was spawned without Podman.
 const FAKE_CONTAINER_SIDECAR = `
   require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
     const { id } = JSON.parse(line);
     console.log(JSON.stringify({ id, ok: true, host: '127.0.0.1', port: 9999 }));
   });
 `;
-const DOCKER_ARGS = ['exec', '-i', 'postingwatch-browser', 'uv', 'run', '--script', 'sidecar.py'];
+const PODMAN_ARGS = ['exec', '-i', 'postingwatch-browser', 'uv', 'run', '--script', 'sidecar.py'];
 
 const container = vi.hoisted(() => ({
   isOn: false,
@@ -37,7 +37,7 @@ const container = vi.hoisted(() => ({
 vi.mock('#src/browser-container.js', () => ({
   isContainerMode: () => container.isOn,
   ensureBrowserContainer: () => container.ensure(),
-  getSidecarSpawn: () => ({ command: 'docker', args: DOCKER_ARGS }),
+  getSidecarSpawn: () => ({ command: 'podman', args: PODMAN_ARGS }),
 }));
 
 const spawned = vi.hoisted(() => [] as Array<{ command: string; args: string[] }>);
@@ -45,7 +45,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   const spawn = (command: string, args: string[], options: object) => {
     spawned.push({ command, args });
-    if (command !== 'docker') return actual.spawn(command, args, options);
+    if (command !== 'podman') return actual.spawn(command, args, options);
     return actual.spawn(process.execPath, ['-e', FAKE_CONTAINER_SIDECAR], options);
   };
   return { ...actual, spawn };
@@ -120,7 +120,7 @@ describe('the sidecar in a browser container', () => {
   });
 
   // The container cannot see this process's pid, so the sidecar would read its owner as gone.
-  it('starts the container, then runs the sidecar through docker exec with no owner pid', async () => {
+  it('starts the container, then runs the sidecar through podman exec with no owner pid', async () => {
     container.isOn = true;
 
     expect(await launchBrowser({ profile: 'main', userDataDir: '/nowhere' })).toEqual({
@@ -129,7 +129,7 @@ describe('the sidecar in a browser container', () => {
     });
 
     expect(container.ensure).toHaveBeenCalledOnce();
-    expect(spawned).toEqual([{ command: 'docker', args: DOCKER_ARGS }]);
+    expect(spawned).toEqual([{ command: 'podman', args: PODMAN_ARGS }]);
   });
 
   it('spawns one sidecar for two launches asked for while the container comes up', async () => {
@@ -140,15 +140,15 @@ describe('the sidecar in a browser container', () => {
       launchBrowser({ profile: 'search', userDataDir: '/elsewhere' }),
     ]);
 
-    expect(spawned.filter((s) => s.command === 'docker')).toHaveLength(1);
+    expect(spawned.filter((s) => s.command === 'podman')).toHaveLength(1);
   });
 
   it('fails the launch with what kept the container from starting, and tries again next time', async () => {
     container.isOn = true;
-    container.ensure.mockRejectedValueOnce(new Error('docker: command not found'));
+    container.ensure.mockRejectedValueOnce(new Error('podman: command not found'));
 
     await expect(launchBrowser({ profile: 'main', userDataDir: '/nowhere' })).rejects.toThrow(
-      'docker: command not found',
+      'podman: command not found',
     );
     expect(spawned).toEqual([]);
 

@@ -34,7 +34,7 @@ const show = () =>
     </StrictMode>,
   );
 
-const DOCKER_DOWN = 'Docker is needed for BROWSER_CONTAINER, and its daemon is unreachable.';
+const NO_PODMAN = 'Podman is needed for BROWSER_CONTAINER, and it does not run.';
 
 describe('the browser start page', () => {
   it('says it is starting while it asks the API, then replaces itself with the view once', async () => {
@@ -51,9 +51,9 @@ describe('the browser start page', () => {
   });
 
   it("shows the API's error and asks again on its own until the start succeeds", async () => {
-    startBrowserContainer.mockRejectedValue(new Error(DOCKER_DOWN));
+    startBrowserContainer.mockRejectedValue(new Error(NO_PODMAN));
     show();
-    await vi.waitFor(() => expect(screen.getByText(DOCKER_DOWN)).toBeTruthy());
+    await vi.waitFor(() => expect(screen.getByText(NO_PODMAN)).toBeTruthy());
     expect(screen.getByRole('status').textContent).toMatch(/trying again/i);
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: /list/i }).getAttribute('href')).toBe(JOBS_PATH);
@@ -69,9 +69,9 @@ describe('the browser start page', () => {
   });
 
   it('stops asking once the page is left', async () => {
-    startBrowserContainer.mockRejectedValue(new Error(DOCKER_DOWN));
+    startBrowserContainer.mockRejectedValue(new Error(NO_PODMAN));
     const { unmount } = show();
-    await vi.waitFor(() => expect(screen.getByText(DOCKER_DOWN)).toBeTruthy());
+    await vi.waitFor(() => expect(screen.getByText(NO_PODMAN)).toBeTruthy());
     unmount();
     const callsAtUnmount = startBrowserContainer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(BROWSER_START_RETRY_MS * 3);

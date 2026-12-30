@@ -1296,9 +1296,8 @@ describe('a Workable agent feed link is read as the posting a person opens', () 
 });
 
 describe('runAllSites with no browser to run', () => {
-  // Container mode with Docker stopped: the fix is in the resolver's own message, so the run must pass it on.
-  const reason =
-    'Docker is needed for BROWSER_CONTAINER, and it is missing or its daemon is unreachable';
+  // Container mode with no Podman: the fix is in the resolver's own message, so the run must pass it on.
+  const reason = 'Podman is needed for BROWSER_CONTAINER, and it does not run';
 
   it("fails with the resolver's reason and visits no site", async () => {
     vi.mocked(browserMod.resolveCdpEndpoint).mockRejectedValue(new Error(reason));

@@ -38,7 +38,8 @@ Boards that need more than a link scrape have their own handler in `packages/fet
 ## Prerequisites
 
 - **pnpm**, which downloads the Node 24 PostingWatch runs on (`devEngines` in `package.json`), whatever Node the system has
-- **Brave**, visible rather than headless — the fetcher launches it if none is running. "Browser binary" under Settings → Advanced names another Chromium browser instead
+- **Podman**, which runs the browsers in a container; see [Browsers in a container](#browsers-in-a-container)
+- **Brave** where the container cannot run, such as a Linux machine with no AMD, Intel or NVIDIA GPU, visible rather than headless — the fetcher launches it if none is running. "Browser binary" under Settings → Advanced names another Chromium browser instead
 - **An OpenRouter API key**, or a key for any OpenAI-compatible API that `OPENROUTER_URL` points at. Without one, submitted postings stay queued instead of being mailed unfiltered.
 - **An SMTP account** for the email (a Gmail App Password works), or a Telegram bot token
 
@@ -66,7 +67,7 @@ On Ubuntu, Linux Mint, Fedora and Arch, one command installs everything above th
 curl -fsSL <url>/install.sh | bash     # or: wget -qO- <url>/install.sh | bash
 ```
 
-It asks for your password (sudo) only to install Brave with the system's package manager, and only when it is not there yet. On Arch without an AUR helper, it builds Brave's AUR package with makepkg. pnpm comes from its own installer and downloads the Node PostingWatch runs on, so a Node already on the machine, of any version, stays as it is. pnpm, that Node and uv all install under your home folder. PostingWatch needs no git: the installer downloads the code as an archive and unpacks it into `~/postingwatch` (`POSTINGWATCH_DIR` changes that). Running it again downloads the latest code over the old and installs nothing that is already there. A version you downloaded yourself updates the same way: unpack it anywhere and run its `./install.sh`. Either way, `settings.jsonc` and `data/` (the database, backups and browser profiles) stay as they are. `./install.sh` inside a clone installs that clone where it is, so `git pull` and `./install.sh` update it. `POSTINGWATCH_GIT=1` clones with git instead of downloading the archive, installing git when it is missing, and a rerun then updates with `git pull`. `POSTINGWATCH_GIT=1` clones with git instead, installing git when it is missing, and a rerun then updates with `git pull`. `POSTINGWATCH_START=0` skips the start at the end.
+It asks for your password (sudo) only to install the browser side with the system's package manager, and only when it is not there yet. On a machine with an AMD, Intel or NVIDIA GPU that is Podman, and the browsers then run [in a container](#browsers-in-a-container). The installer builds its image, which downloads about 2 GB. A machine whose only GPU is NVIDIA also gets the NVIDIA Container Toolkit, from NVIDIA's package repository on Ubuntu, Mint and Fedora. Any other machine gets Brave, which opens on your desktop; `BROWSER_CONTAINER=off` in front of `bash` picks that yourself. On Arch without an AUR helper, it builds Brave's AUR package with makepkg. pnpm comes from its own installer and downloads the Node PostingWatch runs on, so a Node already on the machine, of any version, stays as it is. pnpm, that Node and uv all install under your home folder. PostingWatch needs no git: the installer downloads the code as an archive and unpacks it into `~/postingwatch` (`POSTINGWATCH_DIR` changes that). Running it again downloads the latest code over the old and installs nothing that is already there. A version you downloaded yourself updates the same way: unpack it anywhere and run its `./install.sh`. Either way, `settings.jsonc` and `data/` (the database, backups and browser profiles) stay as they are. `./install.sh` inside a clone installs that clone where it is, so `git pull` and `./install.sh` update it. `POSTINGWATCH_GIT=1` clones with git instead of downloading the archive, installing git when it is missing, and a rerun then updates with `git pull`. `POSTINGWATCH_START=0` skips the start at the end.
 
 Afterwards, PostingWatch is in the app menu. It opens a terminal that runs `pnpm start --open`. Ctrl+C closes that window, and an error keeps it open.
 
@@ -78,7 +79,7 @@ On macOS 15, paste the same command into Terminal:
 curl -fsSL <url>/install.sh | bash
 ```
 
-Nothing asks for your password, and Apple's Command Line Tools are not needed. Brave comes from Brave's own disk image and goes to `/Applications`, or to `~/Applications` for an account that is not an administrator. pnpm comes from its own installer, as on Linux, and a new terminal finds it through `~/.zshrc`. The rest is as on Linux. With `POSTINGWATCH_GIT=1`, git comes with the Command Line Tools: the installer installs them with `softwareupdate`, which asks for your password, and opens Apple's own dialog only when `softwareupdate` offers none. Afterwards, a PostingWatch shortcut is on the desktop.
+It asks for your password once, for Podman's own installer package, and Apple's Command Line Tools are not needed. Podman runs the browsers [in a container](#browsers-in-a-container), inside a small Linux virtual machine that the installer makes: about 1 GB to download, and about 2 GB more for the image. An Intel Mac gets Podman 5.8, the last version for it, which gets fixes until June 2027. Where that machine cannot start, or with `BROWSER_CONTAINER=off` in front of `bash`, the installer uses Brave instead, from Brave's own disk image: it goes to `/Applications`, or to `~/Applications` for an account that is not an administrator. pnpm comes from its own installer, as on Linux, and a new terminal finds it through `~/.zshrc`. The rest is as on Linux. With `POSTINGWATCH_GIT=1`, git comes with the Command Line Tools: the installer installs them with `softwareupdate`, which asks for your password, and opens Apple's own dialog only when `softwareupdate` offers none. Afterwards, a PostingWatch shortcut is on the desktop.
 
 ### Windows: one command
 
@@ -88,7 +89,7 @@ On Windows 10 and 11, paste this into PowerShell. It installs everything above t
 irm <url>/install.ps1 | iex
 ```
 
-Everything installs for your user only, so nothing asks for administrator rights. Brave comes from winget, and pnpm from its own installer. pnpm then downloads the Node PostingWatch runs on, so a Node already on the PC, of any version, stays as it is. PostingWatch comes as a zip archive, unpacked into `%USERPROFILE%\postingwatch` (`$env:POSTINGWATCH_DIR` changes that). Running it again downloads the latest code over the old and installs nothing that is already there. A version you downloaded yourself updates the same way: unpack it anywhere and run `powershell -ExecutionPolicy Bypass -File install.ps1` in it. Either way, `settings.jsonc` and `data\` stay as they are. Run inside a clone, the installer installs that clone where it is. `$env:POSTINGWATCH_GIT = '1'` clones with git instead, installing MinGit, Git for Windows' portable build, when git is missing. `$env:POSTINGWATCH_START = '0'` skips the start at the end. Without winget, which Windows 10 gets from App Installer in the Microsoft Store, install Brave yourself first.
+The browsers run [in a container](#browsers-in-a-container) under Podman, which needs WSL, a part of Windows. Where WSL is missing, Windows asks for your permission to install it and then needs a restart; the install goes on by itself once you sign in again. Everything else installs for your user only. Podman comes from winget, and pnpm from its own installer. When you refuse WSL, when the PC cannot run it, or with `$env:BROWSER_CONTAINER = 'off'` set first, the installer uses Brave from winget instead. pnpm then downloads the Node PostingWatch runs on, so a Node already on the PC, of any version, stays as it is. PostingWatch comes as a zip archive, unpacked into `%USERPROFILE%\postingwatch` (`$env:POSTINGWATCH_DIR` changes that). Running it again downloads the latest code over the old and installs nothing that is already there. A version you downloaded yourself updates the same way: unpack it anywhere and run `powershell -ExecutionPolicy Bypass -File install.ps1` in it. Either way, `settings.jsonc` and `data\` stay as they are. Run inside a clone, the installer installs that clone where it is. `$env:POSTINGWATCH_GIT = '1'` clones with git instead, installing MinGit, Git for Windows' portable build, when git is missing. `$env:POSTINGWATCH_START = '0'` skips the start at the end. Without winget, which Windows 10 gets from App Installer in the Microsoft Store, install Podman or Brave yourself first.
 
 ### By hand
 
@@ -172,7 +173,7 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 | `CHROME_CDP_URL` | `http://localhost:9223` | An already-running browser to attach to |
 | `CHROME_USER_DATA_DIR` | `data/browser-profile` | Point this at your real profile to reuse its logins |
 | `SEARCH_PROFILE_COUNT` | `7` | Aged Google-sweep profiles to rotate between |
-| `BROWSER_CONTAINER` | `off` | `off`, `nvidia`, `amd` or `intel`. Runs the browsers in a Docker container on that GPU instead of on your desktop; see [Browsers in a container](#browsers-in-a-container) |
+| `BROWSER_CONTAINER` | what this machine can run | `off`, `nvidia`, `amd`, `intel` or `software`. Runs the browsers in a Podman container instead of on your desktop: on that GPU, or on none with `software`. The first start sets it, when Podman is installed, to the GPU it finds on Linux and to `software` on macOS and Windows, and to `off` where the container cannot run; see [Browsers in a container](#browsers-in-a-container) |
 | `BOT_BYPASS_MODE` | `auto` | `off`, `auto` or `manual`. `manual` fronts the browser tab and raises its window when a captcha appears — the only thing in a fetch that takes your focus |
 | `SMTP_*` / `NOTIFY_TO` | — | Outgoing email |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | — | Telegram delivery |
@@ -182,12 +183,14 @@ Everything lives in `settings.jsonc`, edited under Settings in the dashboard or 
 
 ### Browsers in a container
 
-`BROWSER_CONTAINER=nvidia`, `amd` or `intel` runs PostingWatch's browsers in a Docker container on that GPU, so they never open windows on your desktop. You see and use them in a browser tab at http://127.0.0.1:1357, which `pnpm start --open` opens for you.
+`BROWSER_CONTAINER=nvidia`, `amd` or `intel` runs PostingWatch's browsers in a Podman container on that GPU, and `software` in one without a GPU, so they never open windows on your desktop. A new install does this by itself. An install from before keeps the setting it has. You see and use them in a browser tab at http://127.0.0.1:1357, which `pnpm start --open` opens for you.
 
-- It needs Docker, and for `nvidia` also the NVIDIA Container Toolkit.
-- The first start builds a ~6 GB image, which can take several minutes.
-- The container's browsers start logged out. Their profiles are kept in `data/container-profiles`, apart from the ones Brave uses on your desktop.
-- To remove the container, set the key back to `off` and run `docker rm -f postingwatch-browser`.
+- It needs Podman 4.3 or newer, and for `nvidia` also the NVIDIA Container Toolkit. Podman runs as you, with no root service.
+- A GPU in the container needs Linux. On macOS and Windows, Podman runs in a virtual machine and the pages are drawn on the CPU, which a site can see: it may ask for a captcha more often than it asks your own browser.
+- The installer, or the first start without it, builds the image. It downloads about 2 GB, takes about 8 GB of disk and can take 10 minutes or more.
+- The container's browsers start logged out. Their profiles are kept in `data/container-profiles`, apart from the ones Brave uses on your desktop. On macOS and Windows they are in a Podman volume, `postingwatch-profiles`.
+- To go back to the desktop, set the key to `off` and run the installer again, which installs Brave when it is missing. `podman rm -f postingwatch-browser` and `podman rmi postingwatch-browser` remove the container and its image.
+- Until 2026-12-29 the container ran under Docker. `docker rm -f postingwatch-browser` and `docker rmi postingwatch-browser` remove that one; the profiles stay and Podman's container uses them.
 
 ## Data files
 

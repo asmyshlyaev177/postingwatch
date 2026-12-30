@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostingWatch's installer for Linux and macOS: `curl -fsSL <url>/install.sh | bash`, or `./install.sh` in
-# a checkout. sudo runs only for what the system lacks (Brave on Linux); pnpm, the Node it downloads and
-# uv go under $HOME, and a rerun updates PostingWatch and installs nothing that is already there.
+# a checkout. sudo runs only for what the system lacks (Podman, or Brave on Linux); pnpm, the Node it
+# downloads and uv go under $HOME, and a rerun updates PostingWatch and installs nothing already there.
 # macOS runs it with bash 3.2: no empty arrays under `set -u`, and no bash 4 features.
 set -euo pipefail
 
@@ -17,6 +17,8 @@ BRAVE_INSTALLER=https://dl.brave.com/install.sh
 APT_LOCK_WAIT=/etc/apt/apt.conf.d/99postingwatch-lock-wait
 BRAVE_AUR=https://aur.archlinux.org/brave-bin.git
 BRAVE_DMG=https://laptop-updates.brave.com/latest
+PODMAN_RELEASES=https://github.com/podman-container-tools/podman/releases
+NVIDIA_REPO=https://nvidia.github.io/libnvidia-container
 OS="$(uname -s)"
 
 if [ -t 1 ]; then BOLD=$'\033[1m' PLAIN=$'\033[0m'; else BOLD='' PLAIN=''; fi
@@ -95,24 +97,130 @@ find_brave() {
   command -v brave-browser || command -v brave
 }
 
-install_system_packages() {
-  local pm="$1" tools=() tool packages=()
+install_download_tools() {
+  local pm="$1" tools=()
   [ "$USE_GIT" != 1 ] || has git || tools+=(git)
   has curl || has wget || tools+=(curl)
-  [ ${#tools[@]} -eq 0 ] || [ -n "$pm" ] || die "install ${tools[*]}, then run this again"
-  local will_sudo=''
-  if [ -n "$pm" ] && { [ ${#tools[@]} -gt 0 ] || ! find_brave >/dev/null; }; then will_sudo=1; fi
-  # Alerts are optional, so notify-send rides along only when sudo runs anyway.
-  if has notify-send; then
-    :
-  elif [ -n "$will_sudo" ]; then
-    tools+=(notify-send)
-  else
-    warn "no notify-send, so captcha and credit alerts will not show (package: libnotify)"
-  fi
   [ ${#tools[@]} -gt 0 ] || return 0
-  for tool in "${tools[@]}"; do packages+=("$(package_for "$tool" "$pm")"); done
-  install_packages "$pm" "${packages[@]}"
+  [ -n "$pm" ] || die "install ${tools[*]}, then run this again"
+  install_packages "$pm" "${tools[@]}"
+}
+
+# Alerts are optional, so notify-send only rides along when sudo runs for a browser anyway.
+alerts_package() { has notify-send || package_for notify-send "$1"; }
+warn_without_alerts() {
+  [ "$OS" = Darwin ] || has notify-send ||
+    warn "no notify-send, so captcha and credit alerts will not show (package: libnotify)"
+}
+
+# The GPU the browser container would draw on: mesa for AMD and Intel, nvidia with NVIDIA's own driver
+# alone. Nothing for any other, such as a virtual machine's, where Brave runs on the desktop.
+container_gpu() {
+  case "$(cat /sys/class/drm/renderD*/device/vendor 2>/dev/null || true)" in
+    *0x1002* | *0x8086*) echo mesa ;;
+    *0x10de*) if nvidia-smi -L >/dev/null 2>&1; then echo nvidia; fi ;;
+  esac
+}
+
+# On a Mac the container runs in a virtual machine, which a Mac that is one itself cannot start.
+can_run_container() {
+  if [ "$OS" = Darwin ]; then
+    [ "$(sysctl -n kern.hv_support 2>/dev/null)" = 1 ]
+  else
+    [ -n "$(container_gpu)" ]
+  fi
+}
+
+# What BROWSER_CONTAINER says, in the shell or in the settings of an install being updated; a new
+# install takes the container wherever it can run.
+wants_container() {
+  if [ -n "${BROWSER_CONTAINER:-}" ]; then
+    [ "$BROWSER_CONTAINER" != off ]
+  elif [ -f "$DIR/settings.jsonc" ]; then
+    grep -qE '^[[:space:]]*"BROWSER_CONTAINER":[[:space:]]*"(nvidia|amd|intel|software)"' "$DIR/settings.jsonc"
+  else
+    can_run_container
+  fi
+}
+
+# Rootless Podman unpacks an image into a range of user ids, which an account made long ago may lack.
+ensure_subuids() {
+  local start
+  [ "$(podman info --format '{{len .Host.IDMappings.UIDMap}}' 2>/dev/null || echo 0)" -le 1 ] || return 0
+  # Past every range handed out, so no two accounts share one.
+  start="$(cat /etc/subuid /etc/subgid 2>/dev/null |
+    awk -F: 'BEGIN { m = 100000 } $2 + $3 > m { m = $2 + $3 } END { print m }')"
+  say "Giving $(id -un) a range of user ids for containers (sudo may ask for your password)"
+  as_root usermod --add-subuids "$start-$((start + 65535))" --add-subgids "$start-$((start + 65535))" "$(id -un)" &&
+    podman system migrate
+}
+
+has_nvidia_device() { nvidia-ctk cdi list 2>/dev/null | grep -qx 'nvidia.com/gpu=all'; }
+
+# NVIDIA's package repository, as its own install guide adds it: Ubuntu, Mint and Fedora carry no
+# nvidia-container-toolkit.
+add_nvidia_repository() {
+  local pm="$1" tmp key=/usr/share/keyrings/nvidia-container-toolkit-keyring.asc
+  tmp="$(mktemp -d)"
+  if [ "$pm" = apt-get ]; then
+    download "$NVIDIA_REPO/gpgkey" "$tmp/key" &&
+      download "$NVIDIA_REPO/stable/deb/nvidia-container-toolkit.list" "$tmp/list" &&
+      sed -i "s,^deb https://,deb [signed-by=$key] https://," "$tmp/list" &&
+      as_root install -Dm644 "$tmp/key" "$key" &&
+      as_root install -Dm644 "$tmp/list" /etc/apt/sources.list.d/nvidia-container-toolkit.list
+  else
+    download "$NVIDIA_REPO/stable/rpm/nvidia-container-toolkit.repo" "$tmp/repo" &&
+      as_root install -Dm644 "$tmp/repo" /etc/yum.repos.d/nvidia-container-toolkit.repo
+  fi || return 1
+  rm -rf "$tmp"
+}
+
+# What hands an NVIDIA GPU to a container; an AMD or Intel one needs nothing.
+install_nvidia_toolkit() {
+  local pm="$1"
+  ! has_nvidia_device || return 0
+  if ! has nvidia-ctk; then
+    say "Installing the NVIDIA Container Toolkit, which hands the GPU to the browser container"
+    [ "$pm" = pacman ] || add_nvidia_repository "$pm" || return 1
+    install_packages "$pm" nvidia-container-toolkit || return 1
+  fi
+  # Newer toolkits describe the GPU themselves as they install.
+  has_nvidia_device || as_root nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+}
+
+# Podman's own package, which installs for the whole Mac. Podman 6 runs on Apple silicon only; 5.8 gets
+# fixes until June 2027.
+install_podman_pkg() {
+  local tmp url="$PODMAN_RELEASES/download/v5.8.11/podman-installer-macos-amd64.pkg"
+  [ "$(uname -m)" != arm64 ] || url="$PODMAN_RELEASES/latest/download/podman-installer-macos-arm64.pkg"
+  tmp="$(mktemp -d)"
+  download "$url" "$tmp/podman.pkg" && as_root installer -pkg "$tmp/podman.pkg" -target / || return 1
+  rm -rf "$tmp"
+  # A new terminal has it from /etc/paths.d.
+  export PATH="/opt/podman/bin:$PATH"
+}
+
+# Fails when any part does, and the browsers then run on the desktop.
+install_podman() {
+  local pm="$1" packages=(podman) alerts
+  if [ "$OS" = Darwin ]; then
+    if ! has podman; then
+      say "Installing Podman, which runs PostingWatch's browsers in a container (sudo may ask for your password)"
+      install_podman_pkg || return 1
+    fi
+    say "Podman: $(podman --version)"
+    return
+  fi
+  if ! has podman; then
+    [ -n "$pm" ] || return 1
+    alerts="$(alerts_package "$pm")"
+    [ -z "$alerts" ] || packages+=("$alerts")
+    say "Installing Podman, which runs PostingWatch's browsers in a container, off your desktop"
+    install_packages "$pm" "${packages[@]}" || return 1
+  fi
+  say "Podman: $(podman --version)"
+  ensure_subuids || return 1
+  [ "$(container_gpu)" != nvidia ] || install_nvidia_toolkit "$pm"
 }
 
 # The AUR's brave-bin, built with makepkg when no AUR helper is installed, as on a fresh Arch.
@@ -155,6 +263,7 @@ install_brave() {
     say "Brave: $brave"
     return
   fi
+  [ -z "$pm" ] || has notify-send || install_packages "$pm" "$(package_for notify-send "$pm")"
   local sudo_note=' (sudo may ask for your password)'
   [ "$OS" != Darwin ] || sudo_note=''
   say "Installing Brave, the browser PostingWatch fetches with$sudo_note"
@@ -323,6 +432,14 @@ setup_pnpm() {
   INSTALLED_PNPM=1
 }
 
+# The app decides, by the checks it makes on a first start: they also cover a Podman too old and a
+# disk too full, and a machine that fails one fetches with Brave on the desktop.
+is_container_ready() {
+  local mode
+  mode="$(pnpm --silent start --container-mode | tee >(cat >&2) | tail -n 1)"
+  [ "$mode" != off ]
+}
+
 main() {
   # Piped from curl, the rest of this script is on stdin, and a child that read it would eat it.
   exec </dev/null
@@ -333,14 +450,21 @@ main() {
     [ "$USE_GIT" != 1 ] || install_command_line_tools
   else
     pm="$(package_manager)"
-    install_system_packages "$pm"
+    install_download_tools "$pm"
   fi
-  install_brave "$pm"
   get_checkout
   cd "$DIR"
+  # Before the long steps, so sudo asks while someone is still watching.
+  local has_podman=''
+  if wants_container && install_podman "$pm"; then has_podman=1; else install_brave "$pm"; fi
+  warn_without_alerts
   setup_pnpm
   say "Installing PostingWatch's packages"
   pnpm install --frozen-lockfile
+  if [ -n "$has_podman" ] && ! is_container_ready; then
+    warn "the browser container cannot run here, so the browsers open on this desktop"
+    install_brave "$pm"
+  fi
   say "Building PostingWatch and its dashboard, and installing the browser sidecar"
   pnpm start --prepare
   say "PostingWatch is installed in $DIR"

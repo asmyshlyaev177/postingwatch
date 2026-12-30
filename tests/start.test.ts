@@ -61,7 +61,14 @@ function runStart(
       ['--import', 'tsx', 'scripts/postingwatch.ts', 'start', ...args],
       {
         cwd: REPO_ROOT,
-        env: { ...process.env, PORTLESS: '', POSTINGWATCH_API_URL: '', ...env },
+        env: {
+          ...process.env,
+          PORTLESS: '',
+          POSTINGWATCH_API_URL: '',
+          // Unset, a first start on a machine with Podman and a GPU builds the container's image.
+          BROWSER_CONTAINER: 'off',
+          ...env,
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
@@ -146,6 +153,41 @@ describe('pnpm start', () => {
     expect(run.code).toBe(0);
     expect(fs.existsSync(settingsFile)).toBe(false);
   }, 120_000);
+
+  // Only Linux runs the container; a stand-in podman records what it was asked.
+  describe.runIf(process.platform === 'linux')('--prepare with the browsers in a container', () => {
+    async function prepareWithPodman(buildExitCode: number) {
+      const dir = makeTempDir();
+      const asked = path.join(dir, 'asked');
+      const script = `#!/bin/sh\necho "$*" >> '${asked}'\n[ "$1" = build ] && exit ${buildExitCode}\nexit 0\n`;
+      fs.writeFileSync(path.join(dir, 'podman'), script, { mode: 0o755 });
+      const run = await runStart(
+        {
+          SETTINGS_FILE: path.join(dir, 'settings.jsonc'),
+          DATA_DIR: path.join(dir, 'data'),
+          POSTINGWATCH_SHORTCUT_DIR: makeTempDir(),
+          BROWSER_CONTAINER: 'amd',
+          PATH: `${dir}:${process.env.PATH}`,
+        },
+        ['--prepare'],
+      );
+      return { ...run, asked: fs.readFileSync(asked, 'utf8') };
+    }
+
+    it('builds the image, so the first fetch does not wait on it', async () => {
+      const run = await prepareWithPodman(0);
+
+      expect(run.asked).toMatch(/^build .*-t postingwatch-browser /m);
+      expect(run.code).toBe(0);
+    }, 60_000);
+
+    it('still ends well when the image does not build, saying so', async () => {
+      const run = await prepareWithPodman(1);
+
+      expect(run.out).toMatch(/WARNING: the image did not build/);
+      expect(run.code).toBe(0);
+    }, 60_000);
+  });
 
   describe.runIf(SHORTCUT_FILES[process.platform])('the shortcut', () => {
     /** A start against its own settings file and desktop folder, beside a fake API, which it leaves be. */

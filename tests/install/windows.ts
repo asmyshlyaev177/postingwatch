@@ -172,7 +172,7 @@ export const getWindowsSeedFiles = (sshKey: string): Record<string, string> => (
  * A PowerShell script for `vm.run` that runs `script` in the logged-in desktop session, as a user's
  * own terminal would: a new console window with the user's unelevated token, and an environment
  * read fresh from the registry. SSH itself runs elevated and outside the desktop. The output streams
- * back as it comes; a UAC prompt fails the run at once, since a test has nobody to answer it. A
+ * back as it comes; a UAC prompt left open for 10 s fails the run, since a test has nobody to answer it. A
  * failed last program gives its exit code, which `-File` would turn into 0, and a script that did
  * not parse or threw gives 1.
  */
@@ -194,6 +194,7 @@ Register-ScheduledTask -TaskName $id -Action $action -Principal $principal | Out
 Start-ScheduledTask -TaskName $id
 $out = [Console]::OpenStandardOutput()
 $offset = 0
+$consentPolls = 0
 do {
   Start-Sleep -Seconds 2
   $finished = Test-Path $done
@@ -205,7 +206,9 @@ do {
     $stream.Dispose()
     $out.Flush()
   }
-  if (Get-Process consent -ErrorAction SilentlyContinue) {
+  # With the question turned off, Windows still runs consent.exe for a moment to say yes by itself.
+  $consentPolls = if (Get-Process consent -ErrorAction SilentlyContinue) { $consentPolls + 1 } else { 0 }
+  if ($consentPolls -ge 5) {
     Write-Output 'UAC_PROMPT: a program asked for administrator rights'
     exit 97
   }
@@ -228,4 +231,20 @@ export async function waitForDesktop(vm: Vm, timeoutMs: number): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 10_000));
   }
   throw new Error(`${vm.options.name}: no desktop with winget after ${timeoutMs / 1000} s`);
+}
+
+const BOOTED_AT = '(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks';
+
+/** Back once the desktop of a later boot is up. */
+export async function restartWindows(vm: Vm, timeoutMs: number): Promise<void> {
+  const readBoot = async () => (await vm.run(BOOTED_AT, { logName: 'wait' })).output.trim();
+  const before = await readBoot();
+  await vm.run('shutdown.exe /r /t 0', { logName: 'wait' });
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    const now = await readBoot();
+    if (/^\d+$/.test(now) && now !== before) return waitForDesktop(vm, deadline - Date.now());
+  }
+  throw new Error(`${vm.options.name}: no new boot after ${timeoutMs / 1000} s`);
 }

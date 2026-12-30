@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DIALOG_EXIT, inTerminal, waitForDesktop } from './macos.js';
-import { getRealFetchScript, parseReport, readRealSites, SETTINGS } from './real-fetch.js';
+import {
+  E2E_COMMAND,
+  getRealFetchScript,
+  parseReport,
+  readRealSites,
+  SETTINGS,
+} from './real-fetch.js';
 import {
   INSTALLER,
   publishWorkingTree,
@@ -98,7 +104,10 @@ true`;
         expect(run.code, tail(run)).not.toBe(DIALOG_EXIT);
         expect(run.code, tail(run)).toBe(0);
         // What `pnpm start` runs; built by the install, so the first start loads it at once.
-        expect((await vm.run('test -s ~/postingwatch/dist/postingwatch.mjs')).code, 'no bundle').toBe(0);
+        expect(
+          (await vm.run('test -s ~/postingwatch/dist/postingwatch.mjs')).code,
+          'no bundle',
+        ).toBe(0);
       },
       51 * MINUTE,
     );
@@ -160,7 +169,9 @@ true`;
         // macOS has no driver for a virtual GPU, so the CPU draws every page and there is no WebGL;
         // fewer files side by side keep the waits within their limits, as on Windows.
         const run = await vm.run(
-          inTerminal('cd ~/postingwatch && POSTINGWATCH_E2E_NO_GPU=1 pnpm test:e2e --maxWorkers 4'),
+          inTerminal(
+            `cd ~/postingwatch && POSTINGWATCH_E2E_NO_GPU=1 ${E2E_COMMAND} --maxWorkers 4`,
+          ),
           { timeoutMs: 50 * MINUTE, logName: 'e2e' },
         );
 

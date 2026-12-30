@@ -1,7 +1,10 @@
 # PostingWatch's browsers in a container: neko shows the X screen in a browser tab and the sidecar
 # launches Brave on it. Brave renders through ANGLE's GL backend, which on the dummy X server is
 # llvmpipe until the base image's VirtualGL sends EGL to the GPU (wrapper below).
-FROM ghcr.io/m1k1o/neko/nvidia-base:latest
+# VirtualGL comes with neko's NVIDIA base, which is built for amd64 alone. An arm64 computer, a Mac, takes
+# neko's plain base (browser-container.ts): its container gets no GPU to send EGL to.
+ARG BASE=nvidia-base
+FROM ghcr.io/m1k1o/neko/${BASE}:latest
 
 RUN set -eux; \
     apt-get update; \
@@ -17,7 +20,7 @@ RUN set -eux; \
         fonts-unfonts-core 'fonts-wqy-*' fonts-yrsa-rasa xfonts-intl-chinese xfonts-wqy; \
     curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
         https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg; \
-    echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg arch=amd64] https://brave-browser-apt-release.s3.brave.com/ stable main" \
+    echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://brave-browser-apt-release.s3.brave.com/ stable main" \
         > /etc/apt/sources.list.d/brave-browser-release.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends brave-browser; \
@@ -41,20 +44,23 @@ RUN set -eux; \
     grep -q 'Modes "1440x900_60.00"' /etc/neko/xorg.conf
 
 # Brave's usage reports stay off: P3A, the daily usage ping and crash reports. None changes what a page sees,
-# and with P3A off its notice bar no longer takes 56 px from every new window's page.
+# and with P3A off its notice bar no longer takes 56 px from every new window's page. The bar about nvidia
+# mode's --disable-gpu-sandbox took the same 56 px.
 COPY brave-policies.json /etc/brave/policies/managed/postingwatch.json
 COPY openbox.conf /etc/neko/supervisord/openbox.conf
 COPY openbox.xml /etc/neko/openbox.xml
-# On a volume, so the sidecar's packages resolve once rather than on every container start. Made here,
-# owned by neko, because a new volume copies the ownership of the folder it mounts over. .cache itself is
-# named too: made as root, Mesa could not create its shader cache there, and each Brave launch cost 3.1
-# CPU-seconds instead of 2.5 (2026-11-04).
+# Both are volumes: the sidecar's packages, so they resolve once rather than on every container start, and
+# the profiles where Podman runs in a virtual machine. Made here, owned by neko, because a new volume copies
+# the ownership of the folder it mounts over, and is root's where there is none. .cache itself is named too:
+# made as root, Mesa could not create its shader cache there, and each Brave launch cost 3.1 CPU-seconds
+# instead of 2.5 (2026-11-04).
 ENV UV_CACHE_DIR=/home/neko/.cache/uv
-RUN install -d -o neko -g neko /home/neko/.cache /home/neko/.cache/uv
+RUN install -d -o neko -g neko /home/neko/.cache /home/neko/.cache/uv /postingwatch/profiles
 
 # Without VirtualGL the GL backend lands on llvmpipe: the dummy X server has no DRI3. -d egl is the first
 # EGL device, the one render node in amd/intel mode and the GPU in nvidia mode.
 RUN set -eux; \
+    [ -x /usr/bin/vglrun ] || exit 0; \
     printf '#!/bin/sh\nexec /usr/bin/vglrun -d egl /opt/brave.com/brave/brave-browser "$@"\n' \
         > /usr/local/bin/brave-browser-vgl; \
     chmod 755 /usr/local/bin/brave-browser-vgl; \

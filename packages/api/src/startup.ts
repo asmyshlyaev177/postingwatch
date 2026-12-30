@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { spawnNodeChild } from '@postingwatch/core/child-process';
 import { config, settingsFile } from '@postingwatch/core/config';
 import { closeDb, getDb, vacuumIfDue } from '@postingwatch/core/db';
@@ -6,7 +7,7 @@ import { log } from '@postingwatch/core/debug';
 import { backfillGhosts, rejudgeGhosts } from '@postingwatch/core/ghost';
 import { repoRoot } from '@postingwatch/core/paths';
 import { recoverProcessing } from '@postingwatch/core/queue';
-import { ensureSettingsFile } from '@postingwatch/core/settings';
+import { writeSettings } from '@postingwatch/core/settings';
 import { claimStore } from '@postingwatch/core/store-lock';
 import { backup } from './housekeeping.js';
 
@@ -26,9 +27,17 @@ function claimStoreOrExit(): void {
 }
 
 // The defaults apply whether or not the file exists, so failing to write it is no reason to stop.
-function writeSettingsFileIfMissing(): void {
+async function writeSettingsFileIfMissing(): Promise<void> {
+  if (fs.existsSync(settingsFile)) return;
   try {
-    if (ensureSettingsFile()) log(`[settings] wrote ${settingsFile} with the defaults`);
+    // Picked once and stored, so a GPU or Podman that goes missing later is reported, not worked
+    // around with the desktop's browser, which holds none of the container's logins.
+    const { resolveContainerMode } = await import('@postingwatch/fetcher/browser-container-deps');
+    const browserContainer = await resolveContainerMode();
+    writeSettings({ browserContainer });
+    log(
+      `[settings] wrote ${settingsFile} with the defaults, BROWSER_CONTAINER ${browserContainer}`,
+    );
   } catch (err) {
     log(`[settings] could not write ${settingsFile}: ${describeError(err)}`, 'error');
   }
@@ -98,9 +107,9 @@ async function upkeepInChild(signal: AbortSignal): Promise<void> {
 }
 
 /** Before the server listens, in this order: both are quick, and a refused API must touch nothing. */
-export function prepareStore(): void {
+export async function prepareStore(): Promise<void> {
   claimStoreOrExit();
-  writeSettingsFileIfMissing();
+  await writeSettingsFileIfMissing();
 }
 
 /** After the server listens: the upkeep, then the recovery once the child has let go of the store. */

@@ -1,6 +1,6 @@
-// `pnpm start`: a fresh clone to a running API on any OS. A first run adds the shortcut; every run
-// installs uv and the sidecar's packages, rebuilds stale bundles and runs the API unless one answers.
-// `--open` shows the dashboard; `--prepare` stops before the API, as the installers' last step.
+// `pnpm start`: a fresh clone to a running API on any OS, with uv, stale bundles and a first run's
+// shortcut on the way. `--open` shows the dashboard. The installers use `--prepare`, which stops before
+// the API, and `--container-mode`, which only prints where the browsers will run.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -72,12 +72,30 @@ async function prepare(): Promise<boolean> {
   return isSidecarReady && areBundlesBuilt;
 }
 
+/** The browser container's image, built by the installer so that the first fetch does not wait on it.
+ *  A failure warns only: the API builds it again at its next start. */
+async function prepareBrowserImage(): Promise<void> {
+  // Imported in place, as in openBrowserContainerView.
+  const { resolveContainerMode } = await import('@postingwatch/fetcher/browser-container-deps');
+  if ((await resolveContainerMode()) === 'off') return;
+  const { buildBrowserImageInTerminal } = await import('@postingwatch/fetcher/browser-container');
+  say("building the browser container's image; the first build downloads about 2 GB");
+  try {
+    await buildBrowserImageInTerminal();
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    say(`WARNING: the image did not build, and the next start tries again: ${reason}`);
+  }
+}
+
 /** Routes postingwatch.localhost to this API through a shared portless proxy, one on 1355 for every
  *  project's .localhost names; returns the proxy's port, or null when it could not be set up. */
 function registerPortless(url: string, port: number): string | null {
   // portless dials 127.0.0.1, where an API bound to one LAN address or to ::1 is not listening.
   if (!url.startsWith('http://127.0.0.1:')) {
-    say('WARNING: PORTLESS needs API_HOST at 127.0.0.1 or 0.0.0.0; no postingwatch.localhost this time');
+    say(
+      'WARNING: PORTLESS needs API_HOST at 127.0.0.1 or 0.0.0.0; no postingwatch.localhost this time',
+    );
     return null;
   }
   // Plain HTTP on 1355: under 1024 portless asks for sudo, and HTTPS adds a CA to the trust store.
@@ -187,16 +205,37 @@ async function openBrowserContainerView(): Promise<void> {
   openInDefaultBrowser(container.getBrowserViewUrl());
 }
 
+/** Before a first start picks where the browsers run: a new Podman on macOS or Windows has no virtual
+ *  machine yet, and without one the pick is the desktop. */
+async function makePodmanMachine(): Promise<void> {
+  const { isContainerModePicked } = await import('@postingwatch/fetcher/browser-container-deps');
+  const container = await import('@postingwatch/fetcher/browser-container');
+  if (isContainerModePicked() || !container.hasPodmanMachine()) return;
+  await container.createPodmanMachine().catch((err: unknown) => {
+    const reason = err instanceof Error ? err.message : String(err);
+    say(`WARNING: Podman has no virtual machine, so the browsers open on this desktop: ${reason}`);
+  });
+}
+
+/** For the installer, which installs Brave where the browsers will not run in the container. */
+async function printContainerMode(): Promise<void> {
+  const { resolveContainerMode } = await import('@postingwatch/fetcher/browser-container-deps');
+  await makePodmanMachine();
+  console.log(await resolveContainerMode());
+}
+
 export async function main(): Promise<void> {
+  if (process.argv.includes('--container-mode')) return printContainerMode();
   const shouldOpenDashboard = process.argv.includes('--open');
   // The run that finds no settings.jsonc is the install, so the shortcut is added once, here; the
   // API writes the file itself once it holds the store.
   const isFirstRun = !fs.existsSync(settingsFile);
   const shortcut = isFirstRun ? createDesktopShortcut() : null;
   if (shortcut) say(`added ${shortcut}: it starts PostingWatch and opens the dashboard`);
+  await makePodmanMachine();
   if (process.argv.includes('--prepare')) {
     process.exitCode = (await prepare()) ? 0 : 1;
-    return;
+    return prepareBrowserImage();
   }
   const { config } = await import('@postingwatch/core/config');
   const url = getLocalApiUrl(config.api.host, config.api.port);

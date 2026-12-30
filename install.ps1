@@ -1,6 +1,7 @@
 # PostingWatch's Windows installer: `irm <url>/install.ps1 | iex` in PowerShell, or
 # `powershell -ExecutionPolicy Bypass -File install.ps1` in a checkout. Everything installs for this
-# user only, so nothing asks for administrator rights, and a rerun installs nothing that is there.
+# user only but WSL, the part of Windows Podman runs in, which asks for administrator rights and a
+# restart where it is missing. A rerun installs nothing that is there.
 # Keep this file ASCII: Windows PowerShell 5.1 reads a script without a BOM as ANSI.
 
 # A script block, so `iex` leaves none of these variables or settings behind in the user's session.
@@ -38,12 +39,13 @@
     $env:Path = [Environment]::ExpandEnvironmentVariables("$machine;$user")
   }
 
-  function Install-WithWinget([string]$Id, [string]$Name) {
+  # $Scope is empty for a package whose manifest names none, which winget then refuses to match.
+  function Install-WithWinget([string]$Id, [string]$Name, [string[]]$Scope = @('--scope', 'user')) {
     if (-not (Has winget)) {
       throw "winget is missing, so $Name cannot install. Get App Installer from the Microsoft Store, or install $Name yourself, then run this again."
     }
     Say "Installing $Name with winget, for this user only"
-    winget install --exact --id $Id --scope user --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
+    winget install --exact --id $Id @Scope --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
     Assert-Exit "winget install $Id"
     Update-SessionPath
   }
@@ -92,6 +94,69 @@
       if (-not $brave) { throw 'Brave did not install; get it from https://brave.com/download/ and run this again' }
     }
     Say "Brave: $brave"
+  }
+
+  # What BROWSER_CONTAINER says, in the shell or in the settings of an install being updated; a new
+  # install takes the container wherever the processor can run WSL's virtual machine.
+  function Test-WantsContainer([string]$Checkout) {
+    if ($env:BROWSER_CONTAINER) { return $env:BROWSER_CONTAINER -ne 'off' }
+    $settings = Join-Path $Checkout 'settings.jsonc'
+    if (Test-Path -LiteralPath $settings) {
+      return [bool](Select-String -LiteralPath $settings -Pattern '^\s*"BROWSER_CONTAINER":\s*"software"' -Quiet)
+    }
+    # The firmware's answer reads false once a hypervisor runs on it.
+    (Get-CimInstance Win32_ComputerSystem).HypervisorPresent -or
+      (Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled
+  }
+
+  # Every Windows 11 has a wsl.exe, which only offers to install WSL until it is there, and the service
+  # that runs virtual machines comes with the restart after it.
+  function Test-Wsl {
+    $ErrorActionPreference = 'Continue'
+    wsl.exe --version *> $null
+    $LASTEXITCODE -eq 0 -and [bool](Get-Service vmcompute -ErrorAction SilentlyContinue)
+  }
+
+  # Runs this installer again when the user next signs in, in a window that stays open.
+  function Register-Resume([string]$Checkout) {
+    # Windows takes no RunOnce command over 260 characters, so the folder is named once.
+    $command = "cd '$($Checkout.Replace("'", "''"))'; `$env:POSTINGWATCH_DIR = `$pwd; `$env:POSTINGWATCH_RESUMED = 1; .\install.ps1"
+    $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+    if (-not (Test-Path $runOnce)) { New-Item $runOnce -Force | Out-Null }
+    Set-ItemProperty $runOnce -Name PostingWatch -Value "powershell.exe -NoExit -ExecutionPolicy Bypass -Command `"$command`""
+  }
+
+  # 'ready', 'restart' once Windows must restart first, or 'failed', when the browsers run on the desktop.
+  function Install-Wsl([string]$Checkout) {
+    if (Test-Wsl) { return 'ready' }
+    if ($env:POSTINGWATCH_RESUMED -eq '1') { return 'failed' }
+    Say 'Installing WSL, the part of Windows that runs the browser container (Windows asks for your permission)'
+    try {
+      $setup = Start-Process wsl.exe -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait -PassThru
+    } catch {
+      Warn "WSL was not installed: $($_.Exception.Message)"
+      return 'failed'
+    }
+    if (Test-Wsl) { return 'ready' }
+    if ($setup.ExitCode -ne 0) {
+      Warn "WSL did not install (exit $($setup.ExitCode))"
+      return 'failed'
+    }
+    Register-Resume $Checkout
+    'restart'
+  }
+
+  function Install-Podman {
+    if (-not (Has podman)) {
+      Install-WithWinget 'Podman.CLI' "Podman, which runs PostingWatch's browsers in a container," @()
+    }
+    Say "Podman: $(podman --version)"
+  }
+
+  # The app decides, by the checks it makes on a first start: they also start Podman's virtual machine.
+  function Test-ContainerReady {
+    $mode = pnpm --silent start --container-mode | ForEach-Object { Write-Host $_; $_ } | Select-Object -Last 1
+    $LASTEXITCODE -eq 0 -and $mode -ne 'off'
   }
 
   function Test-PostingWatchCheckout([string]$Path) {
@@ -236,13 +301,29 @@
   }
 
   if ($env:OS -ne 'Windows_NT') { throw 'this installer is for Windows; see the README for Linux and macOS' }
-  Install-Brave
   $checkout = Get-Checkout
   Set-Location $checkout
+  # Before the long steps, so Windows asks while someone is still watching.
+  $wsl = if (Test-WantsContainer $checkout) { Install-Wsl $checkout } else { 'failed' }
+  if ($wsl -eq 'restart') {
+    Say 'Restart Windows to finish: the install goes on by itself once you sign in again'
+    return
+  }
+  if ($wsl -eq 'ready') {
+    try { Install-Podman } catch {
+      Warn "Podman was not installed, so the browsers open on this desktop: $($_.Exception.Message)"
+      $wsl = 'failed'
+    }
+  }
+  if ($wsl -ne 'ready') { Install-Brave }
   Install-Pnpm
   Say "Installing PostingWatch's packages"
   pnpm install --frozen-lockfile
   Assert-Exit 'pnpm install'
+  if ($wsl -eq 'ready' -and -not (Test-ContainerReady)) {
+    Warn 'the browser container cannot run here, so the browsers open on this desktop'
+    Install-Brave
+  }
   Say 'Building PostingWatch and its dashboard, and installing the browser sidecar'
   pnpm start --prepare
   Assert-Exit 'pnpm start --prepare'

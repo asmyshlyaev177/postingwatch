@@ -58,9 +58,10 @@ function makePageClient(targetId: string) {
 }
 
 vi.mock('chrome-remote-interface', () => {
+  const BROWSER_PATH = '/devtools/browser/B1';
   const CDP = (opts: { target?: string }) =>
     Promise.resolve(
-      opts.target
+      opts.target && opts.target !== BROWSER_PATH
         ? makePageClient(opts.target)
         : {
             Target: {
@@ -71,6 +72,7 @@ vi.mock('chrome-remote-interface', () => {
     );
   // connectCdp fetches the protocol description once; these fake clients ignore it.
   CDP.Protocol = () => Promise.resolve({ domains: [] });
+  CDP.Version = async () => ({ webSocketDebuggerUrl: `ws://127.0.0.1${BROWSER_PATH}` });
   CDP.New = vi.fn().mockResolvedValue({ id: 'fallback' });
   CDP.List = vi.fn().mockResolvedValue([]);
   CDP.Close = vi.fn(({ id }: { id: string }) => {

@@ -102,14 +102,6 @@ export function reloadSettings(): void {
   log(`[settings] ${settingsFile} does not parse; keeping the settings in use`, 'warn');
 }
 
-/** Seeds settings.jsonc when it is missing, so a fresh install has every key, the job
- *  sites included, to read and edit. False when the file was already there. */
-export function ensureSettingsFile(): boolean {
-  if (fs.existsSync(settingsFile)) return false;
-  saveFile(seedFile());
-  return true;
-}
-
 const EDIT_FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
 
 const KEY_ORDER = Object.values(ENV_KEYS);
@@ -191,7 +183,8 @@ function assertSecretsKeepTheirAddress(clean: SettingsUpdate): void {
   );
 }
 
-/** Persist to settings.jsonc, then apply to the running process. */
+/** Persist to settings.jsonc, then apply to the running process. A missing file is written whole, with
+ *  every key, the job sites included, to read and edit. */
 export function writeSettings(update: SettingsUpdate): SettingsView {
   // Parsed and guarded here rather than only at the route: a bad value would
   // otherwise reach the file and the live config through any other caller.

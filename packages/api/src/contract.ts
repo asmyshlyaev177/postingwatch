@@ -125,9 +125,9 @@ export const fetchSchedule = z.object({
 
 /** What the browser container needs from this machine, one row per thing checked. */
 export const containerCheck = z.object({
-  id: z.enum(['platform', 'docker-cli', 'docker-daemon', 'gpu', 'disk', 'uid']),
-  /** warn does not stop a build; missing does. */
-  status: z.enum(['ok', 'warn', 'missing']),
+  id: z.enum(['platform', 'podman', 'machine', 'subuid', 'gpu', 'disk']),
+  /** One missing stops the build. */
+  status: z.enum(['ok', 'missing']),
   title: z.string(),
   /** What was found, e.g. the error docker printed. */
   detail: z.string().nullable(),

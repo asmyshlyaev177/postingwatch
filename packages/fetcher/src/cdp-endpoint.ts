@@ -15,8 +15,9 @@ import {
   CONTAINER_BRAVE_BINARY,
   getContainerBrowserArgs,
   isContainerMode,
+  toContainerPath,
 } from './browser-container.js';
-import { listTargets, resetTabsAt } from './tab.js';
+import { listTargets, readBrowserId, resetTabsAt } from './tab.js';
 import { AUDIO_EXTENSION_DIR } from './anti-bot/sound.js';
 import {
   BROWSER_WINDOW_CLASS,
@@ -147,16 +148,17 @@ async function launchSearchBrowser(): Promise<{ host: string; port: number }> {
   return endpoint;
 }
 
-/**
- * SeleniumBase picks the port, so a running browser leaves no address anywhere
- * — and relaunching over a profile it still holds is refused, not retried into
- * success. This file is the only record of it that outlives the run.
- */
+/** The one record of a browser that outlives its run: SeleniumBase picks the port, and a relaunch over a
+ *  profile still held is refused. It names the browser too, as the next one can get a freed port. */
 const endpointFile = (userDataDir: string): string => path.join(userDataDir, '.postingwatch-cdp');
 
-function rememberEndpoint(userDataDir: string, endpoint: CdpEndpoint): void {
+async function rememberEndpoint(userDataDir: string, endpoint: CdpEndpoint): Promise<void> {
   try {
-    fs.writeFileSync(endpointFile(userDataDir), `${endpoint.host}:${endpoint.port}`, 'utf-8');
+    const browserId = await readBrowserId(endpoint.host, endpoint.port);
+    // Podman's virtual machine keeps the profile itself in a volume, so no browser made this folder.
+    fs.mkdirSync(userDataDir, { recursive: true });
+    const record = `${endpoint.host}:${endpoint.port} ${browserId}`;
+    fs.writeFileSync(endpointFile(userDataDir), record, 'utf-8');
   } catch (err) {
     log(`[browser] could not record the endpoint: ${String(err)}`, 'debug');
   }
@@ -171,9 +173,11 @@ async function recordedEndpoint(userDataDir: string): Promise<CdpEndpoint | unde
   } catch {
     return undefined; // never launched from this profile, or it was cleaned out
   }
-  const [host, portText] = record.split(':');
+  const [address = '', browserId] = record.split(' ');
+  const [host, portText] = address.split(':');
   const port = Number(portText);
   if (!host || !port || !(await isListening(host, port))) return undefined;
+  if ((await readBrowserId(host, port).catch(() => null)) !== browserId) return undefined;
   log(`[browser] adopting the browser already on ${path.basename(userDataDir)}`);
   return { host, port };
 }
@@ -235,22 +239,6 @@ export async function resolveCdpEndpoint(): Promise<CdpEndpoint> {
   resolvedHost = endpoint.host;
   resolvedPort = endpoint.port;
   return endpoint;
-}
-
-/**
- * Brave reopens the last session's tabs at launch, and SeleniumBase replaces
- * Default/Preferences before every launch, so no pref can stop it. See CLAUDE.md.
- */
-function clearSavedSession(userDataDir: string): void {
-  try {
-    fs.rmSync(path.join(userDataDir, 'Default', 'Sessions'), { recursive: true, force: true });
-  } catch (err) {
-    // Warned, because the tabs this profile held come back and pile up.
-    log(
-      `[browser] could not clear the saved session of ${userDataDir}: ${err instanceof Error ? err.message : String(err)}`,
-      'warn',
-    );
-  }
 }
 
 interface LaunchOptions {
@@ -341,6 +329,8 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   const launchedClass = config.windowClass || windowClass;
   if (launchedClass) args.push(`--class=${launchedClass}`);
 
+  // The container has these folders and the profile at paths of its own.
+  const toBrowserPath = isContainerMode() ? toContainerPath : (hostPath: string) => hostPath;
   // Populate data/extensions/<id>/ with: pnpm install-extensions
   const extRoot = path.join(config.dataDir, 'extensions');
   const extDirs = fs.existsSync(extRoot)
@@ -350,7 +340,8 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
         .filter((d) => fs.existsSync(path.join(d, 'manifest.json')))
     : [];
   // Always loaded: it keeps the browser muted outside a captcha (anti-bot/sound.ts).
-  args.push(`--load-extension=${[AUDIO_EXTENSION_DIR, ...extDirs].join(',')}`);
+  const extensions = [AUDIO_EXTENSION_DIR, ...extDirs].map(toBrowserPath);
+  args.push(`--load-extension=${extensions.join(',')}`);
 
   const placement = await getPlacement(profile, userDataDir);
   args.push(...placement.args);
@@ -360,13 +351,17 @@ async function launchVisibleBrowser(opts: LaunchOptions): Promise<CdpEndpoint> {
   args.push('--use-gl=angle');
   args.push(placement.startupArg);
 
-  // Restored tabs reload their pages before any reset can close them, and a
-  // mid-sweep rotation runs no reset at all, so every launch starts blank.
-  clearSavedSession(userDataDir);
   log(`[browser] launching ${binary} on ${userDataDir} via the SeleniumBase sidecar`);
   const { windowFile } = placement;
-  const endpoint = await launchBrowser({ profile, userDataDir, binary, args, windowFile });
-  rememberEndpoint(userDataDir, endpoint);
+  const browserDataDir = toBrowserPath(userDataDir);
+  const endpoint = await launchBrowser({
+    profile,
+    userDataDir: browserDataDir,
+    binary,
+    args,
+    windowFile,
+  });
+  await rememberEndpoint(userDataDir, endpoint);
   return endpoint;
 }
 

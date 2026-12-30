@@ -2,9 +2,8 @@ packages:
   - packages/*
   - scripts/llm-bench
   - tests/e2e/fixture-app
-# Scripts run in pnpm's bash-like shell on every OS: cmd.exe, the Windows default, cannot run
-# `VAR=$(cmd) tsx ...`.
-shellEmulator: true
+# No shellEmulator: with it pnpm on Windows quits at Ctrl+C, which kills the API before it can stop the
+# browser container. So each script must run in cmd.exe as well as in sh.
 allowBuilds:
   # Its npm package carries a binary for every OS, so its node-gyp step only fails where no
   # compiler is installed, as on a fresh Windows.

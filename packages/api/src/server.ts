@@ -354,7 +354,7 @@ export function createApp(hooks: ServerHooks = {}, options: { isStarting?: boole
 
   const CONTAINER_OFF_ERROR = 'The browser container is off; pick a GPU in Settings first.';
 
-  // JSON only, like the run control: a first build downloads ~5 GB.
+  // JSON only, like the run control: a first build downloads ~2 GB.
   app.post('/api/browser-container/build', (req, res) => {
     if (!requireJson(req, res)) return;
     if (config.browserContainer === 'off') {

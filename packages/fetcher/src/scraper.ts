@@ -632,7 +632,7 @@ function groupSerialEntries(sites: SiteConfig[]): SiteConfig[][] {
 export async function runAllSites(sites: SiteConfig[]): Promise<FetchResult[]> {
   fs.mkdirSync(config.dataDir, { recursive: true });
 
-  // The resolver's own message names the fix (install Brave, BROWSER_PATH, Docker for BROWSER_CONTAINER).
+  // The resolver's own message names the fix (install Brave, BROWSER_PATH, Podman for BROWSER_CONTAINER).
   await resolveCdpEndpoint().catch((err: unknown) => {
     const reason = err instanceof Error ? err.message : String(err);
     throw new Error(`Cannot reach or launch a browser: ${reason}`, { cause: err });

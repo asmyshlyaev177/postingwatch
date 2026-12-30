@@ -18,24 +18,23 @@ function Muted({ children }: { children: React.ReactNode }) {
   return <p className="text-[11px] leading-snug text-muted-foreground">{children}</p>;
 }
 
-function CheckItem({ check, withFix }: { check: ContainerCheck; withFix: boolean }) {
+function CheckItem({ check }: { check: ContainerCheck }) {
   return (
     <li className="space-y-1">
       <p className="text-xs font-medium text-foreground">{check.title}</p>
       {check.detail && (
         <p className="break-all font-mono text-[11px] text-muted-foreground">{check.detail}</p>
       )}
-      {withFix && check.fix && <pre className={MONO_BOX}>{check.fix}</pre>}
+      {check.fix && <pre className={MONO_BOX}>{check.fix}</pre>}
     </li>
   );
 }
 
-function CheckList({ checks, withFix = true }: { checks: ContainerCheck[]; withFix?: boolean }) {
-  if (checks.length === 0) return null;
+function CheckList({ checks }: { checks: ContainerCheck[] }) {
   return (
     <ul className="space-y-3">
       {checks.map((check) => (
-        <CheckItem key={check.id} check={check} withFix={withFix} />
+        <CheckItem key={check.id} check={check} />
       ))}
     </ul>
   );
@@ -129,7 +128,7 @@ function AgentPrompt({ prompt }: { prompt: string }) {
 }
 
 function Missing({ status }: ViewProps) {
-  const problems = status.checks.filter((c) => c.status !== 'ok');
+  const problems = status.checks.filter((c) => c.status === 'missing');
   const found = status.checks.filter((c) => c.status === 'ok').map((c) => c.title);
   return (
     <div className="space-y-4">
@@ -155,23 +154,13 @@ function Building({ status }: ViewProps) {
   return (
     <div className="space-y-2">
       <Muted>
-        Building the browser image. The first build downloads about 5 GB and can take several
+        Building the browser image. The first build downloads about 2 GB and can take several
         minutes.
         {status.startedAt !== null && (
           <span className="tabular-nums"> Running for {elapsedOf(status.startedAt, now)}.</span>
         )}
       </Muted>
       <LogTail log={status.log} />
-    </div>
-  );
-}
-
-function Ready({ status }: ViewProps) {
-  const warnings = status.checks.filter((c) => c.status === 'warn');
-  return (
-    <div className="space-y-3">
-      <Muted>Browser image ready.</Muted>
-      <CheckList checks={warnings} withFix={false} />
     </div>
   );
 }
@@ -191,7 +180,7 @@ const VIEWS: Record<Status['state'], (props: ViewProps) => React.ReactNode> = {
   checking: () => <Muted>Checking this machine…</Muted>,
   missing: Missing,
   building: Building,
-  ready: Ready,
+  ready: () => <Muted>Browser image ready.</Muted>,
   failed: Failed,
 };
 

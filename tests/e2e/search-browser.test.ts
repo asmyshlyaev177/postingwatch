@@ -16,6 +16,7 @@ import {
   quietEnv,
   removeProfileOnceClosed,
   removeStoppedDir,
+  waitFor,
 } from './harness.js';
 
 // Chrome writes a navigation into the session file a few seconds after it
@@ -172,7 +173,13 @@ describe('two sites reading on the search browser at once', () => {
     const [a, b] = await Promise.all([first, second]);
     expect(a.links).toEqual(['/first']);
     expect(b.links).toEqual(['/second']);
-    expect(await openTabs(endpoint.getSearchProfileDir())).toEqual(['about:blank']);
+    // Brave answers a close before the tab leaves its list: 11 of 100 were still in it (2026-12-29).
+    const tabs = await waitFor(
+      () => openTabs(endpoint.getSearchProfileDir()),
+      (open) => open.length === 1,
+      5_000,
+    );
+    expect(tabs).toEqual(['about:blank']);
   });
 
   // A rotation relaunches the browser, which killed the other site's tab mid-read.

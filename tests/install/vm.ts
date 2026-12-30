@@ -268,6 +268,8 @@ export class Vm {
         logFile.end(`[exit ${code}]\n`);
         resolve({ code, output });
       });
+      // A guest still booting refuses the connection before ssh reads the command; the exit code says so.
+      ssh.stdin.on('error', () => undefined);
       ssh.stdin.end(command);
     });
   }

@@ -24,8 +24,7 @@ const { DEFAULT_PRESCREEN_PROMPT } = await import('#src/prescreen-prompt.js');
 const { getSiteLines } = await import('#src/job-site-lines.js');
 const { getLlmConn } = await import('#src/llm.js');
 const { log } = await import('#src/debug.js');
-const { ensureSettingsFile, readSettings, reloadSettings, writeSettings } =
-  await import('#src/settings.js');
+const { readSettings, reloadSettings, writeSettings } = await import('#src/settings.js');
 const { SETTINGS } = await import('#src/settings-registry.js');
 const { settingsUpdate } = await import('#src/settings-schema.js');
 
@@ -367,7 +366,7 @@ describe.skipIf(process.platform === 'win32')('the settings file on disk', () =>
   const mode = () => fs.statSync(files.settings).mode & 0o777;
 
   it('is readable by its owner only, seeded or saved', () => {
-    ensureSettingsFile();
+    writeSettings({ browserContainer: 'off' });
     expect(mode()).toBe(0o600);
 
     fs.chmodSync(files.settings, 0o644);
@@ -450,7 +449,7 @@ describe('reloadSettings', () => {
   });
 });
 
-describe('ensureSettingsFile', () => {
+describe('a save with no file yet, as a first start makes', () => {
   // A save above put its JOB_SITES and AREAS into the process, as a save does.
   beforeEach(() => {
     delete process.env.JOB_SITES;
@@ -458,27 +457,20 @@ describe('ensureSettingsFile', () => {
     rebuildConfig();
   });
 
-  it('seeds a missing file with every key, the default job sites a line each', () => {
-    expect(ensureSettingsFile()).toBe(true);
+  it('writes every key, the default job sites a line each, with the saved value in place', () => {
+    writeSettings({ browserContainer: 'amd' });
 
     const text = fs.readFileSync(files.settings, 'utf8');
+    expect(read().BROWSER_CONTAINER).toBe('amd');
     expect(read().JOB_SITES).toEqual(DEFAULT_JOB_SITES.split('\n'));
     expect(text).toContain('// Listing pages the fetcher walks, one per line.');
     expect(text).toContain('// Ignore postings older than');
   });
 
-  it('leaves a file that is already there as it is', () => {
-    writeSettings({ maxAgeDays: 9 });
-    const before = fs.readFileSync(files.settings, 'utf8');
-
-    expect(ensureSettingsFile()).toBe(false);
-    expect(fs.readFileSync(files.settings, 'utf8')).toBe(before);
-  });
-
   // A fresh install saves them back unchanged on its first save; a line the check
   // refused would turn that save into a 400.
   it('seeds default areas that a save accepts as they are', () => {
-    ensureSettingsFile();
+    writeSettings({ browserContainer: 'off' });
     expect(read().AREAS).toEqual(DEFAULT_AREAS.split('\n'));
     expect(() => writeSettings({ areas: readSettings().areas })).not.toThrow();
   });

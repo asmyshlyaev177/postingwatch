@@ -1,6 +1,7 @@
 /**
  * What `BROWSER_CONTAINER` needs from this machine, checked before the image is built, with a fix
- * for each thing missing and one prompt for an AI coding agent covering all of them.
+ * for each thing missing and one prompt for an AI coding agent covering all of them. A first start
+ * picks its default with the same checks.
  */
 
 import { execFile } from 'node:child_process';
@@ -8,12 +9,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import type { ContainerCheck } from '@postingwatch/api/contract';
 import type { BrowserContainerMode } from '@postingwatch/core/browser-container-modes';
-import { config } from '@postingwatch/core/config';
+import { config, settingsFile } from '@postingwatch/core/config';
 import {
   findRenderNode,
+  hasPodmanMachine,
   isImageCurrent,
   listRenderNodeVendors,
   RENDER_NODE_VENDORS,
+  startPodmanMachine,
 } from './browser-container.js';
 
 export type GpuMode = Exclude<BrowserContainerMode, 'off'>;
@@ -31,20 +34,19 @@ export interface DepsProbes {
   runCommand: (cmd: string, args: string[]) => Promise<CommandResult>;
   sysfsRoot: string;
   getFreeBytes: (dir: string) => Promise<number>;
-  uid: number | undefined;
   user: string;
   isImageBuilt: () => Promise<boolean>;
+  startMachine: () => Promise<void>;
+  home: string;
 }
 
 export interface MachineInfo {
   osName: string;
   user: string;
-  uid: number | undefined;
 }
 
-const CONTAINER_UID = 1000;
-// The image is ~6 GB once built, and the layers it downloads sit beside it while it unpacks.
-const DISK_NEEDED_BYTES = 8e9;
+// The image, Podman's copy of it under the user's ids, and the layers it downloads while they unpack.
+const DISK_NEEDED_BYTES = 10e9;
 const COMMAND_TIMEOUT_MS = 15_000;
 
 const runCommand = (cmd: string, args: string[]): Promise<CommandResult> =>
@@ -74,9 +76,10 @@ export const realProbes: DepsProbes = {
   runCommand,
   sysfsRoot: '/sys/class/drm',
   getFreeBytes,
-  uid: process.getuid?.(),
   user: os.userInfo().username,
   isImageBuilt: () => isImageCurrent(),
+  startMachine: startPodmanMachine,
+  home: os.homedir(),
 };
 
 // ── The distribution, for the install commands ──────────────────────────────
@@ -109,7 +112,7 @@ function getDistro(osRelease: string | null): Distro {
 export function getMachineInfo(probes: DepsProbes = realProbes): MachineInfo {
   const fields = parseOsRelease(probes.readOsRelease());
   const osName = fields.PRETTY_NAME ?? fields.NAME ?? probes.platform;
-  return { osName, user: probes.user, uid: probes.uid };
+  return { osName, user: probes.user };
 }
 
 // ── One check each ──────────────────────────────────────────────────────────
@@ -132,56 +135,81 @@ const missing = (
 ): ContainerCheck => ({ id, status: 'missing', title, detail, fix });
 
 const TITLES = {
-  platform: 'Linux',
-  'docker-cli': 'Docker is installed',
-  'docker-daemon': 'Docker is running and usable without sudo',
+  platform: 'Linux, which a GPU in the container needs',
+  podman: 'Podman is installed',
+  machine: "Podman's virtual machine runs",
+  subuid: 'Your user has a range of user ids for containers',
   disk: 'Free disk space for the image',
-  uid: 'Your user id matches the container user',
 } as const;
 
-const DOCKER_INSTALL: Record<Distro, string> = {
-  arch: 'sudo pacman -S docker',
-  debian:
-    "sudo apt install docker.io\nOr use Docker's own packages: https://docs.docker.com/engine/install/",
-  fedora: 'sudo dnf install moby-engine',
-  other: 'Follow https://docs.docker.com/engine/install/ for your distribution.',
+const PODMAN_INSTALL: Record<Distro, string> = {
+  arch: 'sudo pacman -S podman',
+  debian: 'sudo apt install podman',
+  fedora: 'sudo dnf install podman',
+  other: 'Follow https://podman.io/docs/installation for your distribution.',
 };
 
-const START_DOCKER = 'Start Docker now and at every boot:\nsudo systemctl enable --now docker';
-const JOIN_DOCKER_GROUP =
-  'Let your user run Docker without sudo:\nsudo usermod -aG docker $USER\n' +
-  'Then log out and back in.\n' +
-  'Members of the docker group can control Docker, which gives them root on this machine.';
+// The first release whose keep-id takes a uid, which is what keeps the profiles yours.
+const PODMAN_MIN = { major: 4, minor: 3 };
 
 function getPlatformCheck(platform: NodeJS.Platform): ContainerCheck {
   if (platform === 'linux') return ok('platform', TITLES.platform, 'linux');
   const fix =
-    'Container mode needs Linux: it hands the GPU to the container through /dev/dri or the NVIDIA runtime.\n' +
-    'Set the browser container back to off in Settings, Main, Browser.';
+    'Only Linux hands its GPU to a container. In Settings, Main, Browser, pick the container without a GPU.';
   return missing('platform', TITLES.platform, `This machine runs ${platform}.`, fix);
 }
 
-async function checkDockerCli(probes: DepsProbes): Promise<ContainerCheck> {
-  const result = await probes.runCommand('docker', ['--version']);
-  if (result.code === 0) return ok('docker-cli', TITLES['docker-cli'], firstLine(result.stdout));
-  const detail = result.code === null ? 'docker was not found on PATH.' : firstLine(result.stderr);
-  const install = DOCKER_INSTALL[getDistro(probes.readOsRelease())];
-  const fix = `Install Docker Engine:\n${install}\n${START_DOCKER}\n${JOIN_DOCKER_GROUP}`;
-  return missing('docker-cli', TITLES['docker-cli'], detail, fix);
+function isPodmanNewEnough(version: string): boolean {
+  const [major = 0, minor = 0] = (/(\d+)\.(\d+)/.exec(version) ?? []).slice(1).map(Number);
+  return major > PODMAN_MIN.major || (major === PODMAN_MIN.major && minor >= PODMAN_MIN.minor);
 }
 
-function getDaemonFix(stderr: string): string {
-  if (/permission denied/i.test(stderr)) return JOIN_DOCKER_GROUP;
-  if (/Cannot connect to the Docker daemon/i.test(stderr)) return START_DOCKER;
-  return `Docker answered with an error. See how it runs with:\nsudo systemctl status docker\n${START_DOCKER}`;
+async function checkPodman(probes: DepsProbes): Promise<ContainerCheck> {
+  const result = await probes.runCommand('podman', ['--version']);
+  const install = hasPodmanMachine(probes.platform)
+    ? "Run PostingWatch's installer again, or follow https://podman.io/docs/installation."
+    : PODMAN_INSTALL[getDistro(probes.readOsRelease())];
+  if (result.code !== 0) {
+    const detail =
+      result.code === null ? 'podman was not found on PATH.' : firstLine(result.stderr);
+    return missing('podman', TITLES.podman, detail, `Install Podman:\n${install}`);
+  }
+  const version = firstLine(result.stdout);
+  if (isPodmanNewEnough(version)) return ok('podman', TITLES.podman, version);
+  const fix =
+    `PostingWatch needs Podman ${PODMAN_MIN.major}.${PODMAN_MIN.minor} or newer. Upgrade it, or your system if it has no newer one:\n` +
+    install;
+  return missing('podman', TITLES.podman, version, fix);
 }
 
-async function checkDockerDaemon(probes: DepsProbes): Promise<ContainerCheck> {
-  const result = await probes.runCommand('docker', ['version', '--format', '{{.Server.Version}}']);
-  const title = TITLES['docker-daemon'];
-  if (result.code === 0) return ok('docker-daemon', title, `Docker Engine ${result.stdout.trim()}`);
-  const detail = firstLine(result.stderr) || `docker version exited with code ${result.code}`;
-  return missing('docker-daemon', title, detail, getDaemonFix(result.stderr));
+/** Off after each restart of the computer, so it is started here rather than reported. */
+async function checkMachine(probes: DepsProbes): Promise<ContainerCheck> {
+  try {
+    await probes.startMachine();
+    return ok('machine', TITLES.machine, null);
+  } catch (err) {
+    const fix =
+      'Make it if there is none, then start it:\npodman machine init\npodman machine start';
+    const reason = err instanceof Error ? err.message : String(err);
+    return missing('machine', TITLES.machine, reason.trim(), fix);
+  }
+}
+
+/** An account made before its distribution handed these out has none, and no image unpacks for it. */
+async function checkSubuid(probes: DepsProbes): Promise<ContainerCheck> {
+  const format = '{{len .Host.IDMappings.UIDMap}}';
+  const result = await probes.runCommand('podman', ['info', '--format', format]);
+  if (result.code !== 0) {
+    const fix = 'Podman answered with an error. Run podman info to see all of it.';
+    return missing('subuid', TITLES.subuid, firstLine(result.stderr), fix);
+  }
+  // One entry is the user alone; the second is the range.
+  if (Number(result.stdout.trim()) > 1) return ok('subuid', TITLES.subuid, null);
+  const fix =
+    'Give your user a range, then have Podman read it:\n' +
+    'sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER\n' +
+    'podman system migrate';
+  return missing('subuid', TITLES.subuid, 'None in /etc/subuid.', fix);
 }
 
 // ── The GPU ─────────────────────────────────────────────────────────────────
@@ -205,39 +233,31 @@ function getToolkitFix(distro: Distro): string {
       : `Install nvidia-container-toolkit as this guide shows: ${TOOLKIT_GUIDE}`;
   return (
     `Install the NVIDIA Container Toolkit:\n${install}\n` +
-    'Then point Docker at it and restart Docker:\n' +
-    'sudo nvidia-ctk runtime configure --runtime=docker\nsudo systemctl restart docker'
+    'Then describe the GPU to Podman:\n' +
+    'sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml'
   );
 }
 
-// Either the nvidia runtime or an nvidia.com/gpu CDI device lets `--gpus all` work.
-const hasNvidiaToolkit = (info: string): boolean =>
-  /^\s*Runtimes:.*\bnvidia\b/m.test(info) || info.includes('nvidia.com/gpu');
-
-async function checkToolkit(probes: DepsProbes, hasDaemon: boolean): Promise<boolean | null> {
-  if (!hasDaemon) return null;
-  const info = await probes.runCommand('docker', ['info']);
-  return hasNvidiaToolkit(info.stdout);
+async function hasNvidiaDevice(probes: DepsProbes): Promise<boolean> {
+  const devices = await probes.runCommand('nvidia-ctk', ['cdi', 'list']);
+  return devices.stdout.split('\n').some((line) => line.trim() === 'nvidia.com/gpu=all');
 }
 
-function describeToolkit(hasToolkit: boolean | null): string {
-  if (hasToolkit === null) return 'The container toolkit is checked once Docker is running.';
-  if (hasToolkit) return 'Docker has the NVIDIA runtime.';
-  return 'Docker lists no nvidia runtime and no nvidia.com/gpu device.';
-}
-
-async function checkNvidia(probes: DepsProbes, hasDaemon: boolean): Promise<ContainerCheck> {
+async function checkNvidia(probes: DepsProbes): Promise<ContainerCheck> {
   const smi = await probes.runCommand('nvidia-smi', ['-L']);
   const hasDriver = smi.code === 0;
-  const hasToolkit = await checkToolkit(probes, hasDaemon);
+  const hasToolkit = await hasNvidiaDevice(probes);
   const driverDetail = hasDriver
     ? firstLine(smi.stdout).replace(/\s*\(UUID:.*\)$/, '')
     : `nvidia-smi failed: ${firstLine(smi.stderr) || 'not found'}`;
-  const detail = `${driverDetail}\n${describeToolkit(hasToolkit)}`;
+  const toolkitDetail = hasToolkit
+    ? 'Podman can hand it over as nvidia.com/gpu=all.'
+    : 'nvidia-ctk cdi list names no nvidia.com/gpu=all device.';
   const fixes = [
     ...(hasDriver ? [] : [DRIVER_FIX]),
-    ...(hasToolkit === false ? [getToolkitFix(getDistro(probes.readOsRelease()))] : []),
+    ...(hasToolkit ? [] : [getToolkitFix(getDistro(probes.readOsRelease()))]),
   ];
+  const detail = `${driverDetail}\n${toolkitDetail}`;
   if (fixes.length === 0) return ok('gpu', NVIDIA_TITLE, detail);
   return missing('gpu', NVIDIA_TITLE, detail, fixes.join('\n'));
 }
@@ -264,92 +284,120 @@ function checkRenderNode(mode: 'amd' | 'intel', sysfsRoot: string): ContainerChe
   return missing('gpu', title, describeRenderNodes(sysfsRoot), fix);
 }
 
-function checkGpu(mode: GpuMode, probes: DepsProbes, hasDaemon: boolean): Promise<ContainerCheck> {
-  if (mode === 'nvidia') return checkNvidia(probes, hasDaemon);
-  return Promise.resolve(checkRenderNode(mode, probes.sysfsRoot));
+async function checkGpu(mode: GpuMode, probes: DepsProbes): Promise<ContainerCheck | null> {
+  if (mode === 'software') return null;
+  if (mode === 'nvidia') return checkNvidia(probes);
+  return checkRenderNode(mode, probes.sysfsRoot);
 }
 
-// ── Disk and uid ────────────────────────────────────────────────────────────
+// ── Disk ────────────────────────────────────────────────────────────────────
 
 const toGb = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
 
-async function readDockerRoot(probes: DepsProbes): Promise<string | null> {
-  const result = await probes.runCommand('docker', ['info', '--format', '{{.DockerRootDir}}']);
+async function readImageRoot(probes: DepsProbes): Promise<string | null> {
+  // The machine's own disk is a file that grows under the user's folder.
+  if (hasPodmanMachine(probes.platform)) return probes.home;
+  const result = await probes.runCommand('podman', ['info', '--format', '{{.Store.GraphRoot}}']);
   return result.code === 0 && result.stdout.trim() ? result.stdout.trim() : null;
 }
 
 /** Null once the image is built: a rebuild from cache needs little room. */
 async function checkDisk(probes: DepsProbes): Promise<ContainerCheck | null> {
   if (await probes.isImageBuilt()) return null;
-  const root = await readDockerRoot(probes);
+  const root = await readImageRoot(probes);
   const free = root ? await probes.getFreeBytes(root).catch(() => null) : null;
   if (root === null || free === null) return ok('disk', TITLES.disk, 'not checked');
   const detail = `${toGb(free)} free at ${root}.`;
   if (free >= DISK_NEEDED_BYTES) return ok('disk', TITLES.disk, detail);
   const fix =
-    `Free at least ${toGb(DISK_NEEDED_BYTES)} on the disk that holds ${root}: the image is about 6 GB.\n` +
-    'docker system df shows what Docker itself takes.';
+    `Free at least ${toGb(DISK_NEEDED_BYTES)} on the disk that holds ${root}: the image takes about 8 GB.\n` +
+    'podman system df shows what Podman itself takes.';
   return missing('disk', TITLES.disk, detail, fix);
 }
 
-function checkUid(uid: number | undefined): ContainerCheck {
-  if (uid === undefined || uid === CONTAINER_UID) return ok('uid', TITLES.uid, `uid ${uid ?? '?'}`);
-  const dir = config.containerProfileRoot;
-  const fix =
-    `The container runs as uid ${CONTAINER_UID}, so it may not be able to write ${dir}.\n` +
-    `If the browsers fail to start, let uid ${CONTAINER_UID} write there:\n` +
-    `sudo setfacl -R -m u:${CONTAINER_UID}:rwX,d:u:${CONTAINER_UID}:rwX ${dir}`;
-  return { id: 'uid', status: 'warn', title: TITLES.uid, detail: `You are uid ${uid}.`, fix };
-}
+/** What Podman needs beside itself to run a container. */
+const checkRuntime = (probes: DepsProbes): Promise<ContainerCheck> =>
+  hasPodmanMachine(probes.platform) ? checkMachine(probes) : checkSubuid(probes);
 
-/** Checks that need the Docker daemon are left out while it is unreachable, rather than failing too. */
+/** Checks that need Podman are left out while it is missing, rather than failing too. */
 export async function checkContainerDeps(
   mode: GpuMode,
   probes: DepsProbes = realProbes,
 ): Promise<ContainerCheck[]> {
-  const platform = getPlatformCheck(probes.platform);
+  const platform = mode === 'software' ? null : getPlatformCheck(probes.platform);
   // Nothing else can help off Linux.
-  if (platform.status !== 'ok') return [platform];
-  const cli = await checkDockerCli(probes);
-  const daemon = cli.status === 'ok' ? await checkDockerDaemon(probes) : null;
-  const hasDaemon = daemon?.status === 'ok';
-  const gpu = await checkGpu(mode, probes, hasDaemon);
-  const disk = hasDaemon ? await checkDisk(probes) : null;
-  return [platform, cli, daemon, gpu, disk, checkUid(probes.uid)].filter(
+  if (platform?.status === 'missing') return [platform];
+  const podman = await checkPodman(probes);
+  const runtime = podman.status === 'ok' ? await checkRuntime(probes) : null;
+  const gpu = await checkGpu(mode, probes);
+  const disk = podman.status === 'ok' ? await checkDisk(probes) : null;
+  return [platform, podman, runtime, gpu, disk].filter(
     (check): check is ContainerCheck => check !== null,
   );
+}
+
+// NVIDIA last: on a laptop that has both, the other GPU needs no toolkit and stays awake anyway.
+const LINUX_ORDER: readonly GpuMode[] = ['amd', 'intel', 'nvidia'];
+// Podman's virtual machine draws on no GPU: WebGL there names SwiftShader (2026-12-29).
+const MACHINE_ORDER: readonly GpuMode[] = ['software'];
+
+/** What a first start sets BROWSER_CONTAINER to: how this machine can run the container now, or off,
+ *  which runs Brave on the desktop, as on a Linux with no GPU the container knows. */
+export async function detectContainerMode(
+  probes: DepsProbes = realProbes,
+): Promise<BrowserContainerMode> {
+  for (const mode of hasPodmanMachine(probes.platform) ? MACHINE_ORDER : LINUX_ORDER) {
+    const checks = await checkContainerDeps(mode, probes);
+    if (checks.every((check) => check.status === 'ok')) return mode;
+  }
+  return 'off';
+}
+
+/** A mode set in the shell stands, as every setting does, and a settings file is an install already made. */
+export const isContainerModePicked = (): boolean =>
+  process.env.BROWSER_CONTAINER !== undefined || fs.existsSync(settingsFile);
+
+/** The mode this install runs its browsers in; before its settings exist, the one a first start will pick. */
+export async function resolveContainerMode(
+  probes: DepsProbes = realProbes,
+): Promise<BrowserContainerMode> {
+  return isContainerModePicked() ? config.browserContainer : detectContainerMode(probes);
 }
 
 // ── The prompt for an AI coding agent ───────────────────────────────────────
 
 const NEEDS: Record<GpuMode, string> = {
-  nvidia: 'The NVIDIA GPU handed to containers through the NVIDIA Container Toolkit.',
+  nvidia:
+    'The NVIDIA GPU handed to containers through the NVIDIA Container Toolkit, as a CDI device.',
   amd: "The AMD GPU's render node (/dev/dri/renderD*), which the container gets with --device.",
   intel: "The Intel GPU's render node (/dev/dri/renderD*), which the container gets with --device.",
+  software: "No GPU. On macOS and Windows, Podman's virtual machine, made and running.",
 };
 
 const VERIFY: Record<GpuMode, string> = {
-  nvidia: 'docker run --rm --gpus all ubuntu nvidia-smi (lists the GPU)',
+  nvidia:
+    'podman run --rm --device nvidia.com/gpu=all docker.io/library/ubuntu nvidia-smi (lists the GPU)',
   amd: 'ls -l /dev/dri/render* (lists an AMD render node)',
   intel: 'ls -l /dev/dri/render* (lists an Intel render node)',
+  software: 'podman run --rm docker.io/library/ubuntu true (exits without an error)',
 };
 
 const describeCheck = (check: ContainerCheck, i: number): string =>
-  `${i + 1}. ${check.title} (${check.status})\nFound: ${check.detail ?? 'nothing'}\nFix:\n${check.fix ?? ''}`;
+  `${i + 1}. ${check.title}\nFound: ${check.detail ?? 'nothing'}\nFix:\n${check.fix ?? ''}`;
 
 export function getAgentPrompt(
   mode: GpuMode,
   checks: ContainerCheck[],
   machine: MachineInfo,
 ): string | null {
-  if (!checks.some((check) => check.status === 'missing')) return null;
-  const problems = checks.filter((check) => check.status !== 'ok').map(describeCheck);
+  const problems = checks.filter((check) => check.status === 'missing').map(describeCheck);
+  if (problems.length === 0) return null;
   return [
-    `PostingWatch runs its browsers in a Docker container (BROWSER_CONTAINER=${mode}). Set up this machine so it can.`,
-    `It needs:\n- Docker Engine, usable by this user without sudo.\n- ${NEEDS[mode]}`,
-    `Machine: ${machine.osName}, user ${machine.user}, uid ${machine.uid ?? 'unknown'}.`,
+    `PostingWatch runs its browsers in a Podman container (BROWSER_CONTAINER=${mode}). Set up this machine so it can.`,
+    `It needs:\n- Podman, run by this user without sudo.\n- ${NEEDS[mode]}`,
+    `Machine: ${machine.osName}, user ${machine.user}.`,
     `What the check found:\n\n${problems.join('\n\n')}`,
-    `When you are done, check with:\n- docker version (shows a Server section, without sudo)\n- ${VERIFY[mode]}`,
+    `When you are done, check with:\n- podman info (answers without sudo)\n- ${VERIFY[mode]}`,
     "Explain each sudo command before you run it. Do not edit PostingWatch's files.",
   ].join('\n\n');
 }

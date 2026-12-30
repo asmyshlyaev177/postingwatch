@@ -127,17 +127,31 @@ export async function releaseProfile(
   await removeProfileOnceClosed(profileDir);
 }
 
+/** The address of the browser a profile records, `host:port` before the browser's own id. */
+function readEndpoint(profileDir: string): { host: string; port: number } | undefined {
+  const record = path.join(profileDir, '.postingwatch-cdp');
+  if (!fs.existsSync(record)) return undefined;
+  const [address = ''] = fs.readFileSync(record, 'utf8').split(' ');
+  const { hostname, port } = new URL(`http://${address}`);
+  return { host: hostname, port: Number(port) };
+}
+
+function readRecordedEndpoint(profileDir: string): { host: string; port: number } {
+  const endpoint = readEndpoint(profileDir);
+  if (!endpoint) throw new Error(`no browser is recorded in ${profileDir}`);
+  return endpoint;
+}
+
 /**
  * Removed while the browser was still closing, a profile came back
  * half-written, so this waits for the endpoint it records to stop answering.
  */
 export async function removeProfileOnceClosed(profileDir: string): Promise<void> {
-  const record = path.join(profileDir, '.postingwatch-cdp');
-  const endpoint = fs.existsSync(record) ? fs.readFileSync(record, 'utf8').trim() : '';
+  const endpoint = readEndpoint(profileDir);
   if (endpoint) {
     await waitFor(
       () =>
-        fetch(`http://${endpoint}/json/version`).then(
+        fetch(`http://${endpoint.host}:${endpoint.port}/json/version`).then(
           () => false,
           () => true,
         ),
@@ -384,8 +398,8 @@ export async function runFetch(
 
 /** Page tabs open in a profile's browser, found through the endpoint the profile records. */
 export async function openTabs(profileDir: string): Promise<string[]> {
-  const record = fs.readFileSync(path.join(profileDir, '.postingwatch-cdp'), 'utf8');
-  const targets = (await (await fetch(`http://${record.trim()}/json/list`)).json()) as Array<{
+  const { host, port } = readRecordedEndpoint(profileDir);
+  const targets = (await (await fetch(`http://${host}:${port}/json/list`)).json()) as Array<{
     type: string;
     url: string;
   }>;
@@ -576,9 +590,7 @@ export interface Page {
 
 /** A tab in a profile's browser, opened in the background so it takes no focus. */
 export async function openPage(profileDir: string, url: string): Promise<Page> {
-  const record = fs.readFileSync(path.join(profileDir, '.postingwatch-cdp'), 'utf8').trim();
-  const at = record.lastIndexOf(':');
-  const endpoint = { host: record.slice(0, at), port: Number(record.slice(at + 1)) };
+  const endpoint = readRecordedEndpoint(profileDir);
   const browser = await CDP(endpoint);
   const { targetId } = await browser.Target.createTarget({ url, background: true }).finally(() =>
     browser.close(),

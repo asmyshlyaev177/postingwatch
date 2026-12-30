@@ -44,7 +44,7 @@ fmt.setLogEvent((event, fields, msg, level) => {
 });
 startRun(undefined, 'api');
 
-prepareStore();
+await prepareStore();
 
 // Set once the store is ready. Until then the API answers only its health and the dashboard, so no
 // route reaches a hook that needs the worker sooner.
@@ -144,7 +144,7 @@ const shutdown = async () => {
   stopFetchRun();
   stopSiteBrowsers();
   stopDigest();
-  // After the run's stop: its sidecar reads EOF and closes the browsers within docker stop's grace.
+  // After the run's stop: its sidecar reads EOF and closes the browsers within podman stop's grace.
   await Promise.all([services?.worker.stop(), stopBrowserContainerOnExit()]);
   process.exit(0);
 };

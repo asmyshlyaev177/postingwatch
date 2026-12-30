@@ -100,7 +100,7 @@ export function refreshBrowserContainer(): Promise<void> {
   return inFlight;
 }
 
-/** Not awaited: a first build downloads ~5 GB, and the dashboard follows it on the status route. */
+/** Not awaited: a first build downloads ~2 GB, and the dashboard follows it on the status route. */
 export function startBrowserContainerRefresh(): void {
   refreshBrowserContainer().catch((err: unknown) => {
     log(`[browser-container] ${describeError(err)}`, 'error');

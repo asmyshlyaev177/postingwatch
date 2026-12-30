@@ -4,7 +4,7 @@ import { BROWSER_VIEW_URL } from '@postingwatch/core/browser-view';
 import { startBrowserContainer } from '../api';
 import { JOBS_PATH } from '../routes';
 
-// Docker's daemon takes a few seconds to come up after it is started, so a short wait finds it soon.
+// A reload can land here while the image still builds, so a short wait finds it ready soon.
 export const BROWSER_START_RETRY_MS = 3000;
 
 const describeError = (err: unknown): string => (err instanceof Error ? err.message : String(err));

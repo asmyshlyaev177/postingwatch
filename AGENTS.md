@@ -46,7 +46,7 @@ packages/browser-sidecar
                    endpoint; runs under `uv` (installed by `pnpm start`), deps in its
                    PEP 723 header. Not a pnpm workspace member.
 packages/browser-container
-                   the Docker image the browsers run in when BROWSER_CONTAINER is on.
+                   the image the browsers run in, under Podman, when BROWSER_CONTAINER is on.
 packages/api       @postingwatch/api: contract.ts (zod schemas, the one description of
                    the API), server.ts (routes, the dashboard bundle), live.ts (the
                    WebSocket streams), index.ts (starts the worker).

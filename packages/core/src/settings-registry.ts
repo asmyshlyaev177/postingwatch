@@ -376,7 +376,7 @@ export const SETTINGS: { [K in SettingKey]: SettingSpec<K> } = {
   browserContainer: {
     env: 'BROWSER_CONTAINER',
     default: 'off',
-    note: 'off runs Brave on this desktop; nvidia, amd or intel runs it in a Docker container on that GPU, seen in a browser tab.',
+    note: 'off runs Brave on this desktop; nvidia, amd or intel runs it in a Podman container on that GPU, seen in a browser tab, and software in one without a GPU, as on macOS and Windows. A first start picks the container when Podman is installed.',
     parse: parseBrowserContainerMode,
   },
   searchCdpUrl: {

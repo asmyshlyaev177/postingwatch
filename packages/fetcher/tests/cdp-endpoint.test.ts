@@ -24,6 +24,8 @@ const LIVE = { host: '127.0.0.1', port: 56031 };
 // Ports answering /json/list right now. The browser SeleniumBase launched binds
 // one of its own choosing, never the configured 9222.
 const listening = new Set<number>();
+// New at each launch of a real browser.
+let browserId = 'first';
 const launches: Array<{
   userDataDir?: string;
   binary?: string | null;
@@ -31,10 +33,7 @@ const launches: Array<{
   port?: number;
   args?: string[];
   windowFile?: string;
-  /** A saved session on disk at launch is what the browser reopens as tabs. */
-  sessionOnDisk?: boolean;
 }> = [];
-const sessionsDir = path.join(profileDir, 'Default', 'Sessions');
 
 vi.mock('chrome-remote-interface', () => {
   const CDP = () => Promise.resolve({ close: async () => {} });
@@ -42,6 +41,11 @@ vi.mock('chrome-remote-interface', () => {
     if (!listening.has(port)) return Promise.reject(new Error(`connect ECONNREFUSED :${port}`));
     return Promise.resolve([]);
   });
+  CDP.Version = vi.fn(({ port }: { port: number }) =>
+    Promise.resolve({
+      webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/${browserId}`,
+    }),
+  );
   CDP.New = vi.fn();
   CDP.Close = vi.fn();
   return { default: CDP };
@@ -60,6 +64,7 @@ const container = vi.hoisted(() => ({ isOn: false }));
 vi.mock('#src/browser-container.js', () => ({
   CONTAINER_BRAVE_BINARY: '/usr/bin/brave-browser-in-container',
   isContainerMode: () => container.isOn,
+  toContainerPath: (hostPath: string) => `/inside${hostPath}`,
   getContainerBrowserArgs: () => CONTAINER_GPU_ARGS,
 }));
 
@@ -76,7 +81,7 @@ vi.mock('#src/terminal-monitor.js', () => ({
 
 vi.mock('#src/sidecar.js', () => ({
   launchBrowser: vi.fn((req: { userDataDir?: string; host?: string; port?: number }) => {
-    launches.push({ ...req, sessionOnDisk: fs.existsSync(sessionsDir) });
+    launches.push({ ...req });
     // Attaching returns the endpoint asked for; a fresh launch binds its own.
     if (req.host && req.port) return Promise.resolve({ host: req.host, port: req.port });
     listening.add(LIVE.port);
@@ -129,6 +134,17 @@ describe('resolveCdpEndpoint after the cache is invalidated', () => {
     expect(launches[1]).toMatchObject(LIVE);
   });
 
+  // Podman's machine publishes ten ports, so the next browser to open takes the one just freed.
+  it('launches instead of taking over another browser on the port its own had', async () => {
+    await resolveCdpEndpoint();
+    clearCdpEndpointCache();
+    browserId = 'another';
+
+    await resolveCdpEndpoint();
+
+    expect(launches[1]?.host).toBeUndefined();
+  });
+
   it('launches when nothing is answering any more', async () => {
     await resolveCdpEndpoint();
     clearCdpEndpointCache();
@@ -137,20 +153,6 @@ describe('resolveCdpEndpoint after the cache is invalidated', () => {
     await resolveCdpEndpoint();
 
     expect(launches[1]?.host).toBeUndefined();
-  });
-});
-
-describe('a main-browser launch', () => {
-  // 2026-09-24: a relaunch reopened every tab the profile held when it was last
-  // stopped. tests/e2e/search-browser.test.ts shows a real Brave doing it.
-  it('leaves the browser no saved session to reopen', async () => {
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'Session_13434731443074594'), 'SNSS');
-
-    await resolveCdpEndpoint();
-
-    expect(launches[0]?.host).toBeUndefined();
-    expect(launches[0]?.sessionOnDisk).toBe(false);
   });
 });
 
@@ -242,5 +244,22 @@ describe('a main-browser launch in the browser container', () => {
       CONTAINER_GPU_ARGS,
     );
     expect(launch.args?.at(-1)).toBe('about:blank');
+  });
+
+  // On Windows a path here names no file there, and its profile folder stays empty.
+  it('gives it the profile and the extensions at their paths inside, and records its port here', async () => {
+    fs.rmSync(profileDir, { recursive: true, force: true });
+
+    await resolveCdpEndpoint();
+
+    const launch = launches[0]!;
+    expect(launch.userDataDir).toBe(`/inside${profileDir}`);
+    const loaded = launch.args?.find((arg) => arg.startsWith('--load-extension=')) ?? '';
+    for (const extension of loaded.slice('--load-extension='.length).split(','))
+      expect(extension).toMatch(/^\/inside\//);
+    // The next run finds the browser through this record.
+    clearCdpEndpointCache();
+    await resolveCdpEndpoint();
+    expect(launches[1]).toMatchObject(LIVE);
   });
 });

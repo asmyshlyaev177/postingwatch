@@ -15,11 +15,11 @@ const OK_CHECKS: ContainerCheck[] = [
 const MISSING_CHECKS: ContainerCheck[] = [
   OK_CHECKS[0]!,
   {
-    id: 'docker-daemon',
+    id: 'podman',
     status: 'missing',
-    title: 'Docker running',
-    detail: 'Cannot connect to the Docker daemon',
-    fix: 'sudo systemctl enable --now docker',
+    title: 'Podman is installed',
+    detail: 'podman was not found on PATH.',
+    fix: 'sudo pacman -S podman',
   },
 ];
 
@@ -130,7 +130,7 @@ describe('refreshBrowserContainer', () => {
   });
 
   it('reads failed with the error when the build fails', async () => {
-    buildError = new Error('docker build exited with code 1: no space left on device');
+    buildError = new Error('podman build exited with code 1: no space left on device');
     const mod = await loadModule();
     const run = mod.refreshBrowserContainer();
     await finishBuild();

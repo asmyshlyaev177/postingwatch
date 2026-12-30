@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11,<3.15"
-# dependencies = ["seleniumbase>=4.44", "psutil>=7"]
+# dependencies = ["seleniumbase>=4.60.5", "psutil>=7"]
 # ///
 # Capped because uv downloads the newest Python when the machine has none, and the first weeks of a
 # release have no Windows wheels to install: PyYAML needed a C compiler on 3.15.0 (2026-10-11).
@@ -10,7 +10,9 @@ remote-debugging endpoint. One JSON command per stdin line, one reply per line."
 import asyncio
 import contextlib
 import json
+import os
 import pathlib
+import shutil
 import sys
 import threading
 import time
@@ -28,6 +30,7 @@ class Live(NamedTuple):
     attached: bool
     """Held here because asyncio keeps only a weak reference to a running task."""
     recorder: asyncio.Task | None = None
+    relay: asyncio.Server | None = None
 
 
 _browsers: dict[str, Live] = {}
@@ -45,6 +48,10 @@ DISCLAIM = pathlib.Path(__file__).with_name("disclaim.py")
 # A move raises no CDP event, and a signal stops the browser together with this process, so the
 # bounds are read while it runs, for the next launch to open the window where the user left it.
 WINDOW_POLL_SECONDS = 2.0
+
+# "first-last": the ports Podman publishes on macOS and Windows, where the container runs in a virtual
+# machine. A browser listens on loopback only, on a port of its own choice, so each gets one relayed.
+RELAY_PORTS = os.environ.get("POSTINGWATCH_RELAY_PORTS")
 
 IS_WINDOWS = sys.platform == "win32"
 # Chromium's clock: microseconds since 1601, where Unix time starts this many seconds in.
@@ -68,13 +75,14 @@ async def _start_with_a_window(browser) -> None:
 cdp_util.Browser.start = _start_with_a_window
 
 
+# SeleniumBase passes both on every Linux. Without its sandbox one bug in Brave gives a page the user's
+# files and logins. Without the setuid half Ubuntu 23.10+ leaves none: "No usable sandbox!" on 26.04.
+_SANDBOX_OFF_FLAGS = {"--no-sandbox", "--disable-setuid-sandbox"}
+
+
 class _SandboxedConfig(cdp_util.Config):
-    # SeleniumBase adds --disable-setuid-sandbox on every Linux, leaving user namespaces as the only
-    # sandbox, which Ubuntu 23.10+ denies to Brave: it aborted with "No usable sandbox!" on 26.04.
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        with contextlib.suppress(ValueError):
-            self._default_browser_args.remove("--disable-setuid-sandbox")
+    def __call__(self):
+        return [arg for arg in super().__call__() if arg not in _SANDBOX_OFF_FLAGS]
 
 
 cdp_util.Config = _SandboxedConfig
@@ -100,6 +108,19 @@ def _answer_blank_password_check(user_data_dir: pathlib.Path) -> None:
     with contextlib.suppress(OSError):
         user_data_dir.mkdir(parents=True, exist_ok=True)
         local_state.write_text(json.dumps(state), encoding="utf-8")
+
+
+def _clear_saved_session(user_data_dir: pathlib.Path) -> str | None:
+    """Brave reopens the last session's tabs at launch, and SeleniumBase replaces Default/Preferences
+    before every launch, so no pref can stop it. Cleared here, as only this process always sees the
+    profile. Returns what went wrong: the tabs then come back and pile up."""
+    try:
+        shutil.rmtree(user_data_dir / "Default" / "Sessions")
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        return f"could not clear the saved session of {user_data_dir}: {err}"
+    return None
 
 
 @contextlib.contextmanager
@@ -150,6 +171,38 @@ async def _record_window(browser, path: pathlib.Path) -> None:
             recorded = bounds
 
 
+async def _pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    with contextlib.suppress(ConnectionError):
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+    # The end of one direction only: the other may still have an answer on its way.
+    with contextlib.suppress(OSError, RuntimeError):
+        writer.write_eof()
+
+
+async def _start_relay(port: int, published: str) -> asyncio.Server:
+    async def forward(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        with contextlib.suppress(OSError):
+            browser_reader, browser_writer = await asyncio.open_connection("127.0.0.1", port)
+            await asyncio.gather(_pump(reader, browser_writer), _pump(browser_reader, writer))
+            browser_writer.close()
+        writer.close()
+
+    first, last = map(int, published.split("-"))
+    for candidate in range(first, last + 1):
+        # Another sidecar in this container may hold it: a login browser stays open through a fetch.
+        with contextlib.suppress(OSError):
+            return await asyncio.start_server(forward, "0.0.0.0", candidate)
+    raise RuntimeError(f"every published port ({published}) already serves a browser")
+
+
+def _get_endpoint(live: Live) -> dict:
+    if live.relay is not None:
+        return {"host": "127.0.0.1", "port": live.relay.sockets[0].getsockname()[1]}
+    return {"host": live.browser.get_rd_host(), "port": live.browser.get_rd_port()}
+
+
 async def _launch(req: dict) -> dict:
     """Starts a browser for the profile, or attaches when host+port are given."""
     name = req["profile"]
@@ -157,7 +210,7 @@ async def _launch(req: dict) -> dict:
     # Chrome refuses a second instance on one user-data-dir, so a relaunch over
     # a live profile would hang rather than fail.
     if live is not None and _reusable(live):
-        return {"host": live.browser.get_rd_host(), "port": live.browser.get_rd_port()}
+        return _get_endpoint(live)
 
     # Without one SeleniumBase picks its own default, which is Chrome — and the
     # stealth here rests on Brave's fingerprinting defences, so it must not guess.
@@ -166,51 +219,87 @@ async def _launch(req: dict) -> dict:
     if not binary and not (host and port):
         raise ValueError("launch needs an explicit browser binary")
 
+    warning = None if host and port else _clear_saved_session(pathlib.Path(req["userDataDir"]))
     if IS_WINDOWS and not (host and port):
         _answer_blank_password_check(pathlib.Path(req["userDataDir"]))
     disclaimed = _answering_for_itself() if sys.platform == "darwin" else contextlib.nullcontext()
-    with disclaimed:
-        browser = await cdp_util.start(
-            user_data_dir=req["userDataDir"],
-            browser_executable_path=binary or _ATTACH_WITHOUT_BINARY,
-            browser_args=list(req.get("args") or []),
-            host=host,
-            port=port,
-            # Linux defaults to an Xvfb virtual display, which would hide the window
-            # a challenge has to be solved in. Both PostingWatch browsers are visible.
-            headed=True,
-        )
+    try:
+        with disclaimed:
+            browser = await cdp_util.start(
+                user_data_dir=req["userDataDir"],
+                browser_executable_path=binary or _ATTACH_WITHOUT_BINARY,
+                browser_args=list(req.get("args") or []),
+                host=host,
+                port=port,
+                # Linux defaults to an Xvfb virtual display, which would hide the window
+                # a challenge has to be solved in. Both PostingWatch browsers are visible.
+                headed=True,
+            )
+    except Exception:
+        # Left running, it holds the profile and every retry is refused.
+        _end_processes(_get_process_tree(_find_started_pid(req["userDataDir"])))
+        raise
     attached = bool(host and port)
+    # Past about 4 s SeleniumBase connects to the browser it started as to a stranger's, without its pid,
+    # so no close reached it and the next launch met a held profile (arm64 under emulation, 2026-12-29).
+    if not attached and getattr(browser, "_process_pid", None) is None:
+        browser._process_pid = _find_started_pid(req["userDataDir"])
     window_file = req.get("windowFile")
     recorder = None
     if window_file and not attached:
         recorder = asyncio.create_task(_record_window(browser, pathlib.Path(window_file)))
-    _browsers[name] = Live(browser, attached=attached, recorder=recorder)
-    return {"host": browser.get_rd_host(), "port": browser.get_rd_port()}
+    live = Live(browser, attached=attached, recorder=recorder)
+    _browsers[name] = live
+    if RELAY_PORTS and not attached:
+        live = live._replace(relay=await _start_relay(browser.get_rd_port(), RELAY_PORTS))
+        _browsers[name] = live
+    return _get_endpoint(live) | ({"warning": warning} if warning else {})
+
+
+def _find_started_pid(user_data_dir: str) -> int | None:
+    """The browser this process started on the profile, or the script that wraps it."""
+    flag = f"--user-data-dir={user_data_dir}"
+    for child in psutil.Process().children():
+        with contextlib.suppress(psutil.Error):
+            if flag in child.cmdline():
+                return child.pid
+    return None
+
+
+def _get_process_tree(pid: int | None) -> list[psutil.Process]:
+    if pid is None:
+        return []
+    try:
+        root = psutil.Process(pid)
+        return [root, *root.children(recursive=True)]
+    except psutil.NoSuchProcess:
+        return []
+
+
+def _end_processes(processes: list[psutil.Process]) -> None:
+    for process in processes:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            process.terminate()
+    _, alive = psutil.wait_procs(processes, timeout=5)
+    for process in alive:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            process.kill()
 
 
 def _stop_browser(browser) -> None:
     """SeleniumBase ends only the pid it started. Brave's .deb starts the browser from a script that
     does not exec, so that pid is the script's, and the browser lived on with its tabs (Ubuntu)."""
-    process = getattr(browser, "_process", None)
-    try:
-        tree = psutil.Process(process.pid).children(recursive=True) if process else []
-    except psutil.NoSuchProcess:
-        tree = []
+    tree = _get_process_tree(getattr(browser, "_process_pid", None))
     browser.stop()
-    for child in tree:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            child.terminate()
-    _, alive = psutil.wait_procs(tree, timeout=5)
-    for child in alive:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            child.kill()
+    _end_processes(tree)
 
 
 async def _close(req: dict) -> dict:
     live = _browsers.pop(req["profile"], None)
     if live is not None and live.recorder is not None:
         live.recorder.cancel()
+    if live is not None and live.relay is not None:
+        live.relay.close()
     if live is not None and not live.attached:
         _stop_browser(live.browser)
     return {}

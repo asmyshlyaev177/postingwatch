@@ -10,6 +10,7 @@ const CONTAINER_LABELS: Record<BrowserContainerMode, string> = {
   nvidia: 'In a container, NVIDIA GPU',
   amd: 'In a container, AMD GPU',
   intel: 'In a container, Intel GPU',
+  software: 'In a container, no GPU',
 };
 
 export function BrowserContainerField({
@@ -22,7 +23,7 @@ export function BrowserContainerField({
   return (
     <Field
       label="Where the browsers run"
-      hint="Needs Docker. The container's browsers start logged out and show in a browser tab."
+      hint="A container needs Podman, and one with a GPU needs Linux. Its browsers start logged out and show in a browser tab."
     >
       <select
         className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"

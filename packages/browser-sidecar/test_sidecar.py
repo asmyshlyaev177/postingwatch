@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11,<3.15"
-# dependencies = ["seleniumbase>=4.44", "psutil>=7"]
+# dependencies = ["seleniumbase>=4.60.5", "psutil>=7"]
 # ///
 """Sidecar protocol self-check, no browser needed: uv run --script test_sidecar.py"""
 
@@ -118,15 +118,38 @@ def test_launch_reports_endpoint_and_forwards_flags():
     assert call["headed"] is True
 
 
-def test_the_browser_keeps_its_setuid_sandbox():
+def test_the_browser_starts_with_its_sandbox_on():
     from seleniumbase.undetected.cdp_driver import cdp_util as real_cdp_util
 
     with tempfile.TemporaryDirectory() as profile:
-        args = real_cdp_util.Config(user_data_dir=profile).browser_args
+        # Called, as the launch does: the flags it adds then are in no property.
+        args = real_cdp_util.Config(user_data_dir=profile)()
 
+    assert "--no-sandbox" not in args
     assert "--disable-setuid-sandbox" not in args
     # The rest of SeleniumBase's defaults stay, the anti-throttling flags among them.
     assert "--disable-renderer-backgrounding" in args
+
+
+def test_a_launch_leaves_the_browser_no_saved_session_to_reopen():
+    with tempfile.TemporaryDirectory() as profile:
+        sessions = pathlib.Path(profile) / "Default" / "Sessions"
+        sessions.mkdir(parents=True)
+        (sessions / "Session_13434731443074594").write_text("SNSS")
+        seen = []
+
+        class Reopening(FakeCdpUtil):
+            async def start(self, **kwargs):
+                seen.append(sessions.exists())
+                return await super().start(**kwargs)
+
+        reset(Reopening())
+        # A browser already running is using its session file.
+        send(json.dumps({**LAUNCH, "profile": "attached", "userDataDir": profile, "host": "h", "port": 1}))
+        reply = send(json.dumps({**LAUNCH, "userDataDir": profile}))
+
+        assert seen == [True, False], seen
+        assert reply["ok"] is True and "warning" not in reply, reply
 
 
 def test_launch_refuses_to_guess_the_browser():
@@ -163,6 +186,7 @@ class WrappedBrowser(FakeBrowser):
         super().__init__(port)
         # The trailing `:` keeps sh from exec-ing sleep, so sleep stays a child, as brave does.
         self._process = subprocess.Popen(["sh", "-c", "sleep 60; :"])
+        self._process_pid = self._process.pid
 
     def stop(self):
         super().stop()
@@ -185,6 +209,49 @@ def test_close_ends_a_browser_its_wrapper_script_left_running():
     send(json.dumps({"id": 2, "cmd": "close", "profile": "main"}))
 
     assert not browser.is_running() or browser.status() == psutil.STATUS_ZOMBIE
+
+
+class ForgottenBrowser(FakeBrowser):
+    """What SeleniumBase returns after a start slower than its 4 s wait: it connected to the browser it
+    had launched itself as to a stranger's, and holds no process."""
+
+    _process_pid = None
+
+    def is_running(self):
+        return self._process_pid is not None
+
+
+class SlowCdpUtil(FakeCdpUtil):
+    """Starts a real process per launch, as SeleniumBase does before it returns or gives up."""
+
+    def __init__(self, fail=None):
+        super().__init__(fail)
+        self.browser_class = ForgottenBrowser
+        self.launched = []
+
+    async def start(self, **kwargs):
+        sleep = "import time; time.sleep(60)"
+        flag = f"--user-data-dir={kwargs['user_data_dir']}"
+        self.launched.append(subprocess.Popen([sys.executable, "-c", sleep, flag]))
+        return await super().start(**kwargs)
+
+
+def test_a_browser_slow_to_start_is_reused_and_then_closed():
+    fake = reset(SlowCdpUtil())
+    first = send(json.dumps(LAUNCH))
+    assert send(json.dumps(LAUNCH)) == first
+    [process] = fake.launched
+
+    send(json.dumps({"id": 2, "cmd": "close", "profile": "main"}))
+
+    assert process.wait(timeout=5) is not None
+
+
+def test_a_launch_that_fails_leaves_no_browser_on_the_profile():
+    fake = reset(SlowCdpUtil(fail=RuntimeError("Failed to connect to the browser")))
+    assert send(json.dumps(LAUNCH))["ok"] is False
+    [process] = fake.launched
+    assert process.wait(timeout=5) is not None
 
 
 def test_attach_needs_no_binary():
@@ -395,6 +462,79 @@ def start_with_a_window(browser):
     finally:
         sidecar._start_browser, sidecar.cdp.target.create_target = real_start, real_create
     return opened
+
+
+# On macOS and Windows the container is inside Podman's virtual machine: the fetcher reaches only the
+# ports it publishes, and a browser listens on a port of its own choice, on the container's loopback.
+RELAY_PORTS = "46360-46362"
+
+
+class ListeningCdpUtil(FakeCdpUtil):
+    """Each browser answers on a real port, as a browser's debugging port does."""
+
+    async def start(self, **kwargs):
+        async def answer(reader, writer):
+            writer.write(b"browser " + str(browser.port).encode() + b" got " + await reader.read(100))
+            writer.close()
+
+        server = await asyncio.start_server(answer, "127.0.0.1", 0)
+        browser = await super().start(**kwargs)
+        browser.port = server.sockets[0].getsockname()[1]
+        return browser
+
+
+async def ask(port):
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"hello")
+    answer = await asyncio.wait_for(reader.read(), 5)
+    writer.close()
+    return answer.decode()
+
+
+def test_browsers_are_reached_through_the_published_ports():
+    fake = reset(ListeningCdpUtil())
+
+    async def scenario():
+        main = await sidecar._launch({**LAUNCH, "profile": "main"})
+        search = await sidecar._launch({**LAUNCH, "profile": "search"})
+        assert main == {"host": "127.0.0.1", "port": 46360}, main
+        assert search == {"host": "127.0.0.1", "port": 46361}, search
+        assert await sidecar._launch({**LAUNCH, "profile": "main"}) == main
+        assert await ask(46360) == f"browser {fake.browsers[0].port} got hello"
+        assert await ask(46361) == f"browser {fake.browsers[1].port} got hello"
+        # The sweep closes its browser and launches the next profile's; its port must come free.
+        await sidecar._close({"profile": "search"})
+        again = await sidecar._launch({**LAUNCH, "profile": "search"})
+        assert again["port"] == 46361, again
+
+    with published(RELAY_PORTS):
+        asyncio.run(scenario())
+
+
+def test_a_launch_with_no_published_port_left_says_so():
+    reset(ListeningCdpUtil())
+
+    async def scenario():
+        for profile in ("a", "b", "c"):
+            await sidecar._launch({**LAUNCH, "profile": profile})
+        try:
+            await sidecar._launch({**LAUNCH, "profile": "d"})
+        except RuntimeError as err:
+            assert RELAY_PORTS in str(err), err
+        else:
+            raise AssertionError("a fourth browser found a port")
+
+    with published(RELAY_PORTS):
+        asyncio.run(scenario())
+
+
+@contextlib.contextmanager
+def published(ports):
+    sidecar.RELAY_PORTS = ports
+    try:
+        yield
+    finally:
+        sidecar.RELAY_PORTS = None
 
 
 def test_a_browser_started_with_no_window_opens_one_in_the_background():

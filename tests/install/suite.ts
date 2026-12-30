@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DISTROS } from './distros.js';
 import {
+  E2E_COMMAND,
   getRealFetchScript,
   parseReport,
   readRealSites,
@@ -49,14 +50,27 @@ const HOLD_DPKG_LOCK = `command -v apt-get >/dev/null || exit 0
 sudo -n setsid nohup python3 -c 'import fcntl, time; f = open("/var/lib/dpkg/lock-frontend", "w"); fcntl.lockf(f, fcntl.LOCK_EX); time.sleep(60)' </dev/null >/dev/null 2>&1 &
 sleep 2`;
 
+// A VM's virtio GPU is none the browser container knows, so the guest's kernel is made to name Intel's
+// vendor id: the install then takes the default path of a machine with an Intel GPU. The device node and
+// its driver stay virtio's, which Mesa in the container drives through virgl.
+const VENDOR_FILES = '$(readlink -f /sys/class/drm/renderD*/device/vendor)';
+const FAKE_INTEL_GPU = `echo 0x8086 > ~/vendor && for f in ${VENDOR_FILES}; do sudo -n mount --bind ~/vendor "$f" || exit 1; done
+grep -q 0x8086 /sys/class/drm/renderD*/device/vendor`;
+const REAL_GPU = `for f in ${VENDOR_FILES}; do sudo -n umount "$f" || exit 1; done`;
+
 /** A new terminal: an interactive bash reads ~/.bashrc, where pnpm's installer put itself. */
 const inNewTerminal = (command: string): string =>
   `bash -ic '${command.replaceAll("'", "'\\''")}' 2>&1`;
 
 // The Node pnpm downloaded for PostingWatch, the only one on the desktop.
-const HEALTH = inNewTerminal(
-  `cd ~/postingwatch && pnpm exec node -e "fetch('http://127.0.0.1:1356/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`,
-);
+const getProbe = (url: string): string =>
+  inNewTerminal(
+    `cd ~/postingwatch && pnpm exec node -e "fetch('${url}').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`,
+  );
+const HEALTH = getProbe('http://127.0.0.1:1356/api/health');
+// neko, inside the container, shows the browsers here.
+const BROWSER_VIEW = getProbe('http://127.0.0.1:1357/health');
+const HAS_BRAVE = 'command -v brave-browser || command -v brave';
 
 const REAL_SITES = readRealSites();
 
@@ -96,6 +110,11 @@ if command -v curl >/dev/null; then curl -fsSL ${url}/postingwatch.tar.gz
 else wget -qO- ${url}/postingwatch.tar.gz; fi | tar -xz -C ~/Downloads
 cd ~/Downloads/jobbot-test && ./install.sh`;
 
+const getSettingCheck = (mode: string): string =>
+  `grep -q '"BROWSER_CONTAINER": "${mode}"' ~/postingwatch/settings.jsonc`;
+const getSettingEdit = (mode: string): string =>
+  `sed -i 's/"BROWSER_CONTAINER": "[a-z]*"/"BROWSER_CONTAINER": "${mode}"/' ~/postingwatch/settings.jsonc && ${getSettingCheck(mode)}`;
+
 export const COPIED_FROM_DOWNLOADS =
   /Copying PostingWatch from \S+\/Downloads\/jobbot-test into \S+\/postingwatch/;
 
@@ -124,6 +143,7 @@ export function defineInstallSuite(name: string): void {
       await vm.waitForSsh(5 * MINUTE);
       await waitForSession(vm, distro, 5 * MINUTE);
       expect((await vm.run(SUDO_SPY)).code).toBe(0);
+      expect((await vm.run(FAKE_INTEL_GPU)).code).toBe(0);
     }, 12 * MINUTE);
 
     afterAll(async () => {
@@ -176,17 +196,21 @@ export function defineInstallSuite(name: string): void {
       expect(calls.filter(isGitInstall), calls.join('\n')).toEqual([]);
     });
 
-    it("leaves pnpm, PostingWatch's Node, uv and Brave in a new terminal", async () => {
+    it("leaves pnpm, PostingWatch's Node, uv and Podman in a new terminal", async () => {
       const run = await vm.run(
         inNewTerminal(
-          'cd ~/postingwatch && pnpm exec node -p process.versions.node && pnpm -v && uv --version && ' +
-            '(command -v brave-browser || command -v brave)',
+          'cd ~/postingwatch && pnpm exec node -p process.versions.node && pnpm -v && uv --version && podman --version',
         ),
       );
 
       expect(run.code, run.output).toBe(0);
       // An interactive bash over SSH warns about job control before any output.
       expect(run.output).toMatch(new RegExp(`^${WANTED_NODE}\\.\\d+\\.\\d+$`, 'm'));
+    });
+
+    it('builds the browser container, and installs no Brave beside it', async () => {
+      expect((await vm.run('podman image exists postingwatch-browser')).code).toBe(0);
+      expect((await vm.run(HAS_BRAVE)).code).not.toBe(0);
     });
 
     it('adds a PostingWatch entry to the app menu', async () => {
@@ -198,37 +222,29 @@ export function defineInstallSuite(name: string): void {
     });
 
     it(
-      'starts PostingWatch from that entry, in a terminal, and stops it with Ctrl+C',
+      'starts PostingWatch and its browser container from that entry, and stops both with Ctrl+C',
       async () => {
         await vm.run(inSession(`${distro.launchEntry} >/dev/null 2>&1 &`), { logName: 'launch' });
 
         const isUp = await waitFor(vm, HEALTH, true, 3 * MINUTE);
-        await vm.screenshot('launched');
         expect(isUp, 'no API answered on 127.0.0.1:1356 after the launch').toBe(true);
+        const hasView = await waitFor(vm, BROWSER_VIEW, true, 3 * MINUTE);
+        await vm.screenshot('launched');
+        expect(hasView, 'no browser view on 127.0.0.1:1357 after the launch').toBe(true);
+        expect((await vm.run(getSettingCheck('intel'))).code, 'not the default').toBe(0);
         await vm.run(STOP_POSTINGWATCH);
         expect(await waitFor(vm, HEALTH, false, MINUTE)).toBe(true);
+        expect(await waitFor(vm, BROWSER_VIEW, false, MINUTE)).toBe(true);
         expect(await waitFor(vm, 'pgrep -f "[l]aunch-linux.sh"', false, MINUTE)).toBe(true);
       },
-      6 * MINUTE,
-    );
-
-    it(
-      'passes the whole e2e suite in the desktop session',
-      async () => {
-        const run = await vm.run(inSession(inNewTerminal('cd ~/postingwatch && pnpm test:e2e')), {
-          timeoutMs: 40 * MINUTE,
-          logName: 'e2e',
-        });
-
-        expect(run.code, tail(run)).toBe(0);
-      },
-      41 * MINUTE,
+      10 * MINUTE,
     );
 
     it.skipIf(!REAL_SITES)(
-      'fetches the live LinkedIn search and Google sweep with the developer settings',
+      'fetches the live LinkedIn search and Google sweep in the container, with the developer settings',
       async () => {
-        const script = getRealFetchScript(server.url, REAL_SITES ?? { google: '', linkedin: '' });
+        const sites = REAL_SITES ?? { google: '', linkedin: '' };
+        const script = getRealFetchScript(server.url, sites, 'intel');
 
         const run = await vm.run(inSession(inNewTerminal(script)), {
           timeoutMs: 60 * MINUTE,
@@ -286,6 +302,44 @@ export function defineInstallSuite(name: string): void {
         expect((await vm.run(IS_COPY_UNTOUCHED)).code).toBe(0);
       },
       16 * MINUTE,
+    );
+
+    // The way back: the desktop's own browser, which this install never had.
+    it(
+      'installs Brave on a rerun once the settings say the desktop, as root only through packages',
+      async () => {
+        expect((await vm.run(REAL_GPU)).code).toBe(0);
+        expect((await vm.run(getSettingEdit('off'))).code).toBe(0);
+        expect((await vm.run(HOLD_DPKG_LOCK)).code).toBe(0);
+
+        const run = await vm.run(inNewTerminal(getInstallCommand(server.url)), {
+          timeoutMs: 40 * MINUTE,
+          logName: 'install-desktop',
+        });
+
+        expect(run.code, tail(run)).toBe(0);
+        expect((await vm.run(HAS_BRAVE)).code).toBe(0);
+        const calls = await readSudoCalls(vm);
+        const programs = calls.map(getSudoProgram);
+        expect(
+          programs.filter((program) => !ROOT_PROGRAMS.has(program)),
+          calls.join('\n'),
+        ).toEqual([]);
+      },
+      41 * MINUTE,
+    );
+
+    it(
+      'passes the whole e2e suite with that Brave, in the desktop session',
+      async () => {
+        const run = await vm.run(inSession(inNewTerminal(`cd ~/postingwatch && ${E2E_COMMAND}`)), {
+          timeoutMs: 40 * MINUTE,
+          logName: 'e2e',
+        });
+
+        expect(run.code, tail(run)).toBe(0);
+      },
+      41 * MINUTE,
     );
   });
 }

@@ -99,7 +99,7 @@ vi.mock('#src/fetch-run.js', async (importOriginal) => ({
   startFetchRun: vi.fn(() => ({ ok: false, error: 'no runs in this test' })),
 }));
 
-// A settings save that turns the container on must never run docker here; container-build.test.ts
+// A settings save that turns the container on must never run podman here; container-build.test.ts
 // covers the check and the build.
 const containerStatus = vi.hoisted(() => ({
   mode: 'nvidia' as const,

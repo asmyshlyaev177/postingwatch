@@ -14,6 +14,8 @@ vi.mock('chrome-remote-interface', () => {
   CDP.Close = (...args: unknown[]) => cdpClose(...args);
   // connectCdp fetches the protocol description once; these fake clients ignore it.
   CDP.Protocol = () => Promise.resolve({ domains: [] });
+  CDP.Version = () =>
+    Promise.resolve({ webSocketDebuggerUrl: 'ws://127.0.0.1/devtools/browser/B1' });
   return { default: CDP };
 });
 
@@ -359,9 +361,9 @@ describe('newBackgroundTab', () => {
     cdpNew.mockReset();
   });
 
-  it('retries a transient browser-level 500 rather than opening a foreground tab', async () => {
+  it('retries a failed open rather than opening a foreground tab', async () => {
     // CDP.New is the fallback and it always opens in the foreground, which
-    // raises the user's window mid-run. The 500 is transient under load.
+    // raises the user's window mid-run.
     createTarget
       .mockRejectedValueOnce(new Error('Unexpected server response: 500'))
       .mockResolvedValue({ targetId: 'T9' });

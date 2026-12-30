@@ -15,8 +15,9 @@ const CDP_LIST_TIMEOUT_MS = 10_000;
 // failed one is retried by the next connection. The cost it saved is in CLAUDE.md, "One connection".
 let protocol: Promise<CDP.Protocol> | null = null;
 
-/** chrome-remote-interface's connect, with the protocol description fetched once per process. */
-export function connectCdp(options: {
+/** Connects to the target, or to the browser itself without one: the library would then pick the first tab
+ *  listed, and one closing meanwhile answers 500 (39 of 150 connects, 2026-12-29). */
+export async function connectCdp(options: {
   host: string;
   port: number;
   target?: string;
@@ -25,7 +26,10 @@ export function connectCdp(options: {
     protocol = null;
     throw err;
   });
-  return protocol.then((descriptor) => CDP({ ...options, protocol: descriptor }));
+  const descriptor = await protocol;
+  const target =
+    options.target ?? `/devtools/browser/${await readBrowserId(options.host, options.port)}`;
+  return CDP({ ...options, target, protocol: descriptor });
 }
 
 /**
@@ -34,6 +38,15 @@ export function connectCdp(options: {
  */
 export const listTargets = (host: string, port: number): Promise<CDP.Target[]> =>
   withTimeout(CDP.List({ host, port }), CDP_LIST_TIMEOUT_MS, `CDP.List ${host}:${port}`);
+
+const readVersion = (host: string, port: number): Promise<CDP.VersionResult> =>
+  withTimeout(CDP.Version({ host, port }), CDP_LIST_TIMEOUT_MS, `CDP.Version ${host}:${port}`);
+
+/** A browser's own id, new at each launch: the end of its debugger URL. */
+export async function readBrowserId(host: string, port: number): Promise<string> {
+  const { webSocketDebuggerUrl } = await readVersion(host, port);
+  return webSocketDebuggerUrl.split('/').at(-1) ?? '';
+}
 
 // A renderer stuck in a loop answers no CDP evaluate at all. Generous, because
 // every caller that needs a tighter bound already wraps this in its own.
@@ -128,8 +141,8 @@ export async function newBackgroundTab(
   // until connectable; CDP.New is the synchronous fallback, always foreground.
   let targetId: string | null = null;
   try {
-    // Retried because the browser-level connect throws a transient 500 under
-    // load, and taking the fallback for one of those raises the user's window.
+    // Retried, because taking the fallback for one failed connect raises the
+    // user's window.
     targetId = await pRetry(
       async () => {
         const browser = await withTimeout(

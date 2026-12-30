@@ -28,7 +28,10 @@ vi.mock('chrome-remote-interface', () => ({
       },
       close: vi.fn().mockResolvedValue(undefined),
     })),
-    { Protocol: async () => ({ domains: [] }) },
+    {
+      Protocol: async () => ({ domains: [] }),
+      Version: async () => ({ webSocketDebuggerUrl: 'ws://127.0.0.1/devtools/browser/B1' }),
+    },
   ),
 }));
 vi.mock('#src/sidecar.js', () => ({ solveCaptcha: vi.fn().mockResolvedValue(false) }));

@@ -41,21 +41,21 @@ const MISSING = status({
   checks: [
     check({ id: 'platform', title: 'Linux' }),
     check({
-      id: 'docker-cli',
+      id: 'podman',
       status: 'missing',
-      title: 'Docker is not installed',
-      detail: 'docker: command not found',
-      fix: 'sudo dnf install docker\nsudo systemctl enable --now docker',
+      title: 'Podman is not installed',
+      detail: 'podman: command not found',
+      fix: 'Install Podman:\nsudo dnf install podman',
     }),
     check({
       id: 'disk',
-      status: 'warn',
+      status: 'missing',
       title: 'Low disk space',
       detail: '7 GB free',
       fix: 'Free some space.',
     }),
   ],
-  agentPrompt: 'Install Docker on this Fedora machine.',
+  agentPrompt: 'Install Podman on this Fedora machine.',
 });
 
 beforeEach(() => {
@@ -90,7 +90,7 @@ describe('the browser container status', () => {
   it('asks for a save while the draft differs from the saved mode, and says nothing else', async () => {
     show(MISSING, 'amd');
     await screen.findByText('Save to check this machine and build the browser image.');
-    expect(screen.queryByText('Docker is not installed')).toBeNull();
+    expect(screen.queryByText('Podman is not installed')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -101,16 +101,16 @@ describe('the browser container status', () => {
 
   it('lists what is missing with its fix, the passing checks in one line, and the agent prompt', async () => {
     show(MISSING);
-    await screen.findByText('Docker is not installed');
-    expect(screen.getByText('docker: command not found')).toBeTruthy();
+    await screen.findByText('Podman is not installed');
+    expect(screen.getByText('podman: command not found')).toBeTruthy();
     // The fix keeps its line breaks, so each command copies as typed.
-    const fix = screen.getByText(/sudo dnf install docker/);
-    expect(fix.textContent).toBe('sudo dnf install docker\nsudo systemctl enable --now docker');
+    const fix = screen.getByText(/sudo dnf install podman/);
+    expect(fix.textContent).toBe('Install Podman:\nsudo dnf install podman');
     expect(screen.getByText('Low disk space')).toBeTruthy();
     expect(screen.getByText('Free some space.')).toBeTruthy();
     expect(screen.getByText(/Found: Linux/)).toBeTruthy();
     expect(screen.getByText('Instructions for an AI agent')).toBeTruthy();
-    expect(screen.getByDisplayValue('Install Docker on this Fedora machine.')).toBeTruthy();
+    expect(screen.getByDisplayValue('Install Podman on this Fedora machine.')).toBeTruthy();
   });
 
   it('copies the agent prompt and says so', async () => {
@@ -119,7 +119,7 @@ describe('the browser container status', () => {
     show(MISSING);
     fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
     await screen.findByRole('button', { name: 'Copied' });
-    expect(writeText).toHaveBeenCalledWith('Install Docker on this Fedora machine.');
+    expect(writeText).toHaveBeenCalledWith('Install Podman on this Fedora machine.');
     expect(screen.getByRole('status').textContent).toBe('Copied');
   });
 
@@ -143,28 +143,22 @@ describe('the browser container status', () => {
   it('shows the last build lines while building, with the time it has run', async () => {
     const log = Array.from({ length: 20 }, (_, i) => `step ${i + 1}`);
     show(status({ state: 'building', log, startedAt: Date.now() - 65_000 }));
-    await screen.findByText(/The first build downloads about 5 GB/);
+    await screen.findByText(/The first build downloads about 2 GB/);
     expect(screen.getByText('step 20')).toBeTruthy();
     expect(screen.getByText('step 9')).toBeTruthy();
     expect(screen.queryByText('step 8')).toBeNull();
     expect(screen.getByText(/1m 0[5-6]s/)).toBeTruthy();
   });
 
-  it('says the image is ready, with any warning below', async () => {
-    show(
-      status({
-        checks: [check({ id: 'disk', status: 'warn', title: 'Low disk space', detail: '7 GB' })],
-      }),
-    );
+  it('says the image is ready', async () => {
+    show(status({}));
     await screen.findByText('Browser image ready.');
-    expect(screen.getByText('Low disk space')).toBeTruthy();
-    expect(screen.getByText('7 GB')).toBeTruthy();
   });
 
   it('shows a failed build with its error and a Retry that builds again', async () => {
     rebuildBrowserContainer.mockResolvedValue(status({ state: 'building' }));
-    show(status({ state: 'failed', error: 'docker build exited 1', log: ['ERROR: no space'] }));
-    const error = await screen.findByText('docker build exited 1');
+    show(status({ state: 'failed', error: 'podman build exited 1', log: ['ERROR: no space'] }));
+    const error = await screen.findByText('podman build exited 1');
     expect(error.className).toContain('text-destructive');
     expect(screen.getByText('ERROR: no space')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

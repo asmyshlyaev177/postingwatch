@@ -8,6 +8,9 @@ import path from 'node:path';
 export const START_PATTERN = '[s]cripts/run.mjs start';
 export const STOP_POSTINGWATCH = `pkill -INT -f '${START_PATTERN}'`;
 
+// Sound is optional, and a slow guest reads the tabs' mute state too late (Windows, 2026-12-29).
+export const E2E_COMMAND = 'pnpm test:e2e --exclude tests/e2e/audio.test.ts';
+
 export const SETTINGS = path.resolve(import.meta.dirname, '..', '..', 'settings.jsonc');
 const SITE_PATTERNS = {
   google: /^https:\/\/www\.google\.com\/search\?/,
@@ -29,14 +32,17 @@ export const readRealSites = (): Record<RealSite, string> | null =>
 
 // The environment outranks settings.jsonc, so these win over whatever the copy says. JOB_SITES
 // holds one URL per line.
-const getOverrides = (sites: Record<RealSite, string>): Record<string, string> => ({
+const getOverrides = (
+  sites: Record<RealSite, string>,
+  browserContainer: string,
+): Record<string, string> => ({
   JOB_SITES: `${sites.google}\n${sites.linkedin}`,
   TELEGRAM_ENABLED: 'false',
   EMAIL_ENABLED: 'false',
   API_HOST: '127.0.0.1',
   SEARCH_MONITOR: '',
-  // The developer's GPU container mode needs Docker, which no guest has; the guest's own Brave is what an install must run.
-  BROWSER_CONTAINER: 'off',
+  // The settings copy names the developer's GPU, not the guest's.
+  BROWSER_CONTAINER: browserContainer,
 });
 
 // The raw answers, each on one line, so a failure shows what the API said. 200 is the largest
@@ -47,11 +53,17 @@ Promise.all([get("/api/site-health?days=0"), get("/api/jobs?limit=200&days=0")])
   console.log("REPORT_HEALTH " + health.replace(/\\n/g, " ") + "\\nREPORT_JOBS " + jobs.replace(/\\n/g, " ")));`;
 
 /** A bash script for the guest: fetch the settings copy, start PostingWatch, run one fetch, report. */
-export const getRealFetchScript = (url: string, sites: Record<RealSite, string>): string => `
+export const getRealFetchScript = (
+  url: string,
+  sites: Record<RealSite, string>,
+  browserContainer = 'off',
+): string => `
 cd ~/postingwatch
+# Put back at the end: the steps after this one update the install a user of this guest would have.
+cp settings.jsonc ~/own-settings.jsonc
 if command -v curl >/dev/null; then curl -fsS ${url}/settings.jsonc -o settings.jsonc
 else wget -qO settings.jsonc ${url}/settings.jsonc; fi
-${Object.entries(getOverrides(sites))
+${Object.entries(getOverrides(sites, browserContainer))
   .map(([name, value]) => `export ${name}='${value.replaceAll("'", "'\\''")}'`)
   .join('\n')}
 nohup pnpm start > ~/real-api.log 2>&1 &
@@ -62,18 +74,26 @@ echo "FETCH_EXIT=$?"
 tail -n 40 ~/real-fetch.log
 # The Google sweep fills the tail; LinkedIn's own lines say what its listing showed.
 grep -i linkedin ~/real-fetch.log | head -n 40
+grep -h browser-container ~/real-api.log ~/real-fetch.log | head -n 20
 cat > ~/postingwatch-report.js <<'JS'
 ${REPORT_JS}
 JS
 pnpm exec node ~/postingwatch-report.js
 ${STOP_POSTINGWATCH}
+mv ~/own-settings.jsonc settings.jsonc
 `;
 
 /** The same for Windows PowerShell, run in the desktop session. */
-export const getWindowsRealFetchScript = (url: string, sites: Record<RealSite, string>): string => `
+export const getWindowsRealFetchScript = (
+  url: string,
+  sites: Record<RealSite, string>,
+  browserContainer: string,
+): string => `
 Set-Location (Join-Path $HOME 'postingwatch')
+$own = Join-Path $HOME 'own-settings.jsonc'
+Copy-Item settings.jsonc $own -Force
 Invoke-WebRequest '${url}/settings.jsonc' -OutFile settings.jsonc -UseBasicParsing
-${Object.entries(getOverrides(sites))
+${Object.entries(getOverrides(sites, browserContainer))
   // Windows has no empty variables: setting one to '' removes it. SEARCH_MONITOR, the only empty
   // one, names an xrandr output, which Windows ignores.
   .filter(([, value]) => value)
@@ -96,6 +116,7 @@ ${REPORT_JS}
 '@
 pnpm exec node $report
 taskkill.exe /PID $api.Id /T /F | Out-Null
+Move-Item $own settings.jsonc -Force
 `;
 
 export interface RealFetchReport {

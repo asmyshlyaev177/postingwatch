@@ -1,5 +1,6 @@
 {
   "BraveP3AEnabled": false,
   "BraveStatsPingEnabled": false,
+  "CommandLineFlagSecurityWarningsEnabled": false,
   "MetricsReportingEnabled": false
 }
