@@ -10,10 +10,10 @@
   # Invoke-WebRequest's progress bar slows a download in Windows PowerShell 5.1 many times over.
   $ProgressPreference = 'SilentlyContinue'
 
-  $Repo = if ($env:POSTINGWATCH_REPO) { $env:POSTINGWATCH_REPO } else { 'https://github.com/asmyshlyaev177/jobbot.git' }
+  $Repo = if ($env:POSTINGWATCH_REPO) { $env:POSTINGWATCH_REPO } else { 'https://github.com/asmyshlyaev177/postingwatch.git' }
   $Ref = $env:POSTINGWATCH_REF
   $Archive = if ($env:POSTINGWATCH_ARCHIVE) { $env:POSTINGWATCH_ARCHIVE } else {
-    "https://github.com/asmyshlyaev177/jobbot/archive/$(if ($Ref) { $Ref } else { 'HEAD' }).zip"
+    "https://github.com/asmyshlyaev177/postingwatch/archive/$(if ($Ref) { $Ref } else { 'HEAD' }).zip"
   }
   # Cloning with git, installing it when missing, is the opt-in; otherwise PostingWatch comes as an archive.
   $UseGit = $env:POSTINGWATCH_GIT -eq '1'
@@ -199,7 +199,7 @@
     Set-Content -LiteralPath $list $files -Encoding UTF8
   }
 
-  # Every entry sits under one top folder (jobbot-<ref>/), dropped here. Symbolic links (agent docs
+  # Every entry sits under one top folder (postingwatch-<ref>/), dropped here. Symbolic links (agent docs
   # only) unpack as text files holding their target, as in a Git for Windows clone.
   function Expand-PostingWatch([string]$Zip, [string]$Into) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -5,9 +5,9 @@
 # macOS runs it with bash 3.2: no empty arrays under `set -u`, and no bash 4 features.
 set -euo pipefail
 
-REPO="${POSTINGWATCH_REPO:-https://github.com/asmyshlyaev177/jobbot.git}"
+REPO="${POSTINGWATCH_REPO:-https://github.com/asmyshlyaev177/postingwatch.git}"
 REF="${POSTINGWATCH_REF:-}"
-ARCHIVE="${POSTINGWATCH_ARCHIVE:-https://github.com/asmyshlyaev177/jobbot/archive/${REF:-HEAD}.tar.gz}"
+ARCHIVE="${POSTINGWATCH_ARCHIVE:-https://github.com/asmyshlyaev177/postingwatch/archive/${REF:-HEAD}.tar.gz}"
 # 1 clones with git, installing it when missing; otherwise PostingWatch comes as an archive.
 USE_GIT="${POSTINGWATCH_GIT:-0}"
 DIR="${POSTINGWATCH_DIR:-$HOME/postingwatch}"
@@ -354,7 +354,7 @@ install_archive() {
   tmp="$(mktemp -d)"
   download "$ARCHIVE" "$tmp/postingwatch.tar.gz"
   mkdir "$tmp/postingwatch"
-  # Every entry sits under one top folder, jobbot-<ref>/.
+  # Every entry sits under one top folder, postingwatch-<ref>/.
   tar -xzf "$tmp/postingwatch.tar.gz" -C "$tmp/postingwatch" --strip-components 1
   install_copy "$tmp/postingwatch"
   rm -rf "$tmp"
